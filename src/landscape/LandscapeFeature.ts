@@ -50,6 +50,7 @@ export interface ILandscapeFeature {
   readonly environmentalPreferences?: EnvironmentalPreferences;
   readonly relationships?: FeatureRelationship[];
   readonly parentId?: string;
+  readonly clusterId?: string;
 
   evaluate(
     w: number,
@@ -81,6 +82,7 @@ export class Rock4DFeature implements ILandscapeFeature {
   public readonly environmentalPreferences?: EnvironmentalPreferences;
   public readonly relationships?: FeatureRelationship[];
   public readonly parentId?: string;
+  public readonly clusterId?: string;
 
   private random: SeededRandom;
   private baseRotation: Vector3D;
@@ -103,6 +105,7 @@ export class Rock4DFeature implements ILandscapeFeature {
     environmentalPreferences?: EnvironmentalPreferences;
     relationships?: FeatureRelationship[];
     parentId?: string;
+    clusterId?: string;
   }) {
     this.id = config.id;
     this.name = config.name;
@@ -122,6 +125,7 @@ export class Rock4DFeature implements ILandscapeFeature {
     this.environmentalPreferences = config.environmentalPreferences;
     this.relationships = config.relationships;
     this.parentId = config.parentId;
+    this.clusterId = config.clusterId;
 
     this.random = new SeededRandom(config.seed);
     this.baseRotation = {
@@ -652,6 +656,7 @@ export class BiologicalColony4DFeature implements ILandscapeFeature {
   public readonly environmentalPreferences?: EnvironmentalPreferences;
   public readonly relationships?: FeatureRelationship[];
   public readonly parentId?: string;
+  public readonly clusterId?: string;
 
   constructor(config: {
     id: string;
@@ -672,6 +677,7 @@ export class BiologicalColony4DFeature implements ILandscapeFeature {
     environmentalPreferences?: EnvironmentalPreferences;
     relationships?: FeatureRelationship[];
     parentId?: string;
+    clusterId?: string;
   }) {
     this.id = config.id;
     this.name = config.name;

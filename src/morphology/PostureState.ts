@@ -63,65 +63,75 @@ export class PostureManager {
   }
 
   /**
+   * Computes the target posture demanded by current locomotion, behaviour, and flow into an existing PostureState object.
+   * Zero-allocation fast path for per-frame fish loops.
+   */
+  public static computeTargetPostureInto(
+    inputs: PostureInputs,
+    signature: MorphologicalSignature,
+    out: PostureState
+  ): PostureState {
+    const flex = signature.flexibility;
+    const normSpeed = Math.min(1.5, inputs.speed / Math.max(0.1, inputs.maxSpeed));
+
+    // 1. Turning Curvature Target
+    const rawCurvature = inputs.turnCurvature * 0.65 * flex;
+    out.curvature = Math.max(
+      -0.85,
+      Math.min(0.85, rawCurvature + signature.curvatureTendency + signature.asymmetryBias * 0.4)
+    );
+
+    // 2. Axial Compression Target
+    if (inputs.isBursting || inputs.accelerationMagnitude > 1.2) {
+      out.compression = Math.min(0.45, inputs.accelerationMagnitude * 0.12 * flex);
+    } else if (normSpeed > 0.6) {
+      out.compression = -Math.min(0.25, (normSpeed - 0.5) * 0.25);
+    } else if (inputs.behaviourType === 'rest') {
+      out.compression = -0.15;
+    } else {
+      out.compression = 0.0;
+    }
+
+    // 3. Torsional Twist / Banking
+    const targetBankAngle = -inputs.turnCurvature * normSpeed * 0.45;
+    out.bankAngle = targetBankAngle;
+    out.twist = Math.max(-0.5, Math.min(0.5, targetBankAngle * 0.8 + inputs.verticalPitch * 0.25));
+
+    // 4. Propulsion Tension
+    if (inputs.isBursting) {
+      out.propulsionTension = 0.85;
+    } else if (inputs.behaviourType === 'flee') {
+      out.propulsionTension = 0.95;
+    } else if (inputs.behaviourType === 'rest') {
+      out.propulsionTension = 0.05;
+    } else {
+      out.propulsionTension = Math.max(0.15, Math.min(0.70, normSpeed * 0.55));
+    }
+
+    // 5. Turn Intensity
+    out.turnIntensity = Math.min(1.0, Math.abs(inputs.turnCurvature) * 1.4);
+    out.wavePhase = 0;
+
+    return out;
+  }
+
+  /**
    * Computes the target posture demanded by current locomotion, behaviour, and flow.
    */
   public static computeTargetPosture(
     inputs: PostureInputs,
     signature: MorphologicalSignature
   ): PostureState {
-    const flex = signature.flexibility;
-    const normSpeed = Math.min(1.5, inputs.speed / Math.max(0.1, inputs.maxSpeed));
-
-    // 1. Turning Curvature Target
-    // Scaled by flexibility and individual resting curvature bias
-    const rawCurvature = inputs.turnCurvature * 0.65 * flex;
-    const targetCurvature = Math.max(
-      -0.85,
-      Math.min(0.85, rawCurvature + signature.curvatureTendency + signature.asymmetryBias * 0.4)
-    );
-
-    // 2. Axial Compression Target
-    // Accelerating or bursting compresses the body into a spring-like thrust tension;
-    // steady cruising stretches into a low-drag streamlined hydrodynamic profile.
-    let targetCompression = 0.0;
-    if (inputs.isBursting || inputs.accelerationMagnitude > 1.2) {
-      targetCompression = Math.min(0.45, inputs.accelerationMagnitude * 0.12 * flex);
-    } else if (normSpeed > 0.6) {
-      // Elongation during steady cruise
-      targetCompression = -Math.min(0.25, (normSpeed - 0.5) * 0.25);
-    } else if (inputs.behaviourType === 'rest') {
-      targetCompression = -0.15; // completely relaxed
-    }
-
-    // 3. Torsional Twist / Banking
-    // Banking into turns plus 3D vertical steering
-    const targetBankAngle = -inputs.turnCurvature * normSpeed * 0.45;
-    const targetTwist = Math.max(-0.5, Math.min(0.5, targetBankAngle * 0.8 + inputs.verticalPitch * 0.25));
-
-    // 4. Propulsion Tension
-    let targetTension = 0.20;
-    if (inputs.isBursting) {
-      targetTension = 0.85;
-    } else if (inputs.behaviourType === 'flee') {
-      targetTension = 0.95;
-    } else if (inputs.behaviourType === 'rest') {
-      targetTension = 0.05;
-    } else {
-      targetTension = Math.max(0.15, Math.min(0.70, normSpeed * 0.55));
-    }
-
-    // 5. Turn Intensity
-    const turnIntensity = Math.min(1.0, Math.abs(inputs.turnCurvature) * 1.4);
-
-    return {
-      curvature: targetCurvature,
-      compression: targetCompression,
-      twist: targetTwist,
-      propulsionTension: targetTension,
-      turnIntensity,
-      bankAngle: targetBankAngle,
-      wavePhase: 0, // preserved in update
+    const out: PostureState = {
+      curvature: 0,
+      compression: 0,
+      twist: 0,
+      propulsionTension: 0,
+      turnIntensity: 0,
+      bankAngle: 0,
+      wavePhase: 0,
     };
+    return PostureManager.computeTargetPostureInto(inputs, signature, out);
   }
 
   /**

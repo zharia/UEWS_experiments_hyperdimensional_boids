@@ -38,11 +38,70 @@ export class Landscape4DField {
   // Localized 4D geological formations that emerge, transform, and recede across w
   private geologicalFormations: LocalizedGeologicalFeature4D[] = [];
 
+  // Cached evaluation state for high-frequency frame queries
+  private preparedW: number = -999999;
+  private modePhaseW: Float64Array = new Float64Array(16);
+  private modeKSq: Float64Array = new Float64Array(16);
+  private activeGf: {
+    gf: LocalizedGeologicalFeature4D;
+    dwSq: number;
+    maxHorizSq: number;
+    rxInv: number;
+    rzInv: number;
+    rx2Inv: number;
+    rz2Inv: number;
+  }[] = [];
+
   constructor(seed: number = 4242) {
     this.seed = seed;
     this.random = new SeededRandom(seed);
     this.initializeModes();
     this.initializeFormations();
+    this.initializePrecomputedModeConstants();
+  }
+
+  private initializePrecomputedModeConstants(): void {
+    const len = this.modes.length;
+    this.modePhaseW = new Float64Array(len);
+    this.modeKSq = new Float64Array(len);
+    for (let i = 0; i < len; i++) {
+      const m = this.modes[i];
+      this.modeKSq[i] = m.kx * m.kx + m.kz * m.kz;
+    }
+  }
+
+  /**
+   * Precomputes w-dependent temporal phases and active geological formations.
+   * Eliminates thousands of redundant sinusoidal/distance evaluations per frame.
+   */
+  public prepareEvaluation(w: number): void {
+    if (this.preparedW === w) return;
+    this.preparedW = w;
+    const mLen = this.modes.length;
+    for (let i = 0; i < mLen; i++) {
+      const m = this.modes[i];
+      this.modePhaseW[i] = m.omegaW * w + m.phase;
+    }
+    this.activeGf = [];
+    const gfLen = this.geologicalFormations.length;
+    for (let j = 0; j < gfLen; j++) {
+      const gf = this.geologicalFormations[j];
+      const dw = this.getDeltaW(w, gf.cw) / gf.radiusW;
+      const dwSq = dw * dw;
+      if (dwSq < 1.0) {
+        const rxInv = 1.0 / gf.radiusX;
+        const rzInv = 1.0 / gf.radiusZ;
+        this.activeGf.push({
+          gf,
+          dwSq,
+          maxHorizSq: 1.0 - dwSq,
+          rxInv,
+          rzInv,
+          rx2Inv: rxInv * rxInv,
+          rz2Inv: rzInv * rzInv,
+        });
+      }
+    }
   }
 
   /**
@@ -213,13 +272,17 @@ export class Landscape4DField {
     const gf = this.getGeologicalFormation(id);
     if (!gf) return 0;
 
+    const dw = this.getDeltaW(w, gf.cw) / gf.radiusW;
+    const dwSq = dw * dw;
+    if (dwSq >= 1.0) return 0;
+
     const dx = (x - gf.cx) / gf.radiusX;
     const dz = (z - gf.cz) / gf.radiusZ;
-    const dw = this.getDeltaW(w, gf.cw) / gf.radiusW;
-    const distSq4D = dx * dx + dz * dz + dw * dw;
+    const distSq4D = dx * dx + dz * dz + dwSq;
 
     if (distSq4D < 1.0) {
-      return gf.peakHeight * Math.pow(1.0 - distSq4D, 3);
+      const u = 1.0 - distSq4D;
+      return gf.peakHeight * (u * u * u);
     }
     return 0;
   }
@@ -229,27 +292,30 @@ export class Landscape4DField {
    * Exact, continuous, and C^infinity smooth.
    */
   public evaluateHeight(x: number, z: number, w: number): number {
+    if (this.preparedW !== w) {
+      this.prepareEvaluation(w);
+    }
     let h = this.baseElevation;
 
     // 1. Spectral harmonic superposition
-    for (let i = 0; i < this.modes.length; i++) {
+    const mLen = this.modes.length;
+    for (let i = 0; i < mLen; i++) {
       const m = this.modes[i];
-      const theta = m.kx * x + m.kz * z + m.omegaW * w + m.phase;
+      const theta = m.kx * x + m.kz * z + this.modePhaseW[i];
       h += m.amplitude * Math.sin(theta);
     }
 
-    // 2. Localized 4D geological formations
-    for (let j = 0; j < this.geologicalFormations.length; j++) {
-      const gf = this.geologicalFormations[j];
-      const dx = (x - gf.cx) / gf.radiusX;
-      const dz = (z - gf.cz) / gf.radiusZ;
-      const dw = this.getDeltaW(w, gf.cw) / gf.radiusW;
-      const distSq4D = dx * dx + dz * dz + dw * dw;
+    // 2. Localized 4D geological formations (only iterate active formations for this w)
+    const gfLen = this.activeGf.length;
+    for (let j = 0; j < gfLen; j++) {
+      const { gf, dwSq, maxHorizSq, rxInv, rzInv } = this.activeGf[j];
+      const dx = (x - gf.cx) * rxInv;
+      const dz = (z - gf.cz) * rzInv;
+      const horizSq = dx * dx + dz * dz;
 
-      if (distSq4D < 1.0) {
-        // Smooth C^2 bump function: (1 - r^2)^3
-        const bump = Math.pow(1.0 - distSq4D, 3);
-        h += gf.peakHeight * bump;
+      if (horizSq < maxHorizSq) {
+        const u = 1.0 - (horizSq + dwSq);
+        h += gf.peakHeight * (u * u * u);
       }
     }
 
@@ -260,29 +326,33 @@ export class Landscape4DField {
    * Evaluates the exact analytical gradient (dH/dx, dH/dz) at (x, z, w).
    */
   public evaluateGradient(x: number, z: number, w: number): { dx: number; dz: number } {
+    if (this.preparedW !== w) {
+      this.prepareEvaluation(w);
+    }
     let dh_dx = 0;
     let dh_dz = 0;
 
-    for (let i = 0; i < this.modes.length; i++) {
+    const mLen = this.modes.length;
+    for (let i = 0; i < mLen; i++) {
       const m = this.modes[i];
-      const theta = m.kx * x + m.kz * z + m.omegaW * w + m.phase;
+      const theta = m.kx * x + m.kz * z + this.modePhaseW[i];
       const dTheta = m.amplitude * Math.cos(theta);
       dh_dx += dTheta * m.kx;
       dh_dz += dTheta * m.kz;
     }
 
-    for (let j = 0; j < this.geologicalFormations.length; j++) {
-      const gf = this.geologicalFormations[j];
-      const dx = (x - gf.cx) / gf.radiusX;
-      const dz = (z - gf.cz) / gf.radiusZ;
-      const dw = this.getDeltaW(w, gf.cw) / gf.radiusW;
-      const distSq4D = dx * dx + dz * dz + dw * dw;
+    const gfLen = this.activeGf.length;
+    for (let j = 0; j < gfLen; j++) {
+      const { gf, dwSq, maxHorizSq, rxInv, rzInv } = this.activeGf[j];
+      const dx = (x - gf.cx) * rxInv;
+      const dz = (z - gf.cz) * rzInv;
+      const horizSq = dx * dx + dz * dz;
 
-      if (distSq4D < 1.0) {
-        // d/dx [ A * (1 - r^2)^3 ] = A * 3 * (1 - r^2)^2 * (-2 dx / Rx)
-        const factor = gf.peakHeight * 3.0 * Math.pow(1.0 - distSq4D, 2) * -2.0;
-        dh_dx += factor * (dx / gf.radiusX);
-        dh_dz += factor * (dz / gf.radiusZ);
+      if (horizSq < maxHorizSq) {
+        const u = 1.0 - (horizSq + dwSq);
+        const factor = gf.peakHeight * 3.0 * (u * u) * -2.0;
+        dh_dx += factor * (dx * rxInv);
+        dh_dz += factor * (dz * rzInv);
       }
     }
 
@@ -293,45 +363,111 @@ export class Landscape4DField {
    * Evaluates exact analytical Hessian (second derivatives: d^2H/dx^2, d^2H/dz^2, d^2H/dxdz).
    */
   public evaluateHessian(x: number, z: number, w: number): { dxx: number; dzz: number; dxz: number } {
+    if (this.preparedW !== w) {
+      this.prepareEvaluation(w);
+    }
     let dxx = 0;
     let dzz = 0;
     let dxz = 0;
 
-    for (let i = 0; i < this.modes.length; i++) {
+    const mLen = this.modes.length;
+    for (let i = 0; i < mLen; i++) {
       const m = this.modes[i];
-      const theta = m.kx * x + m.kz * z + m.omegaW * w + m.phase;
+      const theta = m.kx * x + m.kz * z + this.modePhaseW[i];
       const d2Theta = -m.amplitude * Math.sin(theta);
       dxx += d2Theta * m.kx * m.kx;
       dzz += d2Theta * m.kz * m.kz;
       dxz += d2Theta * m.kx * m.kz;
     }
 
-    for (let j = 0; j < this.geologicalFormations.length; j++) {
-      const gf = this.geologicalFormations[j];
-      const dx = (x - gf.cx) / gf.radiusX;
-      const dz = (z - gf.cz) / gf.radiusZ;
-      const dw = this.getDeltaW(w, gf.cw) / gf.radiusW;
-      const distSq4D = dx * dx + dz * dz + dw * dw;
+    const gfLen = this.activeGf.length;
+    for (let j = 0; j < gfLen; j++) {
+      const { gf, dwSq, maxHorizSq, rxInv, rzInv, rx2Inv, rz2Inv } = this.activeGf[j];
+      const dx = (x - gf.cx) * rxInv;
+      const dz = (z - gf.cz) * rzInv;
+      const horizSq = dx * dx + dz * dz;
 
-      if (distSq4D < 1.0) {
-        const u = 1.0 - distSq4D;
+      if (horizSq < maxHorizSq) {
+        const u = 1.0 - (horizSq + dwSq);
         const A = gf.peakHeight;
-        // B(r) = (1 - r^2)^3
-        // B'(r^2) = -3(1 - r^2)^2
-        // B''(r^2) = 6(1 - r^2)
-        // d/dx [ B ] = -6 * u^2 * (x - cx) / Rx^2
-        // d^2/dx^2 [ B ] = 24 * u * (dx / Rx)^2 - 6 * u^2 / Rx^2
-        const rx2 = gf.radiusX * gf.radiusX;
-        const rz2 = gf.radiusZ * gf.radiusZ;
-        const rxrz = gf.radiusX * gf.radiusZ;
-
-        dxx += A * (24.0 * u * (dx * dx / rx2) - 6.0 * u * u / rx2);
-        dzz += A * (24.0 * u * (dz * dz / rz2) - 6.0 * u * u / rz2);
-        dxz += A * (24.0 * u * (dx * dz / rxrz));
+        dxx += A * (24.0 * u * (dx * dx * rx2Inv) - 6.0 * u * u * rx2Inv);
+        dzz += A * (24.0 * u * (dz * dz * rz2Inv) - 6.0 * u * u * rz2Inv);
+        dxz += A * (24.0 * u * (dx * dz * rxInv * rzInv));
       }
     }
 
     return { dxx, dzz, dxz };
+  }
+
+  /**
+   * High-speed analytical Laplacian evaluation: Tr(Hessian) = d^2H/dx^2 + d^2H/dz^2.
+   * Directly evaluates the scalar diffusion term without computing off-diagonal dxz.
+   */
+  public evaluateLaplacian(x: number, z: number, w: number): number {
+    if (this.preparedW !== w) {
+      this.prepareEvaluation(w);
+    }
+    let lap = 0;
+
+    const mLen = this.modes.length;
+    for (let i = 0; i < mLen; i++) {
+      const m = this.modes[i];
+      const theta = m.kx * x + m.kz * z + this.modePhaseW[i];
+      lap -= m.amplitude * Math.sin(theta) * this.modeKSq[i];
+    }
+
+    const gfLen = this.activeGf.length;
+    for (let j = 0; j < gfLen; j++) {
+      const { gf, dwSq, maxHorizSq, rxInv, rzInv, rx2Inv, rz2Inv } = this.activeGf[j];
+      const dx = (x - gf.cx) * rxInv;
+      const dz = (z - gf.cz) * rzInv;
+      const horizSq = dx * dx + dz * dz;
+
+      if (horizSq < maxHorizSq) {
+        const u = 1.0 - (horizSq + dwSq);
+        lap += gf.peakHeight * (24.0 * u * (dx * dx * rx2Inv + dz * dz * rz2Inv) - 6.0 * u * u * (rx2Inv + rz2Inv));
+      }
+    }
+
+    return lap;
+  }
+
+  /**
+   * Combined zero-redundancy evaluation of height and Laplacian.
+   * Reuses trigonometric sin(theta) and spatial distance metrics in a single pass.
+   */
+  public evaluateHeightAndLaplacian(x: number, z: number, w: number): { height: number; laplacian: number } {
+    if (this.preparedW !== w) {
+      this.prepareEvaluation(w);
+    }
+    let h = this.baseElevation;
+    let lap = 0;
+
+    const mLen = this.modes.length;
+    for (let i = 0; i < mLen; i++) {
+      const m = this.modes[i];
+      const theta = m.kx * x + m.kz * z + this.modePhaseW[i];
+      const sinTheta = Math.sin(theta);
+      const ampSin = m.amplitude * sinTheta;
+      h += ampSin;
+      lap -= ampSin * this.modeKSq[i];
+    }
+
+    const gfLen = this.activeGf.length;
+    for (let j = 0; j < gfLen; j++) {
+      const { gf, dwSq, maxHorizSq, rxInv, rzInv, rx2Inv, rz2Inv } = this.activeGf[j];
+      const dx = (x - gf.cx) * rxInv;
+      const dz = (z - gf.cz) * rzInv;
+      const horizSq = dx * dx + dz * dz;
+
+      if (horizSq < maxHorizSq) {
+        const u = 1.0 - (horizSq + dwSq);
+        h += gf.peakHeight * (u * u * u);
+        lap += gf.peakHeight * (24.0 * u * (dx * dx * rx2Inv + dz * dz * rz2Inv) - 6.0 * u * u * (rx2Inv + rz2Inv));
+      }
+    }
+
+    return { height: h, laplacian: lap };
   }
 
   /**

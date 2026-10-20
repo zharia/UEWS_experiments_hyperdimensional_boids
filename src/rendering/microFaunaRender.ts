@@ -59,6 +59,14 @@ interface EntityRenderNode {
   // Medusa Rig Components (Soft-Body Dynamic Mesoglea & Bioluminescence)
   medusaBellMesh?: THREE.Mesh;
   medusaBasePositions?: Float32Array;
+  medusaPrecomputed?: {
+    r0: Float32Array;
+    y0: Float32Array;
+    marginWeight: Float32Array;
+    phaseOffset: Float32Array;
+    cosAngle: Float32Array;
+    sinAngle: Float32Array;
+  };
   medusaRingCanal?: THREE.Mesh;
   medusaRadialCanals?: THREE.Mesh[];
   medusaRhopalia?: THREE.Mesh[];
@@ -255,6 +263,14 @@ export class MicroFaunaRenderer {
   private scene: THREE.Scene;
   private sim: MicroFaunaSimulation;
   private nodes: Map<string, EntityRenderNode> = new Map();
+  private frameCounter: number = 0;
+
+  // Zero-allocation reusable scratch objects
+  private static readonly _tmpInvQuat = new THREE.Quaternion();
+  private static readonly _tmpLocalMargin = new THREE.Vector3();
+  private static readonly _tmpWorldAnchor = new THREE.Vector3();
+  private static readonly _tmpDiff = new THREE.Vector3();
+  private static readonly _tmpLocalPt = new THREE.Vector3();
 
   // Pre-allocated static geometry cache
   private geoCache!: SharedGeometryCache;
@@ -841,6 +857,40 @@ export class MicroFaunaRenderer {
     const bellGeo = this.geoCache.medusaBellBase.clone();
     const basePositions = Float32Array.from(bellGeo.attributes.position.array);
 
+    const vCount = bellGeo.attributes.position.count;
+    const r0Arr = new Float32Array(vCount);
+    const y0Arr = new Float32Array(vCount);
+    const mwArr = new Float32Array(vCount);
+    const poArr = new Float32Array(vCount);
+    const cosArr = new Float32Array(vCount);
+    const sinArr = new Float32Array(vCount);
+
+    for (let i = 0; i < vCount; i++) {
+      const x0 = basePositions[i * 3];
+      const y0 = basePositions[i * 3 + 1];
+      const z0 = basePositions[i * 3 + 2];
+      const r0 = Math.sqrt(x0 * x0 + z0 * z0);
+      const h = Math.max(0, Math.min(1, y0 / 0.44));
+      const marginWeight = Math.pow(1.0 - h, 1.35);
+      const angle = Math.atan2(z0, x0);
+
+      r0Arr[i] = r0;
+      y0Arr[i] = y0;
+      mwArr[i] = marginWeight;
+      poArr[i] = (1.0 - h) * 3.8;
+      cosArr[i] = Math.cos(angle);
+      sinArr[i] = Math.sin(angle);
+    }
+
+    const medusaPrecomputed = {
+      r0: r0Arr,
+      y0: y0Arr,
+      marginWeight: mwArr,
+      phaseOffset: poArr,
+      cosAngle: cosArr,
+      sinAngle: sinArr,
+    };
+
     const bellMesh = new THREE.Mesh(bellGeo, bellMat);
     root.add(bellMesh);
 
@@ -934,6 +984,7 @@ export class MicroFaunaRenderer {
       category: 'medusa',
       medusaBellMesh: bellMesh,
       medusaBasePositions: basePositions,
+      medusaPrecomputed,
       medusaRingCanal: ringMesh,
       medusaRadialCanals: radialCanals,
       medusaRhopalia: rhopalia,
@@ -1093,6 +1144,7 @@ export class MicroFaunaRenderer {
   // RENDER LOOP & REAL-TIME ANATOMICAL ANIMATION
   // ==========================================================================
   public update(dt: number) {
+    this.frameCounter++;
     const currentEntityIds = new Set(this.sim.entities.map(e => e.id));
 
     // Remove defunct entities
@@ -1366,37 +1418,26 @@ export class MicroFaunaRenderer {
     const constriction = entity.constriction ?? 0;
 
     // 1. Soft-Body Bell Dynamic Hydrodynamic Vertex Deformation
-    if (node.medusaBellMesh && node.medusaBasePositions) {
+    if (node.medusaBellMesh && node.medusaPrecomputed) {
       const geo = node.medusaBellMesh.geometry;
       const posAttr = geo.attributes.position as THREE.BufferAttribute;
-      const base = node.medusaBasePositions;
+      const { r0, y0, marginWeight, phaseOffset, cosAngle, sinAngle } = node.medusaPrecomputed;
       const count = posAttr.count;
+      const cyclePhase = cycle * 3.0;
 
       for (let i = 0; i < count; i++) {
-        const x0 = base[i * 3];
-        const y0 = base[i * 3 + 1];
-        const z0 = base[i * 3 + 2];
+        const mw = marginWeight[i];
+        const wave = Math.sin(cyclePhase - phaseOffset[i]);
+        const r = r0[i] * (1.0 - constriction * mw * 0.46) + wave * 0.010 * mw;
+        const y = y0[i] * (1.0 + constriction * 0.24) + wave * 0.008 * mw;
 
-        const r0 = Math.sqrt(x0 * x0 + z0 * z0);
-        const h = Math.max(0, Math.min(1, y0 / 0.44)); // 1.0 at apex, 0.0 at margin rim
-        const marginWeight = Math.pow(1.0 - h, 1.35); // Concentrated along the flexible margin
-
-        const angle = Math.atan2(z0, x0);
-
-        // Muscular contraction: rim draws inward during power stroke, flaring open during elastic recoil
-        let r = r0 * (1.0 - constriction * marginWeight * 0.46);
-
-        // Fluid traveling wave along the bell rim (hydrozoan velar ripple)
-        const wave = Math.sin(cycle * 3.0 - (1.0 - h) * 3.8);
-        r += wave * 0.010 * marginWeight;
-
-        // Apex vertical elongation during propulsion thrust
-        const y = y0 * (1.0 + constriction * 0.24) + wave * 0.008 * marginWeight;
-
-        posAttr.setXYZ(i, r * Math.cos(angle), y, r * Math.sin(angle));
+        posAttr.setXYZ(i, r * cosAngle[i], y, r * sinAngle[i]);
       }
       posAttr.needsUpdate = true;
-      geo.computeVertexNormals();
+      const staggerOffset = entity.id.charCodeAt(entity.id.length - 1) || 0;
+      if ((this.frameCounter + staggerOffset) % 6 === 0) {
+        geo.computeVertexNormals();
+      }
     }
 
     // 2. Synchronize Ring Canal with Soft-Body Margin
@@ -1450,24 +1491,24 @@ export class MicroFaunaRenderer {
       node.medusaRhopaliaMat.emissiveIntensity = slightGlow * 1.6;
     }
 
-    // 7. Trailing Dynamic Tentacles (Verlet physics + water drag)
+    // 7. Trailing Dynamic Tentacles (Verlet physics + water drag, zero allocation)
     if (node.medusaTentacles && node.group) {
       const segLen = 0.10 * entity.sizeScale;
       const rootPos = node.group.position;
       const rootQuat = node.group.quaternion;
-      const invQuat = rootQuat.clone().invert();
+      const invQuat = MicroFaunaRenderer._tmpInvQuat.copy(rootQuat).invert();
       const rootScale = entity.sizeScale * 1.3;
 
       for (let t = 0; t < node.medusaTentacles.length; t++) {
         const tentacle = node.medusaTentacles[t];
 
         // Anchor dynamically tracks the deformed soft-body bell rim
-        const localMargin = new THREE.Vector3(
+        const localMargin = MicroFaunaRenderer._tmpLocalMargin.set(
           tentacle.localBase.x * marginDeform * rootScale,
           tentacle.localBase.y * rootScale,
           tentacle.localBase.z * marginDeform * rootScale
         );
-        const worldAnchor = localMargin.applyQuaternion(rootQuat).add(rootPos);
+        const worldAnchor = MicroFaunaRenderer._tmpWorldAnchor.copy(localMargin).applyQuaternion(rootQuat).add(rootPos);
         tentacle.nodes[0].copy(worldAnchor);
 
         // Relax trailing nodes along chain with fluid drag & inertia
@@ -1481,7 +1522,7 @@ export class MicroFaunaRenderer {
           curr.z += Math.cos(cycle * 1.8 + j * 0.35 + t) * 0.0025;
 
           // Distance constraint to previous node
-          const diff = curr.clone().sub(prev);
+          const diff = MicroFaunaRenderer._tmpDiff.copy(curr).sub(prev);
           const dist = diff.length();
           if (dist > 0.001) {
             diff.normalize().multiplyScalar(segLen);
@@ -1492,7 +1533,7 @@ export class MicroFaunaRenderer {
         // Convert world points to local space for Line BufferGeometry
         const posAttr = tentacle.line.geometry.attributes.position as THREE.BufferAttribute;
         for (let j = 0; j < tentacle.nodes.length; j++) {
-          const localPt = tentacle.nodes[j].clone().sub(rootPos).applyQuaternion(invQuat).divideScalar(rootScale);
+          const localPt = MicroFaunaRenderer._tmpLocalPt.copy(tentacle.nodes[j]).sub(rootPos).applyQuaternion(invQuat).divideScalar(rootScale);
           posAttr.setXYZ(j, localPt.x, localPt.y, localPt.z);
         }
         posAttr.needsUpdate = true;

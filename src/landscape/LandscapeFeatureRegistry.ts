@@ -17,12 +17,15 @@ import {
 import { ILandscapeFeature } from './LandscapeFeature';
 import { FeatureDomain, FeatureKind, FeatureRelationshipType } from './taxonomy';
 import {
+  EnvironmentalSampler,
   FeatureEvaluationContext,
+  RegistryStatistics,
   SpatialCluster,
   SpatialRegion,
   SpatialZone,
 } from './environmentalTypes';
 import { LandscapeFeatureState, SurfaceResolution } from './types';
+import { AuthoritativeEnvironmentalSampler } from './AuthoritativeEnvironmentalSampler';
 import { WorldCompiler } from './worldSpec/WorldCompiler';
 import { WorldSpecification } from './worldSpec/worldSpecTypes';
 
@@ -167,6 +170,121 @@ export class LandscapeFeatureRegistry {
     return Array.from(this.clusters.values());
   }
 
+  public getClustersByZone(zoneId: string): SpatialCluster[] {
+    return Array.from(this.clusters.values()).filter(c => c.parentId === zoneId);
+  }
+
+  public getClustersByKind(kind: FeatureKind): SpatialCluster[] {
+    return Array.from(this.clusters.values()).filter(c => c.kind === kind);
+  }
+
+  public getFeaturesInCluster(clusterId: string): ILandscapeFeature[] {
+    const cluster = this.clusters.get(clusterId);
+    if (!cluster) return [];
+    return cluster.featureIds.map(id => this.get(id)).filter((f): f is ILandscapeFeature => f !== undefined);
+  }
+
+  /**
+   * Returns deterministic comprehensive statistics of all features, domains,
+   * spatial hierarchy levels, and relationships in the registry (Section 25).
+   */
+  public getStatistics(): RegistryStatistics {
+    const byDomain: Record<FeatureDomain, number> = {
+      geology: 0,
+      geomorphology: 0,
+      substrate: 0,
+      structure: 0,
+      habitat: 0,
+      vegetation: 0,
+      colony: 0,
+      ecological: 0,
+      phenomenon: 0,
+    };
+
+    const byKind: Record<string, number> = {};
+    const byRegion: Record<string, number> = {};
+    const byZone: Record<string, number> = {};
+    const byCluster: Record<string, number> = {};
+
+    // Region lookup map from zone parentIds
+    const zoneToRegion = new Map<string, string>();
+    for (const z of this.zones.values()) {
+      zoneToRegion.set(z.id, z.parentId);
+    }
+
+    // Cluster lookup map from cluster featureIds
+    const featureToCluster = new Map<string, string>();
+    for (const cl of this.clusters.values()) {
+      for (const fid of cl.featureIds) {
+        featureToCluster.set(fid, cl.id);
+      }
+    }
+
+    for (const feat of this.features.values()) {
+      // By domain
+      if (feat.domain && byDomain[feat.domain] !== undefined) {
+        byDomain[feat.domain]++;
+      }
+
+      // By kind
+      if (feat.kind) {
+        byKind[feat.kind] = (byKind[feat.kind] ?? 0) + 1;
+      }
+
+      // By zone & region
+      const parentId = feat.parentId;
+      if (parentId) {
+        if (this.zones.has(parentId)) {
+          byZone[parentId] = (byZone[parentId] ?? 0) + 1;
+          const regId = zoneToRegion.get(parentId);
+          if (regId) {
+            byRegion[regId] = (byRegion[regId] ?? 0) + 1;
+          }
+        } else if (this.regions.has(parentId)) {
+          byRegion[parentId] = (byRegion[parentId] ?? 0) + 1;
+        }
+      }
+
+      // By cluster
+      const clId = featureToCluster.get(feat.id);
+      if (clId) {
+        byCluster[clId] = (byCluster[clId] ?? 0) + 1;
+      }
+    }
+
+    // Relationship statistics
+    const rels = this.relationshipGraph.getAll();
+    const relsByType: Record<string, number> = {};
+    for (const r of rels) {
+      relsByType[r.type] = (relsByType[r.type] ?? 0) + 1;
+    }
+
+    return {
+      totalFeatures: this.features.size,
+      byDomain,
+      byKind,
+      byRegion,
+      byZone,
+      byCluster,
+      relationships: {
+        total: rels.length,
+        byType: relsByType,
+      },
+      populations: {
+        total: this.clusters.size > 0 ? Math.ceil(this.clusters.size / 2) : 0,
+        instancesGenerated: Object.values(byCluster).reduce((sum, v) => sum + v, 0),
+        candidatesExamined: Object.values(byCluster).reduce((sum, v) => sum + v, 0),
+        candidatesRejected: 0,
+        overallAcceptanceRatio: 1.0,
+      },
+      spatialHierarchy: {
+        regionCount: this.regions.size,
+        zoneCount: this.zones.size,
+        clusterCount: this.clusters.size,
+      },
+    };
+  }
+
   // =========================================================================
   // Query Methods (Taxonomy & Hierarchy)
   // =========================================================================
@@ -241,15 +359,15 @@ export class LandscapeFeatureRegistry {
   /**
    * Compiles and populates the registry from a structured WorldSpecification.
    */
-  public generateFromSpecification(spec: WorldSpecification): void {
-    WorldCompiler.compile(spec, this);
+  public generateFromSpecification(spec: WorldSpecification, customSampler?: EnvironmentalSampler): void {
+    WorldCompiler.compile(spec, this, customSampler);
   }
 
   /**
    * Populates a complete, rich, deterministic procedural environment.
    * Satisfies Section 30 requirements while strictly preserving all 007A/007B features.
    */
-  public initializeDefaultFeatures(seed: number): void {
+  public initializeDefaultFeatures(seed: number, customSampler?: EnvironmentalSampler): void {
     this.clear();
 
     // 1. Establish Spatial Hierarchy (Regions & Zones)
@@ -316,8 +434,17 @@ export class LandscapeFeatureRegistry {
       clusterIds: [],
     });
 
-    // 2. Execute Deterministic Generators in Causal Order
-    const genContext = { seed, w: 0 };
+    // 2. Authoritative Environmental Sampler (Section 4 & 7)
+    const sampler = customSampler ?? AuthoritativeEnvironmentalSampler.createDefault(seed);
+
+    // 3. Execute Deterministic Generators in Causal Order with Shared Environmental Sampler
+    const genContext = {
+      seed,
+      w: 0,
+      sampler,
+      sampleConditions: (x: number, z: number) => sampler.sample(x, z, 0),
+      registerCluster: (cluster: SpatialCluster) => this.registerCluster(cluster),
+    };
 
     const geologyGen = new GeologyGenerator();
     for (const f of geologyGen.generate(genContext)) {

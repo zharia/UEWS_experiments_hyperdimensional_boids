@@ -169,6 +169,7 @@ export interface IdentityBridgeStats {
 }
 
 const warnedMissingBoidIds = new Set<string>();
+const _cachedAgentsById = new Map<string, EcologicalAgent>();
 
 /**
  * Authoritative, identity-driven bridge propagating EcologicalAgent states into physical Boid4D representations.
@@ -179,9 +180,10 @@ export function bridgeEcologicalStateToBoids(
   boids: Boid4D[],
   options?: { logMissing?: boolean }
 ): IdentityBridgeStats {
-  const ecologicalAgentsById = new Map<string, EcologicalAgent>();
-  for (const agent of agents) {
-    ecologicalAgentsById.set(agent.id, agent);
+  _cachedAgentsById.clear();
+  for (let i = 0; i < agents.length; i++) {
+    const agent = agents[i];
+    _cachedAgentsById.set(agent.id, agent);
   }
 
   let matchedCount = 0;
@@ -195,7 +197,7 @@ export function bridgeEcologicalStateToBoids(
       continue;
     }
 
-    const linkedAgent = ecologicalAgentsById.get(b.id);
+    const linkedAgent = _cachedAgentsById.get(b.id);
     if (!linkedAgent) {
       // Explicit unassociated handling: do NOT perform positional/modulo fallback
       b.ecologicalAgentId = undefined;
@@ -1383,7 +1385,9 @@ export class AquariumSceneManager {
         posAttr.setZ(i, baseZ + disp);
       }
       posAttr.needsUpdate = true;
-      this.waterSurfaceMesh.geometry.computeVertexNormals();
+      if ((rippleCount > 0 && this.frameCount % 2 === 0) || this.frameCount % 6 === 0) {
+        this.waterSurfaceMesh.geometry.computeVertexNormals();
+      }
     }
 
     // 7c. Update Benthic Floor Caustics & Substrate Modulation

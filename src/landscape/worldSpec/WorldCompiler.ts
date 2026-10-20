@@ -15,6 +15,8 @@ import {
   SemanticEnvironmentFeature,
 } from '../LandscapeFeature';
 import { LandscapeFeatureRegistry } from '../LandscapeFeatureRegistry';
+import { AuthoritativeEnvironmentalSampler } from '../AuthoritativeEnvironmentalSampler';
+import { EnvironmentalSampler } from '../environmentalTypes';
 import { WorldSpecificationValidator } from './WorldSpecificationValidator';
 import {
   FeatureSpecification,
@@ -29,7 +31,8 @@ export class WorldCompiler {
    */
   public static compile(
     spec: WorldSpecification,
-    targetRegistry?: LandscapeFeatureRegistry
+    targetRegistry?: LandscapeFeatureRegistry,
+    customSampler?: EnvironmentalSampler
   ): { registry: LandscapeFeatureRegistry; validation: WorldValidationResult } {
     const validation = WorldSpecificationValidator.validate(spec);
     if (!validation.isValid) {
@@ -38,6 +41,8 @@ export class WorldCompiler {
 
     const registry = targetRegistry ?? new LandscapeFeatureRegistry();
     registry.clear();
+
+    const sampler = customSampler ?? AuthoritativeEnvironmentalSampler.createDefault(spec.seed);
 
     // 1. Register Spatial Regions & Zones
     for (const reg of spec.regions) {
@@ -64,7 +69,7 @@ export class WorldCompiler {
       }
     }
 
-    // 2. Expand and register Populations
+    // 2. Expand and register Populations with Environmental Sampler
     if (spec.populations) {
       for (const popSpec of spec.populations) {
         const population = new FeaturePopulation({
@@ -91,7 +96,7 @@ export class WorldCompiler {
           environmentalPreferences: popSpec.environmentalPreferences,
         });
 
-        const instances = population.generateInstances();
+        const instances = population.generateInstances(sampler, 0);
         for (const inst of instances) {
           const feature = this.instantiateFeature({
             id: inst.id,
@@ -107,6 +112,11 @@ export class WorldCompiler {
             environmentalPreferences: inst.environmentalPreferences,
           }, inst.seed);
           registry.register(feature);
+        }
+
+        // Register semantic SpatialClusters created by the population
+        for (const cluster of population.getGeneratedClusters()) {
+          registry.registerCluster(cluster);
         }
       }
     }
@@ -129,6 +139,18 @@ export class WorldCompiler {
           }
         }
       }
+    }
+
+    // 4. Validate Referential Integrity of the Relationship Graph (Section 16)
+    const registeredIds = new Set<string>();
+    for (const f of registry.list()) registeredIds.add(f.id);
+    for (const r of registry.getRegions()) registeredIds.add(r.id);
+    for (const z of registry.getZones()) registeredIds.add(z.id);
+    for (const c of registry.getClusters()) registeredIds.add(c.id);
+
+    const graphVal = registry.relationshipGraph.validateGraph(registeredIds);
+    if (!graphVal.isValid) {
+      throw new Error(`Relationship graph integrity failure: \n${graphVal.errors.join('\n')}`);
     }
 
     return { registry, validation };

@@ -40,6 +40,27 @@ export class BoidMorphologyManager {
   public maxCount: number;
   public seed: number;
 
+  // Zero-allocation reusable posture calculation structures
+  private _tempInputs: PostureInputs = {
+    speed: 0,
+    maxSpeed: 4.5,
+    accelerationMagnitude: 0,
+    turnCurvature: 0,
+    verticalPitch: 0,
+    isBursting: false,
+    environmentalFlowVelocity: 0,
+    behaviourType: undefined,
+  };
+  private _tempTarget: PostureState = {
+    curvature: 0,
+    compression: 0,
+    twist: 0,
+    propulsionTension: 0,
+    turnIntensity: 0,
+    bankAngle: 0,
+    wavePhase: 0,
+  };
+
   constructor(maxCount: number = 1000, seed: number = 5005) {
     this.maxCount = maxCount;
     this.seed = seed;
@@ -96,11 +117,17 @@ export class BoidMorphologyManager {
       const currentPosture = this.getPosture(organismId, sig);
 
       // Kinematic analysis from frame-to-frame velocity
-      const prevVel = this.prevVelocities.get(organismId) || { vx: b.vx, vy: b.vy, vz: b.vz };
+      let prevVel = this.prevVelocities.get(organismId);
+      if (!prevVel) {
+        prevVel = { vx: b.vx, vy: b.vy, vz: b.vz };
+        this.prevVelocities.set(organismId, prevVel);
+      }
       const ax = (b.vx - prevVel.vx) / clampedDt;
       const ay = (b.vy - prevVel.vy) / clampedDt;
       const az = (b.vz - prevVel.vz) / clampedDt;
-      this.prevVelocities.set(organismId, { vx: b.vx, vy: b.vy, vz: b.vz });
+      prevVel.vx = b.vx;
+      prevVel.vy = b.vy;
+      prevVel.vz = b.vz;
 
       const speedSq = Math.max(0.001, b.vx * b.vx + b.vy * b.vy + b.vz * b.vz);
       const speed = Math.sqrt(speedSq);
@@ -120,19 +147,18 @@ export class BoidMorphologyManager {
         flowInfluence = (flowVector.x * b.vx + flowVector.y * b.vy + flowVector.z * b.vz) / speed;
       }
 
-      // Compute demanded target posture from locomotion forces
-      const postureInputs: PostureInputs = {
-        speed,
-        maxSpeed: 4.5,
-        accelerationMagnitude: accelMag,
-        turnCurvature,
-        verticalPitch,
-        isBursting: b.isBursting,
-        environmentalFlowVelocity: flowInfluence,
-        behaviourType: b.behaviourType,
-      };
+      // Compute demanded target posture from locomotion forces with zero allocations
+      const pIn = this._tempInputs;
+      pIn.speed = speed;
+      pIn.maxSpeed = 4.5;
+      pIn.accelerationMagnitude = accelMag;
+      pIn.turnCurvature = turnCurvature;
+      pIn.verticalPitch = verticalPitch;
+      pIn.isBursting = b.isBursting;
+      pIn.environmentalFlowVelocity = flowInfluence;
+      pIn.behaviourType = b.behaviourType;
 
-      const targetPosture = PostureManager.computeTargetPosture(postureInputs, sig);
+      const targetPosture = PostureManager.computeTargetPostureInto(pIn, sig, this._tempTarget);
 
       // Advance posture with multi-scalar temporal hysteresis
       PostureManager.updatePostureHysteresis(currentPosture, targetPosture, clampedDt, sig, speed);

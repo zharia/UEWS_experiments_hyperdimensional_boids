@@ -103,24 +103,80 @@ export class WorldSpecificationValidator {
       }
     }
 
-    // 7. Validate relationship target references across custom features
+    // 7. Validate relationship target references and cycles across custom features
     if (Array.isArray(s.customFeatures)) {
+      const relGraph = new Map<string, string[]>();
+
       for (let i = 0; i < s.customFeatures.length; i++) {
         const feat = s.customFeatures[i];
         if (feat && Array.isArray(feat.relationships)) {
           for (let j = 0; j < feat.relationships.length; j++) {
             const rel = feat.relationships[j];
-            if (rel && rel.targetId && rel.targetId !== 'TERRAIN') {
+            if (!rel || typeof rel !== 'object') {
+              issues.push({
+                path: `customFeatures[${i}].relationships[${j}]`,
+                message: 'Relationship must be an object.',
+                severity: 'error',
+              });
+              continue;
+            }
+
+            if (!rel.targetId || typeof rel.targetId !== 'string') {
+              issues.push({
+                path: `customFeatures[${i}].relationships[${j}].targetId`,
+                message: 'Relationship targetId is required and must be a string.',
+                severity: 'error',
+              });
+              continue;
+            }
+
+            // Referential integrity check: target must exist (TERRAIN is reserved authoritative target)
+            if (rel.targetId !== 'TERRAIN') {
               if (!featureIds.has(rel.targetId) && !regionIds.has(rel.targetId) && !zoneIds.has(rel.targetId)) {
-                // Warning if referencing future or dynamic target, error if malformed
                 issues.push({
                   path: `customFeatures[${i}].relationships[${j}].targetId`,
-                  message: `Relationship target '${rel.targetId}' does not exist in declared features or hierarchy.`,
-                  severity: 'warning',
+                  message: `Referential integrity error: relationship target '${rel.targetId}' does not exist.`,
+                  severity: 'error',
                 });
               }
             }
+
+            // Track edges for prohibited cycle detection
+            const prohibitedTypes = new Set(['supported-by', 'embedded-in', 'sheltered-by', 'inside', 'derived-from', 'rooted-in', 'rooted_on']);
+            if (prohibitedTypes.has(rel.type)) {
+              if (!relGraph.has(feat.id)) relGraph.set(feat.id, []);
+              relGraph.get(feat.id)!.push(rel.targetId);
+            }
           }
+        }
+      }
+
+      // Prohibited cycle detection DFS
+      const visited = new Set<string>();
+      const recStack = new Set<string>();
+      const hasCycle = (node: string): boolean => {
+        visited.add(node);
+        recStack.add(node);
+        const neighbors = relGraph.get(node) || [];
+        for (const next of neighbors) {
+          if (!visited.has(next)) {
+            if (hasCycle(next)) return true;
+          } else if (recStack.has(next)) {
+            return true;
+          }
+        }
+        recStack.delete(node);
+        return false;
+      };
+
+      for (const node of relGraph.keys()) {
+        if (!visited.has(node) && hasCycle(node)) {
+          issues.push({
+            path: 'customFeatures.relationships',
+            message: `Prohibited cycle detected in structural relationships involving feature '${node}'.`,
+            severity: 'error',
+          });
+          break;
         }
       }
     }
@@ -223,8 +279,8 @@ export class WorldSpecificationValidator {
     if (pop.parentId && !zoneIds.has(pop.parentId) && !regionIds.has(pop.parentId)) {
       issues.push({
         path: `${path}.parentId`,
-        message: `Population parentId '${pop.parentId}' does not exist in defined regions or zones.`,
-        severity: 'warning',
+        message: `Referential integrity error: population parentId '${pop.parentId}' does not exist in defined regions or zones.`,
+        severity: 'error',
       });
     }
   }
@@ -259,8 +315,8 @@ export class WorldSpecificationValidator {
     if (feat.parentId && !zoneIds.has(feat.parentId) && !regionIds.has(feat.parentId)) {
       issues.push({
         path: `${path}.parentId`,
-        message: `Feature parentId '${feat.parentId}' does not exist in defined regions or zones.`,
-        severity: 'warning',
+        message: `Referential integrity error: feature parentId '${feat.parentId}' does not exist in defined regions or zones.`,
+        severity: 'error',
       });
     }
   }

@@ -5,6 +5,7 @@
  */
 
 import { BiologicalColony4DFeature, FloraAnchor4DFeature, ILandscapeFeature } from '../LandscapeFeature';
+import { FeaturePopulation } from '../FeaturePopulation';
 import { FeatureGenerator, GenerationContext } from './FeatureGenerator';
 
 export class BiologyGenerator implements FeatureGenerator<ILandscapeFeature> {
@@ -226,6 +227,148 @@ export class BiologyGenerator implements FeatureGenerator<ILandscapeFeature> {
         parentId: 'ZONE_TRENCH_DEPTHS',
       })
     );
+
+    // =========================================================================
+    // 3. SUITABILITY-DRIVEN PROCEDURAL BIOLOGICAL POPULATIONS (Section 21 & 31)
+    // =========================================================================
+
+    const samplerOrCond = context.sampler ?? context.sampleConditions;
+    const w = context.w ?? 0;
+    const seed = context.seed;
+
+    // Population 1: Branching Coral Colonies (Requires rocky/rubble substrate & moderate depth)
+    const coralPopulation = new FeaturePopulation({
+      id: 'POP_CORAL_BRANCHING_WEST',
+      name: 'Western Escarpment Branching Coral Colonies',
+      domain: 'colony',
+      kind: 'coral_colony',
+      archetypes: ['branching', 'brain'],
+      count: 3,
+      spatialBounds: { minX: -10.0, maxX: -4.5, minZ: -3.0, maxZ: 1.5 },
+      sizeDistribution: {
+        minScale: { x: 1.2, y: 0.8, z: 1.2 },
+        maxScale: { x: 2.0, y: 1.2, z: 1.8 },
+      },
+      environmentalPreferences: {
+        depth: { min: -7.5, max: -5.5, optimum: -6.2 },
+        slope: { min: 0.1, max: 1.0 },
+        substrateAffinity: { exposed_rock: 0.95, coral_rubble: 0.85, sand: 0.05 },
+        light: { min: 0.15, max: 1.0 },
+      },
+      seed: seed + 401,
+      wRange: [-30, 75],
+      clusterCount: 2,
+      clusterRadius: 2.0,
+      parentId: 'ZONE_WEST_SHELF',
+      baseEmbedding: 0.15,
+    });
+
+    for (const inst of coralPopulation.generateInstances(samplerOrCond, w)) {
+      features.push(
+        new BiologicalColony4DFeature({
+          ...inst,
+          speciesType: 'Acropora cervicornis',
+          colonyDensity: 0.85,
+          relationships: [
+            { sourceId: inst.id, targetId: 'FORMATION_WEST_SHELF', type: 'grows-on' },
+          ],
+        })
+      );
+    }
+    if (context.registerCluster) {
+      for (const cl of coralPopulation.getGeneratedClusters()) {
+        context.registerCluster(cl);
+      }
+    }
+
+    // Population 2: Benthic Kelp Forest Colonies (Prefers current flow & firm holdfast)
+    const kelpPopulation = new FeaturePopulation({
+      id: 'POP_KELP_FOREST_WEST',
+      name: 'Western Benthic Kelp Stand',
+      domain: 'vegetation',
+      kind: 'kelp_forest',
+      archetypes: ['kelp_blade'],
+      count: 3,
+      spatialBounds: { minX: -9.5, maxX: -5.0, minZ: -3.5, maxZ: 0.5 },
+      sizeDistribution: {
+        minScale: { x: 1.8, y: 2.2, z: 1.8 },
+        maxScale: { x: 2.8, y: 3.2, z: 2.6 },
+      },
+      environmentalPreferences: {
+        depth: { min: -7.4, max: -5.8, optimum: -6.4 },
+        substrateAffinity: { exposed_rock: 0.85, sand: 0.45, coral_rubble: 0.3 },
+        current: { min: 0.15, max: 2.2 },
+      },
+      seed: seed + 402,
+      wRange: [-20, 85],
+      clusterCount: 2,
+      clusterRadius: 2.2,
+      parentId: 'ZONE_WEST_SHELF',
+      baseEmbedding: 0.1,
+    });
+
+    for (const inst of kelpPopulation.generateInstances(samplerOrCond, w)) {
+      features.push(
+        new BiologicalColony4DFeature({
+          ...inst,
+          speciesType: 'Macrocystis pyrifera',
+          colonyDensity: 0.88,
+          relationships: [
+            { sourceId: inst.id, targetId: 'FORMATION_WEST_SHELF', type: 'rooted-in' },
+          ],
+        })
+      );
+    }
+    if (context.registerCluster) {
+      for (const cl of kelpPopulation.getGeneratedClusters()) {
+        context.registerCluster(cl);
+      }
+    }
+
+    // Population 3: Eastern Sand Seagrass Meadows (Strictly prefers sandy / silty gentle slope)
+    const seagrassPopulation = new FeaturePopulation({
+      id: 'POP_SEAGRASS_EAST',
+      name: 'Eastern Shelf Halophila Seagrass Patch',
+      domain: 'vegetation',
+      kind: 'seagrass_meadow',
+      archetypes: ['seagrass_shoot'],
+      count: 3,
+      spatialBounds: { minX: 5.0, maxX: 11.5, minZ: -3.0, maxZ: 2.5 },
+      sizeDistribution: {
+        minScale: { x: 2.0, y: 0.5, z: 1.8 },
+        maxScale: { x: 3.2, y: 0.7, z: 2.5 },
+      },
+      environmentalPreferences: {
+        depth: { min: -7.5, max: -5.6, optimum: -6.5 },
+        slope: { min: 0.0, max: 0.28 },
+        substrateAffinity: { sand: 0.95, silt: 0.7, exposed_rock: 0.05 },
+        light: { min: 0.2, max: 1.0 },
+      },
+      seed: seed + 403,
+      wRange: [-40, 95],
+      clusterCount: 2,
+      clusterRadius: 2.4,
+      parentId: 'ZONE_EAST_PLATEAU',
+      baseEmbedding: 0.05,
+    });
+
+    for (const inst of seagrassPopulation.generateInstances(samplerOrCond, w)) {
+      features.push(
+        new BiologicalColony4DFeature({
+          ...inst,
+          speciesType: 'Halophila decipiens',
+          colonyDensity: 0.8,
+          relationships: [
+            { sourceId: inst.id, targetId: 'FORMATION_EAST_BANK', type: 'rooted-in' },
+          ],
+        })
+      );
+    }
+    if (context.registerCluster) {
+      for (const cl of seagrassPopulation.getGeneratedClusters()) {
+        context.registerCluster(cl);
+      }
+    }
 
     return features;
   }

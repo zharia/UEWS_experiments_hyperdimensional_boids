@@ -182,6 +182,10 @@ export class RockFieldGenerator implements FeatureGenerator<ILandscapeFeature> {
         flattening: { min: 0.4, max: 0.7 },
         roughness: { min: 0.5, max: 0.8 },
       },
+      environmentalPreferences: {
+        slope: { min: 0.05, max: 1.2 },
+        substrateAffinity: { exposed_rock: 0.95, coral_rubble: 0.6, sand: 0.2 },
+      },
       seed: seed + 201,
       wRange: [-40, 80],
       clusterCount: 2,
@@ -190,7 +194,8 @@ export class RockFieldGenerator implements FeatureGenerator<ILandscapeFeature> {
       baseEmbedding: 0.18,
     });
 
-    for (const inst of slabPopulation.generateInstances(context.sampleConditions)) {
+    const slabSampler = context.sampler ?? context.sampleConditions;
+    for (const inst of slabPopulation.generateInstances(slabSampler, context.w ?? 0)) {
       features.push(
         new Rock4DFeature({
           ...inst,
@@ -200,6 +205,11 @@ export class RockFieldGenerator implements FeatureGenerator<ILandscapeFeature> {
           ],
         })
       );
+    }
+    if (context.registerCluster) {
+      for (const cl of slabPopulation.getGeneratedClusters()) {
+        context.registerCluster(cl);
+      }
     }
 
     // Population B: Eastern Rounded Boulder Cluster
@@ -219,6 +229,10 @@ export class RockFieldGenerator implements FeatureGenerator<ILandscapeFeature> {
         flattening: { min: 0.8, max: 1.1 },
         roughness: { min: 0.2, max: 0.45 },
       },
+      environmentalPreferences: {
+        slope: { min: 0.0, max: 0.7 },
+        substrateAffinity: { sand: 0.85, exposed_rock: 0.8, coral_rubble: 0.5 },
+      },
       seed: seed + 202,
       wRange: [-20, 90],
       clusterCount: 2,
@@ -227,7 +241,8 @@ export class RockFieldGenerator implements FeatureGenerator<ILandscapeFeature> {
       baseEmbedding: 0.2,
     });
 
-    for (const inst of boulderPopulation.generateInstances(context.sampleConditions)) {
+    const boulderSampler = context.sampler ?? context.sampleConditions;
+    for (const inst of boulderPopulation.generateInstances(boulderSampler, context.w ?? 0)) {
       features.push(
         new Rock4DFeature({
           ...inst,
@@ -237,6 +252,11 @@ export class RockFieldGenerator implements FeatureGenerator<ILandscapeFeature> {
           ],
         })
       );
+    }
+    if (context.registerCluster) {
+      for (const cl of boulderPopulation.getGeneratedClusters()) {
+        context.registerCluster(cl);
+      }
     }
 
     // Population C: Southern Trench Rubble Field (Mesoscale feature)

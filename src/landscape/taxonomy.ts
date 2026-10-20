@@ -169,6 +169,35 @@ export const VALID_DOMAINS: ReadonlySet<FeatureDomain> = new Set([
   'phenomenon',
 ]);
 
+export const VALID_RELATIONSHIP_TYPES: ReadonlySet<FeatureRelationshipType> = new Set([
+  'embedded-in',
+  'attached-to',
+  'rooted-in',
+  'supported-by',
+  'sheltered-by',
+  'inside',
+  'near',
+  'associated-with',
+  'derived-from',
+  'feeds-from',
+  'grows-on',
+  'surrounds',
+  'connects-to',
+  'adjacent_to',
+  'supports',
+  'rooted_on',
+]);
+
+export const PROHIBITED_CYCLE_RELATIONSHIPS: ReadonlySet<FeatureRelationshipType> = new Set([
+  'supported-by',
+  'embedded-in',
+  'sheltered-by',
+  'inside',
+  'derived-from',
+  'rooted-in',
+  'rooted_on',
+]);
+
 export const VALID_KINDS_BY_DOMAIN: Record<FeatureDomain, ReadonlySet<FeatureKind>> = {
   geology: new Set<FeatureKind>([
     'formation',

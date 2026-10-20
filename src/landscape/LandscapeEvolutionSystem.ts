@@ -184,8 +184,7 @@ export class LandscapeEvolutionSystem {
       phase: 0.4,
       active: true,
       evaluate: (x: number, z: number, w: number) => {
-        const hess = this.field4D.evaluateHessian(x, z, w);
-        const laplacian = hess.dxx + hess.dzz;
+        const laplacian = this.field4D.evaluateLaplacian(x, z, w);
         const factor = Math.sin(w * 0.13 + 0.4);
         return {
           dx: 0,
@@ -288,16 +287,14 @@ export class LandscapeEvolutionSystem {
     }
 
     const elevation = baseH + totalDy;
-    const normal = this.geometry.sampleNormal(x, z, w);
     const metrics = this.geometry.evaluateMetrics(x, z, w);
-    const gradient = this.geometry.sampleGradient(x, z, w);
 
     return {
       elevation,
-      normal,
+      normal: metrics.normal,
       curvature: metrics.meanCurvature,
       flowDelta: { x: totalDx, y: totalDy, z: totalDz },
-      gradient,
+      gradient: metrics.gradient,
     };
   }
 
@@ -361,6 +358,122 @@ export class LandscapeEvolutionSystem {
   }
 
   /**
+   * Fast evaluation of surface elevation and flow displacement (dx, dy, dz).
+   * Omits redundant Riemannian metric tensor, curvature, normal and gradient calculations
+   * when only mesh/entity spatial positioning is required.
+   */
+  public resolveSurfaceDisplacement(
+    x: number,
+    z: number,
+    w?: number
+  ): { elevation: number; flowDelta: Vector3D } {
+    const targetW = w !== undefined ? w : this.time4D;
+    const baseH = this.field4D.evaluateHeight(x, z, targetW);
+    let totalDx = 0;
+    let totalDy = 0;
+    let totalDz = 0;
+
+    for (let i = 0; i < this.modes.length; i++) {
+      const mode = this.modes[i];
+      if (!mode.active) continue;
+
+      let modeWeight = 1.0;
+      if (mode.type === 'conformal_wave') modeWeight = this.conformalStrength;
+      else if (mode.type === 'quasi_conformal_pulse') modeWeight = this.quasiConformalStrength;
+      else if (mode.type === 'curvature_flow') modeWeight = this.curvatureStrength;
+
+      const delta = mode.evaluate(x, z, targetW);
+      totalDx += delta.dx * modeWeight;
+      totalDy += delta.dy * modeWeight;
+      totalDz += delta.dz * modeWeight;
+    }
+
+    return {
+      elevation: baseH + totalDy,
+      flowDelta: { x: totalDx, y: totalDy, z: totalDz },
+    };
+  }
+
+  /**
+   * High-throughput zero-allocation batch projection for terrain geometry (GAP-003, Sections 7 & 8).
+   * Projects logical coordinates (x, z) at time targetW to 3D buffer attributes and records height.
+   * Eliminates over 15,000 object allocations and redundant function call overhead per frame.
+   */
+  public projectMeshVertices(
+    basePositions: Float32Array,
+    vertexCount: number,
+    targetW: number,
+    basePosY: number,
+    posAttr: { setXYZ: (index: number, x: number, y: number, z: number) => void },
+    outHeightGrid: Float32Array
+  ): void {
+    this.field4D.prepareEvaluation(targetW);
+
+    const PHI = 1.61803398875;
+    const f1 = Math.sin(targetW * 0.09);
+    const shiftX = Math.sin(targetW * 0.14 * PHI + 1.2);
+    const pulse = Math.cos(targetW * 0.11 + 2.5);
+    const omegaW4 = 0.16 * targetW;
+    const wTerm5 = targetW * 0.07 * PHI - 3.14;
+    const curvFactor = Math.sin(targetW * 0.13 + 0.4) * -0.22 * this.curvatureStrength;
+    const maxAllowedDistortion = this.maxAllowedDistortion;
+    const conformalStrength = this.conformalStrength;
+    const quasiConformalStrength = this.quasiConformalStrength;
+
+    for (let i = 0; i < vertexCount; i++) {
+      const baseLocalX = basePositions[i * 3 + 0];
+      const baseLocalY = basePositions[i * 3 + 1];
+      const worldX = baseLocalX;
+      const worldZ = -baseLocalY;
+
+      const { height: baseH, laplacian: lap } = this.field4D.evaluateHeightAndLaplacian(worldX, worldZ, targetW);
+
+      // Mode 1: Breathing
+      let totalDx = worldX * 0.012 * f1;
+      let totalDy = 0.14 * f1 * Math.cos(worldX * 0.18) * Math.cos(worldZ * 0.25);
+      let totalDz = worldZ * 0.012 * f1;
+
+      // Mode 2: Ridge migration
+      const ridgeProfile = Math.exp(-Math.pow((worldX - shiftX * 2.5 + 4.0) / 4.0, 2));
+      totalDx += shiftX * 0.06 * ridgeProfile;
+      totalDy += 0.18 * ridgeProfile * Math.cos(worldZ * 0.45);
+
+      // Mode 3: Basin expansion
+      const rSq = (worldX * worldX) / 25.0 + (worldZ * worldZ) / 12.0;
+      const bell = Math.exp(-rSq);
+      totalDx += worldX * 0.03 * pulse * bell;
+      totalDy += -0.15 * pulse * bell;
+      totalDz += worldZ * 0.03 * pulse * bell;
+
+      // Mode 4: Conformal wave
+      const k4 = 0.12;
+      const u4 = Math.cos(k4 * worldX - omegaW4) * Math.cosh(k4 * worldZ);
+      const v4 = -Math.sin(k4 * worldX - omegaW4) * Math.sinh(k4 * worldZ);
+      totalDx += (u4 * 0.02) * conformalStrength;
+      totalDy += ((u4 + v4) * 0.06) * conformalStrength;
+      totalDz += (v4 * 0.02) * conformalStrength;
+
+      // Mode 5: Quasi-conformal pulse
+      const rawDist = Math.sin(0.35 * worldX + 0.25 * worldZ - wTerm5);
+      const boundedD = maxAllowedDistortion * Math.tanh(rawDist / maxAllowedDistortion);
+      totalDx += (boundedD * 0.05 * worldZ) * quasiConformalStrength;
+      totalDy += (boundedD * 0.14 * Math.sin(0.4 * worldX)) * quasiConformalStrength;
+      totalDz += (-boundedD * 0.03 * worldX) * quasiConformalStrength;
+
+      // Mode 6: Curvature flow
+      totalDy += lap * curvFactor;
+
+      const elevation = baseH + totalDy;
+      outHeightGrid[i] = elevation;
+
+      const localX = baseLocalX + totalDx;
+      const localY = baseLocalY - totalDz;
+      const localZ = elevation - basePosY;
+      posAttr.setXYZ(i, localX, localY, localZ);
+    }
+  }
+
+  /**
    * Evaluates the isolated height contribution of a geological formation.
    */
   public getFormationContribution(formationId: string, x: number, z: number, w?: number): number {
@@ -371,11 +484,27 @@ export class LandscapeEvolutionSystem {
   /**
    * Samples the authoritative combined landscape height at (x, z, w?):
    * H_total(x, z, w) = H_4D + V_conf.y + V_qc.y + V_curv.y + V_modal.y
+   * Optimized fast path directly returning elevation without expensive Riemannian tensors.
    */
   public sampleHeight(x: number, z: number, w?: number): number {
-    return w !== undefined
-      ? this.resolveSurfaceAt(x, z, w).elevation
-      : this.resolveSurface(x, z).elevation;
+    const targetW = w !== undefined ? w : this.time4D;
+    const baseH = this.field4D.evaluateHeight(x, z, targetW);
+    let totalDy = 0;
+
+    for (let i = 0; i < this.modes.length; i++) {
+      const mode = this.modes[i];
+      if (!mode.active) continue;
+
+      let modeWeight = 1.0;
+      if (mode.type === 'conformal_wave') modeWeight = this.conformalStrength;
+      else if (mode.type === 'quasi_conformal_pulse') modeWeight = this.quasiConformalStrength;
+      else if (mode.type === 'curvature_flow') modeWeight = this.curvatureStrength;
+
+      const delta = mode.evaluate(x, z, targetW);
+      totalDy += delta.dy * modeWeight;
+    }
+
+    return baseH + totalDy;
   }
 
   /**

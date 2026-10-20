@@ -519,6 +519,7 @@ export class BoidSimulation4D {
     let sumX = 0, sumY = 0, sumZ = 0;
     let visibleCount = 0;
     let totalKinetic = 0;
+    const nowSec = performance.now() * 0.001;
 
     const boidCount = this.boids.length;
     const neighborDistSq = this.neighborRadius * this.neighborRadius;
@@ -818,33 +819,59 @@ export class BoidSimulation4D {
       const margin = isMacro ? 3.4 : 2.0;
       const bWeight = isMacro ? 5.5 : this.boundaryWeight;
 
-      if (b.x < this.bounds.minX + margin) ax += Math.pow((this.bounds.minX + margin - b.x) / margin, 2) * bWeight;
-      if (b.x > this.bounds.maxX - margin) ax -= Math.pow((b.x - (this.bounds.maxX - margin)) / margin, 2) * bWeight;
+      if (b.x < this.bounds.minX + margin) {
+        const u = (this.bounds.minX + margin - b.x) / margin;
+        ax += u * u * bWeight;
+      }
+      if (b.x > this.bounds.maxX - margin) {
+        const u = (b.x - (this.bounds.maxX - margin)) / margin;
+        ax -= u * u * bWeight;
+      }
 
-      if (b.y < this.bounds.minY + margin + 0.8) ay += Math.pow((this.bounds.minY + margin + 0.8 - b.y) / margin, 2) * (bWeight * 1.3);
-      if (b.y > this.bounds.maxY - margin - 0.4) ay -= Math.pow((b.y - (this.bounds.maxY - margin - 0.4)) / margin, 2) * (bWeight * 1.5);
+      if (b.y < this.bounds.minY + margin + 0.8) {
+        const u = (this.bounds.minY + margin + 0.8 - b.y) / margin;
+        ay += u * u * (bWeight * 1.3);
+      }
+      if (b.y > this.bounds.maxY - margin - 0.4) {
+        const u = (b.y - (this.bounds.maxY - margin - 0.4)) / margin;
+        ay -= u * u * (bWeight * 1.5);
+      }
 
-      if (b.z < this.bounds.minZ + margin) az += Math.pow((this.bounds.minZ + margin - b.z) / margin, 2) * bWeight;
-      if (b.z > this.bounds.maxZ - margin) az -= Math.pow((b.z - (this.bounds.maxZ - margin)) / margin, 2) * bWeight;
+      if (b.z < this.bounds.minZ + margin) {
+        const u = (this.bounds.minZ + margin - b.z) / margin;
+        az += u * u * bWeight;
+      }
+      if (b.z > this.bounds.maxZ - margin) {
+        const u = (b.z - (this.bounds.maxZ - margin)) / margin;
+        az -= u * u * bWeight;
+      }
 
       // Rock & Solid Reef Obstacle Avoidance (Anticipatory Horizon, Smooth Contour Steering & Outward Repulsion)
+      const lookaheadDist = isMacro ? 3.0 : 1.8;
+      const currentSpeed = Math.sqrt(b.vx * b.vx + b.vy * b.vy + b.vz * b.vz) || 0.01;
+      const headingX = b.vx / currentSpeed;
+      const headingY = b.vy / currentSpeed;
+      const headingZ = b.vz / currentSpeed;
+      const aheadX = b.x + headingX * lookaheadDist;
+      const aheadY = b.y + headingY * lookaheadDist;
+      const aheadZ = b.z + headingZ * lookaheadDist;
+
       for (let o = 0; o < this.obstacles.length; o++) {
         const obs = this.obstacles[o];
+        const maxReach = Math.max(obs.rx, obs.ry, obs.rz) * 1.65 + lookaheadDist;
+        if (
+          Math.abs(b.x - obs.x) > maxReach ||
+          Math.abs(b.y - obs.y) > maxReach ||
+          Math.abs(b.z - obs.z) > maxReach
+        ) {
+          continue;
+        }
+
         const nx = (b.x - obs.x) / obs.rx;
         const ny = (b.y - obs.y) / obs.ry;
         const nz = (b.z - obs.z) / obs.rz;
         const distSq = nx * nx + ny * ny + nz * nz;
         const dist = Math.sqrt(Math.max(0.0001, distSq));
-
-        // Predictive Lookahead along heading vector (1.2 - 2.5 seconds ahead)
-        const currentSpeed = Math.sqrt(b.vx * b.vx + b.vy * b.vy + b.vz * b.vz) || 0.01;
-        const headingX = b.vx / currentSpeed;
-        const headingY = b.vy / currentSpeed;
-        const headingZ = b.vz / currentSpeed;
-        const lookaheadDist = isMacro ? 3.0 : 1.8;
-        const aheadX = b.x + headingX * lookaheadDist;
-        const aheadY = b.y + headingY * lookaheadDist;
-        const aheadZ = b.z + headingZ * lookaheadDist;
 
         const aheadNx = (aheadX - obs.x) / obs.rx;
         const aheadNy = (aheadY - obs.y) / obs.ry;
@@ -1000,7 +1027,7 @@ export class BoidSimulation4D {
       b.vw += aw * clampedDt;
 
       b.vw *= 0.98;
-      b.vw += Math.sin(b.x * 0.2 + b.z * 0.2 + performance.now() * 0.001) * 0.25 * clampedDt;
+      b.vw += Math.sin(b.x * 0.2 + b.z * 0.2 + nowSec) * 0.25 * clampedDt;
 
       // Speed clamping
       const newSpeed = Math.sqrt(b.vx * b.vx + b.vy * b.vy + b.vz * b.vz);
@@ -1045,6 +1072,14 @@ export class BoidSimulation4D {
 
         for (let o = 0; o < this.obstacles.length; o++) {
           const obs = this.obstacles[o];
+          if (
+            Math.abs(b.x - obs.x) > obs.rx ||
+            Math.abs(b.y - obs.y) > obs.ry ||
+            Math.abs(b.z - obs.z) > obs.rz
+          ) {
+            continue;
+          }
+
           const nx = (b.x - obs.x) / obs.rx;
           const ny = (b.y - obs.y) / obs.ry;
           const nz = (b.z - obs.z) / obs.rz;
@@ -1127,6 +1162,7 @@ export class BoidSimulation4D {
     const meanPhase = Math.atan2(meanSin, meanCos);
     this.kuramotoSync = orderR;
     const K = this.kuramotoEnabled ? this.kuramotoCoupling : 0;
+    const nowSec = performance.now() * 0.001;
 
     for (let i = 0; i < fireflyCount; i++) {
       const fb = this.fireflies[i];
@@ -1210,7 +1246,7 @@ export class BoidSimulation4D {
       az += (Math.random() - 0.5) * 1.2;
 
       // 3. Gentle Convective Upwelling Current & Environmental Flow Drift (Task 006 Priority 4)
-      ay += Math.sin(fb.x * 0.35 + performance.now() * 0.001) * 0.3;
+      ay += Math.sin(fb.x * 0.35 + nowSec) * 0.3;
       if (flowVector) {
         ax += flowVector.x * 1.2;
         ay += flowVector.y * 1.2;

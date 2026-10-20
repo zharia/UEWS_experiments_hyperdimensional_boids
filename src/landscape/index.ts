@@ -15,5 +15,7 @@ export * from './LandscapeGeometry';
 export * from './LandscapeTopology';
 export * from './LandscapeFeature';
 export * from './LandscapeFeatureRegistry';
+export * from './AuthoritativeEnvironmentalSampler';
+export * from './dynamicFields';
 export * from './LandscapeEvolutionSystem';
 export * from './LandscapeProjection';

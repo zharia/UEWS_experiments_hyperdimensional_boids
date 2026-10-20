@@ -50,6 +50,7 @@ export interface LandscapeFeatureState {
   material?: MaterialDescriptor;
   relationships?: FeatureRelationship[];
   parentId?: string;
+  clusterId?: string;
   environmentalSuitability?: number;
   position4D: Vector4D;
   scale4D: Vector4D;

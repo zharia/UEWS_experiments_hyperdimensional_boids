@@ -3,8 +3,14 @@
  * FeatureRelationshipGraph: Directed semantic relationship graph for 4D environmental features.
  */
 
-import { FeatureRelationshipType } from './taxonomy';
+import { FeatureRelationshipType, PROHIBITED_CYCLE_RELATIONSHIPS, VALID_RELATIONSHIP_TYPES } from './taxonomy';
 import { FeatureRelationship } from './environmentalTypes';
+
+export interface GraphValidationResult {
+  isValid: boolean;
+  errors: string[];
+  warnings: string[];
+}
 
 export class FeatureRelationshipGraph {
   private outgoing: Map<string, FeatureRelationship[]> = new Map();
@@ -151,5 +157,57 @@ export class FeatureRelationshipGraph {
       }
     }
     return false;
+  }
+
+  /**
+   * Performs comprehensive graph validation (Section 16):
+   * - dangling references
+   * - duplicate relationships
+   * - invalid relationship types
+   * - prohibited cycles in structural / hierarchical relationships
+   */
+  public validateGraph(registeredIds: Set<string>): GraphValidationResult {
+    const errors: string[] = [];
+    const warnings: string[] = [];
+    const seenEdges = new Set<string>();
+
+    for (const [sourceId, list] of this.outgoing.entries()) {
+      if (!registeredIds.has(sourceId)) {
+        errors.push(`Relationship source '${sourceId}' is not a registered entity.`);
+      }
+
+      for (const rel of list) {
+        // Validate relationship type
+        if (!VALID_RELATIONSHIP_TYPES.has(rel.type)) {
+          errors.push(`Invalid relationship type '${rel.type}' from '${rel.sourceId}' to '${rel.targetId}'.`);
+        }
+
+        // Validate target existence
+        if (rel.targetId !== 'TERRAIN' && !registeredIds.has(rel.targetId)) {
+          errors.push(`Dangling relationship target '${rel.targetId}' referenced by source '${rel.sourceId}' (${rel.type}).`);
+        }
+
+        // Detect duplicate relationships
+        const edgeKey = `${rel.sourceId}-->${rel.targetId}:${rel.type}`;
+        if (seenEdges.has(edgeKey)) {
+          errors.push(`Duplicate relationship detected: '${edgeKey}'.`);
+        } else {
+          seenEdges.add(edgeKey);
+        }
+      }
+    }
+
+    // Check prohibited cycles in structural / hierarchical relations
+    for (const prohibitedType of PROHIBITED_CYCLE_RELATIONSHIPS) {
+      if (this.hasCycle(prohibitedType)) {
+        errors.push(`Prohibited cycle detected in structural relationship type '${prohibitedType}'.`);
+      }
+    }
+
+    return {
+      isValid: errors.length === 0,
+      errors,
+      warnings,
+    };
   }
 }

@@ -4,14 +4,16 @@
  */
 
 import { ILandscapeFeature } from '../LandscapeFeature';
-import { EnvironmentalConditions } from '../environmentalTypes';
+import { EnvironmentalConditions, EnvironmentalSampler, SpatialCluster } from '../environmentalTypes';
 import { SurfaceResolution } from '../types';
 
 export interface GenerationContext {
   seed: number;
   w?: number;
+  sampler?: EnvironmentalSampler;
   sampleSurface?: (x: number, z: number, w?: number) => SurfaceResolution;
   sampleConditions?: (x: number, z: number) => EnvironmentalConditions;
+  registerCluster?: (cluster: SpatialCluster) => void;
   existingFeatureIds?: Set<string>;
   bounds?: { minX: number; maxX: number; minZ: number; maxZ: number };
 }

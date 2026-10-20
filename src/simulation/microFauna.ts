@@ -61,7 +61,7 @@ export class MicroFaunaSimulation {
     for (let i = 0; i < this.config.crabs; i++) {
       const x = -10 + (i * 5.2) + (Math.random() - 0.5) * 2;
       const z = -3.5 + Math.random() * 7;
-      const y = getSandBedHeight(x, z) + 0.20;
+      const y = getSandBedHeight(x, z) + 0.25;
 
       this.entities.push({
         id: `crab_${i}_${Date.now()}`,
@@ -381,13 +381,20 @@ export class MicroFaunaSimulation {
     const slopeX = (hR - hL) / (2 * delta);
     const slopeZ = (hF - hB) / (2 * delta);
 
-    // Height offset: the articulated walking leg tips reach ~0.08 below the crab center origin.
-    // Setting crab.y to sandH + 0.20 gives proper ground clearance so leg tips rest on the substrate.
-    crab.y = sandH + 0.20;
-
-    // Align crab orientation to the substrate slope
+    // Sample terrain across the crab leg span to ensure legs never clip into sloped sand dunes
+    const legSpan = 0.95 * (crab.sizeScale ?? 1.0);
     const cosY = Math.cos(crab.rotationY);
     const sinY = Math.sin(crab.rotationY);
+    const sandRight = getSandBedHeight(crab.x + cosY * legSpan, crab.z - sinY * legSpan);
+    const sandLeft = getSandBedHeight(crab.x - cosY * legSpan, crab.z + sinY * legSpan);
+    const sandFront = getSandBedHeight(crab.x + sinY * (legSpan * 0.6), crab.z + cosY * (legSpan * 0.6));
+    const sandBack = getSandBedHeight(crab.x - sinY * (legSpan * 0.6), crab.z - cosY * (legSpan * 0.6));
+    const highestSubstrate = Math.max(sandH, sandRight, sandLeft, sandFront, sandBack);
+
+    // Height offset: keep body sufficiently elevated above local peaks so all leg segments remain visible
+    crab.y = Math.max(sandH + 0.25, highestSubstrate + 0.16);
+
+    // Align crab orientation to the substrate slope
     const localSlopeZ = slopeX * sinY + slopeZ * cosY;
     const localSlopeX = slopeX * cosY - slopeZ * sinY;
 
