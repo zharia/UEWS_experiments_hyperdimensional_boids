@@ -45,6 +45,7 @@ export class MicroFaunaSimulation {
 
   // Callbacks for visual micro-effects (bubbles, particles)
   public onSpawnBubble?: (x: number, y: number, z: number, count?: number) => void;
+  public surfaceHeightResolver?: (x: number, z: number, baseSandY: number) => number;
 
   private lastGrazeTime: Map<string, number> = new Map();
 
@@ -52,6 +53,11 @@ export class MicroFaunaSimulation {
     this.boidSim = boidSim;
     this.floraSim = floraSim;
     this.initPopulation();
+  }
+
+  private sampleTerrainY(x: number, z: number): number {
+    const sandY = getSandBedHeight(x, z);
+    return this.surfaceHeightResolver ? this.surfaceHeightResolver(x, z, sandY) : sandY;
   }
 
   public initPopulation() {
@@ -370,25 +376,25 @@ export class MicroFaunaSimulation {
     crab.x = Math.max(-12.5, Math.min(12.5, crab.x + crab.vx * dt));
     crab.z = Math.max(-4.8, Math.min(4.8, crab.z + crab.vz * dt));
 
-    const sandH = getSandBedHeight(crab.x, crab.z);
-    // Measure local sand gradient across crab width (delta = 0.35)
+    const sandH = this.sampleTerrainY(crab.x, crab.z);
+    // Measure local terrain gradient across crab width (delta = 0.35)
     const delta = 0.35;
-    const hR = getSandBedHeight(crab.x + delta, crab.z);
-    const hL = getSandBedHeight(crab.x - delta, crab.z);
-    const hF = getSandBedHeight(crab.x, crab.z + delta);
-    const hB = getSandBedHeight(crab.x, crab.z - delta);
+    const hR = this.sampleTerrainY(crab.x + delta, crab.z);
+    const hL = this.sampleTerrainY(crab.x - delta, crab.z);
+    const hF = this.sampleTerrainY(crab.x, crab.z + delta);
+    const hB = this.sampleTerrainY(crab.x, crab.z - delta);
 
     const slopeX = (hR - hL) / (2 * delta);
     const slopeZ = (hF - hB) / (2 * delta);
 
-    // Sample terrain across the crab leg span to ensure legs never clip into sloped sand dunes
+    // Sample terrain across the crab leg span to ensure legs never clip into sloped dunes or basalt steps
     const legSpan = 0.95 * (crab.sizeScale ?? 1.0);
     const cosY = Math.cos(crab.rotationY);
     const sinY = Math.sin(crab.rotationY);
-    const sandRight = getSandBedHeight(crab.x + cosY * legSpan, crab.z - sinY * legSpan);
-    const sandLeft = getSandBedHeight(crab.x - cosY * legSpan, crab.z + sinY * legSpan);
-    const sandFront = getSandBedHeight(crab.x + sinY * (legSpan * 0.6), crab.z + cosY * (legSpan * 0.6));
-    const sandBack = getSandBedHeight(crab.x - sinY * (legSpan * 0.6), crab.z - cosY * (legSpan * 0.6));
+    const sandRight = this.sampleTerrainY(crab.x + cosY * legSpan, crab.z - sinY * legSpan);
+    const sandLeft = this.sampleTerrainY(crab.x - cosY * legSpan, crab.z + sinY * legSpan);
+    const sandFront = this.sampleTerrainY(crab.x + sinY * (legSpan * 0.6), crab.z + cosY * (legSpan * 0.6));
+    const sandBack = this.sampleTerrainY(crab.x - sinY * (legSpan * 0.6), crab.z - cosY * (legSpan * 0.6));
     const highestSubstrate = Math.max(sandH, sandRight, sandLeft, sandFront, sandBack);
 
     // Height offset: keep body sufficiently elevated above local peaks so all leg segments remain visible
@@ -516,7 +522,7 @@ export class MicroFaunaSimulation {
 
       snail.x = Math.max(-12.0, Math.min(12.0, snail.x));
       snail.z = Math.max(-4.5, Math.min(4.5, snail.z));
-      const targetY = getSandBedHeight(snail.x, snail.z) + 0.04;
+      const targetY = this.sampleTerrainY(snail.x, snail.z) + 0.04;
       snail.y += (targetY - snail.y) * Math.min(1.0, dt * 6.0); // Smooth vertical adherence
       snail.pitch = 0;
       snail.roll = 0;

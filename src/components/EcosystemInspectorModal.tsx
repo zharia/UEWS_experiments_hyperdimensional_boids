@@ -44,6 +44,7 @@ import { EcologySimulation } from '../simulation/EcologySimulation';
 import { EcologicalAgent } from '../agents/agent/EcologicalAgent';
 import { EcologicalPhaseType } from '../phases/phase/EcologicalPhase';
 import { generateMorphologicalSignature } from '../morphology/MorphologicalSignature';
+import { SPECIES_CONFIGS } from '../simulation/species';
 
 interface EcosystemInspectorModalProps {
   isOpen: boolean;
@@ -772,27 +773,31 @@ export const EcosystemInspectorModal: React.FC<EcosystemInspectorModalProps> = (
                     </div>
                   </div>
 
-                  {/* Morphological Signature & Posture Expression (Task 005) */}
+                  {/* Morphological Signature & Posture Expression (Task 005 + Option 3) */}
                   {(() => {
-                    const morphSig = generateMorphologicalSignature(selectedAgent.id, 0);
+                    const resolvedSpeciesIdx = Math.max(
+                      0,
+                      SPECIES_CONFIGS.findIndex((s) => s.name === selectedAgent.species)
+                    );
+                    const morphSig = generateMorphologicalSignature(selectedAgent.id, resolvedSpeciesIdx);
                     return (
                       <div className="p-5 rounded-xl bg-slate-950/70 border border-slate-800">
                         <div className="flex items-center justify-between mb-3">
                           <div className="flex items-center gap-2">
                             <Layers className="w-4 h-4 text-teal-400" />
                             <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
-                              Morphological Identity & Posture Signature (Task 005)
+                              Evo-Devo Morphological Identity & Bauplan
                             </h4>
                           </div>
                           <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-teal-950/80 border border-teal-800 text-teal-300">
-                            Aspect: {morphSig.aspect}x
+                            {morphSig.bauplanName}
                           </span>
                         </div>
 
                         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-3 text-xs font-mono">
                           <div className="p-2.5 rounded bg-slate-900 border border-slate-800">
-                            <span className="text-[10px] text-slate-400 block">Body Depth</span>
-                            <span className="font-semibold text-white">{morphSig.bodyDepth}x</span>
+                            <span className="text-[10px] text-slate-400 block">Aspect / Depth</span>
+                            <span className="font-semibold text-white">{morphSig.aspect}x / {morphSig.bodyDepth}x</span>
                           </div>
                           <div className="p-2.5 rounded bg-slate-900 border border-slate-800">
                             <span className="text-[10px] text-slate-400 block">Anterior Taper</span>
@@ -803,27 +808,25 @@ export const EcosystemInspectorModal: React.FC<EcosystemInspectorModalProps> = (
                             <span className="font-semibold text-teal-300">{morphSig.flexibility}x</span>
                           </div>
                           <div className="p-2.5 rounded bg-slate-900 border border-slate-800">
-                            <span className="text-[10px] text-slate-400 block">Asymmetry Bias</span>
-                            <span className={`font-semibold ${morphSig.asymmetryBias >= 0 ? 'text-sky-300' : 'text-purple-300'}`}>
-                              {morphSig.asymmetryBias >= 0 ? `+${morphSig.asymmetryBias}` : morphSig.asymmetryBias}
-                            </span>
+                            <span className="text-[10px] text-slate-400 block">Hydro Drag Cd</span>
+                            <span className="font-semibold text-amber-300">{morphSig.dragCoefficient} (Glide {morphSig.glideEfficiency}x)</span>
                           </div>
                         </div>
 
                         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs font-mono">
                           <div className="p-2 rounded bg-slate-900 border border-slate-800">
-                            <span className="text-[10px] text-slate-400 block">Mass Distribution</span>
+                            <span className="text-[10px] text-slate-400 block">Lighthill Gait</span>
+                            <span className="text-emerald-300">{morphSig.gaitName}</span>
+                          </div>
+                          <div className="p-2 rounded bg-slate-900 border border-slate-800">
+                            <span className="text-[10px] text-slate-400 block">Turing Eidonomy</span>
+                            <span className="text-purple-300">{morphSig.eidonomyName}</span>
+                          </div>
+                          <div className="p-2 rounded bg-slate-900 border border-slate-800">
+                            <span className="text-[10px] text-slate-400 block">Mass / Asymmetry</span>
                             <span className="text-slate-300">
-                              {morphSig.massDistribution > 0 ? `Anterior (+${morphSig.massDistribution})` : `Posterior (${morphSig.massDistribution})`}
+                              {morphSig.massDistribution > 0 ? `+${morphSig.massDistribution}` : morphSig.massDistribution} / {morphSig.asymmetryBias >= 0 ? `+${morphSig.asymmetryBias}` : morphSig.asymmetryBias}
                             </span>
-                          </div>
-                          <div className="p-2 rounded bg-slate-900 border border-slate-800">
-                            <span className="text-[10px] text-slate-400 block">Posterior Locomotion</span>
-                            <span className="text-slate-300">{morphSig.posteriorExpression}x hydro-wave</span>
-                          </div>
-                          <div className="p-2 rounded bg-slate-900 border border-slate-800">
-                            <span className="text-[10px] text-slate-400 block">Surface Complexity</span>
-                            <span className="text-slate-300">{morphSig.surfaceComplexity} ripple</span>
                           </div>
                         </div>
                       </div>

@@ -69,19 +69,19 @@ export class LandscapeEvolutionSystem {
    * Initializes the low-dimensional geometric deformation modes.
    */
   private initializeDeformationModes(): void {
-    const PHI = 1.61803398875;
+    const W_STEP = (Math.PI * 2.0) / 100.0;
 
-    // 1. Global Breathing Mode: isotropic slow volume expansion/contraction
+    // 1. Global Breathing Mode: isotropic slow volume expansion/contraction (1 cycle / 100 Tau)
     this.modes.push({
       id: 'MODE_BREATHING',
       type: 'breathing',
       name: 'Global Benthic Breathing',
       amplitude: 0.14,
-      frequencyW: 0.09,
+      frequencyW: 1 * W_STEP,
       phase: 0.0,
       active: true,
       evaluate: (x: number, z: number, w: number) => {
-        const factor = Math.sin(w * 0.09);
+        const factor = Math.sin(w * W_STEP);
         return {
           dx: x * 0.012 * factor,
           dy: 0.14 * factor * Math.cos(x * 0.18) * Math.cos(z * 0.25),
@@ -90,17 +90,17 @@ export class LandscapeEvolutionSystem {
       },
     });
 
-    // 2. Ridge Migration Mode: lateral drift of dune crests across the seabed
+    // 2. Ridge Migration Mode: lateral drift of dune crests across the seabed (4 cycles / 100 Tau)
     this.modes.push({
       id: 'MODE_RIDGE_MIGRATION',
       type: 'ridge_migration',
       name: 'Migratory Dune Ridge Drift',
       amplitude: 0.18,
-      frequencyW: 0.14 * PHI,
+      frequencyW: 4 * W_STEP,
       phase: 1.2,
       active: true,
       evaluate: (x: number, z: number, w: number) => {
-        const shiftX = Math.sin(w * 0.14 * PHI + 1.2);
+        const shiftX = Math.sin(w * (4 * W_STEP) + 1.2);
         const ridgeProfile = Math.exp(-Math.pow((x - shiftX * 2.5 + 4.0) / 4.0, 2));
         return {
           dx: shiftX * 0.06 * ridgeProfile,
@@ -110,17 +110,17 @@ export class LandscapeEvolutionSystem {
       },
     });
 
-    // 3. Basin Expansion Mode: hollow contraction and expansion
+    // 3. Basin Expansion Mode: hollow contraction and expansion (2 cycles / 100 Tau)
     this.modes.push({
       id: 'MODE_BASIN_EXPANSION',
       type: 'basin_expansion',
       name: 'Central Basin Harmonic Expansion',
       amplitude: 0.15,
-      frequencyW: 0.11,
+      frequencyW: 2 * W_STEP,
       phase: 2.5,
       active: true,
       evaluate: (x: number, z: number, w: number) => {
-        const pulse = Math.cos(w * 0.11 + 2.5);
+        const pulse = Math.cos(w * (2 * W_STEP) + 2.5);
         const rSq = (x * x) / 25.0 + (z * z) / 12.0;
         const bell = Math.exp(-rSq);
         return {
@@ -131,19 +131,19 @@ export class LandscapeEvolutionSystem {
       },
     });
 
-    // 4. Conformal Wave Mode: angle-preserving holomorphic potential flow
+    // 4. Conformal Wave Mode: angle-preserving holomorphic potential flow (3 cycles / 100 Tau)
     // Satisfies Cauchy-Riemann equations: u_x = v_z, u_z = -v_x
     this.modes.push({
       id: 'MODE_CONFORMAL_WAVE',
       type: 'conformal_wave',
       name: 'Angle-Preserving Conformal Wave',
       amplitude: 0.12,
-      frequencyW: 0.16,
+      frequencyW: 3 * W_STEP,
       phase: 0.8,
       active: true,
       evaluate: (x: number, z: number, w: number) => {
         const k = 0.12;
-        const omega = 0.16;
+        const omega = 3 * W_STEP;
         const u = Math.cos(k * x - omega * w) * Math.cosh(k * z);
         const v = -Math.sin(k * x - omega * w) * Math.sinh(k * z);
         return {
@@ -154,17 +154,17 @@ export class LandscapeEvolutionSystem {
       },
     });
 
-    // 5. Quasi-Conformal Pulse: bounded anisotropic shear stretching
+    // 5. Quasi-Conformal Pulse: bounded anisotropic shear stretching (2 cycles / 100 Tau)
     this.modes.push({
       id: 'MODE_QUASI_CONFORMAL_PULSE',
       type: 'quasi_conformal_pulse',
       name: 'Bounded Anisotropic Distortion Pulse',
       amplitude: 0.15,
-      frequencyW: 0.07 * PHI,
+      frequencyW: 2 * W_STEP,
       phase: 3.14,
       active: true,
       evaluate: (x: number, z: number, w: number) => {
-        const rawDistortion = Math.sin(0.35 * x + 0.25 * z - w * 0.07 * PHI + 3.14);
+        const rawDistortion = Math.sin(0.35 * x + 0.25 * z - w * (2 * W_STEP) + 3.14);
         const boundedD = this.maxAllowedDistortion * Math.tanh(rawDistortion / this.maxAllowedDistortion);
         return {
           dx: boundedD * 0.05 * z,
@@ -174,18 +174,18 @@ export class LandscapeEvolutionSystem {
       },
     });
 
-    // 6. Curvature Flow Mode: Laplacian diffusion / redistribution
+    // 6. Curvature Flow Mode: Laplacian diffusion / redistribution (2 cycles / 100 Tau)
     this.modes.push({
       id: 'MODE_CURVATURE_FLOW',
       type: 'curvature_flow',
       name: 'Curvature-Flow Smoothing & Sharpening',
       amplitude: 0.08,
-      frequencyW: 0.13,
+      frequencyW: 2 * W_STEP,
       phase: 0.4,
       active: true,
       evaluate: (x: number, z: number, w: number) => {
         const laplacian = this.field4D.evaluateLaplacian(x, z, w);
-        const factor = Math.sin(w * 0.13 + 0.4);
+        const factor = Math.sin(w * (2 * W_STEP) + 0.4);
         return {
           dx: 0,
           dy: -laplacian * 0.22 * factor,

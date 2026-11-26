@@ -212,4 +212,46 @@ describe('Boid Obstacle & Rock Avoidance', () => {
     expect(pellet.y).toBeGreaterThan(rock.y + rock.ry * 0.8);
     expect(pellet.vy).toBe(0);
   });
+
+  it('does not trap sinking food pellets in mid-water above rocks or brain corals', () => {
+    const sim = new BoidSimulation4D(0, 0, 0, 3333);
+    const brainLeft = sim.obstacles.find((o) => o.id === 'brain_coral_left')!;
+    const rockLeft = sim.obstacles.find((o) => o.id === 'rock_left_deep')!;
+
+    sim.foodPellets = [
+      {
+        id: 'food_midwater_reef',
+        x: brainLeft.x + 0.4,
+        y: -2.0,
+        z: brainLeft.z,
+        w: 50.0,
+        radius: 0.15,
+        nutrition: 1.0,
+        vx: 0,
+        vy: -0.6,
+        vz: 0,
+        createdAt: performance.now(),
+      },
+      {
+        id: 'food_midwater_rock',
+        x: rockLeft.x,
+        y: -2.0,
+        z: rockLeft.z,
+        w: 50.0,
+        radius: 0.15,
+        nutrition: 1.0,
+        vx: 0,
+        vy: -0.6,
+        vz: 0,
+        createdAt: performance.now(),
+      },
+    ];
+
+    for (let f = 0; f < 260; f++) {
+      sim.update(0.03);
+    }
+
+    expect(sim.foodPellets[0].y).toBeLessThan(-5.4);
+    expect(sim.foodPellets[1].y).toBeLessThan(-4.5);
+  });
 });

@@ -212,6 +212,121 @@ export class GeologyGenerator implements FeatureGenerator<ILandscapeFeature> {
       })
     );
 
+    // =========================================================================
+    // 3. DISTINCTIVE 4D GEOLOGICAL STRUCTURES (Volcano, Basalt, Brine, Crystal)
+    // =========================================================================
+
+    // Submarine Volcanic Caldera & Sulfide Cone
+    features.push(
+      new SemanticEnvironmentFeature({
+        id: 'VOLCANO_CALDERA_01',
+        name: 'Twilight Volcanic Caldera Cone',
+        domain: 'structure',
+        kind: 'pinnacle',
+        position4D: { x: 4.75, y: -6.1, z: -2.75, w: 46.0 },
+        scale4D: { x: 2.25, y: 3.15, z: 2.15, w: 38.0 },
+        wRange: [-40, 110],
+        baseEmbedding: 0.35,
+        morphology: {
+          archetype: 'pinnacle',
+          elongation: 1.05,
+          roughness: 0.85,
+          surfaceComplexity: 0.9,
+        },
+        spatialInfluence: {
+          radius: 2.8,
+          decay: 'gaussian',
+          affectsBoids: true,
+        },
+        relationships: [
+          { sourceId: 'VOLCANO_CALDERA_01', targetId: 'FORMATION_CENTRAL_TRENCH', type: 'adjacent_to' },
+        ],
+        parentId: 'ZONE_TRENCH_DEPTHS',
+      })
+    );
+
+    // Stepped Basalt Organ-Pipe Columns (West shelf terraced steps)
+    features.push(
+      new SemanticEnvironmentFeature({
+        id: 'BASALT_COLUMNS_WEST_01',
+        name: 'Western Stepped Basalt Columns',
+        domain: 'structure',
+        kind: 'pillar',
+        position4D: { x: -11.3, y: -5.9, z: -3.3, w: 25.0 },
+        scale4D: { x: 1.7, y: 2.2, z: 1.5, w: 45.0 },
+        wRange: [-50, 110],
+        baseEmbedding: 0.3,
+        morphology: {
+          archetype: 'pillar',
+          elongation: 1.15,
+          roughness: 0.4,
+          surfaceComplexity: 0.75,
+        },
+        spatialInfluence: {
+          radius: 2.2,
+          decay: 'gaussian',
+          affectsBoids: true,
+        },
+        relationships: [
+          { sourceId: 'BASALT_COLUMNS_WEST_01', targetId: 'FORMATION_WEST_SHELF', type: 'supported-by' },
+        ],
+        parentId: 'ZONE_WEST_SHELF',
+      })
+    );
+
+    // Hypersaline Trench Brine Pool
+    features.push(
+      new SemanticEnvironmentFeature({
+        id: 'BRINE_POOL_TRENCH_01',
+        name: 'Central Trench Hypersaline Brine Pool',
+        domain: 'geomorphology',
+        kind: 'basin',
+        position4D: { x: 0.6, y: -6.85, z: -4.1, w: 58.0 },
+        scale4D: { x: 1.6, y: 0.25, z: 1.1, w: 30.0 },
+        wRange: [-30, 110],
+        baseEmbedding: 0.05,
+        morphology: {
+          archetype: 'plate',
+          elongation: 1.45,
+          roughness: 0.1,
+          flattening: 0.1,
+        },
+        relationships: [
+          { sourceId: 'BRINE_POOL_TRENCH_01', targetId: 'FORMATION_CENTRAL_TRENCH', type: 'inside' },
+        ],
+        parentId: 'ZONE_TRENCH_DEPTHS',
+      })
+    );
+
+    // Abyssal Quartz & Amethyst Geode Rift
+    features.push(
+      new SemanticEnvironmentFeature({
+        id: 'CRYSTAL_RIFT_EAST_01',
+        name: 'Eastern Abyssal Quartz Geode Rift',
+        domain: 'structure',
+        kind: 'outcrop',
+        position4D: { x: 10.6, y: -5.9, z: -3.6, w: 76.0 },
+        scale4D: { x: 1.5, y: 2.1, z: 1.4, w: 35.0 },
+        wRange: [-20, 120],
+        baseEmbedding: 0.3,
+        morphology: {
+          archetype: 'outcrop',
+          elongation: 1.1,
+          roughness: 0.35,
+          surfaceComplexity: 0.92,
+        },
+        spatialInfluence: {
+          radius: 2.0,
+          decay: 'gaussian',
+          affectsBoids: true,
+        },
+        relationships: [
+          { sourceId: 'CRYSTAL_RIFT_EAST_01', targetId: 'FORMATION_EAST_BANK', type: 'supported-by' },
+        ],
+        parentId: 'ZONE_EAST_PLATEAU',
+      })
+    );
+
     return features;
   }
 }

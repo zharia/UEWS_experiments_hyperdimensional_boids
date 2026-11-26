@@ -11,7 +11,10 @@ export type PlantLeafType =
   | 1 // Kelp / Laminaria corrugated blade splat
   | 2 // Amazon Sword / Cryptocoryne broad lanceolate leaf with midrib
   | 3 // Coral polyp / tentacles disc splat
-  | 4; // Fleshy gorgonian verruca bud
+  | 4 // Fleshy gorgonian verruca bud
+  | 5 // Fenestrated lace leaf / Gorgonian anastomosing lattice
+  | 6 // Iridescent helical membrane sail / xenobotanical wing
+  | 7; // Bioluminescent fungal gill / siphon umbrella bell
 
 export interface SplatDescriptor {
   position: THREE.Vector3;
@@ -35,13 +38,22 @@ export interface PlantSplatSystemOptions {
   minY?: number;
   maxY?: number;
   swayStrength?: number;
+  // Procedural genome & shader DNA parameters (all optional for full backward compatibility)
+  bioluminescence?: number; // [0..1] nocturnal / abyssal glow intensity
+  iridescence?: number;     // [0..1] thin-film Fresnel hue shift
+  fenestration?: number;    // [0..1] lacy perforation intensity
+  serration?: number;       // [0..1] ruffled/toothed margin modulation
+  veinGlow?: number;        // [0..1] glowing vascular rib prominence
+  pulseSpeed?: number;      // [0.5..4.0] bioluminescent wave frequency
+  rootOrigin?: THREE.Vector3;
 }
 
 /**
  * Creates a high-performance Leaf / Polyp Splat System.
  * Splats use oriented quad geometry with analytical 3D normal curvature,
  * procedural micro-venation, smin petiole blending, hydrodynamic flutter,
- * coupled environmental water sway advection, and biological lifecycle states.
+ * coupled environmental water sway advection, thin-film iridescence,
+ * bioluminescent vascular glow, and biological lifecycle states.
  */
 export function createPlantSplatMesh(options: PlantSplatSystemOptions): {
   mesh: THREE.Mesh;
@@ -53,9 +65,29 @@ export function createPlantSplatMesh(options: PlantSplatSystemOptions): {
   const maxY = options.maxY ?? -1.0;
   const swayStrength = options.swayStrength ?? 0.35;
 
+  const senescentColor = options.senescentColor ?? new THREE.Color(0xb5782a); // golden-brown xanthophyll
+  const subsurfaceColor = options.subsurfaceColor ?? new THREE.Color(0xa3e635); // luminous chartreuse
+
+  const bioluminescence = options.bioluminescence ?? 0.12;
+  const iridescence = options.iridescence ?? 0.0;
+  const fenestration = options.fenestration ?? 0.0;
+  const serration = options.serration ?? 0.0;
+  const veinGlow = options.veinGlow ?? 0.15;
+  const pulseSpeed = options.pulseSpeed ?? 1.8;
+
   if (count === 0) {
     const emptyGeo = new THREE.BufferGeometry();
-    const emptyMat = new THREE.ShaderMaterial();
+    const emptyMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+        uGrowthScale: { value: 1.0 },
+        uWiltAmount: { value: 0.0 },
+        uChlorosis: { value: 0.0 },
+        uCircadianNight: { value: 0.0 },
+        uWaterFlow: { value: new THREE.Vector3(0, 0, 0) },
+        uWaterTurbulence: { value: 0.15 },
+      },
+    });
     return { mesh: new THREE.Mesh(emptyGeo, emptyMat), material: emptyMat };
   }
 
@@ -72,7 +104,7 @@ export function createPlantSplatMesh(options: PlantSplatSystemOptions): {
   const aParams = new Float32Array(vertexCount * 4); // [leafType, curl, phyllotaxisIndex, ageOffset]
   const indices = new Uint32Array(indexCount);
 
-  // Standard quad quad UV coords: [-1, 1] for x, [0, 1] for y (0 = petiole base, 1 = apical tip)
+  // Standard quad UV coords: [-1, 1] for x, [0, 1] for y (0 = petiole base, 1 = apical tip)
   const quadUVs = [
     [-1.0, 0.0],
     [1.0, 0.0],
@@ -86,9 +118,20 @@ export function createPlantSplatMesh(options: PlantSplatSystemOptions): {
     const iOffset = i * 6;
 
     // Build orthonormal frame: tangent = leaf direction, normal = leaf surface normal, bitangent = width axis
-    const tangent = s.direction.clone().normalize();
-    const normal = s.normal.clone().normalize();
-    const bitangent = new THREE.Vector3().crossVectors(normal, tangent).normalize();
+    const tangent = s.direction.clone();
+    if (tangent.lengthSq() < 1e-6) tangent.set(0, 1, 0);
+    tangent.normalize();
+
+    const normal = s.normal.clone();
+    if (normal.lengthSq() < 1e-6) normal.set(0, 1, 0);
+    normal.normalize();
+
+    const bitangent = new THREE.Vector3().crossVectors(normal, tangent);
+    if (bitangent.lengthSq() < 1e-6) {
+      const fallback = Math.abs(tangent.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0);
+      bitangent.crossVectors(fallback, tangent);
+    }
+    bitangent.normalize();
     // Re-orthogonalize normal
     normal.crossVectors(tangent, bitangent).normalize();
 
@@ -157,15 +200,13 @@ export function createPlantSplatMesh(options: PlantSplatSystemOptions): {
   geometry.setIndex(new THREE.BufferAttribute(indices, 1));
   geometry.computeBoundingSphere();
 
-  const senescentColor = options.senescentColor ?? new THREE.Color(0xb5782a); // golden-brown xanthophyll
-  const subsurfaceColor = options.subsurfaceColor ?? new THREE.Color(0xa3e635); // luminous chartreuse
-
   const material = new THREE.ShaderMaterial({
     uniforms: {
       uTime: { value: 0 },
       uGrowthScale: { value: 1.0 },   // 0.0 to 1.0 biological growth factor
       uWiltAmount: { value: 0.0 },     // 0.0 (turgid upright) to 1.0 (drooping under senescence)
       uChlorosis: { value: 0.0 },       // 0.0 (vibrant green) to 1.0 (yellowed senescent)
+      uCircadianNight: { value: 0.0 },  // 0.0 (day) to 1.0 (abyssal midnight)
       uHeightRange: { value: new THREE.Vector2(minY, maxY) },
       uSwayStrength: { value: swayStrength },
       uWaterFlow: { value: new THREE.Vector3(0, 0, 0) },
@@ -178,6 +219,17 @@ export function createPlantSplatMesh(options: PlantSplatSystemOptions): {
       uLightDir: { value: new THREE.Vector3(0.2, 1.0, 0.2).normalize() },
       uLightColor: { value: new THREE.Color(0xd6f4ff) },
       uAmbientColor: { value: new THREE.Color(0x13303d) },
+      uBioluminescence: { value: bioluminescence },
+      uIridescence: { value: iridescence },
+      uFenestration: { value: fenestration },
+      uSerration: { value: serration },
+      uVeinGlow: { value: veinGlow },
+      uPulseSpeed: { value: pulseSpeed },
+      uRootOrigin: {
+        value: options.rootOrigin
+          ? options.rootOrigin.clone()
+          : new THREE.Vector3(0, minY, 0),
+      },
     },
     side: THREE.DoubleSide,
     transparent: true,
@@ -197,6 +249,7 @@ export function createPlantSplatMesh(options: PlantSplatSystemOptions): {
       uniform float uSwayStrength;
       uniform vec3 uWaterFlow;
       uniform float uWaterTurbulence;
+      uniform vec3 uRootOrigin;
 
       varying vec2 vUv;
       varying vec3 vWorldPos;
@@ -217,14 +270,19 @@ export function createPlantSplatMesh(options: PlantSplatSystemOptions): {
         float phyllo = aParams.z;
         float ageOffset = aParams.w;
 
-        // Biological leaf growth curve: younger leaves near apical tips sprout later
-        float localGrowth = clamp((uGrowthScale - ageOffset * 0.3) / 0.7, 0.05, 1.0);
+        float growthT = clamp(uGrowthScale, 0.03, 1.05);
+        float scaleY = growthT;
+        float scaleXZ = growthT * (1.12 - 0.12 * clamp(growthT, 0.0, 1.0));
+
+        // Biological leaf growth curve: scale with host stem while apical buds emerge slightly later
+        float localGrowth = clamp(growthT * (1.06 - 0.30 * ageOffset * (1.0 - clamp(growthT, 0.0, 1.0))), 0.03, 1.05);
         vLeafMaturity = localGrowth;
 
-        // Build basis vectors
-        vec3 tangent = normalize(aTangent);
-        vec3 normal = normalize(aNormal);
+        // Build orthonormal basis vectors aligned with allometric growth scaling
+        vec3 tangent = normalize(vec3(aTangent.x * scaleXZ, aTangent.y * scaleY, aTangent.z * scaleXZ));
+        vec3 normal = normalize(vec3(aNormal.x / scaleXZ, aNormal.y / scaleY, aNormal.z / scaleXZ));
         vec3 bitangent = normalize(cross(normal, tangent));
+        normal = normalize(cross(tangent, bitangent));
 
         float qU = uv.x;
         float qV = uv.y; // 0 at base, 1 at tip
@@ -233,48 +291,54 @@ export function createPlantSplatMesh(options: PlantSplatSystemOptions): {
         float petioleWidth = smin(abs(qU), qV * 1.6, 0.25);
         float widthFactor = mix(petioleWidth, 1.0, smoothstep(0.0, 0.3, qV));
 
-        // Growth expansion
-        float leafWidth = aSize.x * localGrowth * (1.0 - smoothstep(0.85, 1.0, qV) * 0.6); // slight tip taper
+        // Tip tapering varies slightly for umbrella/fan splats vs tapered blades
+        float tipTaper = (leafType > 4.5 && leafType < 5.5) || leafType > 6.5 ? 0.25 : 0.6;
+        float leafWidth = aSize.x * localGrowth * (1.0 - smoothstep(0.85, 1.0, qV) * tipTaper);
         float leafLength = aSize.y * localGrowth;
 
-        // Longitudinal arch curl
-        float arch = pow(qV, 1.8) * curl * localGrowth;
+        // Longitudinal arch curl (cupping for bell/umbrella splats when leafType > 6.5)
+        float arch = leafType > 6.5
+          ? -sin(qV * 3.14159) * abs(curl) * 0.6 * localGrowth
+          : pow(qV, 1.8) * curl * localGrowth;
+
         // Senescence drooping: gravitational sag downward along world Y
-        float sag = pow(qV, 2.0) * uWiltAmount * 0.45;
+        float sag = pow(qV, 2.0) * uWiltAmount * 0.45 * localGrowth;
 
         // Hydrodynamic water flutter (high-frequency lamina ripple)
         float flutterPhase = uTime * 2.2 + phyllo * 1.618 + aOrigin.x * 0.4 + aOrigin.y * 0.3;
-        float flutter = sin(flutterPhase) * (qV * 0.08 * (1.0 + uWiltAmount * 0.5));
-        float twist = cos(flutterPhase * 0.8) * (qU * qV * 0.06);
+        float flutterAmp = leafType > 6.5 ? 0.05 : 0.08;
+        float flutter = sin(flutterPhase) * (qV * flutterAmp * localGrowth * (1.0 + uWiltAmount * 0.5));
+        float twist = cos(flutterPhase * 0.8) * (qU * qV * 0.06 * localGrowth);
 
         // --- 1. Host Stem Biological Growth & Wilt Displacement Synchronization ---
         float totalH = max(0.001, uHeightRange.y - uHeightRange.x);
         float h = clamp((aOrigin.y - uHeightRange.x) / totalH, 0.0, 1.0);
 
         vec3 hostOrigin = aOrigin;
-        hostOrigin.y = uHeightRange.x + (aOrigin.y - uHeightRange.x) * uGrowthScale;
-        hostOrigin.x *= mix(0.35, 1.0, uGrowthScale);
-        hostOrigin.z *= mix(0.35, 1.0, uGrowthScale);
+        hostOrigin.y = uHeightRange.x + (aOrigin.y - uHeightRange.x) * scaleY;
+        hostOrigin.x = uRootOrigin.x + (aOrigin.x - uRootOrigin.x) * scaleXZ;
+        hostOrigin.z = uRootOrigin.z + (aOrigin.z - uRootOrigin.z) * scaleXZ;
 
-        float stemWiltSag = pow(h, 2.2) * uWiltAmount * 1.4;
+        float stemWiltSag = pow(h, 2.2) * uWiltAmount * 1.4 * scaleY;
         hostOrigin.y -= stemWiltSag;
-        hostOrigin.x += sin(hostOrigin.z * 1.5 + 0.8) * pow(h, 2.0) * uWiltAmount * 0.6;
+        hostOrigin.x += sin(hostOrigin.z * 1.5 + 0.8) * pow(h, 2.0) * uWiltAmount * 0.6 * scaleXZ;
 
         // --- 2. Local Leaf Quad Displacement Around Host Origin ---
-        vec3 displaced = hostOrigin 
+        vec3 displaced = hostOrigin
           + bitangent * (qU * leafWidth * 0.5 * widthFactor + twist)
           + tangent * (qV * leafLength)
           + normal * (arch + flutter)
           + vec3(0.0, -sag, 0.0);
+        displaced.y = max(uRootOrigin.y - 0.06 * scaleY, displaced.y);
 
         vec4 worldPos = modelMatrix * vec4(displaced, 1.0);
 
         // --- 3. Hydrodynamic Water Current Sway & Laminar Flow Advection ---
-        float swayAmt = h * h * uSwayStrength * uGrowthScale;
+        float swayAmt = h * h * uSwayStrength * growthT;
         float swayX = sin(uTime * 1.4 + worldPos.y * 0.35 + worldPos.z * 0.2) * (1.0 + uWaterTurbulence * 2.0) * swayAmt;
         float swayZ = cos(uTime * 1.1 + worldPos.y * 0.3 + worldPos.x * 0.2) * (1.0 + uWaterTurbulence * 2.0) * (swayAmt * 0.7);
 
-        vec3 flowDisplacement = uWaterFlow * (h * h * 2.5);
+        vec3 flowDisplacement = uWaterFlow * (h * h * 2.5 * growthT);
 
         worldPos.x += swayX + flowDisplacement.x;
         worldPos.y += flowDisplacement.y * 0.3;
@@ -295,6 +359,7 @@ export function createPlantSplatMesh(options: PlantSplatSystemOptions): {
       uniform float uGrowthScale;
       uniform float uWiltAmount;
       uniform float uChlorosis;
+      uniform float uCircadianNight;
       uniform vec3 uBaseColor;
       uniform vec3 uMidColor;
       uniform vec3 uTipColor;
@@ -303,6 +368,12 @@ export function createPlantSplatMesh(options: PlantSplatSystemOptions): {
       uniform vec3 uLightDir;
       uniform vec3 uLightColor;
       uniform vec3 uAmbientColor;
+      uniform float uBioluminescence;
+      uniform float uIridescence;
+      uniform float uFenestration;
+      uniform float uSerration;
+      uniform float uVeinGlow;
+      uniform float uPulseSpeed;
 
       varying vec2 vUv;
       varying vec3 vWorldPos;
@@ -314,9 +385,13 @@ export function createPlantSplatMesh(options: PlantSplatSystemOptions): {
 
       ${GLSL_SMOOTH_MATH}
 
-      // Hash function for cellular stippling
       float hash(vec2 p) {
         return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+      }
+
+      // Spectral thin-film interference palette for xenobotanical iridescence
+      vec3 thinFilmSpectrum(float phase) {
+        return 0.5 + 0.5 * cos(6.28318 * (phase + vec3(0.0, 0.33, 0.67)));
       }
 
       void main() {
@@ -328,52 +403,109 @@ export function createPlantSplatMesh(options: PlantSplatSystemOptions): {
         float alpha = 1.0;
         float venation = 0.0;
         float microRelief = 0.0;
+        float bioPattern = 0.0;
+
+        // Margin serration perturbation shared optionally across blade morphologies
+        float serrate = uSerration * 0.14 * sin(qV * 36.0 + phyllo * 0.7);
 
         // 1. Morphological Boundary & Micro-details by leaf type
         if (leafType < 0.5) {
           // --- Type 0: Cabomba / Fanwort Capillary Feather Fan ---
-          // Radiating dissected needle lobes
           float angle = atan(qU, max(0.05, qV));
           float dist = length(vec2(qU * 0.8, qV));
           float fanRays = abs(sin(angle * 7.5 + phyllo * 0.5));
-          // Fine capillary filaments
           float needleMask = smoothstep(0.45, 0.15, fanRays);
           alpha = needleMask * smoothstep(1.0, 0.75, dist) * smoothstep(0.0, 0.08, qV);
           venation = smoothstep(0.05, 0.0, abs(qU * 2.0));
+          bioPattern = venation * 0.6 + smoothstep(0.7, 0.98, dist) * 0.5;
 
         } else if (leafType < 1.5) {
           // --- Type 1: Kelp / Laminaria Corrugated Blade ---
-          // Wavy ruffled margins
-          float marginWave = sin(qV * 18.0 + phyllo) * 0.12;
+          float marginWave = sin(qV * 18.0 + phyllo) * (0.12 + uSerration * 0.1);
           float bladeBorder = 1.0 - pow(abs(qU) + marginWave, 2.0);
           alpha = smoothstep(0.0, 0.25, bladeBorder) * smoothstep(1.0, 0.85, qV) * smoothstep(0.0, 0.06, qV);
-          // Longitudinal vascular corrugated ridges
           float ridges = sin(qU * 16.0) * 0.5 + 0.5;
           microRelief = ridges * 0.35;
           venation = ridges * 0.25;
+          bioPattern = ridges * 0.35 * smoothstep(0.3, 1.0, qV);
 
         } else if (leafType < 2.5) {
           // --- Type 2: Amazon Sword / Cryptocoryne Broad Lanceolate Leaf ---
-          // Elliptic lanceolate profile with sharp apical tip
-          float leafShape = (1.0 - abs(qU)) * sin(qV * 3.14159);
+          float leafShape = (1.0 - abs(qU) - serrate) * sin(qV * 3.14159);
           alpha = smoothstep(0.0, 0.22, leafShape);
 
-          // Prominent central midrib vein
           float midrib = 1.0 - smoothstep(0.0, 0.08, abs(qU));
-          // Arching secondary lateral venation
           float lateralVeins = abs(sin((qV * 12.0 - abs(qU) * 4.0) * 3.14159));
           lateralVeins = smoothstep(0.65, 0.1, lateralVeins) * (1.0 - abs(qU) * 0.7);
           venation = midrib * 0.6 + lateralVeins * 0.3;
           microRelief = midrib * 0.4 + lateralVeins * 0.2;
+          bioPattern = venation;
 
-        } else {
-          // --- Type 3 & 4: Coral Polyp / Disc Splat ---
+        } else if (leafType < 4.5) {
+          // --- Type 3 & 4: Coral Polyp / Tentacle Disc Splat ---
           float dist = length(vec2(qU, qV * 2.0 - 1.0));
-          // Radiating tentacles/verrucae
           float tentacleAngle = atan(qU, qV * 2.0 - 1.0);
-          float tentacles = sin(tentacleAngle * 8.0) * 0.15;
+          float tentacles = sin(tentacleAngle * 8.0 + phyllo) * 0.15;
           alpha = smoothstep(1.0, 0.7, dist + tentacles);
           microRelief = (1.0 - dist) * 0.5;
+          bioPattern = smoothstep(0.2, 0.9, dist) * 0.7;
+
+        } else if (leafType < 5.5) {
+          // --- Type 5: Fenestrated Lace Leaf / Gorgonian Lattice ---
+          float silhouette = (1.0 - pow(abs(qU), 1.35) - serrate * 0.6) * sin(pow(qV, 0.85) * 3.14159);
+          float outerMask = smoothstep(0.0, 0.18, silhouette);
+
+          // Primary midrib and arching structural cross-ribs
+          float midrib = 1.0 - smoothstep(0.0, 0.07, abs(qU));
+          float archCoord = qV * 14.0 - abs(qU) * 4.2;
+          float primaryRibs = smoothstep(0.22, 0.0, abs(sin(archCoord * 3.14159)) - 0.12);
+          float crossMesh = smoothstep(0.25, 0.0, abs(sin((abs(qU) * 8.5 + qV * 2.0) * 3.14159)) - 0.1);
+          float borderRim = smoothstep(0.18, 0.02, silhouette);
+
+          float fenestratedSkeleton = max(max(midrib, borderRim), max(primaryRibs, crossMesh * 0.85));
+          float laceStrength = max(0.65, uFenestration);
+          alpha = outerMask * mix(1.0, fenestratedSkeleton, laceStrength);
+          venation = max(midrib, primaryRibs * 0.75);
+          microRelief = venation * 0.45;
+          bioPattern = max(primaryRibs * 0.8, borderRim * 0.6);
+
+        } else if (leafType < 6.5) {
+          // --- Type 6: Iridescent Helical Membrane Sail / Xenobotanical Wing ---
+          // Swept asymmetric parabolic wing contour with crisp capillary veins
+          float sweepOffset = sin(qV * 3.14159) * 0.24 * (mod(phyllo, 2.0) > 0.5 ? 1.0 : -1.0);
+          float uShifted = qU - sweepOffset * qV;
+          float wingProfile = (1.0 - pow(abs(uShifted) * 1.05, 1.55) - serrate) * sin(pow(qV, 0.7) * 3.14159);
+          alpha = smoothstep(0.0, 0.16, wingProfile) * 0.92;
+
+          // Swirling bio-luminescent capillary filaments
+          float radialAngle = atan(uShifted, max(0.08, qV));
+          float capillaries = pow(abs(sin(radialAngle * 11.0 + qV * 6.0 + phyllo)), 6.0);
+          float growthRings = pow(abs(sin(qV * 20.0 - abs(uShifted) * 4.0)), 8.0);
+          venation = capillaries * 0.65 + growthRings * 0.35;
+          microRelief = capillaries * 0.35 + growthRings * 0.25;
+          bioPattern = capillaries * 0.8 + smoothstep(0.35, 0.05, wingProfile) * 0.65;
+
+        } else {
+          // --- Type 7: Bioluminescent Fungal Gill / Siphon Bell Canopy ---
+          vec2 p = vec2(qU, qV * 1.95 - 0.95);
+          float r = length(p);
+          float theta = atan(p.x, p.y);
+          float scallop = sin(theta * 12.0 + phyllo) * (0.08 + uSerration * 0.07);
+          alpha = smoothstep(1.0, 0.76, r + scallop);
+
+          // Radial gills & glowing concentric spore margin
+          float gills = pow(abs(cos(theta * 14.0 + r * 2.5)), 5.0);
+          float sporeRing = smoothstep(0.42, 0.78, r) * smoothstep(1.0, 0.78, r);
+          venation = gills * 0.65;
+          microRelief = gills * 0.4 + (1.0 - r) * 0.3;
+          bioPattern = max(gills * 0.7 * r, sporeRing * 0.95);
+        }
+
+        // Optional genome-wide fenestration overlay on broad leaves
+        if (uFenestration > 0.15 && leafType >= 1.5 && leafType < 2.5) {
+          float poreGrid = sin(qU * 24.0) * sin(qV * 32.0 + abs(qU) * 6.0);
+          float poreMask = smoothstep(-0.35, 0.25, poreGrid + (1.0 - uFenestration) * 0.85);
+          alpha *= poreMask;
         }
 
         // Clip near-transparent pixels
@@ -384,32 +516,26 @@ export function createPlantSplatMesh(options: PlantSplatSystemOptions): {
         float cellularGrain = hash(floor(cellP)) * 0.14;
 
         // 2. Analytical 3D Curved Normal Reconstruction
-        // Reconstruct a curved convex 3D normal across the flat quad
         float curveX = -qU * 1.1; // convex roll across width
         float curveY = -(qV - 0.5) * 0.5;
         vec3 analyticalNormal = normalize(
           vWorldNormal + vWorldBitangent * curveX + vWorldTangent * curveY
         );
-
-        // Add micro-relief perturbation
         analyticalNormal = normalize(analyticalNormal + vWorldNormal * (microRelief * 0.3));
 
         // 3. Color & Biological Lifecycle Blending
-        // Height/age gradient along leaf
         vec3 leafColor = mix(uBaseColor, uMidColor, smoothstep(0.0, 0.5, qV));
         leafColor = mix(leafColor, uTipColor, smoothstep(0.5, 1.0, qV));
 
-        // Enhance venation: translucent lighter midrib and darker cell walls
+        // Enhance venation
         leafColor += vec3(venation * 0.22);
         leafColor *= (0.9 + cellularGrain);
 
         // Senescence / Chlorosis (yellowing & browning)
-        // Progresses from leaf edges and tips inward
         float senescentSpread = clamp(uChlorosis * 1.3 + (1.0 - vLeafMaturity) * 0.2 + abs(qU) * 0.4 * uChlorosis, 0.0, 1.0);
         vec3 necroticCol = mix(uSenescentColor, vec3(0.24, 0.16, 0.08), smoothstep(0.6, 1.0, senescentSpread));
         leafColor = mix(leafColor, necroticCol, smoothstep(0.15, 0.85, senescentSpread));
 
-        // Reduce opacity at senescent leaf margins (decay holes / rotting tatter)
         if (uChlorosis > 0.4) {
           float decayNoise = hash(vUv * 12.0);
           if (decayNoise < (uChlorosis - 0.3) * 0.4 && abs(qU) > 0.5) {
@@ -417,28 +543,38 @@ export function createPlantSplatMesh(options: PlantSplatSystemOptions): {
           }
         }
 
-        // 4. Lighting & Subsurface Translucency
+        // 4. Lighting, Subsurface Translucency & Thin-Film Iridescence
         vec3 lightDir = normalize(uLightDir);
         vec3 viewDir = normalize(cameraPosition - vWorldPos);
+        float ndotv = max(0.0, dot(viewDir, analyticalNormal));
 
-        // Front diffuse
         float NdotL = max(0.0, dot(analyticalNormal, lightDir));
         vec3 diffuse = uLightColor * NdotL * 0.75;
 
-        // Subsurface Translucency (backlight shining through thin chlorophyll membrane)
         float backLight = max(0.0, dot(-analyticalNormal, lightDir));
-        float thickness = clamp(1.0 - abs(qU) * 0.5, 0.2, 1.0); // thinner at edges
+        float thickness = clamp(1.0 - abs(qU) * 0.5, 0.2, 1.0);
         vec3 sss = uSubsurfaceColor * pow(backLight, 2.0) * (1.2 - thickness * 0.5) * 0.8;
 
-        // Translucent rim Fresnel
-        float fresnel = pow(1.0 - max(0.0, dot(viewDir, analyticalNormal)), 2.5);
+        float fresnel = pow(1.0 - ndotv, 2.5);
         vec3 rim = uTipColor * fresnel * 0.45;
 
-        // Specular cuticle sheen
+        // Xenobotanical thin-film structural iridescence
+        if (uIridescence > 0.01) {
+          vec3 irid = thinFilmSpectrum(ndotv * 1.35 + qV * 0.45 + phyllo * 0.11 + uTime * 0.05);
+          rim += irid * (0.28 + fresnel * 0.65) * uIridescence * (1.0 - uChlorosis * 0.7);
+        }
+
         vec3 halfVec = normalize(lightDir + viewDir);
         float spec = pow(max(0.0, dot(analyticalNormal, halfVec)), 28.0) * 0.25;
 
         vec3 finalColor = uAmbientColor * leafColor + leafColor * diffuse + sss + rim + vec3(spec);
+
+        // 5. Bioluminescent Vascular Pulse & Nocturnal Accentuation
+        float nightBoost = 1.0 + uCircadianNight * 1.4;
+        float bioWave = 0.55 + 0.45 * sin(uTime * uPulseSpeed - qV * 4.5 + phyllo * 0.8);
+        float bioIntensity = (uBioluminescence * 0.85 + uVeinGlow * bioPattern * 0.75) * nightBoost * (1.0 - uChlorosis * 0.8);
+        vec3 bioColor = mix(uSubsurfaceColor, uTipColor, 0.55);
+        finalColor += bioColor * bioPattern * bioWave * bioIntensity;
 
         // Young sprout glow / Chlorophyll fluorescence
         if (vLeafMaturity < 0.6) {
@@ -451,7 +587,6 @@ export function createPlantSplatMesh(options: PlantSplatSystemOptions): {
   });
 
   const mesh = new THREE.Mesh(geometry, material);
-  // Leaf splats are thin semi-transparent billboards; disabling shadow casting avoids opaque rectangular block artifacts on the seabed.
   mesh.castShadow = false;
   mesh.receiveShadow = true;
 

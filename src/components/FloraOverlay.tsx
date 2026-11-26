@@ -8,6 +8,7 @@ import { InteractionTool } from '../types';
 import { ProceduralFloraSimulation } from '../simulation/flora';
 import { AquariumSceneManager } from '../rendering/aquariumScene';
 import { aquariumAudio } from '../audio/aquariumAudio';
+import { sampleBiomeAt } from '../biome/BiomeField4D';
 
 interface FloraOverlayProps {
   currentTool: InteractionTool;
@@ -21,12 +22,16 @@ export const FloraOverlay: React.FC<FloraOverlayProps> = ({
   sceneManager,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
+  const lastPointerRef = useRef<{ x: number; y: number } | null>(null);
   const [isCleaning, setIsCleaning] = useState(false);
   const [cleanerPos, setCleanerPos] = useState<{ x: number; y: number } | null>(null);
   const [inspectorPos, setInspectorPos] = useState<{ x: number; y: number } | null>(null);
+  const [chronoPos, setChronoPos] = useState<{ x: number; y: number } | null>(null);
+  const [, setChronoTick] = useState(0);
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!sceneManager || !containerRef.current) return;
+    lastPointerRef.current = { x: e.clientX, y: e.clientY };
 
     if (currentTool === 'inspect') {
       sceneManager.raycastOrganism(e.clientX, e.clientY);
@@ -39,32 +44,56 @@ export const FloraOverlay: React.FC<FloraOverlayProps> = ({
       cleanAt(e.clientX, e.clientY);
     } else if (currentTool === 'stir_water') {
       sceneManager.stirWaterAtScreen(e.clientX, e.clientY);
+    } else if (currentTool === 'chrono_lens') {
+      setChronoPos({ x: e.clientX, y: e.clientY });
+      sceneManager.setChronoLensAtScreen(e.clientX, e.clientY, true);
     }
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!sceneManager || !containerRef.current) return;
+    const prev = lastPointerRef.current;
+    const dx = prev ? e.clientX - prev.x : 0;
+    const dy = prev ? e.clientY - prev.y : 0;
+    lastPointerRef.current = { x: e.clientX, y: e.clientY };
 
     if (currentTool === 'inspect') {
       setInspectorPos({ x: e.clientX, y: e.clientY });
+      sceneManager.setChronoLensAtScreen(0, 0, false);
     } else if (currentTool === 'clean_glass') {
       setCleanerPos({ x: e.clientX, y: e.clientY });
       if (isCleaning) {
         cleanAt(e.clientX, e.clientY);
       }
+      sceneManager.setChronoLensAtScreen(0, 0, false);
     } else if (currentTool === 'stir_water' && e.buttons > 0) {
-      sceneManager.stirWaterAtScreen(e.clientX, e.clientY);
+      sceneManager.stirVortexAtScreen(e.clientX, e.clientY, dx, dy);
+    } else if (currentTool === 'chrono_lens') {
+      setChronoPos({ x: e.clientX, y: e.clientY });
+      sceneManager.setChronoLensAtScreen(e.clientX, e.clientY, true);
+    } else {
+      sceneManager.setChronoLensAtScreen(0, 0, false);
     }
   };
 
   const handlePointerUp = () => {
     setIsCleaning(false);
+    lastPointerRef.current = null;
   };
 
   const handlePointerLeave = () => {
     setIsCleaning(false);
     setCleanerPos(null);
     setInspectorPos(null);
+    setChronoPos(null);
+    lastPointerRef.current = null;
+  };
+
+  const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+    if (currentTool !== 'chrono_lens' || !sceneManager) return;
+    const nextOffset = Math.max(-45, Math.min(45, sceneManager.boidSim.chronoLens.offsetW - Math.sign(e.deltaY) * 4));
+    sceneManager.setChronoLensAtScreen(e.clientX, e.clientY, true, nextOffset);
+    setChronoTick((t) => t + 1);
   };
 
   const cleanAt = (clientX: number, clientY: number) => {
@@ -99,9 +128,10 @@ export const FloraOverlay: React.FC<FloraOverlayProps> = ({
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
       onPointerLeave={handlePointerLeave}
+      onWheel={handleWheel}
       onDoubleClick={handleDoubleClick}
       className={`absolute inset-0 z-10 ${
-        currentTool === 'clean_glass'
+        currentTool === 'clean_glass' || currentTool === 'chrono_lens'
           ? 'cursor-none'
           : currentTool === 'inspect'
           ? 'cursor-crosshair'
@@ -128,6 +158,35 @@ export const FloraOverlay: React.FC<FloraOverlayProps> = ({
           </span>
         </div>
       )}
+
+      {/* 4D Chrono-Lens portal indicator following cursor */}
+      {currentTool === 'chrono_lens' && chronoPos && (() => {
+        const offsetW = sceneManager?.boidSim.chronoLens.offsetW ?? 28;
+        const currentW = sceneManager?.boidSim.currentTimeW ?? 50;
+        const targetW = (((currentW + offsetW) % 100) + 100) % 100;
+        const targetBiome = sampleBiomeAt(targetW);
+        const stats = sceneManager?.boidSim.chronoLensStats;
+        const revealedTotal = (stats?.revealedFish ?? 0) + (stats?.revealedFireflies ?? 0);
+        return (
+          <div
+            className="pointer-events-none fixed -translate-x-1/2 -translate-y-1/2 flex items-center justify-center"
+            style={{ left: `${chronoPos.x}px`, top: `${chronoPos.y}px` }}
+          >
+            <div className="w-16 h-16 rounded-full border-2 border-violet-400/75 shadow-[0_0_24px_rgba(139,92,246,0.45)] flex items-center justify-center">
+              <div className="w-8 h-8 rounded-full border border-cyan-300/60 animate-spin" />
+            </div>
+            <div className="absolute -bottom-8 flex flex-col items-center whitespace-nowrap bg-slate-950/90 px-2 py-0.5 rounded border border-violet-700/60">
+              <span className="text-[9px] font-mono uppercase tracking-widest text-violet-200">
+                {offsetW >= 0 ? '+' : ''}
+                {offsetW.toFixed(0)}w · {targetBiome.primary.name} ({targetW.toFixed(0)}w)
+              </span>
+              <span className="text-[8px] font-mono text-cyan-300">
+                {revealedTotal > 0 ? `+${revealedTotal} revealed inside portal` : 'Scroll wheel to shift Δw'}
+              </span>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Magnetic Glass Cleaner puck indicator following cursor */}
       {currentTool === 'clean_glass' && cleanerPos && (

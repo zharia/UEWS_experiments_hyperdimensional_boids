@@ -40,7 +40,7 @@ export const OrganismDossierCard: React.FC<OrganismDossierCardProps> = ({
 
   const handleFeedNearby = () => {
     if (!sceneManager) return;
-    if (organism.type === 'boid') {
+    if (organism.type === 'boid' || organism.type === 'anemone') {
       sceneManager.boidSim.addFood(organism.x, organism.y + 0.8, organism.z);
     } else {
       sceneManager.microFaunaSim.dropSubstrateWafer(organism.x, organism.z);
@@ -71,6 +71,8 @@ export const OrganismDossierCard: React.FC<OrganismDossierCardProps> = ({
           >
             {organism.type === 'boid' ? (
               <Fish className="w-4 h-4 text-cyan-400" />
+            ) : organism.type === 'anemone' ? (
+              <Sparkles className="w-4 h-4 text-rose-400" />
             ) : (
               <span className="text-base leading-none">🦀</span>
             )}
@@ -105,6 +107,12 @@ export const OrganismDossierCard: React.FC<OrganismDossierCardProps> = ({
           <X className="w-4 h-4" />
         </button>
       </div>
+
+      {organism.description && (
+        <p className="mt-2.5 text-[11px] leading-relaxed text-slate-300 bg-slate-950/50 border border-slate-800/70 rounded-xl px-2.5 py-2">
+          {organism.description}
+        </p>
+      )}
 
       {/* Real-time telemetry metrics */}
       <div className="grid grid-cols-2 gap-2 my-3 text-xs font-mono">
@@ -188,18 +196,38 @@ export const OrganismDossierCard: React.FC<OrganismDossierCardProps> = ({
         </div>
       )}
 
-      {/* Morphological Signature & Posture Dynamics (Task 005) */}
+      {/* Morphological Signature & Posture Dynamics (Task 005 + Option 3) */}
       {organism.morphology && (
         <div className="mb-3 bg-slate-950/60 p-2.5 rounded-xl border border-slate-800/90 text-xs font-mono">
           <div className="flex items-center justify-between text-[10px] text-slate-400 mb-1.5">
             <div className="flex items-center gap-1.5">
               <Layers className="w-3 h-3 text-teal-400" />
-              <span>Morphological Signature & Posture</span>
+              <span>Evo-Devo Morphology & Gait</span>
             </div>
             <span className="text-[9px] text-teal-300 font-semibold">
               Aspect {organism.morphology.aspect}x
             </span>
           </div>
+          {organism.morphology.bauplan && (
+            <div className="mb-1.5 px-2 py-1 rounded bg-slate-900/90 border border-slate-800 flex flex-col gap-0.5 text-[10px]">
+              <div className="flex justify-between items-center">
+                <span className="text-slate-500">Bauplan:</span>
+                <span className="text-cyan-300 font-semibold">{organism.morphology.bauplan}</span>
+              </div>
+              {organism.morphology.gait && (
+                <div className="flex justify-between items-center">
+                  <span className="text-slate-500">Locomotion:</span>
+                  <span className="text-emerald-300">{organism.morphology.gait}</span>
+                </div>
+              )}
+              {organism.morphology.eidonomyPattern && (
+                <div className="flex justify-between items-center">
+                  <span className="text-slate-500">Eidonomy:</span>
+                  <span className="text-purple-300">{organism.morphology.eidonomyPattern}</span>
+                </div>
+              )}
+            </div>
+          )}
           <div className="grid grid-cols-2 gap-1.5 text-[10px] text-slate-300 mb-1.5">
             <div className="bg-slate-900/80 p-1.5 rounded border border-slate-800 flex justify-between">
               <span className="text-slate-500">Depth / Taper:</span>
@@ -216,21 +244,119 @@ export const OrganismDossierCard: React.FC<OrganismDossierCardProps> = ({
               <span className="text-teal-300">{organism.morphology.flexibility}x / {(organism.morphology.propulsionTension * 100).toFixed(0)}%</span>
             </div>
             <div className="bg-slate-900/80 p-1.5 rounded border border-slate-800 flex justify-between">
-              <span className="text-slate-500">Axial Compress:</span>
-              <span className={organism.morphology.compression > 0 ? 'text-amber-300' : 'text-emerald-300'}>
-                {(organism.morphology.compression * 100).toFixed(0)}%
+              <span className="text-slate-500">Strouhal / Cd:</span>
+              <span className="text-amber-300">
+                {organism.morphology.strouhalNumber !== undefined
+                  ? `${organism.morphology.strouhalNumber.toFixed(2)} / ${organism.morphology.dragCoefficient?.toFixed(2) ?? '0.22'}`
+                  : `${(organism.morphology.compression * 100).toFixed(0)}%`}
               </span>
             </div>
           </div>
           <div className="flex items-center justify-between text-[10px] text-slate-400">
-            <span>Body Spine Curvature:</span>
-            <span className="text-amber-300 font-semibold">
-              {organism.morphology.curvature > 0.05
+            <span>Chromatophore Tone:</span>
+            <span className="text-sky-300 font-semibold truncate max-w-[165px]" title={organism.morphology.chromatophoreState}>
+              {organism.morphology.chromatophoreState || (organism.morphology.curvature > 0.05
                 ? `Bend Right ${(organism.morphology.curvature * 100).toFixed(0)}%`
                 : organism.morphology.curvature < -0.05
                 ? `Bend Left ${(Math.abs(organism.morphology.curvature) * 100).toFixed(0)}%`
-                : 'Relaxed Cruising'}
+                : 'Homeostatic Equilibrium')}
             </span>
+          </div>
+          {organism.morphology.ecoPlasticity !== undefined && (
+            <div className="flex items-center justify-between text-[10px] text-slate-400 mt-0.5">
+              <span>Spine / Eco-Plasticity:</span>
+              <span className="text-amber-300 font-semibold">
+                {organism.morphology.curvature > 0.05
+                  ? `R ${(organism.morphology.curvature * 100).toFixed(0)}%`
+                  : organism.morphology.curvature < -0.05
+                  ? `L ${(Math.abs(organism.morphology.curvature) * 100).toFixed(0)}%`
+                  : '0%'} · {(organism.morphology.ecoPlasticity * 100).toFixed(0)}% Abyssal
+              </span>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Multi-Phenotype Sea Anemone Details */}
+      {organism.anemonePhenotype && (
+        <div className="mb-3 bg-slate-950/60 p-2.5 rounded-xl border border-slate-800/90 text-xs font-mono">
+          <div className="flex items-center justify-between text-[10px] text-slate-400 mb-1.5">
+            <div className="flex items-center gap-1.5">
+              <Sparkles className="w-3 h-3 text-rose-400" />
+              <span>Anemone Phenotype</span>
+            </div>
+            <div className="flex items-center gap-1">
+              <span
+                className="w-2.5 h-2.5 rounded-full border border-white/20"
+                style={{ backgroundColor: organism.anemonePhenotype.baseColorHex }}
+                title={`Pedal Base ${organism.anemonePhenotype.baseColorHex}`}
+              />
+              <span
+                className="w-2.5 h-2.5 rounded-full border border-white/20"
+                style={{ backgroundColor: organism.anemonePhenotype.discColorHex }}
+                title={`Oral Disc ${organism.anemonePhenotype.discColorHex}`}
+              />
+              <span
+                className="w-2.5 h-2.5 rounded-full border border-white/20"
+                style={{ backgroundColor: organism.anemonePhenotype.tipColorHex }}
+                title={`Tentacle Tips ${organism.anemonePhenotype.tipColorHex}`}
+              />
+            </div>
+          </div>
+
+          <div className="mb-1.5 px-2 py-1 rounded bg-slate-900/90 border border-slate-800 flex flex-col gap-0.5 text-[10px]">
+            <div className="flex justify-between items-center gap-2">
+              <span className="text-slate-500">Morphology:</span>
+              <span className="text-rose-300 font-semibold text-right truncate">
+                {organism.anemonePhenotype.morphologyLabel}
+              </span>
+            </div>
+            <div className="flex justify-between items-center gap-2">
+              <span className="text-slate-500">Pattern Morph:</span>
+              <span className="text-purple-300 capitalize">
+                {organism.anemonePhenotype.patternMode.replace(/_/g, ' ')}
+              </span>
+            </div>
+            <div className="flex justify-between items-center gap-2">
+              <span className="text-slate-500">Substrate Anchor:</span>
+              <span className="text-teal-300 capitalize">
+                {organism.anemonePhenotype.substrate.replace(/_/g, ' ')}
+              </span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-1.5 text-[10px] text-slate-300">
+            <div className="bg-slate-900/80 p-1.5 rounded border border-slate-800 flex justify-between">
+              <span className="text-slate-500">Tentacles:</span>
+              <span className="text-slate-200">{organism.anemonePhenotype.tentacleCount}</span>
+            </div>
+            <div className="bg-slate-900/80 p-1.5 rounded border border-slate-800 flex justify-between">
+              <span className="text-slate-500">Bloom Open:</span>
+              <span className="text-emerald-300">{organism.anemonePhenotype.expansionPct}%</span>
+            </div>
+            <div className="bg-slate-900/80 p-1.5 rounded border border-slate-800 flex justify-between">
+              <span className="text-slate-500">Biolum / Irid:</span>
+              <span className="text-cyan-300">
+                {Math.round(organism.anemonePhenotype.bioluminescence * 100)}% /{' '}
+                {Math.round(organism.anemonePhenotype.iridescence * 100)}%
+              </span>
+            </div>
+            <div className="bg-slate-900/80 p-1.5 rounded border border-slate-800 flex justify-between">
+              <span className="text-slate-500">
+                {organism.anemonePhenotype.spiralTurns > 0
+                  ? 'Spiral Turns:'
+                  : organism.anemonePhenotype.bulbStrength > 0
+                  ? 'Vesicle Bulb:'
+                  : 'Retraction:'}
+              </span>
+              <span className="text-amber-300">
+                {organism.anemonePhenotype.spiralTurns > 0
+                  ? `${organism.anemonePhenotype.spiralTurns.toFixed(1)}x`
+                  : organism.anemonePhenotype.bulbStrength > 0
+                  ? `${organism.anemonePhenotype.bulbStrength.toFixed(1)}x`
+                  : `${organism.anemonePhenotype.retractionPct}%`}
+              </span>
+            </div>
           </div>
         </div>
       )}

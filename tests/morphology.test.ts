@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import {
   generateMorphologicalSignature,
+  computeMorphologicalHydrodynamics,
   hashBoidId,
   MorphologicalSignature,
 } from '../src/morphology/MorphologicalSignature';
@@ -14,6 +15,7 @@ import {
   Vertex3D,
 } from '../src/morphology/MorphologicalGrammar';
 import { BoidMorphologyManager } from '../src/morphology/BoidMorphologyManager';
+import { BoidSimulation4D } from '../src/simulation/boids4D';
 import { Boid4D } from '../src/types';
 import {
   createSpiralSnailShellGeometry,
@@ -458,6 +460,129 @@ describe('Task 005 — Morphological Expression & Individual Boid Identity', () 
         }
         const avgDot = outwardDotSum / p.count;
         expect(avgDot).toBeGreaterThan(0.5);
+      }
+    });
+  });
+
+  describe('7. Option 3 Evo-Devo Bauplans, Lighthill Gaits & Hydrodynamic Coupling', () => {
+    it('differentiates species bauplans, Gielis cross-sections, and locomotion regimes across all 6 species', () => {
+      const sigs = [0, 1, 2, 3, 4, 5].map((sp) =>
+        generateMorphologicalSignature(`sp_${sp}`, sp, 5005)
+      );
+
+      // Celestial Ray (1) has Mobuliform wing flare & regime 1
+      expect(sigs[1].locomotionRegime).toBe(1);
+      expect(sigs[1].lateralWingFlare).toBeGreaterThan(1.3);
+      expect(sigs[1].bauplanName).toContain('Mobuliform');
+
+      // Azure Discus (4) has compressed disc bodyDepth & Amiiform regime 3
+      expect(sigs[4].locomotionRegime).toBe(3);
+      expect(sigs[4].dorsalVentralKeel).toBeGreaterThan(0.7);
+      expect(sigs[4].bodyDepth).toBeGreaterThan(sigs[2].bodyDepth);
+
+      // Neon Tetra (2) has high aspect fusiform bauplan
+      expect(sigs[2].aspect).toBeGreaterThan(sigs[4].aspect);
+      expect(sigs[2].iridescenceBase).toBeGreaterThan(0.8);
+
+      // Bioluminescent Tang (5) has high photophore density & nocturnal bars
+      expect(sigs[5].photophoreBase).toBeGreaterThan(0.8);
+      expect(sigs[5].eidonomyPattern).toBe(3);
+    });
+
+    it('evaluates Gielis + Lighthill EBT deformations stably across all 4 locomotion regimes without NaNs', () => {
+      const glsl = MorphologicalGrammar.getGLSLGrammarFunction();
+      expect(glsl).toContain('vec3 applyMorphologicalGrammarEx');
+      expect(glsl).toContain('bauplan.x');
+      expect(glsl).toContain('gielis.y');
+
+      const sampleVerts: Vertex3D[] = [
+        { x: -0.78, y: 0.02, z: 0.0 },
+        { x: 0.0, y: 0.22, z: 0.0 },
+        { x: 0.0, y: 0.0, z: 0.22 },
+        { x: 0.78, y: 0.03, z: 0.01 },
+      ];
+
+      for (let sp = 0; sp < 6; sp++) {
+        const sig = generateMorphologicalSignature(`regime_${sp}`, sp, 7070);
+        const posture = PostureManager.createDefaultPosture(sig);
+        posture.propulsionTension = 0.85;
+        posture.ecoPlasticity = 0.9;
+        posture.wavePhase = 1.25;
+
+        for (const v of sampleVerts) {
+          const out = MorphologicalGrammar.evaluateVertex(v, sig, posture);
+          expect(Number.isFinite(out.x)).toBe(true);
+          expect(Number.isFinite(out.y)).toBe(true);
+          expect(Number.isFinite(out.z)).toBe(true);
+          expect(Math.abs(out.x)).toBeLessThan(3.0);
+          expect(Math.abs(out.y)).toBeLessThan(2.0);
+          expect(Math.abs(out.z)).toBeLessThan(2.0);
+        }
+      }
+    });
+
+    it('couples Strouhal kinematics, chromatophore flush, and biome eco-plasticity via BoidMorphologyManager', () => {
+      const manager = new BoidMorphologyManager(10, 5005);
+      const boidFear: Boid4D = {
+        id: 'boid_fear',
+        x: 0, y: 0, z: 0, w: 75,
+        vx: 3.5, vy: 0.2, vz: 0.4, vw: 0,
+        speed: 3.53, scale: 1.0, speciesIndex: 5,
+        regime: 'meso_schooling', swimPhase: 0, temporalAlpha: 1, bioluminescence: 0.6, mass: 1,
+        behaviourType: 'flee',
+        fearDrive: 0.9,
+        isBursting: true,
+      };
+      const boidCalm: Boid4D = {
+        id: 'boid_calm',
+        x: 2, y: 0, z: 0, w: 25,
+        vx: 0.8, vy: 0, vz: 0, vw: 0,
+        speed: 0.8, scale: 1.0, speciesIndex: 1,
+        regime: 'macro_pelagic', swimPhase: 0, temporalAlpha: 1, bioluminescence: 0.3, mass: 12,
+        behaviourType: 'rest',
+        fearDrive: 0.05,
+        isBursting: false,
+      };
+
+      for (let step = 0; step < 30; step++) {
+        manager.update([boidFear, boidCalm], 0.05, { x: 0.1, y: 0, z: 0 }, 0.85);
+      }
+
+      const fearTelem = manager.getBoidTelemetry('boid_fear')!;
+      const calmTelem = manager.getBoidTelemetry('boid_calm')!;
+
+      expect(fearTelem.strouhalNumber).toBeGreaterThan(calmTelem.strouhalNumber);
+      expect(fearTelem.posture.chromatophoreFlush).toBeGreaterThan(0.5);
+      expect(calmTelem.posture.chromatophoreFlush).toBeLessThan(0.0);
+      expect(fearTelem.ecoPlasticity).toBeGreaterThan(0.4);
+      expect(fearTelem.chromatophoreState).toContain('Flash');
+      expect(manager.attrBauplan[0]).toBeDefined();
+      expect(manager.attrGielis[0]).toBeGreaterThan(0);
+      expect(manager.attrEidonomy[0]).toBeGreaterThanOrEqual(0);
+    });
+
+    it('propagates bounded hydrodynamic coefficients into BoidSimulation4D integration', () => {
+      const raySig = generateMorphologicalSignature('ray_1', 1, 5005);
+      const tetraSig = generateMorphologicalSignature('tetra_1', 2, 5005);
+
+      const rayHydro = computeMorphologicalHydrodynamics(raySig);
+      const tetraHydro = computeMorphologicalHydrodynamics(tetraSig);
+
+      expect(rayHydro.glideEfficiency).toBeGreaterThan(tetraHydro.glideEfficiency);
+      expect(tetraHydro.turnAuthority).toBeGreaterThan(rayHydro.turnAuthority);
+      expect(rayHydro.dragCoefficient).toBeGreaterThanOrEqual(0.12);
+      expect(rayHydro.dragCoefficient).toBeLessThanOrEqual(0.42);
+
+      const sim = new BoidSimulation4D(42);
+      for (let i = 0; i < 15; i++) {
+        sim.update(0.033);
+      }
+      for (const b of sim.boids) {
+        expect(b.hydroDragCoeff).toBeGreaterThanOrEqual(0.12);
+        expect(b.hydroDragCoeff).toBeLessThanOrEqual(0.42);
+        expect(b.turnAuthority).toBeGreaterThanOrEqual(0.68);
+        expect(b.glideEfficiency).toBeGreaterThanOrEqual(0.65);
+        expect(Number.isFinite(b.x) && Number.isFinite(b.y) && Number.isFinite(b.z)).toBe(true);
       }
     });
   });

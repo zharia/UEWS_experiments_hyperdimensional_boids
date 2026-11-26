@@ -31,6 +31,28 @@ import {
   Vector4D,
 } from './types';
 
+const W_PERIOD = 100.0;
+const W_STEP = (Math.PI * 2.0) / W_PERIOD;
+
+function evaluateToroidalWRange(
+  w: number,
+  wMin: number,
+  wMax: number
+): { inRange: boolean; sliceProgress: number; isFullCycle: boolean } {
+  const wSpan = Math.max(0.001, wMax - wMin);
+  if (wSpan >= W_PERIOD) {
+    const wrapped = ((w % W_PERIOD) + W_PERIOD) % W_PERIOD;
+    return { inRange: true, sliceProgress: wrapped / W_PERIOD, isFullCycle: true };
+  }
+  const wCenter = (wMin + wMax) * 0.5;
+  const halfSpan = wSpan * 0.5;
+  const rawDelta = w - wCenter;
+  const deltaW = ((((rawDelta + W_PERIOD * 0.5) % W_PERIOD) + W_PERIOD) % W_PERIOD) - W_PERIOD * 0.5;
+  const inRange = Math.abs(deltaW) <= halfSpan;
+  const sliceProgress = inRange ? (deltaW + halfSpan) / wSpan : deltaW < 0 ? 0 : 1;
+  return { inRange, sliceProgress, isFullCycle: false };
+}
+
 export interface ILandscapeFeature {
   readonly id: string;
   readonly name: string;
@@ -142,22 +164,22 @@ export class Rock4DFeature implements ILandscapeFeature {
     context?: FeatureEvaluationContext
   ): LandscapeFeatureState {
     const [wMin, wMax] = this.wRange;
-    const wSpan = Math.max(0.001, wMax - wMin);
+    const { inRange, sliceProgress, isFullCycle } = evaluateToroidalWRange(w, wMin, wMax);
 
-    // Check if current 4D slice intersects feature's temporal support
-    const inRange = w >= wMin && w <= wMax;
-    const sliceProgress = inRange ? (w - wMin) / wSpan : w < wMin ? 0 : 1;
-
-    // Emergence & Submersion smooth window function: smoothstep at boundaries
+    // Emergence & Submersion smooth window function: smoothstep at boundaries (seamless if full 100-Tau cycle)
     let visibilityFactor = 0;
     if (inRange) {
-      const edge = 0.18;
-      if (sliceProgress < edge) {
-        visibilityFactor = Math.sin((sliceProgress / edge) * (Math.PI * 0.5));
-      } else if (sliceProgress > 1.0 - edge) {
-        visibilityFactor = Math.sin(((1.0 - sliceProgress) / edge) * (Math.PI * 0.5));
-      } else {
+      if (isFullCycle) {
         visibilityFactor = 1.0;
+      } else {
+        const edge = 0.18;
+        if (sliceProgress < edge) {
+          visibilityFactor = Math.sin((sliceProgress / edge) * (Math.PI * 0.5));
+        } else if (sliceProgress > 1.0 - edge) {
+          visibilityFactor = Math.sin(((1.0 - sliceProgress) / edge) * (Math.PI * 0.5));
+        } else {
+          visibilityFactor = 1.0;
+        }
       }
     }
 
@@ -178,9 +200,9 @@ export class Rock4DFeature implements ILandscapeFeature {
     const elongation = this.morphology?.elongation ?? 1.0;
     const flattening = this.morphology?.flattening ?? 1.0;
 
-    // 4D breathing and modal expansion as w traverses
+    // 4D breathing and modal expansion as w traverses (strictly 100-Tau periodic)
     const breath4D =
-      1.0 + Math.sin(w * 0.1 + this.position4D.x * 0.15 + this.position4D.z * 0.2) * 0.08;
+      1.0 + Math.sin(w * (2 * W_STEP) + this.position4D.x * 0.15 + this.position4D.z * 0.2) * 0.08;
 
     // Dynamic 4D scale evolution
     const scaleX =
@@ -195,10 +217,10 @@ export class Rock4DFeature implements ILandscapeFeature {
     const posY =
       surface.elevation + scaleY * 0.5 - this.baseEmbedding * visibilityFactor;
 
-    // Subtle 4D rotational precession
-    const rotX = this.baseRotation.x + Math.sin(w * 0.05) * 0.06;
-    const rotY = this.baseRotation.y + w * this.rotationDriftSpeed;
-    const rotZ = this.baseRotation.z + Math.cos(w * 0.04) * 0.05;
+    // Subtle 4D rotational precession (strictly 100-Tau periodic)
+    const rotX = this.baseRotation.x + Math.sin(w * W_STEP) * 0.06;
+    const rotY = this.baseRotation.y + Math.sin(w * W_STEP) * (this.rotationDriftSpeed * 12.0);
+    const rotZ = this.baseRotation.z + Math.cos(w * W_STEP) * 0.05;
 
     // Environmental suitability
     let suitability = 1.0;
@@ -306,21 +328,23 @@ export class ReefStructure4DFeature implements ILandscapeFeature {
     context?: FeatureEvaluationContext
   ): LandscapeFeatureState {
     const [wMin, wMax] = this.wRange;
-    const wSpan = Math.max(0.001, wMax - wMin);
-    const inRange = w >= wMin && w <= wMax;
-    const sliceProgress = inRange ? (w - wMin) / wSpan : w < wMin ? 0 : 1;
+    const { inRange, sliceProgress, isFullCycle } = evaluateToroidalWRange(w, wMin, wMax);
 
     let visibilityFactor = 0;
     if (inRange) {
-      const edge = 0.15;
-      if (sliceProgress < edge) {
-        const t = sliceProgress / edge;
-        visibilityFactor = t * t * (3.0 - 2.0 * t);
-      } else if (sliceProgress > 1.0 - edge) {
-        const t = (1.0 - sliceProgress) / edge;
-        visibilityFactor = t * t * (3.0 - 2.0 * t);
-      } else {
+      if (isFullCycle) {
         visibilityFactor = 1.0;
+      } else {
+        const edge = 0.15;
+        if (sliceProgress < edge) {
+          const t = sliceProgress / edge;
+          visibilityFactor = t * t * (3.0 - 2.0 * t);
+        } else if (sliceProgress > 1.0 - edge) {
+          const t = (1.0 - sliceProgress) / edge;
+          visibilityFactor = t * t * (3.0 - 2.0 * t);
+        } else {
+          visibilityFactor = 1.0;
+        }
       }
     }
 
@@ -329,7 +353,7 @@ export class ReefStructure4DFeature implements ILandscapeFeature {
     const posX = this.position4D.x + surface.flowDelta.x;
     const posZ = this.position4D.z + surface.flowDelta.z;
 
-    const breath = 1.0 + Math.sin(w * 0.08) * 0.06;
+    const breath = 1.0 + Math.sin(w * W_STEP) * 0.06;
     const elongation = this.morphology?.elongation ?? 1.0;
     const flattening = this.morphology?.flattening ?? 1.0;
 
@@ -355,7 +379,7 @@ export class ReefStructure4DFeature implements ILandscapeFeature {
         y: Math.max(0.0001, scaleY),
         z: Math.max(0.0001, scaleZ),
       },
-      projectedRotation: { x: 0, y: Math.sin(w * 0.03) * 0.08, z: 0 },
+      projectedRotation: { x: 0, y: Math.sin(w * W_STEP) * 0.08, z: 0 },
       curvature: surface.curvature,
       deformation: { ...surface.flowDelta },
       topologyRelations: [...this.topologyRelations],
@@ -433,7 +457,7 @@ export class FloraAnchor4DFeature implements ILandscapeFeature {
     surface: SurfaceResolution,
     context?: FeatureEvaluationContext
   ): LandscapeFeatureState {
-    const inRange = w >= this.wRange[0] && w <= this.wRange[1];
+    const { inRange } = evaluateToroidalWRange(w, this.wRange[0], this.wRange[1]);
 
     const currentSurfaceY = surface.elevation - this.baseEmbedding;
     const deltaY = currentSurfaceY - this.initialSurfaceY;
@@ -708,9 +732,7 @@ export class BiologicalColony4DFeature implements ILandscapeFeature {
     surface: SurfaceResolution,
     context?: FeatureEvaluationContext
   ): LandscapeFeatureState {
-    const inRange = w >= this.wRange[0] && w <= this.wRange[1];
-    const wSpan = Math.max(0.001, this.wRange[1] - this.wRange[0]);
-    const sliceProgress = inRange ? (w - this.wRange[0]) / wSpan : 0;
+    const { inRange, sliceProgress } = evaluateToroidalWRange(w, this.wRange[0], this.wRange[1]);
 
     const posX = this.position4D.x + surface.flowDelta.x;
     const posZ = this.position4D.z + surface.flowDelta.z;
@@ -740,7 +762,7 @@ export class BiologicalColony4DFeature implements ILandscapeFeature {
         y: this.scale4D.y * growthFactor,
         z: this.scale4D.z * growthFactor,
       },
-      projectedRotation: { x: 0, y: Math.sin(w * 0.05) * 0.1, z: 0 },
+      projectedRotation: { x: 0, y: Math.sin(w * W_STEP) * 0.1, z: 0 },
       curvature: surface.curvature,
       deformation: { ...surface.flowDelta },
       topologyRelations: [...this.topologyRelations],
@@ -817,7 +839,7 @@ export class HabitatRegion4DFeature implements ILandscapeFeature {
     surface: SurfaceResolution,
     context?: FeatureEvaluationContext
   ): LandscapeFeatureState {
-    const inRange = w >= this.wRange[0] && w <= this.wRange[1];
+    const { inRange } = evaluateToroidalWRange(w, this.wRange[0], this.wRange[1]);
     const posX = this.position4D.x + surface.flowDelta.x;
     const posZ = this.position4D.z + surface.flowDelta.z;
     const posY = surface.elevation;
@@ -913,13 +935,14 @@ export class DynamicPhenomenon4DFeature implements ILandscapeFeature {
     surface: SurfaceResolution,
     context?: FeatureEvaluationContext
   ): LandscapeFeatureState {
-    const inRange = w >= this.wRange[0] && w <= this.wRange[1];
+    const { inRange } = evaluateToroidalWRange(w, this.wRange[0], this.wRange[1]);
 
-    // Modulate intensity with w-frequency if temporal influence is provided
+    // Modulate intensity with periodic w-harmonic if temporal influence is provided
     let dynamicIntensity = this.intensity;
     if (this.temporalInfluence) {
       const { frequency, amplitude, phase } = this.temporalInfluence;
-      dynamicIntensity = Math.max(0.0, dynamicIntensity + Math.sin(w * frequency + phase) * amplitude);
+      const harmonicFreq = Math.max(1, Math.round(frequency / W_STEP)) * W_STEP;
+      dynamicIntensity = Math.max(0.0, dynamicIntensity + Math.sin(w * harmonicFreq + phase) * amplitude);
     }
 
     const posX = this.position4D.x + surface.flowDelta.x;
@@ -1027,7 +1050,7 @@ export class SemanticEnvironmentFeature implements ILandscapeFeature {
     surface: SurfaceResolution,
     context?: FeatureEvaluationContext
   ): LandscapeFeatureState {
-    const inRange = w >= this.wRange[0] && w <= this.wRange[1];
+    const { inRange } = evaluateToroidalWRange(w, this.wRange[0], this.wRange[1]);
     const posX = this.position4D.x + surface.flowDelta.x;
     const posZ = this.position4D.z + surface.flowDelta.z;
     const posY = surface.elevation - this.baseEmbedding + this.scale4D.y * 0.5;

@@ -4,7 +4,7 @@
  */
 
 import * as THREE from 'three';
-import { createSandMesh, BenthicCausticUniforms } from './sandTexture';
+import { createSandMesh, BenthicCausticUniforms, getNeutralColumnTexture } from './sandTexture';
 import { createProceduralRockTextures, createSculptedRockGeometry } from './rockTexture';
 import {
   createAcroporaTreeGeometry,
@@ -14,21 +14,41 @@ import {
 } from './plantMorphology';
 import { createPlantSplatMesh } from './plantSplats';
 import { createPlantShaderMaterial } from './plantShaders';
-import { PlantLifecycleSimulation } from '../simulation/plantLifecycle';
+import { BotanicalPlant, PlantLifecycleSimulation } from '../simulation/plantLifecycle';
+import {
+  PlantGenome,
+  GenerateGenomeOptions,
+  generatePlantGenome,
+  mutateGenome,
+  buildGeometryFromGenome,
+} from './plantGenome';
+import { LandscapeProjection, TubeSpongeAnchorTarget } from '../landscape/LandscapeProjection';
+import { AnemoneEcosystem } from './anemoneEcosystem';
+
+export interface AnemoneAnchorPoint {
+  x: number;
+  z: number;
+  embedDepth: number;
+}
 
 export interface CoralSceneObjects {
   coralGroup: THREE.Group;
   sandMesh: THREE.Mesh;
   rockMap: Map<string, THREE.Mesh>;
   reefMap: Map<string, THREE.Mesh>;
+  tubeSponges: TubeSpongeAnchorTarget[];
+  anemoneEcosystem: AnemoneEcosystem;
   anemoneMesh: THREE.InstancedMesh;
   anemoneBasePositions: THREE.Vector3[];
+  anemoneAnchors: AnemoneAnchorPoint[];
   bubbleSystem: THREE.Points;
   bubblePositions: Float32Array;
   bubbleVelocities: Float32Array;
   plantMaterials: THREE.ShaderMaterial[];
   plantLifecycleSim: PlantLifecycleSimulation;
   benthicCausticUniforms: BenthicCausticUniforms;
+  rockTexture: THREE.Texture;
+  rockBumpTexture: THREE.Texture;
 }
 
 /**
@@ -46,6 +66,11 @@ export function createCoralReef(scene: THREE.Scene): CoralSceneObjects {
     uTurbidity: { value: 0.08 },
     uClarity: { value: 0.92 },
     uDetritus: { value: 0.0 },
+    uBiomeSandTint: { value: new THREE.Color(1, 1, 1) },
+    uBiomeCausticTint: { value: new THREE.Color(0.35, 0.78, 0.98) },
+    uBiomeRockTint: { value: new THREE.Color(1, 1, 1) },
+    uColumnFieldTex: { value: getNeutralColumnTexture() },
+    uTankBoundsXZ: { value: new THREE.Vector4(-14.1, -6.1, 1.0 / 28.2, 1.0 / 12.2) },
   };
 
   // 1. Procedural Sand bed / Sea floor with multi-frequency noise & dynamic caustics
@@ -54,7 +79,7 @@ export function createCoralReef(scene: THREE.Scene): CoralSceneObjects {
 
   // 2. High-Fidelity Natural Reef Rocks (Sculpted organic stone with procedural strata & mineral veining)
   const { rockTexture, rockBumpTexture } = createProceduralRockTextures();
-  const rockGeo = createSculptedRockGeometry(2.4, 2);
+  const rockGeo = createSculptedRockGeometry(0.72, 2);
   const rockMat = new THREE.MeshStandardMaterial({
     color: 0xc8c2ba, // Crisp, natural, clearly visible stone grey/buff
     map: rockTexture,
@@ -71,6 +96,10 @@ export function createCoralReef(scene: THREE.Scene): CoralSceneObjects {
     shader.uniforms.uCausticStrength = benthicCausticUniforms.uCausticStrength;
     shader.uniforms.uTurbidity = benthicCausticUniforms.uTurbidity;
     shader.uniforms.uClarity = benthicCausticUniforms.uClarity;
+    shader.uniforms.uBiomeRockTint = benthicCausticUniforms.uBiomeRockTint!;
+    shader.uniforms.uBiomeCausticTint = benthicCausticUniforms.uBiomeCausticTint!;
+    shader.uniforms.uColumnFieldTex = benthicCausticUniforms.uColumnFieldTex!;
+    shader.uniforms.uTankBoundsXZ = benthicCausticUniforms.uTankBoundsXZ!;
 
     shader.vertexShader = `
       varying vec3 vWorldPosRock;
@@ -89,6 +118,10 @@ export function createCoralReef(scene: THREE.Scene): CoralSceneObjects {
       uniform float uCausticStrength;
       uniform float uTurbidity;
       uniform float uClarity;
+      uniform vec3 uBiomeRockTint;
+      uniform vec3 uBiomeCausticTint;
+      uniform sampler2D uColumnFieldTex;
+      uniform vec4 uTankBoundsXZ;
 
       float hashRock(vec2 p) {
         return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
@@ -117,10 +150,19 @@ export function createCoralReef(scene: THREE.Scene): CoralSceneObjects {
     `.replace(
       '#include <dithering_fragment>',
       `
-      // Dancing water caustics over rock faces
+      vec2 rockColUv = clamp((vWorldPosRock.xz - uTankBoundsXZ.xy) * uTankBoundsXZ.zw, 0.001, 0.999);
+      vec4 rockColSample = texture2D(uColumnFieldTex, rockColUv);
+      float rockBloomShade = rockColSample.r;
+      float rockSiltShade = rockColSample.g;
+
+      gl_FragColor.rgb *= uBiomeRockTint;
+      gl_FragColor.rgb *= mix(vec3(1.0), vec3(0.76, 0.90, 0.80), clamp(rockBloomShade * 0.65, 0.0, 0.58));
+
+      // Dancing water caustics over rock faces (attenuated by overhead bloom & silt)
       float cPat = causticRibbonsRock(vWorldPosRock.xz + vWorldPosRock.yy * 0.3, uTime * 0.8);
       float cAtt = (1.0 - uTurbidity * 0.65) * uCausticStrength * uClarity;
-      gl_FragColor.rgb += vec3(0.32, 0.72, 0.95) * (cPat * cAtt * 0.35);
+      cAtt *= clamp(1.0 - rockBloomShade * 0.72 - rockSiltShade * 0.42, 0.15, 1.0);
+      gl_FragColor.rgb += uBiomeCausticTint * (cPat * cAtt * 0.36);
 
       #include <dithering_fragment>
       `
@@ -149,7 +191,7 @@ export function createCoralReef(scene: THREE.Scene): CoralSceneObjects {
   });
 
   // 3. Brain Coral (Diploria) with undulating convolutions
-  const brainGeo = new THREE.SphereGeometry(1.6, 36, 24);
+  const brainGeo = new THREE.SphereGeometry(0.78, 36, 24);
   const bPos = brainGeo.attributes.position;
   for (let i = 0; i < bPos.count; i++) {
     const v = new THREE.Vector3().fromBufferAttribute(bPos, i);
@@ -157,7 +199,7 @@ export function createCoralReef(scene: THREE.Scene): CoralSceneObjects {
     const len = v.length();
     const cosVal = len > 0.0001 ? Math.max(-1, Math.min(1, v.y / len)) : 0;
     const theta = Math.acos(cosVal);
-    const ridge = Math.sin(phi * 8.0 + Math.cos(theta * 6.0) * 3.0) * 0.14;
+    const ridge = Math.sin(phi * 8.0 + Math.cos(theta * 6.0) * 3.0) * 0.07;
     const norm = len > 0.0001 ? v.clone().normalize() : new THREE.Vector3(0, 1, 0);
     v.addScaledVector(norm, ridge);
     bPos.setXYZ(i, v.x, v.y, v.z);
@@ -197,7 +239,7 @@ export function createCoralReef(scene: THREE.Scene): CoralSceneObjects {
   reefMap.set('REEF_002', brainCoral2);
 
   // 3b. Central Reef Structural Mound (STRUCTURE_001) — GAP-002 Resolution
-  const moundGeo = new THREE.CylinderGeometry(1.6, 2.4, 1.2, 24, 4);
+  const moundGeo = new THREE.CylinderGeometry(0.65, 0.95, 0.72, 24, 4);
   const mPos = moundGeo.attributes.position;
   for (let i = 0; i < mPos.count; i++) {
     const vx = mPos.getX(i);
@@ -205,7 +247,7 @@ export function createCoralReef(scene: THREE.Scene): CoralSceneObjects {
     const vz = mPos.getZ(i);
     const phi = Math.atan2(vz, vx);
     const r = Math.sqrt(vx * vx + vz * vz);
-    const noise = Math.sin(phi * 5.0 + vy * 3.0) * 0.16 + Math.cos(r * 3.5 - vy * 2.0) * 0.1;
+    const noise = Math.sin(phi * 5.0 + vy * 3.0) * 0.07 + Math.cos(r * 3.5 - vy * 2.0) * 0.05;
     mPos.setXYZ(i, vx + (vx / Math.max(0.1, r)) * noise, vy, vz + (vz / Math.max(0.1, r)) * noise);
   }
   moundGeo.computeVertexNormals();
@@ -230,19 +272,20 @@ export function createCoralReef(scene: THREE.Scene): CoralSceneObjects {
   // =========================================================================
 
   // --- PLANT 1: Acropora Millepora Tree 1 (Amethyst / Royal Violet -> Neon Magenta) ---
+  const treePos1 = new THREE.Vector3(-11.8, -6.6, 0.8);
   const treeMat1 = createPlantShaderMaterial({
     baseColor: new THREE.Color(0x281238),
     midColor: new THREE.Color(0x8a3ab9),
     tipColor: new THREE.Color(0xff49db),
     senescentColor: new THREE.Color(0x8a5528),
-    minY: -6.8,
+    minY: treePos1.y,
     maxY: -1.2,
     noiseScale: 1.35,
     swayStrength: 0.22,
+    rootOrigin: treePos1,
   });
   plantMaterials.push(treeMat1);
 
-  const treePos1 = new THREE.Vector3(-9.2, -6.6, -1.8);
   const treeData1 = createAcroporaTreeGeometry(treePos1, 3.4, 0.42, 4);
   const treeMesh1 = new THREE.Mesh(treeData1.stemGeometry, treeMat1);
   treeMesh1.castShadow = false;
@@ -256,9 +299,10 @@ export function createCoralReef(scene: THREE.Scene): CoralSceneObjects {
     tipColor: new THREE.Color(0xff6ef0),
     senescentColor: new THREE.Color(0x8a5528),
     subsurfaceColor: new THREE.Color(0xff88f5),
-    minY: -6.8,
+    minY: treePos1.y,
     maxY: -1.2,
     swayStrength: 0.22,
+    rootOrigin: treePos1,
   });
   plantMaterials.push(treeSplats1.material);
 
@@ -274,6 +318,8 @@ export function createCoralReef(scene: THREE.Scene): CoralSceneObjects {
     morphology: 'acropora_tree',
     origin: treePos1,
     baseScale: new THREE.Vector3(1, 1, 1),
+    preferredW: 25,
+    wBandwidth: 36,
     stage: 'flourishing',
     stageProgress: 0.5,
     overallProgress: 0.55,
@@ -294,19 +340,20 @@ export function createCoralReef(scene: THREE.Scene): CoralSceneObjects {
   });
 
   // --- PLANT 2: Acropora Coral Tree 2 (Terracotta Umber -> Coral Amber -> Translucent Peach) ---
+  const treePos2 = new THREE.Vector3(11.4, -6.6, -0.4);
   const treeMat2 = createPlantShaderMaterial({
     baseColor: new THREE.Color(0x3d1c08),
     midColor: new THREE.Color(0xe66025),
     tipColor: new THREE.Color(0xffbe53),
     senescentColor: new THREE.Color(0x73401c),
-    minY: -6.8,
+    minY: treePos2.y,
     maxY: -1.0,
     noiseScale: 1.4,
     swayStrength: 0.24,
+    rootOrigin: treePos2,
   });
   plantMaterials.push(treeMat2);
 
-  const treePos2 = new THREE.Vector3(8.5, -6.6, -1.0);
   const treeData2 = createAcroporaTreeGeometry(treePos2, 3.6, 0.44, 4);
   const treeMesh2 = new THREE.Mesh(treeData2.stemGeometry, treeMat2);
   treeMesh2.castShadow = false;
@@ -319,9 +366,10 @@ export function createCoralReef(scene: THREE.Scene): CoralSceneObjects {
     tipColor: new THREE.Color(0xfde047),
     senescentColor: new THREE.Color(0x73401c),
     subsurfaceColor: new THREE.Color(0xfef08a),
-    minY: -6.8,
+    minY: treePos2.y,
     maxY: -1.0,
     swayStrength: 0.24,
+    rootOrigin: treePos2,
   });
   plantMaterials.push(treeSplats2.material);
 
@@ -337,6 +385,8 @@ export function createCoralReef(scene: THREE.Scene): CoralSceneObjects {
     morphology: 'acropora_tree',
     origin: treePos2,
     baseScale: new THREE.Vector3(1, 1, 1),
+    preferredW: 28,
+    wBandwidth: 36,
     stage: 'growing',
     stageProgress: 0.6,
     overallProgress: 0.32,
@@ -357,19 +407,20 @@ export function createCoralReef(scene: THREE.Scene): CoralSceneObjects {
   });
 
   // --- PLANT 3: Macrocystis Giant Kelp 1 (Deep Peat -> Emerald Chlorophyll -> Chartreuse Blades) ---
+  const kelpPos1 = new THREE.Vector3(-4.4, -6.6, -3.4);
   const kelpMat1 = createPlantShaderMaterial({
     baseColor: new THREE.Color(0x0f2b18),
     midColor: new THREE.Color(0x16a34a),
     tipColor: new THREE.Color(0xa3e635),
     senescentColor: new THREE.Color(0xb58025),
-    minY: -6.8,
+    minY: kelpPos1.y,
     maxY: 1.5,
     noiseScale: 1.1,
     swayStrength: 0.45,
+    rootOrigin: kelpPos1,
   });
   plantMaterials.push(kelpMat1);
 
-  const kelpPos1 = new THREE.Vector3(-2.8, -6.8, -3.2);
   const kelpData1 = createGiantKelpGeometry(kelpPos1, 8, 7.8);
   const kelpMesh1 = new THREE.Mesh(kelpData1.stemGeometry, kelpMat1);
   kelpMesh1.receiveShadow = false;
@@ -381,9 +432,10 @@ export function createCoralReef(scene: THREE.Scene): CoralSceneObjects {
     tipColor: new THREE.Color(0xbbf7d0),
     senescentColor: new THREE.Color(0xb58025),
     subsurfaceColor: new THREE.Color(0xa3e635),
-    minY: -6.8,
+    minY: kelpPos1.y,
     maxY: 1.5,
     swayStrength: 0.45,
+    rootOrigin: kelpPos1,
   });
   plantMaterials.push(kelpSplats1.material);
 
@@ -399,6 +451,8 @@ export function createCoralReef(scene: THREE.Scene): CoralSceneObjects {
     morphology: 'giant_kelp',
     origin: kelpPos1,
     baseScale: new THREE.Vector3(1, 1, 1),
+    preferredW: 4,
+    wBandwidth: 36,
     stage: 'flourishing',
     stageProgress: 0.35,
     overallProgress: 0.52,
@@ -419,19 +473,20 @@ export function createCoralReef(scene: THREE.Scene): CoralSceneObjects {
   });
 
   // --- PLANT 4: Macrocystis Kelp 2 (Abyssal Teal -> Seafoam Aquamarine -> Radiant Cyan) ---
+  const kelpPos2 = new THREE.Vector3(8.6, -6.6, -3.4);
   const kelpMat2 = createPlantShaderMaterial({
     baseColor: new THREE.Color(0x082630),
     midColor: new THREE.Color(0x0d9488),
     tipColor: new THREE.Color(0x38bdf8),
     senescentColor: new THREE.Color(0x78602b),
-    minY: -6.8,
+    minY: kelpPos2.y,
     maxY: 1.2,
     noiseScale: 1.15,
     swayStrength: 0.42,
+    rootOrigin: kelpPos2,
   });
   plantMaterials.push(kelpMat2);
 
-  const kelpPos2 = new THREE.Vector3(3.4, -6.8, -2.6);
   const kelpData2 = createGiantKelpGeometry(kelpPos2, 6, 7.2);
   const kelpMesh2 = new THREE.Mesh(kelpData2.stemGeometry, kelpMat2);
   kelpMesh2.receiveShadow = false;
@@ -443,9 +498,10 @@ export function createCoralReef(scene: THREE.Scene): CoralSceneObjects {
     tipColor: new THREE.Color(0xa5f3fc),
     senescentColor: new THREE.Color(0x78602b),
     subsurfaceColor: new THREE.Color(0x67e8f9),
-    minY: -6.8,
+    minY: kelpPos2.y,
     maxY: 1.2,
     swayStrength: 0.42,
+    rootOrigin: kelpPos2,
   });
   plantMaterials.push(kelpSplats2.material);
 
@@ -461,6 +517,8 @@ export function createCoralReef(scene: THREE.Scene): CoralSceneObjects {
     morphology: 'giant_kelp',
     origin: kelpPos2,
     baseScale: new THREE.Vector3(1, 1, 1),
+    preferredW: 48,
+    wBandwidth: 38,
     stage: 'senescent',
     stageProgress: 0.25,
     overallProgress: 0.77,
@@ -481,19 +539,20 @@ export function createCoralReef(scene: THREE.Scene): CoralSceneObjects {
   });
 
   // --- PLANT 5: Cabomba Caroliniana (Fine-Feather Milfoil with Nodal Sheaths & Ruby Apical Buds) ---
+  const milfoilPos = new THREE.Vector3(-3.2, -6.6, 2.5);
   const milfoilMat = createPlantShaderMaterial({
     baseColor: new THREE.Color(0x1f2113),
     midColor: new THREE.Color(0x2e8b57),
     tipColor: new THREE.Color(0xf43f5e), // ruby apical tips
     senescentColor: new THREE.Color(0x996d28),
-    minY: -6.8,
+    minY: milfoilPos.y,
     maxY: 0.2,
     noiseScale: 1.6,
     swayStrength: 0.36,
+    rootOrigin: milfoilPos,
   });
   plantMaterials.push(milfoilMat);
 
-  const milfoilPos = new THREE.Vector3(0.5, -6.8, -1.6);
   const milfoilData = createCabombaMilfoilGeometry(milfoilPos, 6.5, 9);
   const milfoilMesh = new THREE.Mesh(milfoilData.stemGeometry, milfoilMat);
   milfoilMesh.receiveShadow = false;
@@ -505,9 +564,10 @@ export function createCoralReef(scene: THREE.Scene): CoralSceneObjects {
     tipColor: new THREE.Color(0xfb7185), // rose apical feather tips
     senescentColor: new THREE.Color(0x996d28),
     subsurfaceColor: new THREE.Color(0x86efac),
-    minY: -6.8,
+    minY: milfoilPos.y,
     maxY: 0.2,
     swayStrength: 0.36,
+    rootOrigin: milfoilPos,
   });
   plantMaterials.push(milfoilSplats.material);
 
@@ -523,6 +583,8 @@ export function createCoralReef(scene: THREE.Scene): CoralSceneObjects {
     morphology: 'cabomba_milfoil',
     origin: milfoilPos,
     baseScale: new THREE.Vector3(1, 1, 1),
+    preferredW: 10,
+    wBandwidth: 36,
     stage: 'growing',
     stageProgress: 0.85,
     overallProgress: 0.40,
@@ -543,19 +605,20 @@ export function createCoralReef(scene: THREE.Scene): CoralSceneObjects {
   });
 
   // --- PLANT 6: Echinodorus Amazon Sword (Broad Lanceolate Rosette with Midrib & Secondary Veins) ---
+  const swordPos = new THREE.Vector3(-4.6, -6.5, 0.6);
   const swordMat = createPlantShaderMaterial({
     baseColor: new THREE.Color(0x142e1b),
     midColor: new THREE.Color(0x15803d),
     tipColor: new THREE.Color(0x86efac), // luminous pale lime tips
     senescentColor: new THREE.Color(0xa87422),
-    minY: -6.4,
+    minY: swordPos.y,
     maxY: -1.2,
     noiseScale: 1.25,
     swayStrength: 0.28,
+    rootOrigin: swordPos,
   });
   plantMaterials.push(swordMat);
 
-  const swordPos = new THREE.Vector3(-5.2, -6.4, 0.4);
   const swordData = createAmazonSwordGeometry(swordPos, 16, 5.2);
   const swordMesh = new THREE.Mesh(swordData.stemGeometry, swordMat);
   swordMesh.receiveShadow = false;
@@ -567,9 +630,10 @@ export function createCoralReef(scene: THREE.Scene): CoralSceneObjects {
     tipColor: new THREE.Color(0x4ade80),
     senescentColor: new THREE.Color(0xa87422),
     subsurfaceColor: new THREE.Color(0x86efac),
-    minY: -6.4,
+    minY: swordPos.y,
     maxY: -1.2,
     swayStrength: 0.28,
+    rootOrigin: swordPos,
   });
   plantMaterials.push(swordSplats.material);
 
@@ -585,6 +649,8 @@ export function createCoralReef(scene: THREE.Scene): CoralSceneObjects {
     morphology: 'amazon_sword',
     origin: swordPos,
     baseScale: new THREE.Vector3(1, 1, 1),
+    preferredW: 20,
+    wBandwidth: 38,
     stage: 'sprout',
     stageProgress: 0.6,
     overallProgress: 0.09,
@@ -604,78 +670,406 @@ export function createCoralReef(scene: THREE.Scene): CoralSceneObjects {
     splatMaterial: swordSplats.material,
   });
 
+  // =========================================================================
+  // 4b. PROCEDURAL GENOME FLORA SPECTRUM & SPORE COLONIZATION ENGINE
+  // =========================================================================
+
+  let dynamicPlantCounter = 1;
+  let cultivationSeed = 73856093;
+
+  function removePlantMaterial(mat: THREE.ShaderMaterial | undefined) {
+    if (!mat) return;
+    const idx = plantMaterials.indexOf(mat);
+    if (idx !== -1) plantMaterials.splice(idx, 1);
+    mat.dispose();
+  }
+
+  function disposePlantRenderResources(plant: BotanicalPlant) {
+    if (plant.stemMesh) {
+      plant.stemMesh.geometry.dispose();
+    }
+    if (plant.splatMesh) {
+      plant.splatMesh.geometry.dispose();
+    }
+    removePlantMaterial(plant.stemMaterial);
+    removePlantMaterial(plant.splatMaterial);
+  }
+
+  function recycleOldestColonistIfNeeded() {
+    if (plantLifecycleSim.plants.length < plantLifecycleSim.maxTotalPlants) return;
+    const colonist = plantLifecycleSim.plants.find(p => p.isColonist);
+    if (!colonist) return;
+    plantLifecycleSim.unregisterPlant(colonist.id);
+    coralGroup.remove(colonist.group);
+    disposePlantRenderResources(colonist);
+  }
+
+  function isSpotClearOfObstacles(cx: number, cz: number): boolean {
+    // Avoid airstone plume at (-8.0, -2.5)
+    if (Math.hypot(cx + 8.0, cz + 2.5) < 1.8) return false;
+
+    for (const rock of rockMap.values()) {
+      const rx = rock.position.x;
+      const rz = rock.position.z;
+      const rad = Math.max(rock.scale.x, rock.scale.z) * 0.95 + 0.95;
+      if (Math.hypot(cx - rx, cz - rz) < rad) return false;
+    }
+
+    for (const reef of reefMap.values()) {
+      const rx = reef.position.x;
+      const rz = reef.position.z;
+      const rad = Math.max(reef.scale.x, reef.scale.z) * 1.05 + 0.95;
+      if (Math.hypot(cx - rx, cz - rz) < rad) return false;
+    }
+
+    return true;
+  }
+
+  function findOpenSubstrateSpot(rngFn: () => number = Math.random): { x: number; y: number; z: number } {
+    let bestX = -4.2;
+    let bestZ = 2.4;
+    let bestMinDist = -1;
+
+    for (let attempt = 0; attempt < 36; attempt++) {
+      const cx = -11.5 + rngFn() * 23.0;
+      const cz = -3.8 + rngFn() * 6.6;
+      if (!isSpotClearOfObstacles(cx, cz)) continue;
+
+      let minDist = Infinity;
+      for (let i = 0; i < plantLifecycleSim.plants.length; i++) {
+        const p = plantLifecycleSim.plants[i];
+        const d = Math.hypot(p.origin.x - cx, p.origin.z - cz);
+        if (d < minDist) minDist = d;
+      }
+
+      if (minDist > bestMinDist) {
+        bestMinDist = minDist;
+        bestX = cx;
+        bestZ = cz;
+      }
+      if (minDist >= 2.2) break;
+    }
+
+    const activeProj = LandscapeProjection.getActive();
+    const groundY = activeProj ? activeProj.getHeightAt(bestX, bestZ) : -6.6;
+    return { x: bestX, y: Math.max(-7.1, Math.min(-4.2, groundY)), z: bestZ };
+  }
+
+  function createGenomeMeshes(origin: THREE.Vector3, genome: PlantGenome) {
+    const geoData = buildGeometryFromGenome(origin, genome);
+    const minY = origin.y;
+    const maxY = geoData.bounds.maxY + 0.4;
+
+    const baseCol = new THREE.Color(genome.baseColor);
+    const midCol = new THREE.Color(genome.midColor);
+    const tipCol = new THREE.Color(genome.tipColor);
+    const senCol = new THREE.Color(genome.senescentColor);
+    const sssCol = new THREE.Color(genome.subsurfaceColor);
+
+    const stemMat = createPlantShaderMaterial({
+      baseColor: baseCol,
+      midColor: midCol,
+      tipColor: tipCol,
+      senescentColor: senCol,
+      minY,
+      maxY,
+      noiseScale: 1.2 + genome.alienness * 0.65,
+      swayStrength: genome.swayStrength,
+      bioluminescence: genome.bioluminescence,
+      iridescence: genome.iridescence,
+      pulseSpeed: genome.pulseSpeed,
+      rootOrigin: origin,
+    });
+    plantMaterials.push(stemMat);
+
+    const stemMesh = new THREE.Mesh(geoData.stemGeometry, stemMat);
+    stemMesh.castShadow = false;
+    stemMesh.receiveShadow = false;
+
+    const splatBundle = createPlantSplatMesh({
+      splats: geoData.splats,
+      baseColor: baseCol.clone().lerp(midCol, 0.35),
+      midColor: midCol,
+      tipColor: tipCol,
+      senescentColor: senCol,
+      subsurfaceColor: sssCol,
+      minY,
+      maxY,
+      swayStrength: genome.swayStrength,
+      bioluminescence: genome.bioluminescence,
+      iridescence: genome.iridescence,
+      fenestration: genome.fenestration,
+      serration: genome.serration,
+      veinGlow: genome.veinGlow,
+      pulseSpeed: genome.pulseSpeed,
+      rootOrigin: origin,
+    });
+    plantMaterials.push(splatBundle.material);
+
+    return { stemMesh, stemMat, splatMesh: splatBundle.mesh, splatMat: splatBundle.material };
+  }
+
+  function spawnGenomePlant(
+    origin: THREE.Vector3,
+    genome: PlantGenome,
+    opts: {
+      id?: string;
+      initialStageProgress?: number; // [0..1] overall lifecycle progress
+      isColonist?: boolean;
+      parentId?: string;
+      preferredW?: number;
+      wBandwidth?: number;
+    } = {}
+  ): BotanicalPlant {
+    recycleOldestColonistIfNeeded();
+
+    const id = opts.id ?? `genome_flora_${dynamicPlantCounter++}_${genome.seed.toString(16).slice(0, 4)}`;
+    const { stemMesh, stemMat, splatMesh, splatMat } = createGenomeMeshes(origin, genome);
+
+    const group = new THREE.Group();
+    group.name = id;
+    group.add(stemMesh);
+    group.add(splatMesh);
+    coralGroup.add(group);
+
+    const lifespan = 115 + (genome.seed % 45);
+    const overallProgress = opts.initialStageProgress ?? 0.04;
+    const age = overallProgress * lifespan;
+
+    const plant: BotanicalPlant = {
+      id,
+      commonName: genome.commonName,
+      scientificName: genome.scientificName,
+      morphology: 'procedural_genome',
+      origin: origin.clone(),
+      baseScale: new THREE.Vector3(1, 1, 1),
+      genome,
+      generation: genome.generation,
+      isColonist: opts.isColonist ?? false,
+      parentId: opts.parentId,
+      preferredW: opts.preferredW,
+      wBandwidth: opts.wBandwidth ?? 36,
+      stage: overallProgress < 0.15 ? 'sprout' : overallProgress < 0.45 ? 'growing' : 'flourishing',
+      stageProgress: 0.25,
+      overallProgress,
+      age,
+      lifespan,
+      speedMultiplier: 0.9 + ((genome.seed % 30) / 100),
+      growthScale: overallProgress < 0.15 ? 0.24 : 0.92,
+      wiltAmount: 0.0,
+      chlorosis: 0.0,
+      health: 96,
+      sporeEmit: overallProgress >= 0.45 && overallProgress < 0.72 ? 0.45 : 0.0,
+      shedLeavesCount: 0,
+      group,
+      stemMesh,
+      stemMaterial: stemMat,
+      splatMesh,
+      splatMaterial: splatMat,
+    };
+
+    plantLifecycleSim.registerPlant(plant);
+    return plant;
+  }
+
+  // Seed 4 diverse initial showcase flora spanning real-world & xenobotanical morphology across biomes
+  const showcaseSeeds: Array<{
+    id: string;
+    pos: [number, number, number];
+    seed: number;
+    options: GenerateGenomeOptions;
+    progress: number;
+    preferredW: number;
+  }> = [
+    {
+      id: 'genome_lace_rosette',
+      pos: [1.2, -6.55, 2.6],
+      seed: 410921,
+      options: { lineage: 'lace_rosette', aliennessBias: 0.14 },
+      progress: 0.50,
+      preferredW: 6,
+    },
+    {
+      id: 'genome_gorgonian_fan',
+      pos: [9.2, -6.5, 2.4],
+      seed: 882107,
+      options: { lineage: 'gorgonian_fan', aliennessBias: 0.28 },
+      progress: 0.36,
+      preferredW: 26,
+    },
+    {
+      id: 'genome_helical_spire',
+      pos: [-11.2, -6.5, 2.7],
+      seed: 553917,
+      options: { lineage: 'helical_spire', aliennessBias: 0.86 },
+      progress: 0.56,
+      preferredW: 76,
+    },
+    {
+      id: 'genome_bladder_tower',
+      pos: [11.8, -6.5, -2.8],
+      seed: 991243,
+      options: { lineage: 'bladder_tower', aliennessBias: 0.92 },
+      progress: 0.30,
+      preferredW: 54,
+    },
+  ];
+
+  for (const s of showcaseSeeds) {
+    const genome = generatePlantGenome(s.seed, s.options);
+    spawnGenomePlant(new THREE.Vector3(s.pos[0], s.pos[1], s.pos[2]), genome, {
+      id: s.id,
+      initialStageProgress: s.progress,
+      isColonist: false,
+      preferredW: s.preferredW,
+      wBandwidth: 36,
+    });
+  }
+
+  // Wire Spore Colonization, Novel Cultivation, and In-Place Mutation handlers
+  plantLifecycleSim.onSporeColonize = (parent, x, z, seed) => {
+    let targetX = x;
+    let targetZ = z;
+    if (!isSpotClearOfObstacles(targetX, targetZ)) {
+      const clearSpot = findOpenSubstrateSpot();
+      targetX = clearSpot.x;
+      targetZ = clearSpot.z;
+    }
+    const activeProj = LandscapeProjection.getActive();
+    const groundY = activeProj ? activeProj.getHeightAt(targetX, targetZ) : -6.6;
+    const origin = new THREE.Vector3(targetX, Math.max(-7.1, Math.min(-4.2, groundY)), targetZ);
+    const biomeCtx = plantLifecycleSim.activeBiomeContext;
+
+    const parentGenome =
+      parent.genome ??
+      generatePlantGenome(seed ^ 0x9e3779b9, {
+        lineage:
+          biomeCtx && biomeCtx.preferredLineages.length > 0
+            ? biomeCtx.preferredLineages[seed % biomeCtx.preferredLineages.length]
+            : parent.morphology === 'acropora_tree'
+            ? 'reef_branch'
+            : parent.morphology === 'giant_kelp'
+            ? 'kelp_ribbon'
+            : parent.morphology === 'amazon_sword'
+            ? 'lace_rosette'
+            : 'helical_spire',
+        aliennessBias: biomeCtx?.aliennessBias ?? 0.45,
+      });
+
+    const childGenome = mutateGenome(parentGenome, seed);
+    spawnGenomePlant(origin, childGenome, {
+      initialStageProgress: 0.02,
+      isColonist: true,
+      parentId: parent.id,
+      preferredW: biomeCtx?.w ?? parent.preferredW,
+      wBandwidth: 38,
+    });
+  };
+
+  plantLifecycleSim.onCultivateNovel = (options: GenerateGenomeOptions) => {
+    cultivationSeed = (cultivationSeed * 1664525 + 1013904223) >>> 0;
+    const spot = findOpenSubstrateSpot();
+    const biomeCtx = plantLifecycleSim.activeBiomeContext;
+    const resolvedOptions: GenerateGenomeOptions = {
+      ...options,
+      aliennessBias: options.aliennessBias ?? biomeCtx?.aliennessBias,
+      lineage:
+        options.lineage ??
+        (biomeCtx && biomeCtx.preferredLineages.length > 0 && Math.abs((options.aliennessBias ?? 0.5) - 0.5) < 0.1
+          ? biomeCtx.preferredLineages[cultivationSeed % biomeCtx.preferredLineages.length]
+          : undefined),
+    };
+    const genome = generatePlantGenome(cultivationSeed, resolvedOptions);
+    return spawnGenomePlant(new THREE.Vector3(spot.x, spot.y, spot.z), genome, {
+      initialStageProgress: 0.16, // immediately emerges in vigorous growing phase
+      isColonist: true,
+      preferredW: biomeCtx?.w,
+      wBandwidth: 42,
+    });
+  };
+
+  plantLifecycleSim.onMutatePlant = (plantId: string) => {
+    const plant = plantLifecycleSim.plants.find(p => p.id === plantId);
+    if (!plant) return null;
+
+    cultivationSeed = (cultivationSeed * 1664525 + 1013904223) >>> 0;
+    const baseGenome =
+      plant.genome ??
+      generatePlantGenome(cultivationSeed ^ 0x517cc1b7, {
+        lineage:
+          plant.morphology === 'acropora_tree'
+            ? 'reef_branch'
+            : plant.morphology === 'giant_kelp'
+            ? 'kelp_ribbon'
+            : plant.morphology === 'amazon_sword'
+            ? 'lace_rosette'
+            : 'helical_spire',
+        aliennessBias: 0.55,
+      });
+
+    const nextGenome = mutateGenome(baseGenome, cultivationSeed);
+    const { stemMesh, stemMat, splatMesh, splatMat } = createGenomeMeshes(plant.origin, nextGenome);
+
+    // Swap old meshes cleanly in-place inside plant.group
+    plant.group.remove(plant.stemMesh);
+    if (plant.splatMesh) plant.group.remove(plant.splatMesh);
+    disposePlantRenderResources(plant);
+
+    plant.group.add(stemMesh);
+    plant.group.add(splatMesh);
+
+    plant.stemMesh = stemMesh;
+    plant.stemMaterial = stemMat;
+    plant.splatMesh = splatMesh;
+    plant.splatMaterial = splatMat;
+    plant.genome = nextGenome;
+    plant.generation = nextGenome.generation;
+    plant.morphology = 'procedural_genome';
+    plant.commonName = nextGenome.commonName;
+    plant.scientificName = nextGenome.scientificName;
+    plant.age = plant.lifespan * 0.22; // Trigger fresh active growth surge
+    plant.wiltAmount = 0.0;
+    plant.chlorosis = 0.0;
+    plant.health = 100;
+
+    return plant;
+  };
+
   // Add drifting plant detritus and luminous spore systems to scene
   coralGroup.add(plantLifecycleSim.detritusMesh);
   coralGroup.add(plantLifecycleSim.sporePoints);
 
-  // 7. Tube Sponges with open osculum rims
+  // 7. Tube Sponges with open osculum rims (anchored dynamically onto live seabed)
   const spongeMat = new THREE.MeshStandardMaterial({
     color: 0xfa8231,
     roughness: 0.75,
     metalness: 0.08,
   });
   const spongePositions = [
-    { x: -4.0, y: -5.4, z: -1.8, h: 2.4, r: 0.38 },
-    { x: -3.5, y: -5.6, z: -1.5, h: 1.8, r: 0.32 },
-    { x: -4.4, y: -5.8, z: -1.2, h: 1.4, r: 0.28 },
-    { x: 4.2, y: -5.3, z: 0.8, h: 2.1, r: 0.35 },
-    { x: 4.8, y: -5.6, z: 0.5, h: 1.6, r: 0.3 },
+    { x: -4.0, y: -6.7, z: -1.8, h: 2.4, r: 0.38 },
+    { x: -3.5, y: -6.7, z: -1.5, h: 1.8, r: 0.32 },
+    { x: -4.4, y: -6.7, z: -1.2, h: 1.4, r: 0.28 },
+    { x: 4.2, y: -6.7, z: 0.8, h: 2.1, r: 0.35 },
+    { x: 4.8, y: -6.7, z: 0.5, h: 1.6, r: 0.3 },
   ];
+  const tubeSponges: TubeSpongeAnchorTarget[] = [];
 
   spongePositions.forEach(sp => {
     const tubeGeo = new THREE.CylinderGeometry(sp.r * 1.1, sp.r * 0.8, sp.h, 12, 1, true);
     const sponge = new THREE.Mesh(tubeGeo, spongeMat);
-    sponge.position.set(sp.x, sp.y + sp.h * 0.5, sp.z);
-    sponge.rotation.z = (Math.random() - 0.5) * 0.2;
-    sponge.rotation.x = (Math.random() - 0.5) * 0.2;
+    sponge.position.set(sp.x, sp.y - 0.16 + sp.h * 0.5, sp.z);
+    sponge.rotation.z = (Math.random() - 0.5) * 0.16;
+    sponge.rotation.x = (Math.random() - 0.5) * 0.16;
     sponge.receiveShadow = false;
     coralGroup.add(sponge);
+    tubeSponges.push({ mesh: sponge, x: sp.x, z: sp.z, height: sp.h });
   });
 
-  // 8. Sea Anemone Forest (InstancedMesh with animated waving tentacles)
-  const anemoneCount = 120;
-  const tentacleGeo = new THREE.ConeGeometry(0.08, 1.4, 5);
-  tentacleGeo.translate(0, 0.7, 0);
-
-  const anemoneMat = new THREE.MeshStandardMaterial({
-    color: 0xff6b81,
-    roughness: 0.35,
-    metalness: 0.15,
-    emissive: 0x3a1020,
-  });
-
-  const anemoneMesh = new THREE.InstancedMesh(tentacleGeo, anemoneMat, anemoneCount);
-  const dummy = new THREE.Object3D();
+  // 8. Multi-Phenotype Sea Anemone Ecosystem (6 Morphologies, 30 Unique Phenotypes)
+  const anemoneEcosystem = new AnemoneEcosystem(coralGroup);
+  const anemoneMesh = anemoneEcosystem.tentacleMesh;
   const anemoneBasePositions: THREE.Vector3[] = [];
-
-  const clusters = [
-    { center: new THREE.Vector3(-6.2, -4.2, 1.2), count: 60, radius: 1.2 },
-    { center: new THREE.Vector3(5.8, -4.4, 0.4), count: 60, radius: 1.1 },
-  ];
-
-  let idx = 0;
-  clusters.forEach(c => {
-    for (let i = 0; i < c.count; i++) {
-      const angle = Math.random() * Math.PI * 2;
-      const dist = Math.sqrt(Math.random()) * c.radius;
-      const x = c.center.x + Math.cos(angle) * dist;
-      const y = c.center.y + (Math.random() - 0.5) * 0.3;
-      const z = c.center.z + Math.sin(angle) * dist;
-
-      dummy.position.set(x, y, z);
-      dummy.rotation.x = (Math.random() - 0.5) * 0.6;
-      dummy.rotation.z = (Math.random() - 0.5) * 0.6;
-      dummy.rotation.y = Math.random() * Math.PI * 2;
-      dummy.scale.set(1.0, 0.8 + Math.random() * 0.5, 1.0);
-      dummy.updateMatrix();
-
-      anemoneMesh.setMatrixAt(idx, dummy.matrix);
-      anemoneBasePositions.push(new THREE.Vector3(x, y, z));
-      idx++;
-    }
-  });
-  anemoneMesh.instanceMatrix.needsUpdate = true;
-  coralGroup.add(anemoneMesh);
+  const anemoneAnchors: AnemoneAnchorPoint[] = [];
 
   // 9. Airstone & Micro-Bubbles System
   const bubbleCount = 180;
@@ -729,14 +1123,19 @@ export function createCoralReef(scene: THREE.Scene): CoralSceneObjects {
     sandMesh,
     rockMap,
     reefMap,
+    tubeSponges,
+    anemoneEcosystem,
     anemoneMesh,
     anemoneBasePositions,
+    anemoneAnchors,
     bubbleSystem,
     bubblePositions,
     bubbleVelocities,
     plantMaterials,
     plantLifecycleSim,
     benthicCausticUniforms,
+    rockTexture,
+    rockBumpTexture,
   };
 }
 

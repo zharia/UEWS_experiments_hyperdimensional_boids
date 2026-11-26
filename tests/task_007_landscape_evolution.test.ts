@@ -12,6 +12,8 @@ import {
   LandscapeTopologyManager,
   LandscapeProjection,
 } from '../src/landscape';
+import { CurrentField, NutrientField, TurbidityField } from '../src/landscape/dynamicFields';
+import { BoidSimulation4D } from '../src/simulation/boids4D';
 
 describe('Task 007 — Dynamic 4D Landscape Evolution', () => {
   // --------------------------------------------------------------------------
@@ -101,6 +103,128 @@ describe('Task 007 — Dynamic 4D Landscape Evolution', () => {
         const d1 = heights[i] - heights[i - 1];
         const d2 = heights[i + 1] - heights[i];
         expect(Math.abs(d2 - d1)).toBeLessThan(0.01);
+      }
+    });
+  });
+
+  // --------------------------------------------------------------------------
+  // 29.2b Cyclical Tau Continuity (100 <-> 0 seam)
+  // --------------------------------------------------------------------------
+  describe('29.2b Cyclical Tau Continuity (100 <-> 0)', () => {
+    it('ensures Landscape4DField and LandscapeEvolutionSystem match identically at w=0 and w=100 and cross 99.98->0.02 smoothly', () => {
+      const sys = new LandscapeEvolutionSystem(4242);
+      const pts: Array<[number, number]> = [
+        [-10, -3],
+        [-4, 2],
+        [0, 0],
+        [5, -2],
+        [10, 3],
+      ];
+
+      for (const [x, z] of pts) {
+        const s0 = sys.resolveSurfaceAt(x, z, 0.0);
+        const s100 = sys.resolveSurfaceAt(x, z, 100.0);
+        expect(s100.elevation).toBeCloseTo(s0.elevation, 10);
+        expect(s100.curvature).toBeCloseTo(s0.curvature, 10);
+        expect(s100.flowDelta.x).toBeCloseTo(s0.flowDelta.x, 10);
+        expect(s100.flowDelta.y).toBeCloseTo(s0.flowDelta.y, 10);
+        expect(s100.flowDelta.z).toBeCloseTo(s0.flowDelta.z, 10);
+        expect(s100.gradient.dx).toBeCloseTo(s0.gradient.dx, 10);
+        expect(s100.gradient.dz).toBeCloseTo(s0.gradient.dz, 10);
+
+        // Continuity across the wrap seam: w = 99.98 -> w = 0.02 (delta = 0.04 Tau)
+        const sPre = sys.resolveSurfaceAt(x, z, 99.98);
+        const sPost = sys.resolveSurfaceAt(x, z, 0.02);
+        expect(Math.abs(sPost.elevation - sPre.elevation)).toBeLessThan(0.01);
+        expect(Math.abs(sPost.flowDelta.x - sPre.flowDelta.x)).toBeLessThan(0.01);
+        expect(Math.abs(sPost.flowDelta.y - sPre.flowDelta.y)).toBeLessThan(0.01);
+        expect(Math.abs(sPost.flowDelta.z - sPre.flowDelta.z)).toBeLessThan(0.01);
+      }
+    });
+
+    it('ensures all registered 4D features match at w=0 and w=100 and have zero pop across 99.98 -> 0.02', () => {
+      const sys = new LandscapeEvolutionSystem(1337);
+      const featureIds = [
+        'ROCK_001',
+        'ROCK_002',
+        'ROCK_003',
+        'ROCK_004',
+        'ROCK_005',
+        'REEF_001',
+        'REEF_002',
+        'STRUCTURE_001',
+        'VOLCANO_CALDERA_01',
+        'THERMAL_VENT_BLACK_01',
+      ];
+
+      sys.setTime4D(0.0);
+      const at0 = new Map(featureIds.map((id) => [id, sys.getFeatureState(id)!]));
+
+      sys.setTime4D(100.0);
+      const at100 = new Map(featureIds.map((id) => [id, sys.getFeatureState(id)!]));
+
+      sys.setTime4D(99.98);
+      const preSeam = new Map(featureIds.map((id) => [id, sys.getFeatureState(id)!]));
+
+      sys.setTime4D(0.02);
+      const postSeam = new Map(featureIds.map((id) => [id, sys.getFeatureState(id)!]));
+
+      for (const id of featureIds) {
+        const s0 = at0.get(id)!;
+        const s100 = at100.get(id)!;
+        expect(s100.visible).toBe(s0.visible);
+        expect(s100.projectedPosition.x).toBeCloseTo(s0.projectedPosition.x, 8);
+        expect(s100.projectedPosition.y).toBeCloseTo(s0.projectedPosition.y, 8);
+        expect(s100.projectedPosition.z).toBeCloseTo(s0.projectedPosition.z, 8);
+        expect(s100.projectedScale.x).toBeCloseTo(s0.projectedScale.x, 8);
+        expect(s100.projectedScale.y).toBeCloseTo(s0.projectedScale.y, 8);
+        expect(s100.projectedScale.z).toBeCloseTo(s0.projectedScale.z, 8);
+        expect(s100.projectedRotation.y).toBeCloseTo(s0.projectedRotation.y, 8);
+
+        const sPre = preSeam.get(id)!;
+        const sPost = postSeam.get(id)!;
+        expect(sPost.visible).toBe(sPre.visible);
+        expect(Math.abs(sPost.projectedPosition.x - sPre.projectedPosition.x)).toBeLessThan(0.05);
+        expect(Math.abs(sPost.projectedPosition.y - sPre.projectedPosition.y)).toBeLessThan(0.05);
+        expect(Math.abs(sPost.projectedPosition.z - sPre.projectedPosition.z)).toBeLessThan(0.05);
+        expect(Math.abs(sPost.projectedScale.y - sPre.projectedScale.y)).toBeLessThan(0.05);
+      }
+    });
+
+    it('ensures CurrentField, NutrientField, and TurbidityField are strictly 100-Tau periodic', () => {
+      for (const [x, z] of [[-8, -2], [0, 0], [6, 3]] as Array<[number, number]>) {
+        const c0 = CurrentField.sample(x, z, 0);
+        const c100 = CurrentField.sample(x, z, 100);
+        expect(c100.vector.x).toBeCloseTo(c0.vector.x, 10);
+        expect(c100.vector.y).toBeCloseTo(c0.vector.y, 10);
+        expect(c100.vector.z).toBeCloseTo(c0.vector.z, 10);
+
+        const n0 = NutrientField.sample(x, z, 0, -6.5);
+        const n100 = NutrientField.sample(x, z, 100, -6.5);
+        expect(n100).toBeCloseTo(n0, 10);
+
+        const t0 = TurbidityField.sample(x, z, 0, 0.12, c0.magnitude);
+        const t100 = TurbidityField.sample(x, z, 100, 0.12, c100.magnitude);
+        expect(t100).toBeCloseTo(t0, 10);
+      }
+    });
+
+    it('wraps BoidSimulation4D.currentTimeW cleanly inside [0, 100) across the 100 seam without temporalAlpha jumps', () => {
+      const sim = new BoidSimulation4D(1, 20, 40, 42);
+      sim.timeFlowDirection = 1;
+      sim.timeSpeed = 1.0;
+      sim.currentTimeW = 99.98;
+      sim.update(0.001); // evaluate boid alphas at 99.981 before crossing seam
+
+      const prevAlphas = sim.boids.map((b) => b.temporalAlpha);
+      sim.update(0.04); // advances to 100.021 -> wraps to 0.021
+
+      expect(sim.currentTimeW).toBeGreaterThanOrEqual(0.0);
+      expect(sim.currentTimeW).toBeLessThan(100.0);
+      expect(sim.currentTimeW).toBeCloseTo(0.021, 5);
+
+      for (let i = 0; i < sim.boids.length; i++) {
+        expect(Math.abs(sim.boids[i].temporalAlpha - prevAlphas[i])).toBeLessThan(0.05);
       }
     });
   });

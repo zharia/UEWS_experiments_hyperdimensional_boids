@@ -7,6 +7,7 @@ import React, { useRef, useState } from 'react';
 import { ChevronDown, ChevronUp, Clock, FastForward, Ghost, Pause, Play, RotateCcw } from 'lucide-react';
 import { BoidSimulation4D } from '../simulation/boids4D';
 import { aquariumAudio } from '../audio/aquariumAudio';
+import { BIOME_DEFINITIONS, sampleBiomeAt } from '../biome/BiomeField4D';
 
 interface TemporalTimelineProps {
   boidSim: BoidSimulation4D;
@@ -45,7 +46,7 @@ export const TemporalTimeline: React.FC<TemporalTimelineProps> = ({
     setInternalExpanded(next);
   };
 
-  const speeds = [3.0, 6.0, 12.0, 24.0];
+  const speeds = [0.2, 0.45, 0.9, 1.8];
   const lastChimeRef = useRef<number>(0);
 
   const handleScrub = (val: number) => {
@@ -63,6 +64,11 @@ export const TemporalTimeline: React.FC<TemporalTimelineProps> = ({
       aquariumAudio.playTemporalChime(dir > 0 ? 1.0 : 0.8);
     }
   };
+
+  const biome = sampleBiomeAt(currentTimeW);
+  const biomeLabel = biome.secondary
+    ? `${biome.primary.shortName} → ${biome.secondary.shortName}`
+    : biome.primary.shortName;
 
   // Collapsed compact capsule view
   if (!isExpanded) {
@@ -83,6 +89,22 @@ export const TemporalTimeline: React.FC<TemporalTimelineProps> = ({
             </span>
             <span className="text-[12px] font-mono font-semibold text-cyan-300">
               {currentTimeW.toFixed(1)}&tau;
+            </span>
+          </div>
+          {/* Biome indicator */}
+          <div
+            title={biome.primary.subtitle}
+            className="hidden sm:flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-slate-800/80 border border-slate-700/70"
+          >
+            <span
+              className="w-2 h-2 rounded-full shrink-0"
+              style={{
+                backgroundColor: biome.primary.accentHex,
+                boxShadow: `0 0 6px ${biome.primary.accentHex}`,
+              }}
+            />
+            <span className="text-[10px] font-mono text-slate-200 whitespace-nowrap">
+              {biomeLabel}
             </span>
           </div>
           {/* Mini status indicator */}
@@ -176,6 +198,52 @@ export const TemporalTimeline: React.FC<TemporalTimelineProps> = ({
         </button>
       </div>
 
+      {/* Biome Zone Bar along W */}
+      <div className="flex items-center justify-between gap-2 text-[10px] font-mono">
+        <div className="flex items-center gap-1.5 min-w-0">
+          <span
+            className="w-2 h-2 rounded-full shrink-0"
+            style={{
+              backgroundColor: biome.primary.accentHex,
+              boxShadow: `0 0 8px ${biome.primary.accentHex}`,
+            }}
+          />
+          <span className="text-slate-200 font-semibold truncate">
+            {biome.primary.name}
+          </span>
+          {biome.secondary && (
+            <span className="text-slate-400 hidden sm:inline whitespace-nowrap">
+              &rarr; {biome.secondary.shortName}
+            </span>
+          )}
+        </div>
+
+        <div className="flex items-center gap-1 shrink-0">
+          {BIOME_DEFINITIONS.map((b) => {
+            const isActive = biome.primary.id === b.id;
+            return (
+              <button
+                key={b.id}
+                onClick={() => handleScrub(b.wCenter)}
+                title={`${b.name} (w=${b.wCenter}) — ${b.subtitle}`}
+                className={`px-1.5 py-0.5 rounded border transition-colors cursor-pointer flex items-center gap-1 ${
+                  isActive
+                    ? 'bg-slate-800 text-white border-slate-600'
+                    : 'bg-slate-900/60 text-slate-400 border-slate-800 hover:text-slate-200 hover:border-slate-700'
+                }`}
+              >
+                <span
+                  className="w-1.5 h-1.5 rounded-full"
+                  style={{ backgroundColor: b.accentHex }}
+                />
+                <span>{b.shortName}</span>
+                <span className="text-slate-500">{b.wCenter}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
       {/* Bottom row: Playback transport & temporal modes */}
       <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-800/80">
         {/* Playback Controls */}
@@ -225,7 +293,7 @@ export const TemporalTimeline: React.FC<TemporalTimelineProps> = ({
           <FastForward className="w-3 h-3 text-slate-500 mr-0.5" />
           {speeds.map((s, idx) => {
             const labels = ['0.5x', '1x', '2x', '4x'];
-            const active = timeSpeed === s;
+            const active = Math.abs(timeSpeed - s) < 0.01;
             return (
               <button
                 key={s}

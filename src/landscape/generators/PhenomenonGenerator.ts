@@ -110,6 +110,54 @@ export class PhenomenonGenerator implements FeatureGenerator<ILandscapeFeature> 
       })
     );
 
+    // 5. Black-Smoker Hydrothermal Sulfide Vent (paired with VOLCANO_CALDERA_01)
+    features.push(
+      new DynamicPhenomenon4DFeature({
+        id: 'THERMAL_VENT_BLACK_01',
+        name: 'Caldera Black-Smoker Hydrothermal Vent',
+        kind: 'thermal_vent',
+        position4D: { x: 4.75, y: -3.55, z: -2.75, w: 48.0 },
+        scale4D: { x: 1.6, y: 5.0, z: 1.6, w: 36.0 },
+        flowVelocity: { x: 0.02, y: 1.45, z: 0.01 },
+        intensity: 0.95,
+        wRange: [-20, 110],
+        temporalInfluence: {
+          frequency: 0.35,
+          amplitude: 0.35,
+          phase: 0.5,
+          temporalBehavior: 'dynamic',
+        },
+        relationships: [
+          { sourceId: 'THERMAL_VENT_BLACK_01', targetId: 'VOLCANO_CALDERA_01', type: 'derived-from' },
+        ],
+        parentId: 'ZONE_TRENCH_DEPTHS',
+      })
+    );
+
+    // 6. White-Smoker Abyssal Carbonate Hydrothermal Chimneys
+    features.push(
+      new DynamicPhenomenon4DFeature({
+        id: 'THERMAL_VENT_WHITE_01',
+        name: 'Abyssal White-Smoker Carbonate Chimneys',
+        kind: 'thermal_vent',
+        position4D: { x: -5.8, y: -4.6, z: -4.0, w: 76.0 },
+        scale4D: { x: 1.2, y: 3.8, z: 1.2, w: 35.0 },
+        flowVelocity: { x: -0.01, y: 1.15, z: 0.02 },
+        intensity: 0.85,
+        wRange: [-10, 120],
+        temporalInfluence: {
+          frequency: 0.28,
+          amplitude: 0.3,
+          phase: 1.9,
+          temporalBehavior: 'dynamic',
+        },
+        relationships: [
+          { sourceId: 'THERMAL_VENT_WHITE_01', targetId: 'CAVERN_SHELTER_01', type: 'near' },
+        ],
+        parentId: 'ZONE_TRENCH_DEPTHS',
+      })
+    );
+
     return features;
   }
 }

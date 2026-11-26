@@ -353,6 +353,49 @@ describe('Task 007A — 4D Landscape Feature Integration', () => {
 
       expect(plantDelta).toBeCloseTo(groundDelta, 2);
     });
+
+    it('seats flora roots flush with terrain and anchors tube sponges & reef anemones without hovering', () => {
+      const sys = new LandscapeEvolutionSystem(1337);
+      const proj = new LandscapeProjection(sys);
+      sys.setTime4D(42.0);
+
+      // Matching FLORA_ANCHOR plant and non-anchor genome plant should both sit flush at surface.elevation
+      const matchedOrigin = new THREE.Vector3(-9.2, -6.6, -1.8);
+      const matchedGroup = new THREE.Group();
+      const colonistOrigin = new THREE.Vector3(1.2, -6.55, 2.6);
+      const colonistGroup = new THREE.Group();
+
+      proj.projectFloraAnchors([
+        { id: 'acropora_amethyst', origin: matchedOrigin, group: matchedGroup },
+        { id: 'genome_lace_rosette', origin: colonistOrigin, group: colonistGroup },
+      ]);
+
+      const surfMatched = sys.resolveSurfaceDisplacement(matchedOrigin.x, matchedOrigin.z);
+      const surfColonist = sys.resolveSurfaceDisplacement(colonistOrigin.x, colonistOrigin.z);
+      expect(matchedGroup.position.y + matchedOrigin.y).toBeCloseTo(surfMatched.elevation, 5);
+      expect(colonistGroup.position.y + colonistOrigin.y).toBeCloseTo(surfColonist.elevation, 5);
+
+      // Tube sponges embed bottom rim -0.16 below live terrain surface
+      const spongeMesh = new THREE.Mesh();
+      const height = 2.0;
+      proj.projectTubeSponges([{ mesh: spongeMesh, x: -4.0, z: -1.8, height }]);
+      const surfSponge = sys.resolveSurfaceDisplacement(-4.0, -1.8);
+      expect(spongeMesh.position.x).toBeCloseTo(-4.0 + surfSponge.flowDelta.x, 5);
+      expect(spongeMesh.position.y - height * 0.5).toBeCloseTo(surfSponge.elevation - 0.16, 4);
+
+      // Benthic anchor over REEF_001 tracks the brain coral dome when visible, never stale mid-water Y
+      const reefMesh = new THREE.Mesh();
+      const reefMap = new Map<string, THREE.Mesh>([['REEF_001', reefMesh]]);
+      proj.projectReefStructures(reefMap);
+      const surfReef = sys.resolveSurfaceDisplacement(reefMesh.position.x, reefMesh.position.z);
+      const anchorOnReef = proj.resolveBenthicAnchorPoint(
+        reefMesh.position.x - surfReef.flowDelta.x,
+        reefMesh.position.z - surfReef.flowDelta.z,
+        reefMap
+      );
+      expect(anchorOnReef.y).toBeGreaterThan(surfReef.elevation - 0.5);
+      expect(anchorOnReef.y).toBeCloseTo(reefMesh.position.y + 0.78 * reefMesh.scale.y, 2);
+    });
   });
 
   // --------------------------------------------------------------------------

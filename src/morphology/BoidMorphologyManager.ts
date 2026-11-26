@@ -16,14 +16,21 @@ export interface BoidMorphologyTelemetry {
   posture: PostureState;
   turningCurvature: number;
   accelerationMagnitude: number;
+  bauplanName: string;
+  gaitName: string;
+  eidonomyName: string;
+  strouhalNumber: number;
+  dragCoefficient: number;
+  chromatophoreState: string;
+  ecoPlasticity: number;
 }
 
 /**
- * Central Morphology & Posture Manager (Task 005 / Task 006).
+ * Central Morphology & Posture Manager (Task 005 / Task 006 + Option 3).
  *
  * Maintains deterministic per-execution morphological signatures tied to organism
  * identities (rather than shifting array positions) and applies multi-scalar temporal
- * hysteresis to posture dynamics for the entire boid population.
+ * hysteresis to Strouhal kinematics, chromatophore expression, and eco-plasticity.
  */
 export class BoidMorphologyManager {
   private signatures: Map<string | number, MorphologicalSignature> = new Map();
@@ -31,11 +38,14 @@ export class BoidMorphologyManager {
   private prevVelocities: Map<string | number, { vx: number; vy: number; vz: number }> = new Map();
   private indexToId: Map<number, string | number> = new Map();
 
-  // Pre-allocated typed arrays for WebGL instanced buffer attributes
+  // Pre-allocated typed arrays for WebGL instanced buffer attributes (zero-allocation loop)
   public attrMorphology: Float32Array; // vec4: aspect, bodyDepth, taper, massDistribution
   public attrSignature: Float32Array;  // vec4: flexibility, posteriorExpression, surfaceComplexity, asymmetryBias
   public attrPosture: Float32Array;    // vec4: curvature, compression, twist, propulsionTension
   public attrWavePhase: Float32Array;  // float: wavePhase
+  public attrBauplan: Float32Array;    // vec4: lateralWingFlare, dorsalVentralKeel, locomotionRegime, allometryFilament + eco*0.25
+  public attrGielis: Float32Array;     // vec4: gielisM, gielisN1, gielisN2, gielisN3
+  public attrEidonomy: Float32Array;   // vec4: eidonomyPattern + turingFrequency*0.01, iridescenceBase, chromatophoreFlush, photophoreBase
 
   public maxCount: number;
   public seed: number;
@@ -50,6 +60,9 @@ export class BoidMorphologyManager {
     isBursting: false,
     environmentalFlowVelocity: 0,
     behaviourType: undefined,
+    fearDrive: 0,
+    hungerDrive: 0,
+    abyssalGlow: 0,
   };
   private _tempTarget: PostureState = {
     curvature: 0,
@@ -59,6 +72,9 @@ export class BoidMorphologyManager {
     turnIntensity: 0,
     bankAngle: 0,
     wavePhase: 0,
+    strouhalNumber: 0.28,
+    chromatophoreFlush: 0,
+    ecoPlasticity: 0,
   };
 
   constructor(maxCount: number = 1000, seed: number = 5005) {
@@ -69,6 +85,9 @@ export class BoidMorphologyManager {
     this.attrSignature = new Float32Array(maxCount * 4);
     this.attrPosture = new Float32Array(maxCount * 4);
     this.attrWavePhase = new Float32Array(maxCount);
+    this.attrBauplan = new Float32Array(maxCount * 4);
+    this.attrGielis = new Float32Array(maxCount * 4);
+    this.attrEidonomy = new Float32Array(maxCount * 4);
   }
 
   /**
@@ -98,23 +117,30 @@ export class BoidMorphologyManager {
   /**
    * Main per-frame update loop.
    * Derives locomotion kinematics, target posture, applies temporal hysteresis,
-   * and populates the instanced buffer arrays.
+   * couples hydrodynamic parameters back to the boid, and populates GPU instanced arrays.
    */
   public update(
     boids: Boid4D[],
     dt: number,
-    flowVector?: { x: number; y: number; z: number }
+    flowVector?: { x: number; y: number; z: number },
+    biomeAbyssalGlow: number = 0
   ): void {
     const count = Math.min(boids.length, this.maxCount);
     const clampedDt = Math.max(0.001, Math.min(0.1, dt));
 
     for (let i = 0; i < count; i++) {
       const b = boids[i];
-      // Use organism execution-local identity if defined, fallback to stable index
       const organismId = b.id !== undefined ? b.id : i;
       this.indexToId.set(i, organismId);
       const sig = this.getSignature(organismId, b.speciesIndex);
       const currentPosture = this.getPosture(organismId, sig);
+
+      // Bidirectional morphological hydrodynamics propagation to physics agent
+      if (b.hydroDragCoeff === undefined) {
+        b.hydroDragCoeff = sig.dragCoefficient;
+        b.turnAuthority = sig.turnAuthority;
+        b.glideEfficiency = sig.glideEfficiency;
+      }
 
       // Kinematic analysis from frame-to-frame velocity
       let prevVel = this.prevVelocities.get(organismId);
@@ -134,7 +160,6 @@ export class BoidMorphologyManager {
       const accelMag = Math.sqrt(ax * ax + ay * ay + az * az);
 
       // Lateral turn curvature in horizontal/yaw plane: (vx * az - vz * ax) / speed^2
-      // Positive = right turn, Negative = left turn
       const rawTurnCurvature = (b.vx * az - b.vz * ax) / speedSq;
       const turnCurvature = Math.max(-1.5, Math.min(1.5, rawTurnCurvature));
 
@@ -157,10 +182,13 @@ export class BoidMorphologyManager {
       pIn.isBursting = b.isBursting;
       pIn.environmentalFlowVelocity = flowInfluence;
       pIn.behaviourType = b.behaviourType;
+      pIn.fearDrive = b.fearDrive ?? 0;
+      pIn.hungerDrive = b.hungerDrive ?? 0;
+      pIn.abyssalGlow = biomeAbyssalGlow;
 
       const targetPosture = PostureManager.computeTargetPostureInto(pIn, sig, this._tempTarget);
 
-      // Advance posture with multi-scalar temporal hysteresis
+      // Advance posture with multi-scalar temporal hysteresis & Strouhal wave coupling
       PostureManager.updatePostureHysteresis(currentPosture, targetPosture, clampedDt, sig, speed);
 
       // Pack into GPU instanced buffer arrays
@@ -186,6 +214,24 @@ export class BoidMorphologyManager {
 
       // float aWavePhase
       this.attrWavePhase[i] = currentPosture.wavePhase;
+
+      // vec4 aBauplan: lateralWingFlare, dorsalVentralKeel, locomotionRegime, allometryFilament + eco*0.25
+      this.attrBauplan[i4 + 0] = sig.lateralWingFlare;
+      this.attrBauplan[i4 + 1] = sig.dorsalVentralKeel;
+      this.attrBauplan[i4 + 2] = sig.locomotionRegime;
+      this.attrBauplan[i4 + 3] = sig.allometryFilament + currentPosture.ecoPlasticity * 0.25;
+
+      // vec4 aGielis: gielisM, gielisN1, gielisN2, gielisN3
+      this.attrGielis[i4 + 0] = sig.gielisM;
+      this.attrGielis[i4 + 1] = sig.gielisN1;
+      this.attrGielis[i4 + 2] = sig.gielisN2;
+      this.attrGielis[i4 + 3] = sig.gielisN3;
+
+      // vec4 aEidonomy: eidonomyPattern + turingFrequency*0.01, iridescenceBase, chromatophoreFlush, photophoreBase
+      this.attrEidonomy[i4 + 0] = sig.eidonomyPattern + sig.turingFrequency * 0.01;
+      this.attrEidonomy[i4 + 1] = sig.iridescenceBase;
+      this.attrEidonomy[i4 + 2] = currentPosture.chromatophoreFlush;
+      this.attrEidonomy[i4 + 3] = sig.photophoreBase + currentPosture.ecoPlasticity * 0.25;
     }
   }
 
@@ -207,6 +253,13 @@ export class BoidMorphologyManager {
       posture: { ...posture },
       turningCurvature: posture.curvature,
       accelerationMagnitude: posture.propulsionTension,
+      bauplanName: sig.bauplanName,
+      gaitName: sig.gaitName,
+      eidonomyName: sig.eidonomyName,
+      strouhalNumber: parseFloat(posture.strouhalNumber.toFixed(3)),
+      dragCoefficient: sig.dragCoefficient,
+      chromatophoreState: PostureManager.describeChromatophoreState(posture.chromatophoreFlush),
+      ecoPlasticity: parseFloat(posture.ecoPlasticity.toFixed(2)),
     };
   }
 
@@ -217,5 +270,6 @@ export class BoidMorphologyManager {
     this.signatures.clear();
     this.postures.clear();
     this.prevVelocities.clear();
+    this.indexToId.clear();
   }
 }

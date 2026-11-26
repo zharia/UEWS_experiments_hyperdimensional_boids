@@ -207,7 +207,7 @@ export class BiologyGenerator implements FeatureGenerator<ILandscapeFeature> {
       })
     );
 
-    // Anemone Field: South Sand Basin Anemone Field
+    // Anemone Field 1: South Sand Basin Carpet Anemone Field
     features.push(
       new BiologicalColony4DFeature({
         id: 'ANEMONE_FIELD_SOUTH_01',
@@ -223,6 +223,69 @@ export class BiologyGenerator implements FeatureGenerator<ILandscapeFeature> {
         },
         relationships: [
           { sourceId: 'ANEMONE_FIELD_SOUTH_01', targetId: 'FORMATION_CENTRAL_TRENCH', type: 'embedded-in' },
+        ],
+        parentId: 'ZONE_TRENCH_DEPTHS',
+      })
+    );
+
+    // Anemone Field 2: Reef Crest Bubble-Tip & Crown Anemone Guild
+    features.push(
+      new BiologicalColony4DFeature({
+        id: 'ANEMONE_FIELD_REEF_CREST_01',
+        name: 'Reef Crest Bubble-Tip & Crown Guild',
+        domain: 'colony',
+        kind: 'anemone_field',
+        speciesType: 'Entacmaea quadricolor',
+        position4D: { x: -6.4, y: -5.4, z: 0.5, w: 22.0 },
+        scale4D: { x: 1.8, y: 0.7, z: 1.6, w: 68.0 },
+        colonyDensity: 0.8,
+        morphology: {
+          archetype: 'anemone_tentacle',
+        },
+        relationships: [
+          { sourceId: 'ANEMONE_FIELD_REEF_CREST_01', targetId: 'REEF_001', type: 'attached-to' },
+        ],
+        parentId: 'ZONE_WEST_SHELF',
+      })
+    );
+
+    // Anemone Field 3: Foreground Cerianthid Tube & Carpet Patch
+    features.push(
+      new BiologicalColony4DFeature({
+        id: 'ANEMONE_FIELD_LAGOON_01',
+        name: 'Foreground Cerianthid Tube & Velvet Carpet Meadow',
+        domain: 'colony',
+        kind: 'anemone_field',
+        speciesType: 'Cerianthus membranaceus',
+        position4D: { x: 2.4, y: -6.8, z: 2.8, w: 18.0 },
+        scale4D: { x: 2.6, y: 0.8, z: 1.8, w: 78.0 },
+        colonyDensity: 0.72,
+        morphology: {
+          archetype: 'anemone_tentacle',
+        },
+        relationships: [
+          { sourceId: 'ANEMONE_FIELD_LAGOON_01', targetId: 'TERRAIN', type: 'embedded-in' },
+        ],
+        parentId: 'ZONE_CENTRAL_REEF',
+      })
+    );
+
+    // Anemone Field 4: Abyssal Bioluminescent Pom-Pom Margin
+    features.push(
+      new BiologicalColony4DFeature({
+        id: 'ANEMONE_FIELD_ABYSSAL_01',
+        name: 'Abyssal Pom-Pom Chalice Anemone Margin',
+        domain: 'colony',
+        kind: 'anemone_field',
+        speciesType: 'Actinoscyphia aurelia',
+        position4D: { x: 3.1, y: -6.7, z: -3.4, w: 68.0 },
+        scale4D: { x: 2.2, y: 0.9, z: 1.4, w: 76.0 },
+        colonyDensity: 0.7,
+        morphology: {
+          archetype: 'anemone_tentacle',
+        },
+        relationships: [
+          { sourceId: 'ANEMONE_FIELD_ABYSSAL_01', targetId: 'FORMATION_CENTRAL_TRENCH', type: 'attached-to' },
         ],
         parentId: 'ZONE_TRENCH_DEPTHS',
       })

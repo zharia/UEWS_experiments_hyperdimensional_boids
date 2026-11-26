@@ -23,7 +23,7 @@ export interface PlantGeometryResult {
  * Helper to build an organic flared holdfast (rhizome / root foot)
  * that anchors plants to the substrate and rock mounds with smooth low-profile tapers.
  */
-function createHoldfastGeometry(
+export function createHoldfastGeometry(
   origin: THREE.Vector3,
   trunkRadius: number,
   lobeCount: number = 6,
@@ -31,23 +31,23 @@ function createHoldfastGeometry(
 ): THREE.BufferGeometry {
   const geometries: THREE.BufferGeometry[] = [];
 
-  // Low-profile organic basal hub blending seamlessly with substrate
+  // Flared organic basal hub extending well below origin.y so sloped dunes never expose gaps
   const baseSegments = 12;
-  const cylinderGeo = new THREE.CylinderGeometry(trunkRadius * 0.75, trunkRadius * 1.25, 0.18, baseSegments, 1);
-  cylinderGeo.translate(0, 0.09, 0);
+  const cylinderGeo = new THREE.CylinderGeometry(trunkRadius * 0.78, trunkRadius * 1.45, 0.40, baseSegments, 1);
+  cylinderGeo.translate(0, -0.02, 0);
   geometries.push(cylinderGeo);
 
-  // Spreading anchoring rootlets / haptera radiating naturally into rock crevices
+  // Spreading anchoring rootlets / haptera radiating naturally downward into substrate
   for (let i = 0; i < lobeCount; i++) {
     const angle = (i / lobeCount) * Math.PI * 2 + (Math.sin(i * 3.1) * 0.22);
     const reach = spreadRadius * (0.7 + 0.35 * Math.sin(i * 2.7));
 
-    const p0 = new THREE.Vector3(Math.cos(angle) * (trunkRadius * 0.6), 0.15, Math.sin(angle) * (trunkRadius * 0.6));
-    const p1 = new THREE.Vector3(Math.cos(angle) * (reach * 0.5), 0.05, Math.sin(angle) * (reach * 0.5));
-    const p2 = new THREE.Vector3(Math.cos(angle) * reach, -0.05, Math.sin(angle) * reach);
+    const p0 = new THREE.Vector3(Math.cos(angle) * (trunkRadius * 0.6), 0.14, Math.sin(angle) * (trunkRadius * 0.6));
+    const p1 = new THREE.Vector3(Math.cos(angle) * (reach * 0.5), -0.02, Math.sin(angle) * (reach * 0.5));
+    const p2 = new THREE.Vector3(Math.cos(angle) * reach, -0.18, Math.sin(angle) * reach);
 
     const curve = new THREE.QuadraticBezierCurve3(p0, p1, p2);
-    const rRoot = trunkRadius * 0.28;
+    const rRoot = trunkRadius * 0.32;
     const rootGeo = new THREE.TubeGeometry(curve, 5, rRoot, 4, false);
     geometries.push(rootGeo);
   }
@@ -257,7 +257,7 @@ export function createGiantKelpGeometry(
       const spiralR = 0.22 * Math.exp(bSpiral * (theta * 0.25));
 
       const px = rx + Math.cos(rootAngle + theta) * spiralR + Math.sin(t * Math.PI * 2.5 + i) * 0.18;
-      const py = origin.y + t * height;
+      const py = s === 0 ? origin.y - 0.20 : origin.y + t * height;
       const pz = rz + Math.sin(rootAngle + theta) * spiralR + Math.cos(t * Math.PI * 2.0 + i) * 0.15;
       points.push(new THREE.Vector3(px, py, pz));
     }
@@ -410,9 +410,9 @@ export function createAmazonSwordGeometry(
   const geometries: THREE.BufferGeometry[] = [];
   const splats: SplatDescriptor[] = [];
 
-  // Basal crown
-  const crownGeo = new THREE.CylinderGeometry(0.24, 0.42, 0.35, 8, 1);
-  crownGeo.translate(origin.x, origin.y + 0.18, origin.z);
+  // Basal crown embedded firmly into sand substrate
+  const crownGeo = new THREE.CylinderGeometry(0.24, 0.48, 0.56, 8, 1);
+  crownGeo.translate(origin.x, origin.y + 0.06, origin.z);
   geometries.push(crownGeo);
 
   for (let i = 0; i < leafCount; i++) {
@@ -424,9 +424,9 @@ export function createAmazonSwordGeometry(
     const leafH = maxHeight * (1.0 - ageFactor * 0.35);
 
     const basePos = origin.clone().add(new THREE.Vector3(
-      Math.cos(angle) * (0.15 + ageFactor * 0.2),
-      0.2,
-      Math.sin(angle) * (0.15 + ageFactor * 0.2)
+      Math.cos(angle) * (0.14 + ageFactor * 0.18),
+      0.04,
+      Math.sin(angle) * (0.14 + ageFactor * 0.18)
     ));
 
     // Midrib petiole stem curve

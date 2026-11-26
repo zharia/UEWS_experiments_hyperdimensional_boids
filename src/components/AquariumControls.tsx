@@ -27,12 +27,14 @@ import {
   CircleDot,
   Camera,
   Eye,
+  Compass,
 } from 'lucide-react';
 import { InteractionTool, LightingPreset, ProcessRegimePreset } from '../types';
 import { ProceduralFloraSimulation } from '../simulation/flora';
 import { AquariumSceneManager, CameraPreset, CAMERA_PRESETS } from '../rendering/aquariumScene';
 import { BoidSimulation4D } from '../simulation/boids4D';
 import { SPECIES_CONFIGS } from '../simulation/species';
+import { sampleBiomeAt } from '../biome/BiomeField4D';
 
 interface AquariumControlsProps {
   currentTool: InteractionTool;
@@ -324,20 +326,96 @@ export const AquariumControls: React.FC<AquariumControlsProps> = ({
               >
                 <div className="flex items-center gap-2">
                   <Waves className="w-4 h-4 text-cyan-400" />
-                  <span>Stir & Tap</span>
+                  <span>Vortex &amp; Tap</span>
                 </div>
                 <kbd className="px-1 py-0.5 rounded bg-slate-900 text-slate-400 font-mono text-[9px]">
                   S
                 </kbd>
               </button>
+
+              <button
+                onClick={() => onSelectTool('chrono_lens')}
+                className={`col-span-2 flex items-center justify-between p-2 rounded-xl border text-xs font-medium transition-all ${
+                  currentTool === 'chrono_lens'
+                    ? 'bg-violet-950/80 text-violet-200 border-violet-500 shadow-[0_0_12px_rgba(139,92,246,0.3)]'
+                    : 'bg-slate-800/60 text-slate-300 border-slate-700 hover:bg-slate-800'
+                }`}
+              >
+                <div className="flex items-center gap-2">
+                  <Compass className="w-4 h-4 text-violet-400" />
+                  <span>4D Chrono-Lens (Peek Past/Future)</span>
+                </div>
+                <kbd className="px-1.5 py-0.5 rounded bg-slate-900 text-violet-300 font-mono text-[10px] border border-slate-700">
+                  D
+                </kbd>
+              </button>
             </div>
             <p className="text-[11px] text-slate-400 mt-1.5 italic">
-              {currentTool === 'inspect' && 'Click any fish, crab, snail, or shrimp to lock inspection and follow-cam.'}
+              {currentTool === 'inspect' && 'Click any fish, sea anemone, crab, snail, or shrimp to inspect its dossier and phenotypes.'}
               {currentTool === 'feed' && 'Click in the tank to drop sinking food flakes.'}
               {currentTool === 'wafer' && 'Click to drop substrate wafers for bottom-dwelling crabs.'}
               {currentTool === 'clean_glass' && 'Drag magnetic scrubber across the glass to scrape off algae.'}
-              {currentTool === 'stir_water' && 'Click or drag to create currents; taps startle micro-fauna.'}
+              {currentTool === 'stir_water' && 'Click to tap glass or drag across water to paint glowing current vortices.'}
+              {currentTool === 'chrono_lens' && 'Hover across the aquarium to locally bend 4D time (w + Δw) and solidify hidden echoes.'}
             </p>
+            {currentTool === 'chrono_lens' && (() => {
+              const targetW = (((boidSim.currentTimeW + boidSim.chronoLens.offsetW) % 100) + 100) % 100;
+              const targetBiome = sampleBiomeAt(targetW);
+              const lensStats = boidSim.chronoLensStats;
+              return (
+                <div className="mt-2 p-2.5 rounded-xl bg-violet-950/40 border border-violet-800/60 space-y-2">
+                  <div className="flex items-center justify-between text-[11px] font-mono text-violet-200">
+                    <span>Lens Temporal Shift (Δw)</span>
+                    <span className="font-semibold text-cyan-300">
+                      {boidSim.chronoLens.offsetW >= 0 ? '+' : ''}
+                      {boidSim.chronoLens.offsetW.toFixed(0)}w ({targetW.toFixed(0)}w)
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={-45}
+                    max={45}
+                    step={1}
+                    value={boidSim.chronoLens.offsetW}
+                    onChange={(e) => {
+                      boidSim.chronoLens.offsetW = Number(e.target.value);
+                      boidSim.chronoLens.active = true;
+                      forceUpdate();
+                    }}
+                    className="w-full accent-violet-400 cursor-pointer"
+                  />
+                  <div className="flex items-center justify-between text-[10px] font-mono text-slate-300">
+                    <span className="text-violet-300 truncate">{targetBiome.primary.name}</span>
+                    <span className="text-cyan-300">
+                      +{lensStats.revealedFish}🐟 +{lensStats.revealedFireflies}✨ · {lensStats.phasedOutFish} phased
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-1 pt-0.5">
+                    {[
+                      { label: '-35w Past', val: -35 },
+                      { label: '+28w Reef', val: 28 },
+                      { label: '+45w Abyss', val: 45 },
+                    ].map((preset) => (
+                      <button
+                        key={preset.label}
+                        onClick={() => {
+                          boidSim.chronoLens.offsetW = preset.val;
+                          boidSim.chronoLens.active = true;
+                          forceUpdate();
+                        }}
+                        className={`py-1 px-1.5 rounded text-[10px] font-mono border transition-all ${
+                          Math.round(boidSim.chronoLens.offsetW) === preset.val
+                            ? 'bg-violet-800/70 text-white border-violet-400'
+                            : 'bg-slate-900/70 text-slate-300 border-slate-700 hover:bg-slate-800'
+                        }`}
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              );
+            })()}
           </div>
 
           {/* Camera Viewport Perspectives */}

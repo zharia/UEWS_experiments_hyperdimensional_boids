@@ -156,13 +156,29 @@ export interface BenthicCausticUniforms {
   uTurbidity: { value: number };
   uClarity: { value: number };
   uDetritus: { value: number };
+  uBiomeSandTint?: { value: THREE.Color };
+  uBiomeCausticTint?: { value: THREE.Color };
+  uBiomeRockTint?: { value: THREE.Color };
+  uColumnFieldTex?: { value: THREE.DataTexture };
+  uTankBoundsXZ?: { value: THREE.Vector4 };
+}
+
+let _fallbackColumnTex: THREE.DataTexture | null = null;
+export function getNeutralColumnTexture(): THREE.DataTexture {
+  if (!_fallbackColumnTex) {
+    const data = new Uint8Array([0, 0, 0, 128]);
+    _fallbackColumnTex = new THREE.DataTexture(data, 1, 1, THREE.RGBAFormat);
+    _fallbackColumnTex.needsUpdate = true;
+  }
+  return _fallbackColumnTex;
 }
 
 /**
  * Creates the sea floor mesh with multi-frequency vertex height displacement and dynamic caustics.
  */
 export function createSandMesh(uniforms?: BenthicCausticUniforms): THREE.Mesh {
-  const sandGeo = new THREE.PlaneGeometry(32, 16, 64, 32);
+  // Fit strictly within the 28.4 x 12.4 glass tank interior so sand never overhangs onto the desk or rim
+  const sandGeo = new THREE.PlaneGeometry(28.36, 12.36, 64, 32);
   const posAttr = sandGeo.attributes.position;
 
   // Natural undulating dunes, hollows, and ripple crests
@@ -192,12 +208,23 @@ export function createSandMesh(uniforms?: BenthicCausticUniforms): THREE.Mesh {
   });
 
   if (uniforms) {
+    if (!uniforms.uBiomeSandTint) uniforms.uBiomeSandTint = { value: new THREE.Color(1, 1, 1) };
+    if (!uniforms.uBiomeCausticTint) uniforms.uBiomeCausticTint = { value: new THREE.Color(0.35, 0.78, 0.98) };
+    if (!uniforms.uColumnFieldTex) uniforms.uColumnFieldTex = { value: getNeutralColumnTexture() };
+    if (!uniforms.uTankBoundsXZ) {
+      uniforms.uTankBoundsXZ = { value: new THREE.Vector4(-14.1, -6.1, 1.0 / 28.2, 1.0 / 12.2) };
+    }
+
     sandMat.onBeforeCompile = (shader) => {
       shader.uniforms.uTime = uniforms.uTime;
       shader.uniforms.uCausticStrength = uniforms.uCausticStrength;
       shader.uniforms.uTurbidity = uniforms.uTurbidity;
       shader.uniforms.uClarity = uniforms.uClarity;
       shader.uniforms.uDetritus = uniforms.uDetritus;
+      shader.uniforms.uBiomeSandTint = uniforms.uBiomeSandTint!;
+      shader.uniforms.uBiomeCausticTint = uniforms.uBiomeCausticTint!;
+      shader.uniforms.uColumnFieldTex = uniforms.uColumnFieldTex!;
+      shader.uniforms.uTankBoundsXZ = uniforms.uTankBoundsXZ!;
 
       shader.vertexShader = `
         varying vec3 vWorldPos;
@@ -217,6 +244,10 @@ export function createSandMesh(uniforms?: BenthicCausticUniforms): THREE.Mesh {
         uniform float uTurbidity;
         uniform float uClarity;
         uniform float uDetritus;
+        uniform vec3 uBiomeSandTint;
+        uniform vec3 uBiomeCausticTint;
+        uniform sampler2D uColumnFieldTex;
+        uniform vec4 uTankBoundsXZ;
 
         float hashBenthic(vec2 p) {
           return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
@@ -245,15 +276,36 @@ export function createSandMesh(uniforms?: BenthicCausticUniforms): THREE.Mesh {
       `.replace(
         '#include <dithering_fragment>',
         `
-        // Dual-octave animated water caustics dancing on benthic sea floor
+        // Sample 2D integrated bloom/silt canopy shadow & benthic shear/erosion column map
+        vec2 colUv = clamp((vWorldPos.xz - uTankBoundsXZ.xy) * uTankBoundsXZ.zw, 0.001, 0.999);
+        vec4 colSample = texture2D(uColumnFieldTex, colUv);
+        float bloomShadow = colSample.r;
+        float siltCloud = colSample.g;
+        float bedShear = colSample.b;
+        float erosionDelta = colSample.a - 0.5; // negative = scoured crest, positive = sheltered deposit
+
+        // Smooth 4D biome substrate coloration
+        gl_FragColor.rgb *= uBiomeSandTint;
+
+        // Hydraulic scour reveals cleaner pale silica crests; sheltered troughs accumulate warmer silt
+        float scourReveal = smoothstep(0.32, 0.78, bedShear) * clamp(-erosionDelta * 2.5 + 0.5, 0.0, 1.0);
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, gl_FragColor.rgb * vec3(1.14, 1.11, 1.04), scourReveal * 0.42);
+        float troughDeposit = smoothstep(0.02, 0.35, erosionDelta);
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, gl_FragColor.rgb * vec3(0.84, 0.79, 0.68), troughDeposit * 0.38);
+
+        // Overhead algae bloom canopy casts natural emerald-teal Beer-Lambert caustic shadow
+        gl_FragColor.rgb *= mix(vec3(1.0), vec3(0.72, 0.88, 0.76), clamp(bloomShadow * 0.75, 0.0, 0.68));
+
+        // Dual-octave animated water caustics dancing on benthic sea floor (dimmed under bloom & silt clouds)
         float cPattern = causticRibbons(vWorldPos.xz, uTime * 0.8);
         float cAttenuation = (1.0 - uTurbidity * 0.65) * uCausticStrength * uClarity;
-        vec3 causticHighlight = vec3(0.35, 0.78, 0.98) * (cPattern * cAttenuation * 0.45);
+        cAttenuation *= clamp(1.0 - bloomShadow * 0.72 - siltCloud * 0.45, 0.15, 1.0);
+        vec3 causticHighlight = uBiomeCausticTint * (cPattern * cAttenuation * 0.48);
         gl_FragColor.rgb += causticHighlight;
 
         // Benthic detritus / organic sediment tinting
         vec3 detritusTint = vec3(0.62, 0.52, 0.40);
-        gl_FragColor.rgb = mix(gl_FragColor.rgb, gl_FragColor.rgb * detritusTint, clamp(uDetritus * 0.75, 0.0, 0.65));
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, gl_FragColor.rgb * detritusTint, clamp(uDetritus * 0.75 + siltCloud * 0.18, 0.0, 0.68));
 
         #include <dithering_fragment>
         `

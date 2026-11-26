@@ -5,6 +5,7 @@
 
 import * as THREE from 'three';
 import { GLSL_SMOOTH_MATH } from './smoothMath';
+import { getNeutralColumnTexture } from './sandTexture';
 
 export interface PlantShaderParams {
   baseColor: THREE.Color;
@@ -16,6 +17,10 @@ export interface PlantShaderParams {
   noiseScale?: number;
   swayStrength?: number;
   roughness?: number;
+  bioluminescence?: number;
+  iridescence?: number;
+  pulseSpeed?: number;
+  rootOrigin?: THREE.Vector3;
 }
 
 /**
@@ -25,13 +30,16 @@ export interface PlantShaderParams {
  * 2. Multi-frequency procedural micro-relief (vascular channels, cellular chloroplasts, polyp verrucae).
  * 3. Botanical Lifecycle uniforms: uGrowthScale, uWiltAmount, uChlorosis, and uSporeEmit.
  * 4. Gravitational senescence wilting and chlorosis necrosis.
- * 5. Sub-surface translucent rim glow, water caustics, and chlorophyll fluorescence.
+ * 5. Sub-surface translucent rim glow, thin-film iridescence, water caustics, and chlorophyll fluorescence.
  */
 export function createPlantShaderMaterial(params: PlantShaderParams): THREE.ShaderMaterial {
   const noiseScale = params.noiseScale ?? 1.25;
   const swayStrength = params.swayStrength ?? 0.35;
   const roughness = params.roughness ?? 0.65;
   const senescentColor = params.senescentColor ?? new THREE.Color(0xb5782a);
+  const bioluminescence = params.bioluminescence ?? 0.08;
+  const iridescence = params.iridescence ?? 0.0;
+  const pulseSpeed = params.pulseSpeed ?? 1.8;
 
   return new THREE.ShaderMaterial({
     uniforms: {
@@ -40,6 +48,7 @@ export function createPlantShaderMaterial(params: PlantShaderParams): THREE.Shad
       uWiltAmount: { value: 0.0 },     // 0.0 (turgid) to 1.0 (drooping senescent)
       uChlorosis: { value: 0.0 },       // 0.0 (vibrant green) to 1.0 (decayed yellow/brown)
       uSporeEmit: { value: 0.0 },       // 0.0 to 1.0 gamete/spore release glow
+      uCircadianNight: { value: 0.0 },  // 0.0 (day) to 1.0 (night)
       uBaseColor: { value: params.baseColor },
       uMidColor: { value: params.midColor },
       uTipColor: { value: params.tipColor },
@@ -48,11 +57,21 @@ export function createPlantShaderMaterial(params: PlantShaderParams): THREE.Shad
       uNoiseScale: { value: noiseScale },
       uSwayStrength: { value: swayStrength },
       uRoughness: { value: roughness },
+      uBioluminescence: { value: bioluminescence },
+      uIridescence: { value: iridescence },
+      uPulseSpeed: { value: pulseSpeed },
       uLightDir: { value: new THREE.Vector3(0.2, 1.0, 0.2).normalize() },
       uLightColor: { value: new THREE.Color(0xd6f4ff) },
       uAmbientColor: { value: new THREE.Color(0x13303d) },
       uWaterFlow: { value: new THREE.Vector3(0.08, -0.01, 0.0) },
       uWaterTurbulence: { value: 0.15 },
+      uRootOrigin: {
+        value: params.rootOrigin
+          ? params.rootOrigin.clone()
+          : new THREE.Vector3(0, params.minY, 0),
+      },
+      uColumnFieldTex: { value: getNeutralColumnTexture() },
+      uTankBoundsXZ: { value: new THREE.Vector4(-14.1, -6.1, 1.0 / 28.2, 1.0 / 12.2) },
     },
     vertexShader: `
       varying vec3 vWorldPos;
@@ -68,6 +87,7 @@ export function createPlantShaderMaterial(params: PlantShaderParams): THREE.Shad
       uniform float uWiltAmount;
       uniform vec3 uWaterFlow;
       uniform float uWaterTurbulence;
+      uniform vec3 uRootOrigin;
 
       ${GLSL_SMOOTH_MATH}
 
@@ -82,34 +102,42 @@ export function createPlantShaderMaterial(params: PlantShaderParams): THREE.Shad
         float h = clamp((localPos.y - uHeightRange.x) / totalH, 0.0, 1.0);
         vHeightNorm = h;
 
-        // Dynamic Growth Scale: plants elongate upward and expand outward from holdfast base
-        localPos.y = uHeightRange.x + (localPos.y - uHeightRange.x) * uGrowthScale;
-        localPos.x *= mix(0.35, 1.0, uGrowthScale);
-        localPos.z *= mix(0.35, 1.0, uGrowthScale);
+        // Dynamic Growth Scale: preserve 3D proportions from sprout to maturity,
+        // while keeping subsurface holdfast/root anchors embedded in the seabed
+        float growthT = clamp(uGrowthScale, 0.03, 1.05);
+        float scaleY = growthT;
+        float scaleXZ = growthT * (1.12 - 0.12 * clamp(growthT, 0.0, 1.0));
+        float isSubsurface = step(localPos.y, uHeightRange.x);
+        float effectiveScaleY = mix(scaleY, max(0.75, scaleY), isSubsurface);
+        localPos.y = uHeightRange.x + (localPos.y - uHeightRange.x) * effectiveScaleY;
+        localPos.x = uRootOrigin.x + (localPos.x - uRootOrigin.x) * scaleXZ;
+        localPos.z = uRootOrigin.z + (localPos.z - uRootOrigin.z) * scaleXZ;
 
         // Gravitational Senescence Wilt: loss of turgor pressure causes stems to droop
-        float wiltSag = pow(h, 2.2) * uWiltAmount * 1.4;
+        float wiltSag = pow(h, 2.2) * uWiltAmount * 1.4 * scaleY;
         vWiltSag = wiltSag;
         localPos.y -= wiltSag;
-        localPos.x += sin(localPos.z * 1.5 + 0.8) * pow(h, 2.0) * uWiltAmount * 0.6;
+        localPos.x += sin(localPos.z * 1.5 + 0.8) * pow(h, 2.0) * uWiltAmount * 0.6 * scaleXZ;
+        localPos.y = max(uRootOrigin.y - 0.24, localPos.y);
 
         // Base world position
         vec4 worldPos = modelMatrix * vec4(localPos, 1.0);
 
         // Hydrodynamic water current sway coupled to authoritative environmental field
-        float swayAmt = h * h * uSwayStrength * uGrowthScale;
+        float swayAmt = h * h * uSwayStrength * growthT;
         float swayX = sin(uTime * 1.4 + worldPos.y * 0.35 + worldPos.z * 0.2) * (1.0 + uWaterTurbulence * 2.0) * swayAmt;
         float swayZ = cos(uTime * 1.1 + worldPos.y * 0.3 + worldPos.x * 0.2) * (1.0 + uWaterTurbulence * 2.0) * (swayAmt * 0.7);
 
         // Direct displacement from authoritative laminar current vector
-        vec3 flowDisplacement = uWaterFlow * (h * h * 2.5);
+        vec3 flowDisplacement = uWaterFlow * (h * h * 2.5 * growthT);
 
         worldPos.x += swayX + flowDisplacement.x;
         worldPos.y += flowDisplacement.y * 0.3;
         worldPos.z += swayZ + flowDisplacement.z;
 
         vWorldPos = worldPos.xyz;
-        vNormal = normalize(mat3(modelMatrix) * normal);
+        vec3 scaledNormal = normalize(vec3(normal.x / scaleXZ, normal.y / effectiveScaleY, normal.z / scaleXZ));
+        vNormal = normalize(mat3(modelMatrix) * scaledNormal);
 
         gl_Position = projectionMatrix * viewMatrix * worldPos;
       }
@@ -135,6 +163,8 @@ export function createPlantShaderMaterial(params: PlantShaderParams): THREE.Shad
       uniform float uWiltAmount;
       uniform float uChlorosis;
       uniform float uSporeEmit;
+      uniform sampler2D uColumnFieldTex;
+      uniform vec4 uTankBoundsXZ;
 
       ${GLSL_SMOOTH_MATH}
 
@@ -212,13 +242,17 @@ export function createPlantShaderMaterial(params: PlantShaderParams): THREE.Shad
         vec3 senescentCol = mix(uSenescentColor, necroticBrown, smoothstep(0.5, 1.0, senescentSpread));
         col = mix(col, senescentCol, smoothstep(0.12, 0.9, senescentSpread));
 
-        // 4. Lighting & Subsurface Translucency
+        // 4. Lighting & Subsurface Translucency (modulated by overhead bloom & silt attenuation)
+        vec2 plantColUv = clamp((vWorldPos.xz - uTankBoundsXZ.xy) * uTankBoundsXZ.zw, 0.001, 0.999);
+        vec4 plantColSample = texture2D(uColumnFieldTex, plantColUv);
+        float canopyAtten = clamp(1.0 - plantColSample.r * 0.55 - plantColSample.g * 0.35, 0.25, 1.0);
+
         float NdotL = max(dot(norm, uLightDir), 0.0);
-        vec3 diffuse = uLightColor * NdotL * 0.8;
+        vec3 diffuse = uLightColor * NdotL * 0.8 * canopyAtten;
 
         // Subsurface translucency (backlight transmission through chlorophyll/coral tissue)
         float backLight = max(dot(-norm, uLightDir), 0.0);
-        float translucency = pow(backLight, 2.2) * (0.12 + h * 0.48) * (1.0 - uChlorosis * 0.5);
+        float translucency = pow(backLight, 2.2) * (0.12 + h * 0.48) * (1.0 - uChlorosis * 0.5) * canopyAtten;
         vec3 sss = uTipColor * translucency * 0.9;
 
         // Translucent Fresnel rim glow
@@ -228,7 +262,7 @@ export function createPlantShaderMaterial(params: PlantShaderParams): THREE.Shad
         // Water caustics rippling across surface
         float caustics = sin(vWorldPos.x * 2.8 + uTime * 2.2) *
                          sin(vWorldPos.z * 2.8 - uTime * 1.6) * 0.5 + 0.5;
-        caustics = pow(caustics, 3.0) * 0.28 * (0.4 + h * 0.6);
+        caustics = pow(caustics, 3.0) * 0.28 * (0.4 + h * 0.6) * canopyAtten;
 
         // 5. Spore Emission & Nocturnal Chlorophyll Fluorescence
         vec3 sporeGlow = uTipColor * uSporeEmit * 0.6 * (0.5 + 0.5 * sin(uTime * 3.0 + h * 6.28));

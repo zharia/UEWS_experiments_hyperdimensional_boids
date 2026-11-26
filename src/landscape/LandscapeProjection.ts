@@ -11,6 +11,7 @@
 import * as THREE from 'three';
 import { LandscapeEvolutionSystem } from './LandscapeEvolutionSystem';
 import { LandscapeFeatureState, SurfaceResolution } from './types';
+import { VolumetricEcologyField } from '../space/fields/VolumetricEcologyField';
 
 export interface PlantAnchorTarget {
   id: string;
@@ -18,14 +19,29 @@ export interface PlantAnchorTarget {
   group: THREE.Group;
 }
 
+export interface TubeSpongeAnchorTarget {
+  mesh: THREE.Mesh;
+  x: number;
+  z: number;
+  height: number;
+}
+
 export class LandscapeProjection {
   public readonly evolutionSystem: LandscapeEvolutionSystem;
   private cachedHeightGrid: Float32Array;
   private baseVertexPositions: Float32Array | null = null;
   private totalVertices: number = 65 * 33;
+  private meshGridCols: number = 64;
+  private meshGridRows: number = 32;
+  private meshMinX: number = -14.18;
+  private meshWidth: number = 28.36;
+  private meshMinZ: number = -6.18;
+  private meshDepth: number = 12.36;
   private lastProjectionTime: number = 0;
   private lastProjectedW: number = -999999;
   public minWDeltaThreshold: number = 0.035;
+  public volumetricField?: VolumetricEcologyField;
+  private erosionFrameCounter: number = 0;
 
   // Active projection instance for global queries (e.g. getSandBedHeight)
   private static activeInstance: LandscapeProjection | null = null;
@@ -34,6 +50,10 @@ export class LandscapeProjection {
     this.evolutionSystem = evolutionSystem;
     this.cachedHeightGrid = new Float32Array(this.totalVertices);
     LandscapeProjection.activeInstance = this;
+  }
+
+  public attachVolumetricField(field: VolumetricEcologyField): void {
+    this.volumetricField = field;
   }
 
   public static getActive(): LandscapeProjection | null {
@@ -53,8 +73,14 @@ export class LandscapeProjection {
     if (!geo || !geo.attributes.position) return;
 
     const currentW = this.evolutionSystem.time4D;
-    // Skip redundant re-projection if 4D time shift is below visual perception threshold
-    if (!force && this.lastProjectedW !== -999999 && Math.abs(currentW - this.lastProjectedW) < this.minWDeltaThreshold) {
+    const wShifted =
+      this.lastProjectedW === -999999 ||
+      Math.abs(currentW - this.lastProjectedW) >= this.minWDeltaThreshold;
+    this.erosionFrameCounter++;
+    const erosionRefresh = Boolean(this.volumetricField) && this.erosionFrameCounter % 4 === 0;
+
+    // Skip redundant re-projection if 4D time shift and erosion refresh are below threshold
+    if (!force && !wShifted && !erosionRefresh) {
       return;
     }
 
@@ -65,9 +91,19 @@ export class LandscapeProjection {
       this.cachedHeightGrid = new Float32Array(vertexCount);
     }
 
-    // Preserve baseline undeformed logical vertex coordinates
+    // Preserve baseline undeformed logical vertex coordinates and grid bounds
     if (!this.baseVertexPositions || this.baseVertexPositions.length !== vertexCount * 3) {
       this.baseVertexPositions = new Float32Array(posAttr.array);
+      const params = (geo as unknown as { parameters?: { width?: number; height?: number; widthSegments?: number; heightSegments?: number } }).parameters;
+      if (params && params.width && params.height && params.widthSegments && params.heightSegments) {
+        this.meshWidth = params.width;
+        this.meshDepth = params.height;
+        this.meshMinX = -params.width * 0.5;
+        this.meshMinZ = -params.height * 0.5;
+        this.meshGridCols = params.widthSegments;
+        this.meshGridRows = params.heightSegments;
+        this.totalVertices = (params.widthSegments + 1) * (params.heightSegments + 1);
+      }
     }
 
     const basePosY = mesh.position.y; // Typically -6.8
@@ -81,6 +117,18 @@ export class LandscapeProjection {
       posAttr,
       this.cachedHeightGrid
     );
+
+    // Layer live Shields hydraulic sand scour / deposition displacement from VolumetricEcologyField
+    if (this.volumetricField) {
+      for (let i = 0; i < vertexCount; i++) {
+        const vx = posAttr.getX(i);
+        const vz = -posAttr.getY(i);
+        const erosionDy = this.volumetricField.getErosionDisplacementAt(vx, vz);
+        const adjustedElev = this.cachedHeightGrid[i] + erosionDy;
+        this.cachedHeightGrid[i] = adjustedElev;
+        posAttr.setZ(i, adjustedElev - basePosY);
+      }
+    }
 
     posAttr.needsUpdate = true;
     geo.computeVertexNormals();
@@ -244,22 +292,42 @@ export class LandscapeProjection {
         anchorState = this.evolutionSystem.getFeatureState(LandscapeProjection.FLORA_ALIAS_MAP[p.id]);
       }
 
-      if (anchorState && anchorState.visible) {
-        // Apply delta from plant's original baseline origin
+      // Only bind to an explicit FLORA_ANCHOR_* if its 4D placement matches this plant's origin;
+      // otherwise sample terrain directly at p.origin so relocated/colonist plants never teleport into rocks.
+      const matchesAnchorCoords =
+        anchorState &&
+        anchorState.visible &&
+        Math.hypot(
+          anchorState.position4D.x - p.origin.x,
+          anchorState.position4D.z - p.origin.z
+        ) < 0.75;
+
+      if (matchesAnchorCoords && anchorState) {
+        const erosionDy = this.volumetricField
+          ? this.volumetricField.getErosionDisplacementAt(
+              anchorState.projectedPosition.x,
+              anchorState.projectedPosition.z
+            )
+          : 0;
+        // anchorState.projectedPosition.y has baseEmbedding (0.05) subtracted; add it back so origin.y sits
+        // flush on surface + erosionDy while holdfast roots extend -0.22m into the substrate.
+        const embedding = anchorState.embeddingDepth ?? 0.05;
         p.group.position.set(
           anchorState.projectedPosition.x - p.origin.x,
-          anchorState.projectedPosition.y - p.origin.y,
+          anchorState.projectedPosition.y + embedding + erosionDy - p.origin.y,
           anchorState.projectedPosition.z - p.origin.z
         );
-        p.group.rotation.set(
-          anchorState.projectedRotation.x,
-          anchorState.projectedRotation.y,
-          anchorState.projectedRotation.z
-        );
+        // Keep plant stems phototropically upright (world-baked geometries must not rotate around 0,0,0)
+        p.group.rotation.set(0, 0, 0);
       } else {
-        // Fallback: fast displacement query at plant origin
+        // Authoritative surface displacement query directly at the plant's root (x, z)
         const surf = this.evolutionSystem.resolveSurfaceDisplacement(p.origin.x, p.origin.z);
-        const targetY = surf.elevation - 0.05;
+        const wx = p.origin.x + surf.flowDelta.x;
+        const wz = p.origin.z + surf.flowDelta.z;
+        const erosionDy = this.volumetricField
+          ? this.volumetricField.getErosionDisplacementAt(wx, wz)
+          : 0;
+        const targetY = surf.elevation + erosionDy;
         p.group.position.set(
           surf.flowDelta.x,
           targetY - p.origin.y,
@@ -267,6 +335,145 @@ export class LandscapeProjection {
         );
         p.group.rotation.set(0, 0, 0);
       }
+    }
+  }
+
+  /**
+   * Resolves the authoritative benthic surface point (x', y', z') for a logical (x, z) anchor,
+   * taking into account sand displacement, live erosion, reef coral domes (REEF_001/002, STRUCTURE_001),
+   * and optional reef boulders (rockMap).
+   */
+  public resolveBenthicAnchorPoint(
+    x: number,
+    z: number,
+    reefMap?: Map<string, THREE.Mesh> | Record<string, THREE.Mesh>,
+    out?: { x: number; y: number; z: number },
+    rockMap?: Map<string, THREE.Mesh> | Record<string, THREE.Mesh>
+  ): { x: number; y: number; z: number } {
+    const target = out ?? { x: 0, y: 0, z: 0 };
+    const surf = this.evolutionSystem.resolveSurfaceDisplacement(x, z);
+    const wx = x + surf.flowDelta.x;
+    const wz = z + surf.flowDelta.z;
+    const erosionDy = this.volumetricField
+      ? this.volumetricField.getErosionDisplacementAt(wx, wz)
+      : 0;
+    let surfaceY = surf.elevation + erosionDy;
+
+    if (
+      this.cachedHeightGrid &&
+      this.cachedHeightGrid.length === this.totalVertices &&
+      this.meshWidth > 0 &&
+      this.meshDepth > 0
+    ) {
+      const gridY = this.getHeightAt(wx, wz);
+      if (gridY < surfaceY) {
+        surfaceY = gridY;
+      }
+    }
+
+    if (reefMap) {
+      const entries =
+        reefMap instanceof Map ? reefMap.entries() : Object.entries(reefMap);
+      for (const [id, mesh] of entries) {
+        if (!mesh || !mesh.visible) continue;
+        if (id === 'REEF_001' || id === 'REEF_002') {
+          const rx = 0.78 * mesh.scale.x;
+          const ry = 0.78 * mesh.scale.y;
+          const rz = 0.78 * mesh.scale.z;
+          if (rx <= 0.01 || rz <= 0.01) continue;
+          const dx = (wx - mesh.position.x) / rx;
+          const dz = (wz - mesh.position.z) / rz;
+          const r2 = dx * dx + dz * dz;
+          if (r2 < 0.92) {
+            const domeY = mesh.position.y + Math.sqrt(Math.max(0, 1.0 - r2)) * ry;
+            if (domeY > surfaceY) {
+              surfaceY = domeY;
+            }
+          }
+        } else if (id === 'STRUCTURE_001') {
+          // Tapered calcified reef mound: top radius 0.65, bottom radius 0.95, half-height 0.36
+          const rx = 0.85 * mesh.scale.x;
+          const rz = 0.85 * mesh.scale.z;
+          if (rx <= 0.01 || rz <= 0.01) continue;
+          const dx = (wx - mesh.position.x) / rx;
+          const dz = (wz - mesh.position.z) / rz;
+          const r = Math.sqrt(dx * dx + dz * dz);
+          if (r < 0.95) {
+            const plateauFactor = r < 0.65 ? 1.0 : Math.max(0, 1.0 - (r - 0.65) / 0.32);
+            const moundY = mesh.position.y + (-0.36 + 0.72 * plateauFactor) * mesh.scale.y;
+            if (moundY > surfaceY) {
+              surfaceY = moundY;
+            }
+          }
+        }
+      }
+    }
+
+    if (rockMap) {
+      const entries =
+        rockMap instanceof Map ? rockMap.entries() : Object.entries(rockMap);
+      for (const [, mesh] of entries) {
+        if (!mesh || !mesh.visible) continue;
+        const rx = 0.68 * mesh.scale.x;
+        const ry = 0.66 * mesh.scale.y;
+        const rz = 0.68 * mesh.scale.z;
+        if (rx <= 0.01 || rz <= 0.01) continue;
+        const dx = (wx - mesh.position.x) / rx;
+        const dz = (wz - mesh.position.z) / rz;
+        const r2 = dx * dx + dz * dz;
+        if (r2 < 0.88) {
+          const rockY = mesh.position.y + Math.sqrt(Math.max(0, 1.0 - r2)) * ry;
+          if (rockY > surfaceY) {
+            surfaceY = rockY;
+          }
+        }
+      }
+    }
+
+    target.x = wx;
+    target.y = surfaceY;
+    target.z = wz;
+    return target;
+  }
+
+  private readonly tmpNormalSampleA = { x: 0, y: 0, z: 0 };
+  private readonly tmpNormalSampleB = { x: 0, y: 0, z: 0 };
+
+  /**
+   * Zero-allocation finite-difference benthic normal estimator for orienting sessile organisms on slopes/domes.
+   */
+  public estimateBenthicNormal(
+    x: number,
+    z: number,
+    reefMap?: Map<string, THREE.Mesh> | Record<string, THREE.Mesh>,
+    outNormal?: THREE.Vector3,
+    rockMap?: Map<string, THREE.Mesh> | Record<string, THREE.Mesh>
+  ): THREE.Vector3 {
+    const out = outNormal ?? new THREE.Vector3(0, 1, 0);
+    const eps = 0.18;
+    const hL = this.resolveBenthicAnchorPoint(x - eps, z, reefMap, this.tmpNormalSampleA, rockMap).y;
+    const hR = this.resolveBenthicAnchorPoint(x + eps, z, reefMap, this.tmpNormalSampleB, rockMap).y;
+    const dhdx = (hR - hL) / (2 * eps);
+
+    const hD = this.resolveBenthicAnchorPoint(x, z - eps, reefMap, this.tmpNormalSampleA, rockMap).y;
+    const hU = this.resolveBenthicAnchorPoint(x, z + eps, reefMap, this.tmpNormalSampleB, rockMap).y;
+    const dhdz = (hU - hD) / (2 * eps);
+
+    out.set(-dhdx, 1.0, -dhdz).normalize();
+    return out;
+  }
+
+  /**
+   * Projects tube sponges so their bases remain firmly embedded in the evolving sand bed.
+   */
+  public projectTubeSponges(sponges: TubeSpongeAnchorTarget[]): void {
+    if (!sponges || !Array.isArray(sponges)) return;
+    const tmp = { x: 0, y: 0, z: 0 };
+    for (let i = 0; i < sponges.length; i++) {
+      const sp = sponges[i];
+      if (!sp || !sp.mesh) continue;
+      this.resolveBenthicAnchorPoint(sp.x, sp.z, undefined, tmp);
+      sp.mesh.position.set(tmp.x, tmp.y - 0.16 + sp.height * 0.5, tmp.z);
     }
   }
 
@@ -293,20 +500,28 @@ export class LandscapeProjection {
    * guaranteeing exact alignment with rendered mesh topography and executing in ~5 nanoseconds.
    */
   public getHeightAt(x: number, z: number, w?: number): number {
-    if (w === undefined && this.cachedHeightGrid && this.cachedHeightGrid.length === this.totalVertices) {
-      // Sand mesh is PlaneGeometry(36, 18, 64, 32): 65 cols (X from -18 to +18), 33 rows (Z from -9 to +9)
-      const u = (x + 18.0) * (64.0 / 36.0);
-      const v = (z + 9.0) * (32.0 / 18.0);
-      if (u >= 0 && u <= 64 && v >= 0 && v <= 32) {
+    if (
+      w === undefined &&
+      this.cachedHeightGrid &&
+      this.cachedHeightGrid.length === this.totalVertices &&
+      this.meshWidth > 0 &&
+      this.meshDepth > 0
+    ) {
+      const cols = this.meshGridCols;
+      const rows = this.meshGridRows;
+      const stride = cols + 1;
+      const u = (x - this.meshMinX) * (cols / this.meshWidth);
+      const v = (z - this.meshMinZ) * (rows / this.meshDepth);
+      if (u >= 0 && u <= cols && v >= 0 && v <= rows) {
         const c0 = Math.floor(u);
         const r0 = Math.floor(v);
-        const c1 = Math.min(64, c0 + 1);
-        const r1 = Math.min(32, r0 + 1);
+        const c1 = Math.min(cols, c0 + 1);
+        const r1 = Math.min(rows, r0 + 1);
         const fu = u - c0;
         const fv = v - r0;
         const grid = this.cachedHeightGrid;
-        const row0 = r0 * 65;
-        const row1 = r1 * 65;
+        const row0 = r0 * stride;
+        const row1 = r1 * stride;
         const h00 = grid[row0 + c0];
         const h10 = grid[row0 + c1];
         const h01 = grid[row1 + c0];

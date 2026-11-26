@@ -1,0 +1,999 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import { DEFAULT_TANK_OBSTACLES, Obstacle3D } from '../../simulation/boids4D';
+import { CurrentField, NutrientField } from '../../landscape/dynamicFields';
+import { Landscape4DField } from '../../landscape/Landscape4DField';
+import { Boid4D, ChronoLensState, FluidVortex, FoodPellet } from '../../types';
+import { BotanicalPlant } from '../../simulation/plantLifecycle';
+import { BiomeSample, createEmptyBiomeSample, sampleBiomeAt } from '../../biome/BiomeField4D';
+
+export interface VolumetricVentSource {
+  x: number;
+  y: number;
+  z: number;
+  intensity: number;
+  heat: number;
+  updraftVy: number;
+  plumeRadius: number;
+  kind: 'black_smoker' | 'white_smoker';
+}
+
+export interface VolumetricStepInput {
+  dt: number;
+  timeW: number;
+  elapsedTime: number;
+  globalFlow?: { x: number; y: number; z: number };
+  turbidity?: number;
+  abyssalGlow?: number;
+  circadianNight?: number;
+  lightIntensity?: number;
+  deskLampEnabled?: boolean;
+  schoolCenter?: { x: number; y: number; z: number };
+  schoolActivity?: number;
+  boids?: readonly Boid4D[];
+  foodPellets?: readonly FoodPellet[];
+  plants?: readonly BotanicalPlant[];
+  biome?: BiomeSample;
+  landscapeField?: Landscape4DField;
+  vents?: readonly VolumetricVentSource[];
+  vortices?: readonly FluidVortex[];
+  chronoLens?: Readonly<ChronoLensState>;
+}
+
+export interface ErosionCrestSample {
+  x: number;
+  y: number;
+  z: number;
+  flowX: number;
+  flowZ: number;
+  shear: number;
+}
+
+export interface VolumetricDiagnostics {
+  meanBloom: number;
+  meanSilt: number;
+  meanBiolum: number;
+  maxShear: number;
+  erosionRms: number;
+  activeObstacleVoxels: number;
+}
+
+export const VOL_TANK_MIN_X = -14.1;
+export const VOL_TANK_MAX_X = 14.1;
+export const VOL_TANK_MIN_Y = -6.78;
+export const VOL_TANK_MAX_Y = 6.78;
+export const VOL_TANK_MIN_Z = -6.1;
+export const VOL_TANK_MAX_Z = 6.1;
+
+/**
+ * Authoritative 3D Bio-Geomorphological Volumetric Ecology Field.
+ *
+ * Simulates on a fixed 28 x 14 x 12 voxel grid strictly bounded inside the glass aquarium:
+ * 1. Obstacle-aware semi-Lagrangian fluid advection around rocks & brain corals
+ * 2. Underwater phytoplankton & algae bloom reaction-diffusion (light x nutrients, self-shading, grazing)
+ * 3. Shields-parameter hydraulic sand erosion, benthic silt resuspension & Stokes settling
+ * 4. Shear-activated & abyssal bioluminescent plankton wakes
+ * 5. Vertical Beer-Lambert optical column shadow integration for benthic floor caustics
+ *
+ * Pure TypeScript with zero WebGL dependencies & zero per-frame heap allocations.
+ */
+export class VolumetricEcologyField {
+  public readonly nx = 28;
+  public readonly ny = 14;
+  public readonly nz = 12;
+  public readonly totalVoxels: number;
+  public readonly totalColumns: number;
+
+  public readonly minX = VOL_TANK_MIN_X;
+  public readonly maxX = VOL_TANK_MAX_X;
+  public readonly minY = VOL_TANK_MIN_Y;
+  public readonly maxY = VOL_TANK_MAX_Y;
+  public readonly minZ = VOL_TANK_MIN_Z;
+  public readonly maxZ = VOL_TANK_MAX_Z;
+  public readonly dx: number;
+  public readonly dy: number;
+  public readonly dz: number;
+
+  // Double-buffered 3D ecological scalar fields [0..1]
+  public bloom: Float32Array;
+  public silt: Float32Array;
+  public biolum: Float32Array;
+  public clarity: Float32Array;
+
+  private nextBloom: Float32Array;
+  private nextSilt: Float32Array;
+  private nextBiolum: Float32Array;
+
+  // Precomputed static obstacle mask & outward deflection normal field
+  public readonly obstacleMask: Uint8Array;
+  private readonly obstacleNormalX: Float32Array;
+  private readonly obstacleNormalY: Float32Array;
+  private readonly obstacleNormalZ: Float32Array;
+  private readonly obstacleVoxelCount: number;
+
+  // 2D Benthic geomorphology & vertical optical-depth shadow columns (nx * nz)
+  public readonly bloomOpticalDepth: Float32Array;
+  public readonly siltOpticalDepth: Float32Array;
+  public readonly shearStress: Float32Array;
+  public readonly erosionHeight: Float32Array;
+  private readonly nextErosionHeight: Float32Array;
+  private readonly bedFlowX: Float32Array;
+  private readonly bedFlowZ: Float32Array;
+
+  // Pre-allocated GPU packing buffers (RGBA8)
+  public readonly volumeBytes: Uint8Array;
+  public readonly columnBytes: Uint8Array;
+
+  // Cached per-column surface nutrients & slope to avoid allocations
+  private readonly columnNutrientCache: Float32Array;
+  private readonly columnSlopeCache: Float32Array;
+  private readonly columnBedElevationCache: Float32Array;
+
+  private readonly chronoLensBiomeCache: BiomeSample = createEmptyBiomeSample();
+
+  // Pre-allocated fluid vortex pool for interactive current painting (zero GC)
+  private readonly vortexPool: FluidVortex[] = Array.from({ length: 6 }, () => ({
+    x: 0,
+    y: 0,
+    z: 0,
+    vx: 0,
+    vy: 0,
+    vz: 0,
+    radius: 3.5,
+    strength: 0,
+    age: 99,
+    maxAge: 2.6,
+  }));
+
+  constructor(obstacles: readonly Obstacle3D[] = DEFAULT_TANK_OBSTACLES) {
+    this.totalVoxels = this.nx * this.ny * this.nz;
+    this.totalColumns = this.nx * this.nz;
+
+    this.dx = (this.maxX - this.minX) / this.nx;
+    this.dy = (this.maxY - this.minY) / this.ny;
+    this.dz = (this.maxZ - this.minZ) / this.nz;
+
+    this.bloom = new Float32Array(this.totalVoxels);
+    this.silt = new Float32Array(this.totalVoxels);
+    this.biolum = new Float32Array(this.totalVoxels);
+    this.clarity = new Float32Array(this.totalVoxels);
+
+    this.nextBloom = new Float32Array(this.totalVoxels);
+    this.nextSilt = new Float32Array(this.totalVoxels);
+    this.nextBiolum = new Float32Array(this.totalVoxels);
+
+    this.obstacleMask = new Uint8Array(this.totalVoxels);
+    this.obstacleNormalX = new Float32Array(this.totalVoxels);
+    this.obstacleNormalY = new Float32Array(this.totalVoxels);
+    this.obstacleNormalZ = new Float32Array(this.totalVoxels);
+
+    this.bloomOpticalDepth = new Float32Array(this.totalColumns);
+    this.siltOpticalDepth = new Float32Array(this.totalColumns);
+    this.shearStress = new Float32Array(this.totalColumns);
+    this.erosionHeight = new Float32Array(this.totalColumns);
+    this.nextErosionHeight = new Float32Array(this.totalColumns);
+    this.bedFlowX = new Float32Array(this.totalColumns);
+    this.bedFlowZ = new Float32Array(this.totalColumns);
+
+    this.columnNutrientCache = new Float32Array(this.totalColumns);
+    this.columnSlopeCache = new Float32Array(this.totalColumns);
+    this.columnBedElevationCache = new Float32Array(this.totalColumns);
+
+    this.volumeBytes = new Uint8Array(this.totalVoxels * 4);
+    this.columnBytes = new Uint8Array(this.totalColumns * 4);
+
+    this.obstacleVoxelCount = this.precomputeObstacles(obstacles);
+    this.seedInitialEcology();
+    this.packTextures();
+  }
+
+  private voxelIndex(ix: number, iy: number, iz: number): number {
+    return (iz * this.ny + iy) * this.nx + ix;
+  }
+
+  private columnIndex(ix: number, iz: number): number {
+    return iz * this.nx + ix;
+  }
+
+  private precomputeObstacles(obstacles: readonly Obstacle3D[]): number {
+    let solidCount = 0;
+    for (let iz = 0; iz < this.nz; iz++) {
+      const wz = this.minZ + (iz + 0.5) * this.dz;
+      for (let iy = 0; iy < this.ny; iy++) {
+        const wy = this.minY + (iy + 0.5) * this.dy;
+        for (let ix = 0; ix < this.nx; ix++) {
+          const wx = this.minX + (ix + 0.5) * this.dx;
+          const idx = this.voxelIndex(ix, iy, iz);
+
+          let minD2 = 999.0;
+          let gx = 0;
+          let gy = 0;
+          let gz = 0;
+
+          for (let o = 0; o < obstacles.length; o++) {
+            const obs = obstacles[o];
+            const rx = Math.max(0.6, obs.rx * 0.52);
+            const ry = Math.max(0.6, obs.ry * 0.52);
+            const rz = Math.max(0.6, obs.rz * 0.52);
+
+            const dx = (wx - obs.x) / rx;
+            const dy = (wy - obs.y) / ry;
+            const dz = (wz - obs.z) / rz;
+            const d2 = dx * dx + dy * dy + dz * dz;
+            if (d2 < minD2) {
+              minD2 = d2;
+              const len = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1.0;
+              gx = dx / len;
+              gy = dy / len;
+              gz = dz / len;
+            }
+          }
+
+          if (minD2 <= 0.72) {
+            this.obstacleMask[idx] = 1;
+            solidCount++;
+          }
+          if (minD2 < 1.55) {
+            this.obstacleNormalX[idx] = gx;
+            this.obstacleNormalY[idx] = gy;
+            this.obstacleNormalZ[idx] = gz;
+          }
+        }
+      }
+    }
+    return solidCount;
+  }
+
+  private seedInitialEcology(): void {
+    for (let iz = 0; iz < this.nz; iz++) {
+      const wz = this.minZ + (iz + 0.5) * this.dz;
+      for (let iy = 0; iy < this.ny; iy++) {
+        const wy = this.minY + (iy + 0.5) * this.dy;
+        const yNorm = iy / Math.max(1, this.ny - 1);
+        for (let ix = 0; ix < this.nx; ix++) {
+          const wx = this.minX + (ix + 0.5) * this.dx;
+          const idx = this.voxelIndex(ix, iy, iz);
+          if (this.obstacleMask[idx] === 1) {
+            this.bloom[idx] = 0;
+            this.silt[idx] = 0;
+            this.biolum[idx] = 0;
+            this.clarity[idx] = 1;
+            continue;
+          }
+
+          // Subtle natural background plankton stratified slightly near upper sunlit canopy
+          const patch =
+            0.5 +
+            0.5 *
+              Math.sin(wx * 0.28 + wz * 0.35) *
+              Math.cos(wx * 0.16 - wz * 0.24);
+          this.bloom[idx] = Math.max(0.02, (0.04 + 0.11 * yNorm) * patch);
+          // Very faint benthic boundary-layer haze near sandbed
+          this.silt[idx] = iy <= 2 ? (0.06 * (3 - iy)) / 3 : 0.01;
+          this.biolum[idx] = 0.03 * patch;
+          this.clarity[idx] = Math.max(0.15, 1.0 - this.bloom[idx] * 0.6 - this.silt[idx] * 0.6);
+        }
+      }
+    }
+  }
+
+  /**
+   * Injects a biological or sediment impulse at world coordinates (x, y, z).
+   */
+  public injectImpulse(
+    channel: 'bloom' | 'silt' | 'biolum',
+    x: number,
+    y: number,
+    z: number,
+    radius: number,
+    amount: number
+  ): void {
+    const r2 = Math.max(0.5, radius * radius);
+    const target =
+      channel === 'bloom' ? this.bloom : channel === 'silt' ? this.silt : this.biolum;
+
+    for (let iz = 0; iz < this.nz; iz++) {
+      const wz = this.minZ + (iz + 0.5) * this.dz;
+      const dz = wz - z;
+      if (dz * dz > r2) continue;
+      for (let iy = 0; iy < this.ny; iy++) {
+        const wy = this.minY + (iy + 0.5) * this.dy;
+        const dy = wy - y;
+        if (dy * dy + dz * dz > r2) continue;
+        for (let ix = 0; ix < this.nx; ix++) {
+          const wx = this.minX + (ix + 0.5) * this.dx;
+          const dx = wx - x;
+          const dist2 = dx * dx + dy * dy + dz * dz;
+          if (dist2 > r2) continue;
+          const idx = this.voxelIndex(ix, iy, iz);
+          if (this.obstacleMask[idx] === 1) continue;
+          const falloff = Math.exp(-dist2 / (r2 * 0.42));
+          target[idx] = Math.min(1.0, Math.max(0.0, target[idx] + amount * falloff));
+        }
+      }
+    }
+  }
+
+  /**
+   * Injects a persistent fluid current vortex (e.g. from dragging water currents across the glass).
+   */
+  public injectVortex(
+    x: number,
+    y: number,
+    z: number,
+    vx: number,
+    vy: number,
+    vz: number,
+    radius: number = 3.8,
+    strength: number = 1.6,
+    maxAge: number = 2.6
+  ): void {
+    let targetIdx = 0;
+    let oldestAgeRatio = -1;
+    for (let i = 0; i < this.vortexPool.length; i++) {
+      const v = this.vortexPool[i];
+      if (v.age >= v.maxAge) {
+        targetIdx = i;
+        break;
+      }
+      const ratio = v.age / Math.max(0.1, v.maxAge);
+      if (ratio > oldestAgeRatio) {
+        oldestAgeRatio = ratio;
+        targetIdx = i;
+      }
+    }
+    const slot = this.vortexPool[targetIdx];
+    slot.x = x;
+    slot.y = y;
+    slot.z = z;
+    slot.vx = vx;
+    slot.vy = vy;
+    slot.vz = vz;
+    slot.radius = Math.max(1.2, radius);
+    slot.strength = strength;
+    slot.age = 0;
+    slot.maxAge = Math.max(0.4, maxAge);
+  }
+
+  /**
+   * Steps the coupled bio-geomorphological volumetric simulation forward by dt seconds.
+   */
+  public step(input: VolumetricStepInput): void {
+    const dt = Math.max(0.0, Math.min(0.1, input.dt));
+    if (dt <= 0) return;
+
+    const w = input.timeW;
+    const elapsedTime = input.elapsedTime;
+    const gFlowX = input.globalFlow?.x ?? 0.08;
+    const gFlowY = input.globalFlow?.y ?? 0.0;
+    const gFlowZ = input.globalFlow?.z ?? 0.0;
+    const biomeTurb = input.biome?.turbidity ?? input.turbidity ?? 0.1;
+    const abyssalGlow = input.biome?.abyssalGlow ?? input.abyssalGlow ?? 0.15;
+    const circadianNight = input.circadianNight ?? 0.1;
+    const lightIntensity = input.lightIntensity ?? 1.0;
+    const deskLampOn = input.deskLampEnabled ?? true;
+    const schoolX = input.schoolCenter?.x ?? 0;
+    const schoolY = input.schoolCenter?.y ?? 0;
+    const schoolZ = input.schoolCenter?.z ?? 0;
+    const schoolAct = input.schoolActivity ?? 0.35;
+
+    // Advance internal vortex pool & excite bioluminescence / silt near active vortices
+    for (let i = 0; i < this.vortexPool.length; i++) {
+      const v = this.vortexPool[i];
+      if (v.age < v.maxAge) {
+        v.age += dt;
+        const fade = Math.max(0, 1.0 - v.age / v.maxAge);
+        if (fade > 0.1) {
+          this.injectImpulse('biolum', v.x, v.y, v.z, v.radius * 0.72, dt * 0.42 * fade * v.strength);
+        }
+      }
+    }
+    if (input.vortices) {
+      for (let i = 0; i < input.vortices.length; i++) {
+        const v = input.vortices[i];
+        if (v.age < v.maxAge) {
+          const fade = Math.max(0, 1.0 - v.age / v.maxAge);
+          if (fade > 0.15) {
+            this.injectImpulse('biolum', v.x, v.y, v.z, v.radius * 0.65, dt * 0.36 * fade * v.strength);
+          }
+        }
+      }
+    }
+
+    // Chrono-Lens localized volumetric time-portal glow (previews target biome planktons/blooms inside beam)
+    if (input.chronoLens && input.chronoLens.active) {
+      const targetBiome = sampleBiomeAt(w + input.chronoLens.offsetW, this.chronoLensBiomeCache);
+      const lensR = Math.max(1.5, input.chronoLens.radius * 0.78);
+      const biolumBoost = (0.14 + targetBiome.abyssalGlow * 0.45) * dt;
+      const bloomBoost = (0.08 + (1.0 - targetBiome.abyssalGlow) * 0.18) * dt;
+      this.injectImpulse('biolum', input.chronoLens.x, input.chronoLens.y, 0, lensR, biolumBoost);
+      this.injectImpulse('bloom', input.chronoLens.x, input.chronoLens.y, 0, lensR, bloomBoost);
+    }
+
+    // -------------------------------------------------------------------------
+    // 1. Evaluate 2D Benthic Bed Conditions: Nutrients, Dune Slope, Shear Stress
+    // -------------------------------------------------------------------------
+    for (let iz = 0; iz < this.nz; iz++) {
+      const wz = this.minZ + (iz + 0.5) * this.dz;
+      for (let ix = 0; ix < this.nx; ix++) {
+        const wx = this.minX + (ix + 0.5) * this.dx;
+        const cIdx = this.columnIndex(ix, iz);
+
+        let bedElev = -6.8;
+        let slopeMag = 0.12;
+        if (input.landscapeField) {
+          bedElev = input.landscapeField.evaluateHeight(wx, wz, w);
+          const grad = input.landscapeField.evaluateGradient(wx, wz, w);
+          slopeMag = Math.sqrt(grad.dx * grad.dx + grad.dz * grad.dz);
+        } else {
+          const wPhase = w * ((Math.PI * 2.0) / 100.0);
+          bedElev = -6.8 + Math.sin(wx * 0.25 + wPhase) * 0.32 + Math.cos(wz * 0.4) * 0.22;
+          slopeMag = Math.abs(Math.cos(wx * 0.25 + wPhase) * 0.08);
+        }
+
+        const curr = CurrentField.sample(wx, wz, w);
+        const vx = curr.vector.x * 0.55 + gFlowX * 1.4;
+        const vz = curr.vector.z * 0.55 + gFlowZ * 1.4;
+        const speedSq = vx * vx + vz * vz;
+
+        // Shields hydraulic shear stress amplified over exposed sloping dune crests
+        const slopeAmplify = 1.0 + Math.min(1.8, slopeMag * 2.2);
+        const crestExpose = Math.max(0.75, 1.0 + (bedElev + 6.8) * 0.45);
+        // Subtle vortex boost from school swimming near benthic bed
+        const dSchoolBed2 = (wx - schoolX) ** 2 + (wz - schoolZ) ** 2 + (bedElev - schoolY) ** 2;
+        const schoolBedStir = dSchoolBed2 < 24.0 ? (1.0 - dSchoolBed2 / 24.0) * schoolAct * 0.45 : 0.0;
+
+        const tau = Math.min(1.5, speedSq * 0.68 * slopeAmplify * crestExpose + biomeTurb * 0.22 + schoolBedStir);
+
+        this.shearStress[cIdx] = this.shearStress[cIdx] * 0.85 + tau * 0.15;
+        this.bedFlowX[cIdx] = vx;
+        this.bedFlowZ[cIdx] = vz;
+        this.columnSlopeCache[cIdx] = slopeMag;
+        this.columnBedElevationCache[cIdx] = bedElev;
+        this.columnNutrientCache[cIdx] = NutrientField.sample(wx, wz, w, bedElev);
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // 2. Inject Biological & Feeding & Erosion Sources prior to Advection
+    // -------------------------------------------------------------------------
+    // A. Plant spores & flourishing canopies emit localized phytoplankton + bioluminescence
+    if (input.plants) {
+      for (let pIdx = 0; pIdx < input.plants.length; pIdx++) {
+        const plant = input.plants[pIdx];
+        const emit = plant.sporeEmit ?? 0;
+        const presence = plant.biomePresence ?? 1.0;
+        if (emit > 0.08 && presence > 0.25) {
+          const py = plant.origin.y + 1.8 * (plant.growthScale || 0.7);
+          this.injectImpulse('bloom', plant.origin.x, py, plant.origin.z, 2.3, emit * presence * dt * 0.42);
+          this.injectImpulse('biolum', plant.origin.x, py, plant.origin.z, 2.0, emit * presence * dt * 0.35);
+        }
+      }
+    }
+
+    // B. Decaying food pellets enrich local dissolved nutrients -> algae bloom patch
+    if (input.foodPellets) {
+      for (let fIdx = 0; fIdx < input.foodPellets.length; fIdx++) {
+        const pellet = input.foodPellets[fIdx];
+        if (pellet.nutrition > 0) {
+          this.injectImpulse('bloom', pellet.x, pellet.y, pellet.z, 1.9, dt * 0.28);
+        }
+      }
+    }
+
+    // C. Boid wake agitation (bioluminescent shear flash) & filter grazing on bloom
+    if (input.boids) {
+      const boids = input.boids;
+      for (let bIdx = 0; bIdx < boids.length; bIdx++) {
+        const b = boids[bIdx];
+        if (b.temporalAlpha < 0.25) continue;
+        const ix = this.worldToGridX(b.x);
+        const iy = this.worldToGridY(b.y);
+        const iz = this.worldToGridZ(b.z);
+        const vIdx = this.voxelIndex(ix, iy, iz);
+        if (this.obstacleMask[vIdx] === 1) continue;
+
+        // Grazing consumption of suspended phytoplankton by passing meso-fish
+        this.bloom[vIdx] = Math.max(0.0, this.bloom[vIdx] - dt * 0.08 * b.temporalAlpha);
+
+        // High-speed burst or low-altitude tail wash excites dinoflagellates & benthic silt
+        if (b.isBursting || b.speed > 4.0) {
+          this.biolum[vIdx] = Math.min(1.0, this.biolum[vIdx] + dt * 0.85 * b.temporalAlpha);
+          if (b.y < -4.4) {
+            this.silt[vIdx] = Math.min(1.0, this.silt[vIdx] + dt * 0.36);
+          }
+        } else if (b.bioluminescence > 0.65) {
+          this.biolum[vIdx] = Math.min(1.0, this.biolum[vIdx] + dt * 0.35 * b.temporalAlpha);
+        }
+      }
+    }
+
+    // D. Hydrothermal Vents & Seeps: inject mineral plumes, chemosynthetic bioluminescence & nutrient halo
+    const vents = input.vents;
+    if (vents && vents.length > 0) {
+      for (let vIdx = 0; vIdx < vents.length; vIdx++) {
+        const vent = vents[vIdx];
+        if (vent.intensity <= 0.05) continue;
+        const r = Math.max(0.8, vent.plumeRadius);
+        if (vent.kind === 'black_smoker') {
+          this.injectImpulse('silt', vent.x, vent.y + 0.55, vent.z, r * 1.15, vent.intensity * dt * 0.62);
+          this.injectImpulse('bloom', vent.x, vent.y + 2.1, vent.z, r * 1.6, vent.intensity * dt * 0.24);
+        } else {
+          this.injectImpulse('silt', vent.x, vent.y + 0.45, vent.z, r, vent.intensity * dt * 0.38);
+          this.injectImpulse('biolum', vent.x, vent.y + 0.85, vent.z, r * 1.35, vent.intensity * dt * 0.52);
+          this.injectImpulse('bloom', vent.x, vent.y + 1.8, vent.z, r * 1.45, vent.intensity * dt * 0.28);
+        }
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // 3. Semi-Lagrangian Obstacle-Aware Advection + Reaction-Diffusion
+    // -------------------------------------------------------------------------
+    const critShear = 0.34;
+    const nyMinus1 = this.ny - 1;
+
+    for (let iz = 0; iz < this.nz; iz++) {
+      const wz = this.minZ + (iz + 0.5) * this.dz;
+      for (let ix = 0; ix < this.nx; ix++) {
+        const wx = this.minX + (ix + 0.5) * this.dx;
+        const cIdx = this.columnIndex(ix, iz);
+        const bedShear = this.shearStress[cIdx];
+        const baseNutrient = this.columnNutrientCache[cIdx];
+        const curr = CurrentField.sample(wx, wz, w);
+
+        // Track downward optical attenuation for self-shading (top -> bottom)
+        let overheadBloomSum = 0.0;
+        let overheadSiltSum = 0.0;
+
+        for (let iy = nyMinus1; iy >= 0; iy--) {
+          const wy = this.minY + (iy + 0.5) * this.dy;
+          const idx = this.voxelIndex(ix, iy, iz);
+          const yNorm = iy / nyMinus1;
+
+          if (this.obstacleMask[idx] === 1) {
+            this.nextBloom[idx] = 0;
+            this.nextSilt[idx] = 0;
+            this.nextBiolum[idx] = 0;
+            continue;
+          }
+
+          // Local 3D hydrodynamic velocity
+          let vx = curr.vector.x * 0.55 + gFlowX * 1.6 + Math.sin(wy * 0.4 + elapsedTime * 0.35) * 0.12;
+          let vy = curr.vector.y * 0.4 + gFlowY * 1.2 + Math.cos(wx * 0.3 + wz * 0.3 + elapsedTime * 0.3) * 0.05;
+          let vz = curr.vector.z * 0.55 + gFlowZ * 1.6 + Math.cos(wy * 0.35 - elapsedTime * 0.28) * 0.10;
+
+          // Airstone rising bubble upwelling plume near (-8.0, -2.5)
+          const airDist2 = (wx + 8.0) ** 2 + (wz + 2.5) ** 2;
+          if (airDist2 < 6.0) {
+            vy += (1.0 - airDist2 / 6.0) * 1.15;
+          }
+
+          // Hydrothermal vent convective thermal updraft plumes
+          if (vents && vents.length > 0) {
+            for (let vIdx = 0; vIdx < vents.length; vIdx++) {
+              const vent = vents[vIdx];
+              if (vent.intensity <= 0.05 || wy < vent.y - 0.5) continue;
+              const vr2 = Math.max(0.8, vent.plumeRadius * vent.plumeRadius * 1.8);
+              const vDist2 = (wx - vent.x) ** 2 + (wz - vent.z) ** 2;
+              if (vDist2 < vr2) {
+                const heightFade = Math.max(0.15, 1.0 - Math.max(0, wy - vent.y) / 9.5);
+                vy += (1.0 - vDist2 / vr2) * vent.updraftVy * vent.intensity * heightFade;
+              }
+            }
+          }
+
+          // School kinetic swirl wake
+          const sdx = wx - schoolX;
+          const sdy = wy - schoolY;
+          const sdz = wz - schoolZ;
+          const sDist2 = sdx * sdx + sdy * sdy + sdz * sdz;
+          if (sDist2 < 18.0 && sDist2 > 0.05) {
+            const swirl = (1.0 - sDist2 / 18.0) * schoolAct * 0.55;
+            vx += -sdz * swirl * 0.35;
+            vz += sdx * swirl * 0.35;
+          }
+
+          // Interactive user-painted fluid vortices (internal + external pool)
+          for (let vp = 0; vp < this.vortexPool.length; vp++) {
+            const vor = this.vortexPool[vp];
+            if (vor.age >= vor.maxAge) continue;
+            const vdx = wx - vor.x;
+            const vdy = wy - vor.y;
+            const vdz = wz - vor.z;
+            const r2 = vor.radius * vor.radius;
+            const d2 = vdx * vdx + vdy * vdy + vdz * vdz;
+            if (d2 < r2 && d2 > 0.02) {
+              const decay = 1.0 - vor.age / vor.maxAge;
+              const falloff = (1.0 - d2 / r2) * decay * vor.strength;
+              vx += (vor.vx - vdy * 0.55) * falloff;
+              vy += (vor.vy + vdx * 0.55) * falloff;
+              vz += (vor.vz + (vdx - vdy) * 0.25) * falloff;
+            }
+          }
+          if (input.vortices) {
+            for (let vp = 0; vp < input.vortices.length; vp++) {
+              const vor = input.vortices[vp];
+              if (vor.age >= vor.maxAge) continue;
+              const vdx = wx - vor.x;
+              const vdy = wy - vor.y;
+              const vdz = wz - vor.z;
+              const r2 = vor.radius * vor.radius;
+              const d2 = vdx * vdx + vdy * vdy + vdz * vdz;
+              if (d2 < r2 && d2 > 0.02) {
+                const decay = 1.0 - vor.age / vor.maxAge;
+                const falloff = (1.0 - d2 / r2) * decay * vor.strength;
+                vx += (vor.vx - vdy * 0.55) * falloff;
+                vy += (vor.vy + vdx * 0.55) * falloff;
+                vz += (vor.vz + (vdx - vdy) * 0.25) * falloff;
+              }
+            }
+          }
+
+          // Obstacle normal tangential deflection
+          const nxObs = this.obstacleNormalX[idx];
+          const nyObs = this.obstacleNormalY[idx];
+          const nzObs = this.obstacleNormalZ[idx];
+          if (nxObs !== 0 || nyObs !== 0 || nzObs !== 0) {
+            const vn = vx * nxObs + vy * nyObs + vz * nzObs;
+            if (vn < 0) {
+              vx -= nxObs * vn * 1.1;
+              vy -= nyObs * vn * 1.1;
+              vz -= nzObs * vn * 1.1;
+            }
+          }
+
+          // Backtrace coordinates for bloom & biolum (neutrally buoyant)
+          const bx = wx - vx * dt;
+          const by = wy - vy * dt;
+          const bz = wz - vz * dt;
+          let advBloom = this.sampleTrilinear(this.bloom, bx, by, bz);
+          let advBiolum = this.sampleTrilinear(this.biolum, bx, by, bz);
+
+          // Backtrace silt with Stokes downward settling velocity (-0.34)
+          const siltSettlingVy = vy - 0.34;
+          let advSilt = this.sampleTrilinear(this.silt, wx - vx * dt, wy - siltSettlingVy * dt, wz - vz * dt);
+
+          // Gentle isotropic neighbor diffusion (stabilizes & spreads soft gradients)
+          const lapBloom = this.sampleLaplacian6(this.bloom, ix, iy, iz) - advBloom;
+          const lapSilt = this.sampleLaplacian6(this.silt, ix, iy, iz) - advSilt;
+          const lapBiolum = this.sampleLaplacian6(this.biolum, ix, iy, iz) - advBiolum;
+
+          advBloom = Math.max(0, advBloom + lapBloom * 0.14 * dt);
+          advSilt = Math.max(0, advSilt + lapSilt * 0.12 * dt);
+          advBiolum = Math.max(0, advBiolum + lapBiolum * 0.12 * dt);
+
+          // Beer-Lambert self-shaded light irradiance (top canopy + warm left desk lamp)
+          const depthAtten = Math.exp(-1.15 * (1.0 - yNorm));
+          const selfShade = Math.exp(-(overheadBloomSum * 0.24 + overheadSiltSum * 0.20));
+          let deskBeam = 0.0;
+          if (deskLampOn) {
+            const dlx = wx - (-17.85);
+            const dly = wy - 2.8;
+            const dlz = wz - 1.65;
+            const dDist = Math.sqrt(dlx * dlx + dly * dly + dlz * dlz) || 1.0;
+            const spotAlign = (dlx * 0.91 + dly * -0.33 + dlz * -0.09) / dDist;
+            if (spotAlign > 0.35) {
+              deskBeam = ((spotAlign - 0.35) / 0.65) * Math.max(0, 1.0 - dDist / 26.0) * 0.55;
+            }
+          }
+          const irradiance = Math.min(1.4, (lightIntensity * depthAtten + deskBeam) * selfShade);
+
+          // Algae/Plankton bloom logistic growth minus natural respiration/mortality
+          const localNutrient = baseNutrient * (0.55 + 0.45 * (1.0 - yNorm * 0.6));
+          const bloomGrowth = 0.115 * irradiance * localNutrient * (1.0 - advBloom) * (0.28 + advBloom);
+          const bloomDecay = 0.042 * advBloom;
+          const nextB = Math.min(0.95, Math.max(0.01, advBloom + (bloomGrowth - bloomDecay) * dt));
+
+          // Benthic sand erosion silt injection into bottom voxels (iy <= 1)
+          let siltResuspension = 0.0;
+          if (iy === 0 && bedShear > critShear) {
+            siltResuspension = Math.min(0.35, (bedShear - critShear) * 0.22);
+          } else if (iy === 1 && bedShear > critShear * 1.15) {
+            siltResuspension = Math.min(0.18, (bedShear - critShear * 1.15) * 0.12);
+          }
+          const siltDecay = iy === 0 ? 0.22 * advSilt : 0.14 * advSilt;
+          const nextS = Math.min(0.95, Math.max(0.0, advSilt + (siltResuspension - siltDecay) * dt));
+
+          // Bioluminescent plankton glow (abyssal + circadian night + travelling Milky Sea wave)
+          const nightDrive = Math.max(abyssalGlow, circadianNight * 0.85);
+          const milkyWave = 0.5 + 0.5 * Math.sin(wx * 0.32 + wz * 0.24 - elapsedTime * 1.35);
+          const biolumSource = (0.04 + 0.18 * nightDrive * (0.65 + 0.85 * milkyWave)) * (0.4 + 0.6 * nextB);
+          const biolumDecay = 0.18 * advBiolum;
+          const nextBio = Math.min(0.95, Math.max(0.0, advBiolum + (biolumSource - biolumDecay) * dt));
+
+          this.nextBloom[idx] = nextB;
+          this.nextSilt[idx] = nextS;
+          this.nextBiolum[idx] = nextBio;
+
+          overheadBloomSum += nextB;
+          overheadSiltSum += nextS;
+        }
+      }
+    }
+
+    // Swap double buffers
+    const tmpB = this.bloom;
+    this.bloom = this.nextBloom;
+    this.nextBloom = tmpB;
+
+    const tmpS = this.silt;
+    this.silt = this.nextSilt;
+    this.nextSilt = tmpS;
+
+    const tmpBio = this.biolum;
+    this.biolum = this.nextBiolum;
+    this.nextBiolum = tmpBio;
+
+    // -------------------------------------------------------------------------
+    // 4. Update Clarity, 2D Vertical Optical Shadow Maps, & Sand Erosion Height
+    // -------------------------------------------------------------------------
+    for (let iz = 0; iz < this.nz; iz++) {
+      for (let ix = 0; ix < this.nx; ix++) {
+        const cIdx = this.columnIndex(ix, iz);
+        let bSum = 0;
+        let sSum = 0;
+
+        for (let iy = 0; iy < this.ny; iy++) {
+          const idx = this.voxelIndex(ix, iy, iz);
+          const b = this.bloom[idx];
+          const s = this.silt[idx];
+          this.clarity[idx] = Math.max(0.1, 1.0 - b * 0.65 - s * 0.72);
+          bSum += b;
+          sSum += s;
+        }
+
+        // Integrated Beer-Lambert optical shadow [0..1]
+        this.bloomOpticalDepth[cIdx] = Math.min(1.0, (bSum / this.ny) * 2.2);
+        this.siltOpticalDepth[cIdx] = Math.min(1.0, (sSum / this.ny) * 2.4);
+
+        // Geomorphological sand scour & deposition evolution
+        const bedIdx = this.voxelIndex(ix, 0, iz);
+        const bedSilt = this.silt[bedIdx];
+        const shear = this.shearStress[cIdx];
+
+        let deltaH = 0.0;
+        if (shear > critShear) {
+          // Scour on exposed crests
+          deltaH = -(shear - critShear) * 0.045;
+        } else {
+          // Sheltered trough deposition from settling silt
+          deltaH = (critShear - shear) * 0.025 + bedSilt * 0.032;
+        }
+        // Subtle equilibrium restoring force keeps bathymetry bounded in [-0.18, +0.18]
+        const curH = this.erosionHeight[cIdx];
+        const restored = curH + (deltaH - curH * 0.04) * dt;
+        this.nextErosionHeight[cIdx] = Math.max(-0.18, Math.min(0.18, restored));
+      }
+    }
+
+    // Gentle 2D Laplacian smoothing on erosionHeight to keep terrain smooth & kink-free
+    for (let iz = 0; iz < this.nz; iz++) {
+      for (let ix = 0; ix < this.nx; ix++) {
+        const cIdx = this.columnIndex(ix, iz);
+        const hC = this.nextErosionHeight[cIdx];
+        const hL = this.nextErosionHeight[this.columnIndex(Math.max(0, ix - 1), iz)];
+        const hR = this.nextErosionHeight[this.columnIndex(Math.min(this.nx - 1, ix + 1), iz)];
+        const hD = this.nextErosionHeight[this.columnIndex(ix, Math.max(0, iz - 1))];
+        const hU = this.nextErosionHeight[this.columnIndex(ix, Math.min(this.nz - 1, iz + 1))];
+        const avg = (hL + hR + hD + hU) * 0.25;
+        this.erosionHeight[cIdx] = hC + (avg - hC) * Math.min(0.35, dt * 1.2);
+      }
+    }
+
+    this.packTextures();
+  }
+
+  private worldToGridX(x: number): number {
+    const t = (x - this.minX) / (this.maxX - this.minX);
+    return Math.max(0, Math.min(this.nx - 1, Math.floor(t * this.nx)));
+  }
+
+  private worldToGridY(y: number): number {
+    const t = (y - this.minY) / (this.maxY - this.minY);
+    return Math.max(0, Math.min(this.ny - 1, Math.floor(t * this.ny)));
+  }
+
+  private worldToGridZ(z: number): number {
+    const t = (z - this.minZ) / (this.maxZ - this.minZ);
+    return Math.max(0, Math.min(this.nz - 1, Math.floor(t * this.nz)));
+  }
+
+  private sampleTrilinear(field: Float32Array, wx: number, wy: number, wz: number): number {
+    const fx = Math.max(0, Math.min(this.nx - 1.001, ((wx - this.minX) / (this.maxX - this.minX)) * this.nx - 0.5));
+    const fy = Math.max(0, Math.min(this.ny - 1.001, ((wy - this.minY) / (this.maxY - this.minY)) * this.ny - 0.5));
+    const fz = Math.max(0, Math.min(this.nz - 1.001, ((wz - this.minZ) / (this.maxZ - this.minZ)) * this.nz - 0.5));
+
+    const x0 = Math.floor(fx);
+    const y0 = Math.floor(fy);
+    const z0 = Math.floor(fz);
+    const x1 = Math.min(this.nx - 1, x0 + 1);
+    const y1 = Math.min(this.ny - 1, y0 + 1);
+    const z1 = Math.min(this.nz - 1, z0 + 1);
+
+    const tx = fx - x0;
+    const ty = fy - y0;
+    const tz = fz - z0;
+
+    const c000 = field[this.voxelIndex(x0, y0, z0)];
+    const c100 = field[this.voxelIndex(x1, y0, z0)];
+    const c010 = field[this.voxelIndex(x0, y1, z0)];
+    const c110 = field[this.voxelIndex(x1, y1, z0)];
+    const c001 = field[this.voxelIndex(x0, y0, z1)];
+    const c101 = field[this.voxelIndex(x1, y0, z1)];
+    const c011 = field[this.voxelIndex(x0, y1, z1)];
+    const c111 = field[this.voxelIndex(x1, y1, z1)];
+
+    const c00 = c000 + (c100 - c000) * tx;
+    const c10 = c010 + (c110 - c010) * tx;
+    const c01 = c001 + (c101 - c001) * tx;
+    const c11 = c011 + (c111 - c011) * tx;
+
+    const c0 = c00 + (c10 - c00) * ty;
+    const c1 = c01 + (c11 - c01) * ty;
+
+    return c0 + (c1 - c0) * tz;
+  }
+
+  private sampleLaplacian6(field: Float32Array, ix: number, iy: number, iz: number): number {
+    const xm = Math.max(0, ix - 1);
+    const xp = Math.min(this.nx - 1, ix + 1);
+    const ym = Math.max(0, iy - 1);
+    const yp = Math.min(this.ny - 1, iy + 1);
+    const zm = Math.max(0, iz - 1);
+    const zp = Math.min(this.nz - 1, iz + 1);
+
+    return (
+      (field[this.voxelIndex(xm, iy, iz)] +
+        field[this.voxelIndex(xp, iy, iz)] +
+        field[this.voxelIndex(ix, ym, iz)] +
+        field[this.voxelIndex(ix, yp, iz)] +
+        field[this.voxelIndex(ix, iy, zm)] +
+        field[this.voxelIndex(ix, iy, zp)]) /
+      6.0
+    );
+  }
+
+  /**
+   * Packs 3D voxel channels and 2D benthic optical/erosion maps into RGBA8 Uint8Arrays.
+   */
+  public packTextures(): void {
+    const vol = this.volumeBytes;
+    for (let i = 0; i < this.totalVoxels; i++) {
+      const i4 = i * 4;
+      vol[i4 + 0] = Math.min(255, Math.max(0, Math.round(this.bloom[i] * 255)));
+      vol[i4 + 1] = Math.min(255, Math.max(0, Math.round(this.silt[i] * 255)));
+      vol[i4 + 2] = Math.min(255, Math.max(0, Math.round(this.biolum[i] * 255)));
+      vol[i4 + 3] = Math.min(255, Math.max(0, Math.round(this.clarity[i] * 255)));
+    }
+
+    const col = this.columnBytes;
+    for (let c = 0; c < this.totalColumns; c++) {
+      const c4 = c * 4;
+      col[c4 + 0] = Math.min(255, Math.max(0, Math.round(this.bloomOpticalDepth[c] * 255)));
+      col[c4 + 1] = Math.min(255, Math.max(0, Math.round(this.siltOpticalDepth[c] * 255)));
+      col[c4 + 2] = Math.min(255, Math.max(0, Math.round(Math.min(1.0, this.shearStress[c]) * 255)));
+      const normErosion = (this.erosionHeight[c] + 0.18) / 0.36;
+      col[c4 + 3] = Math.min(255, Math.max(0, Math.round(normErosion * 255)));
+    }
+  }
+
+  private sampleColumnBilinear(arr: Float32Array, wx: number, wz: number): number {
+    const fx = Math.max(0, Math.min(this.nx - 1.001, ((wx - this.minX) / (this.maxX - this.minX)) * this.nx - 0.5));
+    const fz = Math.max(0, Math.min(this.nz - 1.001, ((wz - this.minZ) / (this.maxZ - this.minZ)) * this.nz - 0.5));
+    const x0 = Math.floor(fx);
+    const z0 = Math.floor(fz);
+    const x1 = Math.min(this.nx - 1, x0 + 1);
+    const z1 = Math.min(this.nz - 1, z0 + 1);
+    const tx = fx - x0;
+    const tz = fz - z0;
+
+    const a00 = arr[this.columnIndex(x0, z0)];
+    const a10 = arr[this.columnIndex(x1, z0)];
+    const a01 = arr[this.columnIndex(x0, z1)];
+    const a11 = arr[this.columnIndex(x1, z1)];
+    const a0 = a00 + (a10 - a00) * tx;
+    const a1 = a01 + (a11 - a01) * tx;
+    return a0 + (a1 - a0) * tz;
+  }
+
+  /**
+   * Returns bounded hydraulic sand erosion/deposition displacement [-0.18, +0.18] at (x, z).
+   */
+  public getErosionDisplacementAt(x: number, z: number): number {
+    return this.sampleColumnBilinear(this.erosionHeight, x, z);
+  }
+
+  /**
+   * Returns Shields bed shear stress at (x, z).
+   */
+  public getShearStressAt(x: number, z: number): number {
+    return this.sampleColumnBilinear(this.shearStress, x, z);
+  }
+
+  /**
+   * Zero-allocation query returning the highest-shear dune crests for continuous erosion plumes.
+   */
+  public getTopErosionCrests(out: ErosionCrestSample[], minShear: number = 0.34): number {
+    const cap = out.length;
+    if (cap === 0) return 0;
+
+    let count = 0;
+    for (let iz = 0; iz < this.nz; iz++) {
+      const wz = this.minZ + (iz + 0.5) * this.dz;
+      for (let ix = 0; ix < this.nx; ix++) {
+        const cIdx = this.columnIndex(ix, iz);
+        const shear = this.shearStress[cIdx];
+        if (shear < minShear) continue;
+
+        const wx = this.minX + (ix + 0.5) * this.dx;
+        const wy = this.columnBedElevationCache[cIdx] + this.erosionHeight[cIdx] + 0.08;
+        const flowX = this.bedFlowX[cIdx];
+        const flowZ = this.bedFlowZ[cIdx];
+
+        if (count < cap) {
+          out[count].x = wx;
+          out[count].y = wy;
+          out[count].z = wz;
+          out[count].flowX = flowX;
+          out[count].flowZ = flowZ;
+          out[count].shear = shear;
+          count++;
+        } else {
+          // Replace weakest slot if this crest has higher shear
+          let minIdx = 0;
+          let minVal = out[0].shear;
+          for (let k = 1; k < cap; k++) {
+            if (out[k].shear < minVal) {
+              minVal = out[k].shear;
+              minIdx = k;
+            }
+          }
+          if (shear > minVal) {
+            out[minIdx].x = wx;
+            out[minIdx].y = wy;
+            out[minIdx].z = wz;
+            out[minIdx].flowX = flowX;
+            out[minIdx].flowZ = flowZ;
+            out[minIdx].shear = shear;
+          }
+        }
+      }
+    }
+    return count;
+  }
+
+  public getDiagnostics(): VolumetricDiagnostics {
+    let sumB = 0;
+    let sumS = 0;
+    let sumBio = 0;
+    let activeVoxels = 0;
+
+    for (let i = 0; i < this.totalVoxels; i++) {
+      if (this.obstacleMask[i] === 1) continue;
+      sumB += this.bloom[i];
+      sumS += this.silt[i];
+      sumBio += this.biolum[i];
+      activeVoxels++;
+    }
+
+    let maxShear = 0;
+    let sumE2 = 0;
+    for (let c = 0; c < this.totalColumns; c++) {
+      if (this.shearStress[c] > maxShear) maxShear = this.shearStress[c];
+      sumE2 += this.erosionHeight[c] * this.erosionHeight[c];
+    }
+
+    const denom = Math.max(1, activeVoxels);
+    return {
+      meanBloom: sumB / denom,
+      meanSilt: sumS / denom,
+      meanBiolum: sumBio / denom,
+      maxShear,
+      erosionRms: Math.sqrt(sumE2 / this.totalColumns),
+      activeObstacleVoxels: this.obstacleVoxelCount,
+    };
+  }
+}

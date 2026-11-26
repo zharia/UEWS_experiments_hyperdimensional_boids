@@ -66,6 +66,11 @@ export interface Boid4D {
   hungerDrive?: number; // Normalized drive [0, 1]
   fearDrive?: number; // Normalized drive [0, 1]
   energyLevel?: number; // Metabolic energy [0, 100]
+
+  // Bidirectional Morphological Hydrodynamics (Option 3)
+  hydroDragCoeff?: number; // Frontal & form drag coefficient Cd [0.12..0.42]
+  turnAuthority?: number; // Lateral maneuverability multiplier [0.70..1.40]
+  glideEfficiency?: number; // Coasting low-drag multiplier [0.65..1.45]
 }
 
 export interface FireflyBoid4D {
@@ -123,7 +128,29 @@ export interface TankBounds {
   maxW: number; // Temporal loop maximum
 }
 
-export type InteractionTool = 'inspect' | 'feed' | 'clean_glass' | 'stir_water' | 'wafer';
+export type InteractionTool = 'inspect' | 'feed' | 'clean_glass' | 'stir_water' | 'wafer' | 'chrono_lens';
+
+export interface ChronoLensState {
+  active: boolean;
+  x: number;
+  y: number;
+  z: number;
+  radius: number;
+  offsetW: number;
+}
+
+export interface FluidVortex {
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  radius: number;
+  strength: number;
+  age: number;
+  maxAge: number;
+}
 
 export interface DayNightCycleConfig {
   enabled: boolean;
@@ -251,7 +278,7 @@ export interface SimulationStats {
 
 export interface InspectedOrganism {
   id: string;
-  type: 'boid' | 'microfauna';
+  type: 'boid' | 'microfauna' | 'anemone';
   name: string;
   scientificName: string;
   category: string;
@@ -283,5 +310,28 @@ export interface InspectedOrganism {
     curvature: number;
     compression: number;
     propulsionTension: number;
+    bauplan?: string;
+    gait?: string;
+    eidonomyPattern?: string;
+    strouhalNumber?: number;
+    dragCoefficient?: number;
+    chromatophoreState?: string;
+    ecoPlasticity?: number;
+  };
+  anemonePhenotype?: {
+    morphology: string;
+    morphologyLabel: string;
+    patternMode: string;
+    substrate: string;
+    tentacleCount: number;
+    bulbStrength: number;
+    spiralTurns: number;
+    bioluminescence: number;
+    iridescence: number;
+    expansionPct: number;
+    retractionPct: number;
+    baseColorHex: string;
+    discColorHex: string;
+    tipColorHex: string;
   };
 }

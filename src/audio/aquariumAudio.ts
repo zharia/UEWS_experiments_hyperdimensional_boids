@@ -214,6 +214,28 @@ class AquariumAudioEngine {
     }
   }
 
+  public playWaterSwirl() {
+    if (this.isMuted || !this.ctx || !this.masterGain) return;
+    try {
+      const t = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(160 + Math.random() * 40, t);
+      osc.frequency.exponentialRampToValueAtTime(280, t + 0.14);
+
+      gain.gain.setValueAtTime(0.06, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(t);
+      osc.stop(t + 0.17);
+    } catch {
+      // Audio error fallback
+    }
+  }
+
   public playTemporalChime(pitchMultiplier: number = 1.0) {
     if (this.isMuted || !this.ctx || !this.masterGain) return;
     try {
@@ -368,6 +390,47 @@ class AquariumAudioEngine {
       gain2.connect(this.masterGain);
       osc2.start(t + 0.06);
       osc2.stop(t + 0.13);
+    } catch {
+      // Audio error fallback
+    }
+  }
+
+  private lastVentPulseTime = 0;
+
+  public playHydrothermalPulse(intensity: number = 0.6, pan: number = 0) {
+    if (this.isMuted || !this.ctx || !this.masterGain) return;
+    const now = performance.now();
+    if (now - this.lastVentPulseTime < 5200) return;
+    this.lastVentPulseTime = now;
+
+    try {
+      const t = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const filter = this.ctx.createBiquadFilter();
+      const gain = this.ctx.createGain();
+      const panner = this.ctx.createStereoPanner();
+
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(58 + Math.random() * 14, t);
+      osc.frequency.exponentialRampToValueAtTime(34, t + 0.65);
+
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(160, t);
+
+      const peak = Math.min(0.06, 0.02 + intensity * 0.04);
+      gain.gain.setValueAtTime(0.001, t);
+      gain.gain.linearRampToValueAtTime(peak, t + 0.14);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.7);
+
+      panner.pan.setValueAtTime(Math.max(-0.85, Math.min(0.85, pan)), t);
+
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(panner);
+      panner.connect(this.masterGain);
+
+      osc.start(t);
+      osc.stop(t + 0.72);
     } catch {
       // Audio error fallback
     }

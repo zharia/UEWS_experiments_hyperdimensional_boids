@@ -3,9 +3,20 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { Boid4D, FireflyBoid4D, FireflyCycleConfig, FoodPellet, ProcessRegimePreset, TankBounds } from '../types';
+import {
+  Boid4D,
+  ChronoLensState,
+  FireflyBoid4D,
+  FireflyCycleConfig,
+  FluidVortex,
+  FoodPellet,
+  ProcessRegimePreset,
+  TankBounds,
+} from '../types';
 import { SPECIES_CONFIGS } from './species';
 import { SeededRandom } from '../core/random/SeededRandom';
+import { getSpeciesBiomeCenter, normalizeW } from '../biome/BiomeField4D';
+import { generateMorphologicalSignature } from '../morphology/MorphologicalSignature';
 
 export interface Obstacle3D {
   id?: string;
@@ -19,15 +30,15 @@ export interface Obstacle3D {
 }
 
 export const DEFAULT_TANK_OBSTACLES: Obstacle3D[] = [
-  // 5 Sculpted Natural Reef Rocks (matching rockPositions in coralGeometries.ts scaled by base radius 2.4 + displacement)
-  { id: 'rock_left_deep', x: -9.5, y: -5.8, z: -2.0, rx: 4.4, ry: 3.4, rz: 3.9, repelStrength: 1.3 },
-  { id: 'rock_left_front', x: -7.0, y: -6.0, z: 1.5, rx: 3.4, ry: 2.9, rz: 3.2, repelStrength: 1.2 },
-  { id: 'rock_right_deep', x: 7.5, y: -5.9, z: -1.5, rx: 4.9, ry: 3.6, rz: 4.2, repelStrength: 1.35 },
-  { id: 'rock_right_front', x: 9.8, y: -5.6, z: 1.2, rx: 3.9, ry: 3.2, rz: 3.5, repelStrength: 1.25 },
-  { id: 'rock_center_bed', x: -0.5, y: -6.2, z: -2.8, rx: 5.3, ry: 2.7, rz: 3.7, repelStrength: 1.4 },
-  // 2 Diploria Brain Corals (Sphere radius 1.6 scaled by mesh transform)
-  { id: 'brain_coral_left', x: -6.5, y: -4.6, z: 0.5, rx: 1.9, ry: 1.6, rz: 1.8, repelStrength: 1.1 },
-  { id: 'brain_coral_right', x: 6.2, y: -4.8, z: -1.0, rx: 1.6, ry: 1.4, rz: 1.5, repelStrength: 1.1 },
+  // 5 Sculpted Natural Reef Rocks (createSculptedRockGeometry(0.72, 2) scaled by rockPositions)
+  { id: 'rock_left_deep', x: -9.5, y: -5.8, z: -2.0, rx: 1.45, ry: 1.10, rz: 1.30, repelStrength: 1.3 },
+  { id: 'rock_left_front', x: -7.0, y: -6.0, z: 1.5, rx: 1.15, ry: 0.95, rz: 1.05, repelStrength: 1.2 },
+  { id: 'rock_right_deep', x: 7.5, y: -5.9, z: -1.5, rx: 1.60, ry: 1.20, rz: 1.38, repelStrength: 1.35 },
+  { id: 'rock_right_front', x: 9.8, y: -5.6, z: 1.2, rx: 1.30, ry: 1.05, rz: 1.15, repelStrength: 1.25 },
+  { id: 'rock_center_bed', x: -0.5, y: -6.2, z: -2.8, rx: 1.75, ry: 0.90, rz: 1.22, repelStrength: 1.4 },
+  // 2 Diploria Brain Corals (Sphere radius 0.78 scaled by mesh transform, seated on seabed)
+  { id: 'brain_coral_left', x: -6.5, y: -6.4, z: 0.5, rx: 0.92, ry: 0.76, rz: 0.84, repelStrength: 1.1 },
+  { id: 'brain_coral_right', x: 6.2, y: -6.4, z: -1.0, rx: 0.76, ry: 0.68, rz: 0.72, repelStrength: 1.1 },
 ];
 
 export class BoidSimulation4D {
@@ -75,9 +86,10 @@ export class BoidSimulation4D {
   // 4D Temporal parameters
   public currentTimeW: number = 50.0;
   public timeFlowDirection: number = 1.0; // 1 = forward, -1 = reverse, 0 = paused
-  public timeSpeed: number = 6.0; // W units per second
+  public timeSpeed: number = 0.45; // W units per second (~55s per biome at 1x)
   public temporalWindow: number = 18.0; // Visibility window around currentTimeW
   public showTemporalEchoes: boolean = true; // Show faint ghosts of past/future boids
+  public biomeFireflyMultiplier: number = 1.0; // Modulated by 4D BiomeField
 
   // Flocking weights
   public separationWeight: number = 2.4;
@@ -103,6 +115,37 @@ export class BoidSimulation4D {
   // Disturbance point (when user stirs water)
   public disturbance: { x: number; y: number; z: number; strength: number } | null = null;
 
+  // 4D Chrono-Lens localized w-shift bubble
+  public chronoLens: ChronoLensState = {
+    active: false,
+    x: 0,
+    y: 0,
+    z: 0,
+    radius: 5.2,
+    offsetW: 28.0,
+  };
+
+  // Pre-allocated telemetry for live Chrono-Lens readout (zero GC)
+  public readonly chronoLensStats = {
+    revealedFish: 0,
+    phasedOutFish: 0,
+    revealedFireflies: 0,
+  };
+
+  // Pre-allocated fluid vortex pool (drag-painted currents)
+  public readonly fluidVortices: FluidVortex[] = Array.from({ length: 6 }, () => ({
+    x: 0,
+    y: 0,
+    z: 0,
+    vx: 0,
+    vy: 0,
+    vz: 0,
+    radius: 3.8,
+    strength: 0,
+    age: 99,
+    maxAge: 2.6,
+  }));
+
   // Light target for micro-firefly phototaxis
   public lightTarget: { x: number; y: number; z: number; intensity: number } = {
     x: 0,
@@ -118,6 +161,12 @@ export class BoidSimulation4D {
   // Event callback when food is consumed
   public onFoodEaten?: (x: number, y: number, z: number) => void;
 
+  // Dynamic geological formations: composite arch hulls, swim-through portals, cavern shelters & hot vents
+  public extraObstacles: readonly Obstacle3D[] = [];
+  public archPortals: ReadonlyArray<{ x: number; y: number; z: number; width: number; height: number }> = [];
+  public shelterZones: ReadonlyArray<{ x: number; y: number; z: number; radius: number }> = [];
+  public hotVentZones: ReadonlyArray<{ x: number; y: number; z: number; plumeRadius: number; intensity: number }> = [];
+
   constructor(macroCount: number = 2, mesoCount: number = 120, fireflyCount: number = 150, seed?: number) {
     this.macroCount = macroCount;
     this.mesoCount = mesoCount;
@@ -129,6 +178,112 @@ export class BoidSimulation4D {
 
   public setObstacles(obstacles: Obstacle3D[]) {
     this.obstacles = obstacles;
+  }
+
+  public setGeologicalFeatures(
+    obstacles: readonly Obstacle3D[],
+    archPortals: ReadonlyArray<{ x: number; y: number; z: number; width: number; height: number }>,
+    shelterZones: ReadonlyArray<{ x: number; y: number; z: number; radius: number }>,
+    hotVentZones: ReadonlyArray<{ x: number; y: number; z: number; plumeRadius: number; intensity: number }>
+  ) {
+    this.extraObstacles = obstacles;
+    this.archPortals = archPortals;
+    this.shelterZones = shelterZones;
+    this.hotVentZones = hotVentZones;
+  }
+
+  public setChronoLens(
+    active: boolean,
+    x: number = this.chronoLens.x,
+    y: number = this.chronoLens.y,
+    z: number = this.chronoLens.z,
+    offsetW?: number,
+    radius?: number
+  ) {
+    this.chronoLens.active = active;
+    this.chronoLens.x = x;
+    this.chronoLens.y = y;
+    this.chronoLens.z = z;
+    if (offsetW !== undefined) this.chronoLens.offsetW = offsetW;
+    if (radius !== undefined) this.chronoLens.radius = Math.max(1.5, radius);
+  }
+
+  public addFluidVortex(
+    x: number,
+    y: number,
+    z: number,
+    vx: number,
+    vy: number,
+    vz: number,
+    strength: number = 1.6,
+    radius: number = 3.8,
+    maxAge: number = 2.6
+  ) {
+    let targetIdx = 0;
+    let maxRatio = -1;
+    for (let i = 0; i < this.fluidVortices.length; i++) {
+      const slot = this.fluidVortices[i];
+      if (slot.age >= slot.maxAge) {
+        targetIdx = i;
+        break;
+      }
+      const r = slot.age / Math.max(0.1, slot.maxAge);
+      if (r > maxRatio) {
+        maxRatio = r;
+        targetIdx = i;
+      }
+    }
+    const target = this.fluidVortices[targetIdx];
+    target.x = x;
+    target.y = y;
+    target.z = z;
+    target.vx = vx;
+    target.vy = vy;
+    target.vz = vz;
+    target.strength = strength;
+    target.radius = Math.max(1.2, radius);
+    target.age = 0;
+    target.maxAge = Math.max(0.4, maxAge);
+  }
+
+  /**
+   * Returns [0..1] portal strength for world point (x, y, z).
+   * Projects a full-depth viewing cylinder along the camera Z axis with a crisp flat-top plateau
+   * so all fish/fireflies visible through the circular portal circle experience the full Δw shift.
+   */
+  public getChronoLensBlend(x: number, y: number, z: number): number {
+    if (!this.chronoLens.active || this.chronoLens.radius <= 0.01) {
+      return 0.0;
+    }
+    const dx = x - this.chronoLens.x;
+    const dy = y - this.chronoLens.y;
+    // Gentle Z weighting (0.22) covers virtually the full front-to-back tank depth behind the lens
+    const dz = (z - this.chronoLens.z) * 0.22;
+    const r2 = this.chronoLens.radius * this.chronoLens.radius;
+    const d2 = dx * dx + dy * dy + dz * dz;
+    if (d2 >= r2) {
+      return 0.0;
+    }
+    const rNorm = Math.sqrt(d2 / r2);
+    if (rNorm <= 0.72) {
+      return 1.0;
+    }
+    const edgeT = (1.0 - rNorm) / 0.28;
+    return edgeT * edgeT * (3.0 - 2.0 * edgeT);
+  }
+
+  /**
+   * Resolves effective local 4D time coordinate at (x, y, z), smoothly shifted inside active Chrono-Lens.
+   */
+  public evaluateLocalTimeW(x: number, y: number, z: number, wSpan: number): number {
+    const blend = this.getChronoLensBlend(x, y, z);
+    if (blend <= 0.001) {
+      return this.currentTimeW;
+    }
+    let localW = this.currentTimeW + this.chronoLens.offsetW * blend;
+    while (localW > this.bounds.maxW) localW -= wSpan;
+    while (localW < this.bounds.minW) localW += wSpan;
+    return localW;
   }
 
   private initSpatialGrid() {
@@ -158,7 +313,9 @@ export class BoidSimulation4D {
       const x = (this.random.next() - 0.5) * 22.0;
       const y = -4.5 + this.random.next() * 8.0; // Grazes between bottom reef & mid column
       const z = (this.random.next() - 0.5) * 8.0;
-      const w = this.bounds.minW + this.random.next() * (this.bounds.maxW - this.bounds.minW);
+      const biomeCenter = getSpeciesBiomeCenter(speciesIndex);
+      const spread = (this.random.next() - 0.5 + (this.random.next() - 0.5)) * 26.0;
+      const w = normalizeW(biomeCenter + spread);
 
       const theta = this.random.next() * Math.PI * 2;
       const speed = 1.6 + this.random.next() * 0.5;
@@ -198,7 +355,9 @@ export class BoidSimulation4D {
       const x = this.bounds.minX + this.random.next() * (this.bounds.maxX - this.bounds.minX);
       const y = this.bounds.minY + this.random.next() * (this.bounds.maxY - this.bounds.minY);
       const z = this.bounds.minZ + this.random.next() * (this.bounds.maxZ - this.bounds.minZ);
-      const w = this.bounds.minW + this.random.next() * (this.bounds.maxW - this.bounds.minW);
+      const biomeCenter = getSpeciesBiomeCenter(speciesIndex);
+      const spread = (this.random.next() - 0.5 + (this.random.next() - 0.5)) * 28.0;
+      const w = normalizeW(biomeCenter + spread);
 
       const theta = this.random.next() * Math.PI * 2;
       const phi = (this.random.next() - 0.5) * Math.PI * 0.5;
@@ -434,7 +593,7 @@ export class BoidSimulation4D {
     // 1. Advance tank observation time
     this.currentTimeW += this.timeFlowDirection * this.timeSpeed * clampedDt;
     const wSpan = this.bounds.maxW - this.bounds.minW;
-    if (this.currentTimeW > this.bounds.maxW) {
+    if (this.currentTimeW >= this.bounds.maxW) {
       this.currentTimeW = this.bounds.minW + (this.currentTimeW - this.bounds.maxW) % wSpan;
     } else if (this.currentTimeW < this.bounds.minW) {
       this.currentTimeW = this.bounds.maxW - (this.bounds.minW - this.currentTimeW) % wSpan;
@@ -476,21 +635,26 @@ export class BoidSimulation4D {
       // Check if food pellet settles on top surface of any rock/coral obstacle
       for (let o = 0; o < this.obstacles.length; o++) {
         const obs = this.obstacles[o];
+        if (obs.rx <= 0.05 || obs.ry <= 0.05 || obs.rz <= 0.05) continue;
         const nx = (food.x - obs.x) / obs.rx;
         const ny = (food.y - obs.y) / obs.ry;
         const nz = (food.z - obs.z) / obs.rz;
         const distSq = nx * nx + ny * ny + nz * nz;
-        if (distSq < 1.05 && food.y >= obs.y) {
+        if (distSq < 1.02 && food.y >= obs.y) {
           const horizDistSq = nx * nx + nz * nz;
-          if (horizDistSq < 0.95) {
+          if (horizDistSq < 0.78) {
             const surfaceY = obs.y + obs.ry * Math.sqrt(Math.max(0, 1.0 - horizDistSq));
-            if (food.y <= surfaceY + 0.15) {
-              food.y = surfaceY + 0.08;
+            if (food.y <= surfaceY + 0.12) {
+              food.y = surfaceY + 0.06;
               food.vy = 0;
               food.vx *= 0.8;
               food.vz *= 0.8;
               break;
             }
+          } else if (horizDistSq < 1.02) {
+            // Deflect gently outward down steep obstacle shoulders instead of freezing mid-water
+            food.vx += nx * 0.45 * clampedDt;
+            food.vz += nz * 0.45 * clampedDt;
           }
         }
       }
@@ -500,11 +664,17 @@ export class BoidSimulation4D {
       }
     }
 
-    // 3. Fade disturbance
+    // 3. Fade disturbance & fluid vortices
     if (this.disturbance) {
       this.disturbance.strength *= Math.pow(0.92, clampedDt * 60);
       if (this.disturbance.strength < 0.05) {
         this.disturbance = null;
+      }
+    }
+    for (let i = 0; i < this.fluidVortices.length; i++) {
+      const v = this.fluidVortices[i];
+      if (v.age < v.maxAge) {
+        v.age += clampedDt;
       }
     }
 
@@ -525,6 +695,8 @@ export class BoidSimulation4D {
     const neighborDistSq = this.neighborRadius * this.neighborRadius;
     const separationDistSq = this.separationRadius * this.separationRadius;
     const gammaW = this.temporalWeight;
+    this.chronoLensStats.revealedFish = 0;
+    this.chronoLensStats.phasedOutFish = 0;
 
     // 0. Populate spatial partition grid for ultra-fast O(N) neighbor lookup
     for (let c = 0; c < this.totalCells; c++) {
@@ -544,8 +716,21 @@ export class BoidSimulation4D {
       const cfg = SPECIES_CONFIGS[b.speciesIndex];
       const isMacro = b.regime === 'macro_pelagic';
 
-      // 4D temporal distance
-      let dw = Math.abs(b.w - this.currentTimeW);
+      // Lazily seed individual morphological hydrodynamics if not yet set by BoidMorphologyManager
+      if (b.hydroDragCoeff === undefined || b.turnAuthority === undefined || b.glideEfficiency === undefined) {
+        const sig = generateMorphologicalSignature(b.id !== undefined ? b.id : i, b.speciesIndex, 5005);
+        b.hydroDragCoeff = sig.dragCoefficient;
+        b.turnAuthority = sig.turnAuthority;
+        b.glideEfficiency = sig.glideEfficiency;
+      }
+      const turnAuth = b.turnAuthority;
+      const glideEff = b.glideEfficiency;
+      const hydroDrag = b.hydroDragCoeff;
+
+      // 4D temporal distance (locally warped when inside active 4D Chrono-Lens)
+      const lensBlend = this.getChronoLensBlend(b.x, b.y, b.z);
+      const localTimeW = this.evaluateLocalTimeW(b.x, b.y, b.z, wSpan);
+      let dw = Math.abs(b.w - localTimeW);
       if (dw > wSpan * 0.5) dw = wSpan - dw;
 
       // Temporal alpha fade
@@ -554,6 +739,22 @@ export class BoidSimulation4D {
         b.temporalAlpha = Math.max(0, 1.0 - ratio * ratio);
       } else {
         b.temporalAlpha = this.showTemporalEchoes ? 0.06 : 0.0;
+      }
+
+      if (lensBlend > 0.15) {
+        let dwNow = Math.abs(b.w - this.currentTimeW);
+        if (dwNow > wSpan * 0.5) dwNow = wSpan - dwNow;
+        const wasHiddenNow = dwNow >= this.temporalWindow * 0.85;
+        if (dw < this.temporalWindow && wasHiddenNow) {
+          // Materialize hidden past/future fish brightly inside Chrono-Lens!
+          b.temporalAlpha = Math.max(b.temporalAlpha, 0.85 * lensBlend);
+          b.bioluminescence = 1.0;
+          this.chronoLensStats.revealedFish++;
+        } else if (dw >= this.temporalWindow && !wasHiddenNow) {
+          // Present-time fish visibly phase into ghostly temporal echoes inside the lens
+          b.temporalAlpha = Math.max(0.14, b.temporalAlpha);
+          this.chronoLensStats.phasedOutFish++;
+        }
       }
 
       if (b.temporalAlpha > 0.15) {
@@ -566,7 +767,22 @@ export class BoidSimulation4D {
       // Acceleration accumulators
       let ax = 0, ay = 0, az = 0, aw = 0;
 
-      // Meso fish avoid Macro Leviathans (dynamic obstacle clearance with lateral fountain splitting)
+      // Symbiosis (Limestone Arch Cleaning Station) & Macro-Meso Avoidance / Defensive Bait-Balling
+      const archPortal = this.archPortals.length > 0 ? this.archPortals[0] : null;
+      if (isMacro && archPortal) {
+        const adx = archPortal.x - b.x;
+        const ady = archPortal.y - b.y;
+        const adz = archPortal.z - b.z;
+        const aDist2 = adx * adx + ady * ady + adz * adz;
+        if (aDist2 < 14.5) {
+          // Pause/slow gently at Limestone Arch cleaning station while cleaner fish attend
+          ax -= b.vx * 0.42;
+          ay -= b.vy * 0.35;
+          az -= b.vz * 0.42;
+          b.bioluminescence = Math.min(1.0, b.bioluminescence + clampedDt * 0.65);
+        }
+      }
+
       if (!isMacro) {
         for (let m = 0; m < this.macroBoidsCache.length; m++) {
           const macro = this.macroBoidsCache[m];
@@ -574,24 +790,62 @@ export class BoidSimulation4D {
           const mdy = b.y - macro.y;
           const mdz = b.z - macro.z;
           const distSq = mdx * mdx + mdy * mdy + mdz * mdz;
-          const clearanceRadius = 5.2;
-          if (distSq < clearanceRadius * clearanceRadius && distSq > 0.001) {
-            const dist = Math.sqrt(distSq);
-            const repelStrength = (clearanceRadius - dist) * 8.5;
-            // Radial pushback
-            ax += (mdx / dist) * repelStrength;
-            ay += (mdy / dist) * repelStrength * 0.6;
-            az += (mdz / dist) * repelStrength;
 
-            // Lateral fountain split around incoming leviathan heading
-            const mSpeed = Math.sqrt(macro.vx * macro.vx + macro.vz * macro.vz) || 0.01;
-            const lateralX = -macro.vz / mSpeed;
-            const lateralZ = macro.vx / mSpeed;
-            const sideDot = (mdx * lateralX + mdz * lateralZ) >= 0 ? 1 : -1;
-            ax += lateralX * sideDot * repelStrength * 0.55;
-            az += lateralZ * sideDot * repelStrength * 0.55;
+          let isCleaningSymbiosis = false;
+          if (archPortal) {
+            const madx = macro.x - archPortal.x;
+            const mady = macro.y - archPortal.y;
+            const madz = macro.z - archPortal.z;
+            if (madx * madx + mady * mady + madz * madz < 11.5 && distSq < 13.0 && distSq > 0.2) {
+              // Cleaning Station Mutualism: meso cleaner orbits macro giant gently instead of fleeing
+              isCleaningSymbiosis = true;
+              const dist = Math.sqrt(distSq);
+              const orbitTanX = -mdz / dist;
+              const orbitTanZ = mdx / dist;
+              const radialError = dist - 1.75;
+              ax += orbitTanX * 3.8 - (mdx / dist) * radialError * 2.2;
+              ay -= (mdy / dist) * radialError * 1.4;
+              az += orbitTanZ * 3.8 - (mdz / dist) * radialError * 2.2;
+              b.bioluminescence = Math.min(1.0, b.bioluminescence + clampedDt * 0.85);
+            }
+          }
 
-            b.isBursting = true; // Trigger startle burst
+          if (!isCleaningSymbiosis) {
+            const clearanceRadius = 5.4;
+            if (distSq < clearanceRadius * clearanceRadius && distSq > 0.001) {
+              const dist = Math.sqrt(distSq);
+              const repelStrength = (clearanceRadius - dist) * 8.2;
+              // Radial pushback
+              ax += (mdx / dist) * repelStrength;
+              ay += (mdy / dist) * repelStrength * 0.55;
+              az += (mdz / dist) * repelStrength;
+
+              // Lateral fountain split + Defensive Toroidal Bait-Ball Swirl around giant
+              const mSpeed = Math.sqrt(macro.vx * macro.vx + macro.vz * macro.vz) || 0.01;
+              const lateralX = -macro.vz / mSpeed;
+              const lateralZ = macro.vx / mSpeed;
+              const sideDot = (mdx * lateralX + mdz * lateralZ) >= 0 ? 1 : -1;
+              ax += lateralX * sideDot * repelStrength * 0.55;
+              az += lateralZ * sideDot * repelStrength * 0.55;
+
+              const swirlX = -mdz / dist;
+              const swirlZ = mdx / dist;
+              const swirlStrength = (1.0 - dist / clearanceRadius) * 6.2;
+              ax += swirlX * swirlStrength;
+              az += swirlZ * swirlStrength;
+
+              // Pull toward global school center to tighten defensive bait-ball sphere
+              const scdx = this.schoolCenter.x - b.x;
+              const scdy = this.schoolCenter.y - b.y;
+              const scdz = this.schoolCenter.z - b.z;
+              const scLen = Math.sqrt(scdx * scdx + scdy * scdy + scdz * scdz) || 1.0;
+              ax += (scdx / scLen) * 2.1;
+              ay += (scdy / scLen) * 1.6;
+              az += (scdz / scLen) * 2.1;
+
+              b.isBursting = true;
+              b.bioluminescence = Math.min(1.0, b.bioluminescence + clampedDt * 0.7);
+            }
           }
         }
 
@@ -616,11 +870,20 @@ export class BoidSimulation4D {
             }
           }
         } else {
-          // Subtle probability to explore a reef crevice, plant frond, or glass
-          if (this.random.next() < 0.0025 && this.foodPellets.length === 0) {
+          // Subtle probability to explore a reef crevice, swim through an arch portal, inspect plant fronds, or glass
+          if (this.random.next() < 0.0028 && this.foodPellets.length === 0) {
             b.curiosityTimer = 2.2 + this.random.next() * 2.5;
             const pick = this.random.next();
-            if (pick < 0.45) {
+            if (pick < 0.24 && this.archPortals.length > 0) {
+              // Swim directly through the central opening of the limestone reef arch!
+              const portal = this.archPortals[0];
+              const sideOffset = b.z >= portal.z ? -1.4 : 1.4;
+              b.curiosityTarget = {
+                x: portal.x + (this.random.next() - 0.5) * 0.45,
+                y: portal.y + (this.random.next() - 0.5) * 0.45,
+                z: portal.z + sideOffset,
+              };
+            } else if (pick < 0.52) {
               // Central rock cluster crevices (hovering gracefully above rock surface)
               const cx = -4.0 + this.random.next() * 8.0;
               const cz = -2.0 + this.random.next() * 4.0;
@@ -636,7 +899,7 @@ export class BoidSimulation4D {
                 }
               }
               b.curiosityTarget = { x: cx, y: safeY, z: cz };
-            } else if (pick < 0.8) {
+            } else if (pick < 0.82) {
               // Lateral plant fronds
               b.curiosityTarget = {
                 x: (this.random.next() > 0.5 ? 6.5 : -6.5) + (this.random.next() - 0.5) * 3.0,
@@ -651,6 +914,22 @@ export class BoidSimulation4D {
                 z: 4.8 + this.random.next() * 0.8,
               };
             }
+          }
+        }
+
+        // Startled fish near cavern shelter seek cover inside overhang pocket
+        if (this.disturbance && this.shelterZones.length > 0) {
+          const sh = this.shelterZones[0];
+          const sdx = sh.x - b.x;
+          const sdy = sh.y - b.y;
+          const sdz = sh.z - b.z;
+          const sDist2 = sdx * sdx + sdy * sdy + sdz * sdz;
+          if (sDist2 < 42.0 && sDist2 > 0.35) {
+            const sDist = Math.sqrt(sDist2);
+            const seek = (1.0 - sDist / 6.5) * 3.2;
+            ax += (sdx / sDist) * seek;
+            ay += (sdy / sDist) * seek * 0.8;
+            az += (sdz / sDist) * seek;
           }
         }
       }
@@ -742,26 +1021,26 @@ export class BoidSimulation4D {
         avgVy /= neighborCount;
         avgVz /= neighborCount;
         avgVw /= neighborCount;
-        ax += (avgVx - b.vx) * alignWt;
-        ay += (avgVy - b.vy) * alignWt;
-        az += (avgVz - b.vz) * alignWt;
+        ax += (avgVx - b.vx) * alignWt * turnAuth;
+        ay += (avgVy - b.vy) * alignWt * turnAuth;
+        az += (avgVz - b.vz) * alignWt * turnAuth;
         aw += (avgVw - b.vw) * (alignWt * 0.6);
 
         centerX /= neighborCount;
         centerY /= neighborCount;
         centerZ /= neighborCount;
         centerW /= neighborCount;
-        ax += (centerX - b.x) * cohesWt * 0.15;
-        ay += (centerY - b.y) * cohesWt * 0.15;
-        az += (centerZ - b.z) * cohesWt * 0.15;
+        ax += (centerX - b.x) * cohesWt * 0.15 * turnAuth;
+        ay += (centerY - b.y) * cohesWt * 0.15 * turnAuth;
+        az += (centerZ - b.z) * cohesWt * 0.15 * turnAuth;
         let cdw = centerW - b.w;
         if (cdw > wSpan * 0.5) cdw -= wSpan;
         if (cdw < -wSpan * 0.5) cdw += wSpan;
         aw += cdw * cohesWt * 0.08;
 
-        ax += sepX * sepWt;
-        ay += sepY * sepWt;
-        az += sepZ * sepWt;
+        ax += sepX * sepWt * turnAuth;
+        ay += sepY * sepWt * turnAuth;
+        az += sepZ * sepWt * turnAuth;
         aw += sepW * (sepWt * 0.5);
       }
 
@@ -803,7 +1082,7 @@ export class BoidSimulation4D {
         const fdy = closestFood.y - b.y;
         const fdz = closestFood.z - b.z;
         const fdist = Math.sqrt(fdx * fdx + fdy * fdy + fdz * fdz) || 1;
-        const foodPower = isMacro ? 2.5 : this.foodWeight;
+        const foodPower = (isMacro ? 2.5 : this.foodWeight) * turnAuth;
         const steerStrength = foodPower * Math.min(1.0, 5.0 / fdist);
         ax += (fdx / fdist) * steerStrength;
         ay += (fdy / fdist) * steerStrength;
@@ -856,8 +1135,10 @@ export class BoidSimulation4D {
       const aheadY = b.y + headingY * lookaheadDist;
       const aheadZ = b.z + headingZ * lookaheadDist;
 
-      for (let o = 0; o < this.obstacles.length; o++) {
-        const obs = this.obstacles[o];
+      const baseObsCount = this.obstacles.length;
+      const totalObsCount = baseObsCount + this.extraObstacles.length;
+      for (let o = 0; o < totalObsCount; o++) {
+        const obs = o < baseObsCount ? this.obstacles[o] : this.extraObstacles[o - baseObsCount];
         const maxReach = Math.max(obs.rx, obs.ry, obs.rz) * 1.65 + lookaheadDist;
         if (
           Math.abs(b.x - obs.x) > maxReach ||
@@ -936,11 +1217,30 @@ export class BoidSimulation4D {
               tanVy = Math.max(0.1, -tanVy * 0.5);
             }
 
-            const deflectStrength = (obs.repelStrength ?? 1.0) * (isMacro ? 18.0 : 12.0) * totalUrgency;
+            const deflectStrength = (obs.repelStrength ?? 1.0) * (isMacro ? 18.0 : 12.0) * totalUrgency * turnAuth;
             ax += tanVx * deflectStrength * massScale;
             ay += tanVy * deflectStrength * massScale;
             az += tanVz * deflectStrength * massScale;
           }
+        }
+      }
+
+      // Active hydrothermal vent superheated throat deflection + gentle thermal updraft
+      for (let v = 0; v < this.hotVentZones.length; v++) {
+        const vz = this.hotVentZones[v];
+        if (vz.intensity <= 0.08) continue;
+        const vdx = b.x - vz.x;
+        const vdy = b.y - vz.y;
+        const vdz = b.z - vz.z;
+        const rad = Math.max(0.8, vz.plumeRadius * 1.15);
+        const horDistSq = vdx * vdx + vdz * vdz;
+        if (horDistSq < rad * rad && vdy > -0.5 && vdy < 3.2) {
+          const horDist = Math.sqrt(horDistSq) || 0.01;
+          const proximity = 1.0 - horDist / rad;
+          const push = proximity * vz.intensity * (isMacro ? 5.0 : 8.5);
+          ax += (vdx / horDist) * push;
+          az += (vdz / horDist) * push;
+          ay += proximity * vz.intensity * 3.5;
         }
       }
 
@@ -970,6 +1270,25 @@ export class BoidSimulation4D {
         }
       }
 
+      // Painted fluid vortices (current drag + rotational curl)
+      for (let vp = 0; vp < this.fluidVortices.length; vp++) {
+        const vor = this.fluidVortices[vp];
+        if (vor.age >= vor.maxAge) continue;
+        const vdx = b.x - vor.x;
+        const vdy = b.y - vor.y;
+        const vdz = b.z - vor.z;
+        const r2 = vor.radius * vor.radius;
+        const d2 = vdx * vdx + vdy * vdy + vdz * vdz;
+        if (d2 < r2 && d2 > 0.02) {
+          const decay = 1.0 - vor.age / vor.maxAge;
+          const falloff = (1.0 - d2 / r2) * decay * vor.strength * (isMacro ? 0.35 : 1.4);
+          ax += (vor.vx - vdy * 0.75) * falloff;
+          ay += (vor.vy + vdx * 0.75) * falloff;
+          az += (vor.vz + (vdx - vdy) * 0.3) * falloff;
+          b.bioluminescence = Math.min(1.0, b.bioluminescence + clampedDt * 0.45 * decay);
+        }
+      }
+
       // Macro cruising rhythm & gentle sinusoidal sweeps
       if (isMacro) {
         ax += Math.cos(b.swimPhase * 0.4) * 0.4;
@@ -988,22 +1307,34 @@ export class BoidSimulation4D {
         const currentSpeed = Math.sqrt(b.vx * b.vx + b.vy * b.vy + b.vz * b.vz) || 0.01;
         if (b.isBursting) {
           // Burst phase: active tail propulsion acceleration
-          const burstThrust = 0.45;
+          const burstThrust = 0.45 * (0.85 + turnAuth * 0.15);
           ax += (b.vx / currentSpeed) * burstThrust;
           ay += (b.vy / currentSpeed) * (burstThrust * 0.3);
           az += (b.vz / currentSpeed) * burstThrust;
         } else {
-          // Coast phase: hydrodynamic gliding with low-drag decay
-          ax -= b.vx * 0.22;
-          ay -= b.vy * 0.22;
-          az -= b.vz * 0.22;
+          // Coast phase: hydrodynamic gliding inversely proportional to glideEfficiency
+          const coastDecay = 0.22 / glideEff;
+          ax -= b.vx * coastDecay;
+          ay -= b.vy * coastDecay;
+          az -= b.vz * coastDecay;
         }
       } else {
-        // Forward urge for macro giants
+        // Forward urge & quadratic hydrodynamic drag for macro pelagic giants
         const currentSpeed = Math.sqrt(b.vx * b.vx + b.vy * b.vy + b.vz * b.vz) || 0.01;
-        ax += (b.vx / currentSpeed) * 0.08;
-        ay += (b.vy / currentSpeed) * 0.04;
-        az += (b.vz / currentSpeed) * 0.08;
+        const macroThrust = 0.08 * glideEff;
+        const dragDecay = hydroDrag * currentSpeed * 0.06;
+        ax += (b.vx / currentSpeed) * macroThrust - b.vx * dragDecay;
+        ay += (b.vy / currentSpeed) * (macroThrust * 0.5) - b.vy * dragDecay;
+        az += (b.vz / currentSpeed) * macroThrust - b.vz * dragDecay;
+      }
+
+      // Continuous quadratic hydrodynamic form drag for all morphologies
+      const preDragSpeed = Math.sqrt(b.vx * b.vx + b.vy * b.vy + b.vz * b.vz);
+      if (preDragSpeed > 0.01) {
+        const quadDrag = hydroDrag * preDragSpeed * 0.04;
+        ax -= b.vx * quadDrag;
+        ay -= b.vy * quadDrag;
+        az -= b.vz * quadDrag;
       }
 
       // Environmental fluid current advection (Task 006 Priority 4)
@@ -1163,12 +1494,15 @@ export class BoidSimulation4D {
     this.kuramotoSync = orderR;
     const K = this.kuramotoEnabled ? this.kuramotoCoupling : 0;
     const nowSec = performance.now() * 0.001;
+    this.chronoLensStats.revealedFireflies = 0;
 
     for (let i = 0; i < fireflyCount; i++) {
       const fb = this.fireflies[i];
 
-      // 4D temporal distance
-      let dw = Math.abs(fb.w - this.currentTimeW);
+      // 4D temporal distance (locally warped inside active Chrono-Lens)
+      const lensBlend = this.getChronoLensBlend(fb.x, fb.y, fb.z);
+      const localFireflyTimeW = this.evaluateLocalTimeW(fb.x, fb.y, fb.z, wSpan);
+      let dw = Math.abs(fb.w - localFireflyTimeW);
       if (dw > wSpan * 0.5) dw = wSpan - dw;
       if (dw < this.temporalWindow) {
         const ratio = dw / this.temporalWindow;
@@ -1177,9 +1511,21 @@ export class BoidSimulation4D {
         fb.temporalAlpha = this.showTemporalEchoes ? 0.05 : 0.0;
       }
 
-      // Advance Kuramoto phase
+      let lensFlashBoost = 0;
+      if (lensBlend > 0.15 && dw < this.temporalWindow) {
+        let dwNow = Math.abs(fb.w - this.currentTimeW);
+        if (dwNow > wSpan * 0.5) dwNow = wSpan - dwNow;
+        if (dwNow >= this.temporalWindow * 0.85) {
+          fb.temporalAlpha = Math.max(fb.temporalAlpha, 0.92 * lensBlend);
+          lensFlashBoost = 0.72 * lensBlend;
+          this.chronoLensStats.revealedFireflies++;
+        }
+      }
+
+      // Advance Kuramoto phase with travelling spatial "Milky Sea" wave modulation
       if (K > 0) {
-        const phaseCouplingDelta = K * orderR * Math.sin(meanPhase - fb.flashPhase);
+        const spatialWaveOffset = Math.sin(fb.x * 0.28 + fb.z * 0.22 - nowSec * 1.25) * 0.85;
+        const phaseCouplingDelta = K * orderR * Math.sin(meanPhase + spatialWaveOffset - fb.flashPhase);
         fb.flashPhase += (fb.naturalFrequency + phaseCouplingDelta) * clampedDt;
       } else {
         fb.flashPhase += fb.naturalFrequency * clampedDt;
@@ -1190,9 +1536,9 @@ export class BoidSimulation4D {
         fb.flashPhase += Math.PI * 2;
       }
 
-      // Flash pulse profile: sharp photophore flare at phase peak
+      // Flash pulse profile: sharp photophore flare at phase peak scaled by active biome
       const sinPhase = Math.max(0.0, Math.sin(fb.flashPhase));
-      fb.flashIntensity = Math.max(0.06, Math.pow(sinPhase, 12.0));
+      fb.flashIntensity = Math.min(1.45, Math.max(0.06 + lensFlashBoost, Math.pow(sinPhase, 12.0) * this.biomeFireflyMultiplier + lensFlashBoost));
 
       // Forces on micro-firefly
       let ax = 0, ay = 0, az = 0;
@@ -1274,6 +1620,25 @@ export class BoidSimulation4D {
           ax += (ddx / ddist) * force;
           ay += (ddy / ddist) * force;
           az += (ddz / ddist) * force;
+        }
+      }
+
+      // 6. Painted fluid vortices
+      for (let vp = 0; vp < this.fluidVortices.length; vp++) {
+        const vor = this.fluidVortices[vp];
+        if (vor.age >= vor.maxAge) continue;
+        const vdx = fb.x - vor.x;
+        const vdy = fb.y - vor.y;
+        const vdz = fb.z - vor.z;
+        const r2 = vor.radius * vor.radius;
+        const d2 = vdx * vdx + vdy * vdy + vdz * vdz;
+        if (d2 < r2 && d2 > 0.02) {
+          const decay = 1.0 - vor.age / vor.maxAge;
+          const falloff = (1.0 - d2 / r2) * decay * vor.strength * 2.2;
+          ax += (vor.vx - vdy * 0.85) * falloff;
+          ay += (vor.vy + vdx * 0.85) * falloff;
+          az += (vor.vz + (vdx - vdy) * 0.35) * falloff;
+          fb.flashIntensity = Math.min(1.45, fb.flashIntensity + 0.35 * decay);
         }
       }
 

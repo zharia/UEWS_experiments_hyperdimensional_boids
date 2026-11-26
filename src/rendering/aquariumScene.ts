@@ -26,6 +26,16 @@ import { BoidMorphologyManager } from '../morphology/BoidMorphologyManager';
 import { LandscapeEvolutionSystem } from '../landscape/LandscapeEvolutionSystem';
 import { LandscapeProjection } from '../landscape/LandscapeProjection';
 import { LandscapeDiagnostics, LandscapeState } from '../landscape/types';
+import { BiomeSample, createEmptyBiomeSample, sampleBiomeAt } from '../biome/BiomeField4D';
+import {
+  ErosionCrestSample,
+  VolumetricEcologyField,
+} from '../space/fields/VolumetricEcologyField';
+import {
+  GeologicalFormationManager,
+  ThermalVentTelemetry,
+} from './geologicalFormations';
+import { BenthicAndPelagicNoveltiesManager } from './benthicNovelties';
 
 interface CircadianKeyframe {
   phase: number;
@@ -265,6 +275,15 @@ export class AquariumSceneManager {
   public backdropOpacity: number = 0.82;
   private backMat?: THREE.MeshBasicMaterial;
   private tmpColorB = new THREE.Color();
+  private circadianAmbientColor = new THREE.Color(0x2a5c7e);
+  private circadianTopColor = new THREE.Color(0xd4f6ff);
+  private circadianRayColor = new THREE.Color(0x38bdf8);
+  private circadianRayIntensity: number = 1.2;
+  private circadianBackColor = new THREE.Color(0x05131f);
+  private currentBiomeSample: BiomeSample = createEmptyBiomeSample();
+  private tmpBiomeFlow: Vector3D = new Vector3D(0, 0, 0);
+  private tmpBiomeColor: THREE.Color = new THREE.Color();
+  private tmpBenthicAnchor = { x: 0, y: 0, z: 0 };
 
   // 2.5D optical parallax offset
   private targetCameraOffset: THREE.Vector2 = new THREE.Vector2(0, 0);
@@ -333,19 +352,18 @@ export class AquariumSceneManager {
   private tmpBankQuat: THREE.Quaternion = new THREE.Quaternion();
   private upVec: THREE.Vector3 = new THREE.Vector3(0, 1, 0);
 
-  // Instanced buffer attributes for GPU fish shader
-  private attrSwimPhase!: THREE.InstancedBufferAttribute;
-  private attrSpeed!: THREE.InstancedBufferAttribute;
-  private attrTemporalAlpha!: THREE.InstancedBufferAttribute;
-  private attrSpeciesIndex!: THREE.InstancedBufferAttribute;
-  private attrBioluminescence!: THREE.InstancedBufferAttribute;
+  // Instanced buffer attributes for GPU fish shader (packed to stay <= 15 WebGL slots)
+  private attrBoidState!: THREE.InstancedBufferAttribute; // vec4: speed, temporalAlpha, speciesIndex, bioluminescence
 
-  // Procedural Morphological & Posture Manager (Task 005)
+  // Procedural Morphological & Posture Manager (Task 005 + Option 3)
   public morphologyManager: BoidMorphologyManager = new BoidMorphologyManager(1000);
   private attrMorphology!: THREE.InstancedBufferAttribute;
   private attrSignature!: THREE.InstancedBufferAttribute;
   private attrPosture!: THREE.InstancedBufferAttribute;
   private attrWavePhase!: THREE.InstancedBufferAttribute;
+  private attrBauplan!: THREE.InstancedBufferAttribute;
+  private attrGielis!: THREE.InstancedBufferAttribute;
+  private attrEidonomy!: THREE.InstancedBufferAttribute;
 
   // Cached food flake geometry, material, and zero-allocation object pool
   private foodGeo: THREE.DodecahedronGeometry = new THREE.DodecahedronGeometry(0.22, 1);
@@ -369,6 +387,64 @@ export class AquariumSceneManager {
   // Dynamic 4D Landscape Evolution System (Program Increment v0.0.2 - Task 007)
   public landscapeSim: LandscapeEvolutionSystem;
   public landscapeProjection: LandscapeProjection;
+
+  // Coupled 3D Bio-Geomorphological Volumetric Ecology Field (Option 3)
+  public volumetricField!: VolumetricEcologyField;
+  private volumeTexture3D!: THREE.Data3DTexture;
+  private columnTexture2D!: THREE.DataTexture;
+  private tmpWaterTopColor: THREE.Color = new THREE.Color(0x145874);
+  private tmpWaterDeepColor: THREE.Color = new THREE.Color(0x031424);
+  private deskLampColor: THREE.Color = new THREE.Color(0xffecd0);
+  private erosionCrestPool: ErosionCrestSample[] = Array.from({ length: 8 }, () => ({
+    x: 0,
+    y: -6.5,
+    z: 0,
+    flowX: 0,
+    flowZ: 0,
+    shear: 0,
+  }));
+  private erosionEmitAccumulator: number = 0;
+
+  // Geological formations & hydrothermal vents (Option 3)
+  public geologicalFormations!: GeologicalFormationManager;
+  private ventTelemetryPool: ThermalVentTelemetry[] = [
+    {
+      id: 'THERMAL_VENT_BLACK_01',
+      kind: 'black_smoker',
+      x: 4.75,
+      y: -3.55,
+      z: -2.75,
+      intensity: 0.85,
+      heat: 0.85,
+      updraftVy: 1.55,
+      plumeRadius: 1.85,
+      glowColor: [1.0, 0.38, 0.08],
+    },
+    {
+      id: 'THERMAL_VENT_WHITE_01',
+      kind: 'white_smoker',
+      x: -5.8,
+      y: -4.5,
+      z: -4.0,
+      intensity: 0.4,
+      heat: 0.4,
+      updraftVy: 1.15,
+      plumeRadius: 1.35,
+      glowColor: [0.22, 0.84, 0.95],
+    },
+  ];
+  private ventEmitAccumulator: number = 0;
+
+  // Low-cost biodiversity & optical novelties (tube worms, garden eels, comb jellies, Chrono-Lens, bubble rings)
+  public noveltiesManager!: BenthicAndPelagicNoveltiesManager;
+  private raindropCooldown: number = 1.8;
+  private vortexAudioCooldown: number = 0;
+  private readonly interactionRaycaster: THREE.Raycaster = new THREE.Raycaster();
+  private readonly interactionPlane: THREE.Plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+  private readonly interactionTarget: THREE.Vector3 = new THREE.Vector3();
+  private readonly interactionNdc: THREE.Vector2 = new THREE.Vector2();
+  private readonly resolveLocalChronoW = (x: number, y: number, z: number): number =>
+    this.boidSim.evaluateLocalTimeW(x, y, z, 100.0);
 
   constructor(
     container: HTMLElement,
@@ -418,9 +494,78 @@ export class AquariumSceneManager {
     // Initialize Dynamic 4D Landscape Evolution System (Task 007 & Task 007A)
     this.landscapeSim = new LandscapeEvolutionSystem(1337);
     this.landscapeProjection = new LandscapeProjection(this.landscapeSim);
+
+    // Initialize Procedural 4D Geological Formations (Volcano, Vents, Arch, Cavern, Basalt, Brine, Crystal)
+    this.geologicalFormations = new GeologicalFormationManager(
+      this.scene,
+      this.coralObjects.rockTexture,
+      this.coralObjects.rockBumpTexture,
+      this.coralObjects.benthicCausticUniforms
+    );
+    this.geologicalFormations.getActiveVents(this.ventTelemetryPool);
+    this.boidSim.setGeologicalFeatures(
+      this.geologicalFormations.getObstacleHulls(),
+      this.geologicalFormations.getArchPortals(),
+      this.geologicalFormations.getShelterZones(),
+      this.ventTelemetryPool
+    );
+    if (this.coralObjects.plantLifecycleSim) {
+      this.coralObjects.plantLifecycleSim.colonizationExclusionZones =
+        this.geologicalFormations.getExclusionZones();
+    }
+
+    // Initialize Coupled 3D Bio-Geomorphological Volumetric Field & GPU Textures (Option 3)
+    this.volumetricField = new VolumetricEcologyField([
+      ...this.boidSim.obstacles,
+      ...this.geologicalFormations.getObstacleHulls(),
+    ]);
+    this.landscapeProjection.attachVolumetricField(this.volumetricField);
+
+    this.volumeTexture3D = new THREE.Data3DTexture(
+      this.volumetricField.volumeBytes,
+      this.volumetricField.nx,
+      this.volumetricField.ny,
+      this.volumetricField.nz
+    );
+    this.volumeTexture3D.format = THREE.RGBAFormat;
+    this.volumeTexture3D.type = THREE.UnsignedByteType;
+    this.volumeTexture3D.minFilter = THREE.LinearFilter;
+    this.volumeTexture3D.magFilter = THREE.LinearFilter;
+    this.volumeTexture3D.wrapS = THREE.ClampToEdgeWrapping;
+    this.volumeTexture3D.wrapT = THREE.ClampToEdgeWrapping;
+    this.volumeTexture3D.wrapR = THREE.ClampToEdgeWrapping;
+    this.volumeTexture3D.generateMipmaps = false;
+    this.volumeTexture3D.needsUpdate = true;
+
+    this.columnTexture2D = new THREE.DataTexture(
+      this.volumetricField.columnBytes,
+      this.volumetricField.nx,
+      this.volumetricField.nz,
+      THREE.RGBAFormat,
+      THREE.UnsignedByteType
+    );
+    this.columnTexture2D.minFilter = THREE.LinearFilter;
+    this.columnTexture2D.magFilter = THREE.LinearFilter;
+    this.columnTexture2D.wrapS = THREE.ClampToEdgeWrapping;
+    this.columnTexture2D.wrapT = THREE.ClampToEdgeWrapping;
+    this.columnTexture2D.generateMipmaps = false;
+    this.columnTexture2D.needsUpdate = true;
+
     if (this.coralObjects) {
+      if (this.coralObjects.benthicCausticUniforms?.uColumnFieldTex) {
+        this.coralObjects.benthicCausticUniforms.uColumnFieldTex.value = this.columnTexture2D;
+      }
+      if (this.coralObjects.plantMaterials) {
+        for (let i = 0; i < this.coralObjects.plantMaterials.length; i++) {
+          const pm = this.coralObjects.plantMaterials[i];
+          if (pm.uniforms.uColumnFieldTex) {
+            pm.uniforms.uColumnFieldTex.value = this.columnTexture2D;
+          }
+        }
+      }
       if (this.coralObjects.sandMesh) {
         this.landscapeProjection.projectOntoMesh(this.coralObjects.sandMesh);
+        this.clampSandToTankInterior(this.coralObjects.sandMesh);
       }
       if (this.coralObjects.rockMap) {
         this.landscapeProjection.projectRocks(this.coralObjects.rockMap);
@@ -428,8 +573,22 @@ export class AquariumSceneManager {
       if (this.coralObjects.reefMap) {
         this.landscapeProjection.projectReefStructures(this.coralObjects.reefMap);
       }
+      this.syncBoidObstaclesFromScene();
       if (this.coralObjects.plantLifecycleSim?.plants) {
         this.landscapeProjection.projectFloraAnchors(this.coralObjects.plantLifecycleSim.plants);
+      }
+      if (this.coralObjects.tubeSponges) {
+        this.landscapeProjection.projectTubeSponges(this.coralObjects.tubeSponges);
+      }
+      if (this.coralObjects.anemoneEcosystem) {
+        this.coralObjects.anemoneEcosystem.update(
+          0,
+          0,
+          this.landscapeProjection,
+          this.coralObjects.reefMap,
+          this.coralObjects.rockMap,
+          this.boidSim
+        );
       }
     }
 
@@ -440,14 +599,17 @@ export class AquariumSceneManager {
 
     // Initialize Environmental World Systems
     this.particleSystem = new SuspendedParticleSystem(this.scene, 280);
-    this.sedimentSystem = new SedimentPlumeSystem(this.scene, 75);
+    this.sedimentSystem = new SedimentPlumeSystem(this.scene, 140);
 
     // Initialize micro-fauna system (crabs, snails, ghost shrimp, hydromedusae)
     this.microFaunaSim = new MicroFaunaSimulation(this.boidSim, this.floraSim);
+    this.microFaunaSim.surfaceHeightResolver = (x, z, sandY) =>
+      this.geologicalFormations.getSurfaceElevationOverride(x, z, sandY);
     this.microFaunaSim.onSpawnBubble = (x, y, z) => {
       this.spawnMicroBubblesAt(x, y, z);
     };
     this.microFaunaRenderer = new MicroFaunaRenderer(this.scene, this.microFaunaSim);
+    this.noveltiesManager = new BenthicAndPelagicNoveltiesManager(this.scene, this.landscapeProjection);
 
     // Initialize food mesh pool
     for (let i = 0; i < this.maxFoodPellets; i++) {
@@ -476,9 +638,11 @@ export class AquariumSceneManager {
   private initDeskAndEnvironment() {
     // 1. Warm wood grain desk surface (Modular with recessed tank footprint so seabed never clips)
     const deskMat = new THREE.MeshStandardMaterial({
-      color: 0x422a1d, // Rich walnut / mahogany
-      roughness: 0.45,
-      metalness: 0.1,
+      color: 0x523424, // Rich walnut / mahogany visible under room lighting
+      roughness: 0.48,
+      metalness: 0.08,
+      emissive: 0x120a05,
+      emissiveIntensity: 0.35,
     });
     this.deskMesh = new THREE.Group() as unknown as THREE.Mesh;
 
@@ -700,25 +864,29 @@ export class AquariumSceneManager {
     // (Rear back wall, Left side wall, and Right side wall)
     this.waterAtmosphereMat = createWaterVolumeBackingMaterial();
 
-    // A. Rear Backing Wall (Translucent volumetric water atmosphere)
-    const backGeo = new THREE.PlaneGeometry(tankWidth, tankHeight);
+    // A. Rear Backing Wall (Translucent volumetric water atmosphere, extending below deepest sand troughs)
+    const backdropHeight = tankHeight + 0.8;
+    const backGeo = new THREE.PlaneGeometry(tankWidth, backdropHeight);
     const backMesh = new THREE.Mesh(backGeo, this.waterAtmosphereMat);
+    backMesh.position.y = -0.4;
     backMesh.position.z = -tankDepth * 0.5;
     backMesh.renderOrder = -1;
     this.scene.add(backMesh);
 
     // B. Left and Right Side Walls (Enclosing the water volume with matching translucency)
-    const sideGeo = new THREE.PlaneGeometry(tankDepth, tankHeight);
+    const sideGeo = new THREE.PlaneGeometry(tankDepth, backdropHeight);
 
     const leftSide = new THREE.Mesh(sideGeo, this.waterAtmosphereMat);
     leftSide.rotation.y = Math.PI / 2;
     leftSide.position.x = -tankWidth * 0.5;
+    leftSide.position.y = -0.4;
     leftSide.renderOrder = -1;
     this.scene.add(leftSide);
 
     const rightSide = new THREE.Mesh(sideGeo, this.waterAtmosphereMat);
     rightSide.rotation.y = -Math.PI / 2;
     rightSide.position.x = tankWidth * 0.5;
+    rightSide.position.y = -0.4;
     rightSide.renderOrder = -1;
     this.scene.add(rightSide);
 
@@ -765,35 +933,27 @@ export class AquariumSceneManager {
     this.fishMesh = new THREE.InstancedMesh(fishGeo, this.fishMaterial, maxBoids);
     this.fishMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
 
-    // Custom Instanced Buffer Attributes for GPU spine undulation & 4D temporal fade
-    const swimPhases = new Float32Array(maxBoids);
-    const speeds = new Float32Array(maxBoids);
-    const temporalAlphas = new Float32Array(maxBoids);
-    const speciesIndices = new Float32Array(maxBoids);
-    const biolumVals = new Float32Array(maxBoids);
+    // Packed Boid state attribute: speed, temporalAlpha, speciesIndex, bioluminescence
+    const boidStateArr = new Float32Array(maxBoids * 4);
+    this.attrBoidState = new THREE.InstancedBufferAttribute(boidStateArr, 4);
 
-    this.attrSwimPhase = new THREE.InstancedBufferAttribute(swimPhases, 1);
-    this.attrSpeed = new THREE.InstancedBufferAttribute(speeds, 1);
-    this.attrTemporalAlpha = new THREE.InstancedBufferAttribute(temporalAlphas, 1);
-    this.attrSpeciesIndex = new THREE.InstancedBufferAttribute(speciesIndices, 1);
-    this.attrBioluminescence = new THREE.InstancedBufferAttribute(biolumVals, 1);
-
-    // Procedural Morphological Grammar Attributes (Task 005)
+    // Procedural Morphological Grammar & Option 3 Eidonomy Attributes
     this.attrMorphology = new THREE.InstancedBufferAttribute(this.morphologyManager.attrMorphology, 4);
     this.attrSignature = new THREE.InstancedBufferAttribute(this.morphologyManager.attrSignature, 4);
     this.attrPosture = new THREE.InstancedBufferAttribute(this.morphologyManager.attrPosture, 4);
     this.attrWavePhase = new THREE.InstancedBufferAttribute(this.morphologyManager.attrWavePhase, 1);
+    this.attrBauplan = new THREE.InstancedBufferAttribute(this.morphologyManager.attrBauplan, 4);
+    this.attrGielis = new THREE.InstancedBufferAttribute(this.morphologyManager.attrGielis, 4);
+    this.attrEidonomy = new THREE.InstancedBufferAttribute(this.morphologyManager.attrEidonomy, 4);
 
-    fishGeo.setAttribute('aSwimPhase', this.attrSwimPhase);
-    fishGeo.setAttribute('aSpeed', this.attrSpeed);
-    fishGeo.setAttribute('aTemporalAlpha', this.attrTemporalAlpha);
-    fishGeo.setAttribute('aSpeciesIndex', this.attrSpeciesIndex);
-    fishGeo.setAttribute('aBioluminescence', this.attrBioluminescence);
-
+    fishGeo.setAttribute('aBoidState', this.attrBoidState);
     fishGeo.setAttribute('aMorphology', this.attrMorphology);
     fishGeo.setAttribute('aSignature', this.attrSignature);
     fishGeo.setAttribute('aPosture', this.attrPosture);
     fishGeo.setAttribute('aWavePhase', this.attrWavePhase);
+    fishGeo.setAttribute('aBauplan', this.attrBauplan);
+    fishGeo.setAttribute('aGielis', this.attrGielis);
+    fishGeo.setAttribute('aEidonomy', this.attrEidonomy);
 
     this.fishMesh.count = this.boidSim.boids.length;
     this.scene.add(this.fishMesh);
@@ -947,12 +1107,14 @@ export class AquariumSceneManager {
     // 1. Ambient Light
     if (this.ambientLight) {
       this.ambientLight.color.setHex(kfA.ambientColor).lerp(this.tmpColorB.setHex(kfB.ambientColor), s);
+      this.circadianAmbientColor.copy(this.ambientLight.color);
       this.ambientLight.intensity = kfA.ambientIntensity + (kfB.ambientIntensity - kfA.ambientIntensity) * s;
     }
 
     // 2. Top Aquarium Light
     if (this.topAquariumLight) {
       this.topAquariumLight.color.setHex(kfA.topColor).lerp(this.tmpColorB.setHex(kfB.topColor), s);
+      this.circadianTopColor.copy(this.topAquariumLight.color);
       this.topAquariumLight.intensity = kfA.topIntensity + (kfB.topIntensity - kfA.topIntensity) * s;
     }
 
@@ -973,8 +1135,9 @@ export class AquariumSceneManager {
       this.godRaysMaterial.uniforms.uWaterColor.value
         .setHex(kfA.rayWaterColor)
         .lerp(this.tmpColorB.setHex(kfB.rayWaterColor), s);
-      this.godRaysMaterial.uniforms.uRayIntensity.value =
-        kfA.rayIntensity + (kfB.rayIntensity - kfA.rayIntensity) * s;
+      this.circadianRayColor.copy(this.godRaysMaterial.uniforms.uWaterColor.value);
+      this.circadianRayIntensity = kfA.rayIntensity + (kfB.rayIntensity - kfA.rayIntensity) * s;
+      this.godRaysMaterial.uniforms.uRayIntensity.value = this.circadianRayIntensity;
     }
 
     // 5. Caustics
@@ -986,6 +1149,7 @@ export class AquariumSceneManager {
     // 6. Rear frosted glass
     if (this.backMat) {
       this.backMat.color.setHex(kfA.backColor).lerp(this.tmpColorB.setHex(kfB.backColor), s);
+      this.circadianBackColor.copy(this.backMat.color);
     }
   }
 
@@ -1109,11 +1273,14 @@ export class AquariumSceneManager {
       }
       benchmarkEngine.markStage('floraSim');
 
-      // 3b. Advance Dynamic 4D Landscape Evolution & Project onto Substrate Mesh, Rocks, Reef & Flora Anchors (Task 007 & Task 007A)
-      this.landscapeSim.advance(dt * this.boidSim.timeSpeed * this.boidSim.timeFlowDirection);
+      // 3b. Synchronize Dynamic 4D Landscape Evolution with authoritative boidSim.currentTimeW (Task 007 & BiomeField4D)
+      if (Math.abs(this.landscapeSim.time4D - this.boidSim.currentTimeW) > 1e-4) {
+        this.landscapeSim.setTime4D(this.boidSim.currentTimeW);
+      }
       if (this.coralObjects) {
         if (this.coralObjects.sandMesh) {
           this.landscapeProjection.projectOntoMesh(this.coralObjects.sandMesh);
+          this.clampSandToTankInterior(this.coralObjects.sandMesh);
         }
         if (this.coralObjects.rockMap) {
           this.landscapeProjection.projectRocks(this.coralObjects.rockMap);
@@ -1121,8 +1288,12 @@ export class AquariumSceneManager {
         if (this.coralObjects.reefMap) {
           this.landscapeProjection.projectReefStructures(this.coralObjects.reefMap);
         }
+        this.syncBoidObstaclesFromScene();
         if (this.coralObjects.plantLifecycleSim?.plants) {
           this.landscapeProjection.projectFloraAnchors(this.coralObjects.plantLifecycleSim.plants);
+        }
+        if (this.coralObjects.tubeSponges) {
+          this.landscapeProjection.projectTubeSponges(this.coralObjects.tubeSponges);
         }
       }
       benchmarkEngine.markStage('landscapeEvolution');
@@ -1137,15 +1308,15 @@ export class AquariumSceneManager {
       bridgeEcologicalStateToBoids(this.ecologySim.agents, boids);
     }
 
-    // Update procedural morphological posture dynamics with multi-scalar hysteresis (Task 005)
-    const flowVec = this.ecologySim?.environment?.water?.flow;
-    this.morphologyManager.update(boids, dt, flowVec);
+    // Evaluate continuous 4D Biome Field first so eco-plasticity & lighting stay synchronized
+    const biome = sampleBiomeAt(this.boidSim.currentTimeW, this.currentBiomeSample);
+    this.boidSim.biomeFireflyMultiplier = biome.fireflyScale;
 
-    const swimArr = this.attrSwimPhase.array as Float32Array;
-    const speedArr = this.attrSpeed.array as Float32Array;
-    const alphaArr = this.attrTemporalAlpha.array as Float32Array;
-    const spArr = this.attrSpeciesIndex.array as Float32Array;
-    const bioArr = this.attrBioluminescence.array as Float32Array;
+    // Update procedural morphological posture dynamics with multi-scalar hysteresis & biome eco-plasticity
+    const flowVec = this.ecologySim?.environment?.water?.flow;
+    this.morphologyManager.update(boids, dt, flowVec, biome.abyssalGlow);
+
+    const stateArr = this.attrBoidState.array as Float32Array;
 
     for (let i = 0; i < boidCount; i++) {
       const b = boids[i];
@@ -1179,26 +1350,25 @@ export class AquariumSceneManager {
 
       this.fishMesh.setMatrixAt(i, this.dummyObj.matrix);
 
-      // Custom attributes for GPU shader
-      swimArr[i] = b.swimPhase;
-      speedArr[i] = b.speed;
-      alphaArr[i] = b.temporalAlpha;
-      spArr[i] = b.speciesIndex;
-      bioArr[i] = b.bioluminescence;
+      // Packed attributes for GPU shader
+      const i4 = i * 4;
+      stateArr[i4 + 0] = b.speed;
+      stateArr[i4 + 1] = b.temporalAlpha;
+      stateArr[i4 + 2] = b.speciesIndex;
+      stateArr[i4 + 3] = b.bioluminescence;
     }
 
     this.fishMesh.instanceMatrix.needsUpdate = true;
-    this.attrSwimPhase.needsUpdate = true;
-    this.attrSpeed.needsUpdate = true;
-    this.attrTemporalAlpha.needsUpdate = true;
-    this.attrSpeciesIndex.needsUpdate = true;
-    this.attrBioluminescence.needsUpdate = true;
+    this.attrBoidState.needsUpdate = true;
 
-    // Morphological attributes update
+    // Morphological & Option 3 attributes update
     this.attrMorphology.needsUpdate = true;
     this.attrSignature.needsUpdate = true;
     this.attrPosture.needsUpdate = true;
     this.attrWavePhase.needsUpdate = true;
+    this.attrBauplan.needsUpdate = true;
+    this.attrGielis.needsUpdate = true;
+    this.attrEidonomy.needsUpdate = true;
     benchmarkEngine.markStage('instancedFish');
 
     // 3b. Update Micro-Firefly Swarm (Bioluminescent plankton instances)
@@ -1241,91 +1411,258 @@ export class AquariumSceneManager {
     this.godRaysMaterial.uniforms.uSchoolCenter.value.set(sc.x, sc.y, sc.z);
     this.godRaysMaterial.uniforms.uSchoolActivity.value = this.boidSim.schoolActivity;
 
-    // 5. Animate Plant Shader Materials (hydrodynamic current sway & caustics)
+    // 5. Blend continuous 4D Biome Field with Ecology projection
     const proj = this.ecologySim
       ? this.ecologySim.environment.getVisualProjection(this.ecologySim.observer.state)
       : null;
 
+    // Modulate scene lighting gently with biome palette while preserving circadian cycle
+    if (this.ambientLight) {
+      this.tmpBiomeColor.setRGB(biome.ambientColor[0] * 1.4, biome.ambientColor[1] * 1.4, biome.ambientColor[2] * 1.4);
+      this.ambientLight.color.copy(this.circadianAmbientColor).lerp(this.tmpBiomeColor, 0.45);
+    }
+    if (this.topAquariumLight) {
+      this.tmpBiomeColor.setRGB(biome.lightColor[0], biome.lightColor[1], biome.lightColor[2]);
+      this.topAquariumLight.color.copy(this.circadianTopColor).lerp(this.tmpBiomeColor, 0.35);
+    }
+    if (this.substrateFillLight) {
+      this.substrateFillLight.color.setRGB(biome.lightColor[0], biome.lightColor[1], biome.lightColor[2]);
+    }
+    if (this.backMat) {
+      this.tmpBiomeColor.setRGB(biome.deepWaterColor[0] * 1.6, biome.deepWaterColor[1] * 1.6, biome.deepWaterColor[2] * 1.6);
+      this.backMat.color.copy(this.circadianBackColor).lerp(this.tmpBiomeColor, 0.55);
+    }
+    if (this.godRaysMaterial?.uniforms) {
+      this.tmpBiomeColor.setRGB(biome.topWaterColor[0] * 1.4, biome.topWaterColor[1] * 1.4, biome.topWaterColor[2] * 1.4);
+      this.godRaysMaterial.uniforms.uWaterColor.value
+        .copy(this.circadianRayColor)
+        .lerp(this.tmpBiomeColor, 0.55);
+      this.godRaysMaterial.uniforms.uRayIntensity.value =
+        this.circadianRayIntensity * (0.45 + 0.55 * biome.godRayIntensity);
+    }
+
     // Update Volumetric Water Atmosphere shader
     if (this.waterAtmosphereMat?.uniforms) {
       this.waterAtmosphereMat.uniforms.uTime.value = elapsedTime;
+      const projWeight = proj ? 0.32 : 0.0;
+      const biomeWeight = 1.0 - projWeight;
       if (proj) {
         this.waterAtmosphereMat.uniforms.uTopColor.value.setRGB(
-          proj.waterVolume.topWaterColor[0],
-          proj.waterVolume.topWaterColor[1],
-          proj.waterVolume.topWaterColor[2]
+          proj.waterVolume.topWaterColor[0] * projWeight + biome.topWaterColor[0] * biomeWeight,
+          proj.waterVolume.topWaterColor[1] * projWeight + biome.topWaterColor[1] * biomeWeight,
+          proj.waterVolume.topWaterColor[2] * projWeight + biome.topWaterColor[2] * biomeWeight
         );
         this.waterAtmosphereMat.uniforms.uDeepColor.value.setRGB(
-          proj.waterVolume.deepWaterColor[0],
-          proj.waterVolume.deepWaterColor[1],
-          proj.waterVolume.deepWaterColor[2]
+          proj.waterVolume.deepWaterColor[0] * projWeight + biome.deepWaterColor[0] * biomeWeight,
+          proj.waterVolume.deepWaterColor[1] * projWeight + biome.deepWaterColor[1] * biomeWeight,
+          proj.waterVolume.deepWaterColor[2] * projWeight + biome.deepWaterColor[2] * biomeWeight
         );
-        this.waterAtmosphereMat.uniforms.uTurbidity.value = proj.waterVolume.extinctionCoefficient * 4.0;
-        this.waterAtmosphereMat.uniforms.uClarity.value = Math.max(0.05, 1.0 - proj.waterVolume.extinctionCoefficient * 3.0);
-        this.waterAtmosphereMat.uniforms.uDepthHaze.value = proj.waterVolume.depthHazeDensity;
-        this.waterAtmosphereMat.uniforms.uCausticStrength.value = proj.waterVolume.causticStrength;
+        const projTurb = proj.waterVolume.extinctionCoefficient * 4.0;
+        const biomeTurb = biome.turbidity * 2.2;
+        this.waterAtmosphereMat.uniforms.uTurbidity.value = projTurb * projWeight + biomeTurb * biomeWeight;
+        const projClarity = Math.max(0.05, 1.0 - proj.waterVolume.extinctionCoefficient * 3.0);
+        const biomeClarity = Math.max(0.15, 1.0 - biome.turbidity * 2.1);
+        this.waterAtmosphereMat.uniforms.uClarity.value = projClarity * projWeight + biomeClarity * biomeWeight;
+        this.waterAtmosphereMat.uniforms.uDepthHaze.value =
+          proj.waterVolume.depthHazeDensity * projWeight + biome.depthHaze * biomeWeight;
+        this.waterAtmosphereMat.uniforms.uCausticStrength.value =
+          proj.waterVolume.causticStrength * projWeight + biome.causticStrength * biomeWeight;
+      } else {
+        this.waterAtmosphereMat.uniforms.uTopColor.value.setRGB(
+          biome.topWaterColor[0],
+          biome.topWaterColor[1],
+          biome.topWaterColor[2]
+        );
+        this.waterAtmosphereMat.uniforms.uDeepColor.value.setRGB(
+          biome.deepWaterColor[0],
+          biome.deepWaterColor[1],
+          biome.deepWaterColor[2]
+        );
+        this.waterAtmosphereMat.uniforms.uTurbidity.value = biome.turbidity * 2.2;
+        this.waterAtmosphereMat.uniforms.uClarity.value = Math.max(0.15, 1.0 - biome.turbidity * 2.1);
+        this.waterAtmosphereMat.uniforms.uDepthHaze.value = biome.depthHaze;
+        this.waterAtmosphereMat.uniforms.uCausticStrength.value = biome.causticStrength;
       }
     }
+
+    // Blend hydrodynamic flow & turbulence across Ecology projection and Biome field
+    if (proj) {
+      this.tmpBiomeFlow.set(
+        proj.flow.flowVelocity.x * 0.55 + biome.flowVelocity[0] * 0.45,
+        proj.flow.flowVelocity.y * 0.55 + biome.flowVelocity[1] * 0.45,
+        proj.flow.flowVelocity.z * 0.55 + biome.flowVelocity[2] * 0.45
+      );
+    } else {
+      this.tmpBiomeFlow.set(biome.flowVelocity[0], biome.flowVelocity[1], biome.flowVelocity[2]);
+    }
+    const effectiveFlow = this.tmpBiomeFlow;
+    const effectiveTurb = proj
+      ? proj.flow.turbulence * 0.55 + biome.turbulence * 0.45
+      : biome.turbulence;
 
     // Update Suspended Marine Snow / Particulates
     if (this.particleSystem) {
-      const flow = proj ? proj.flow.flowVelocity : new Vector3D(0.08, -0.01, 0.0);
-      const turb = proj ? proj.flow.turbulence : 0.15;
-      const count = proj ? proj.particles.targetCount : 120;
-      const opacity = proj ? proj.particles.opacity : 0.45;
+      const count = proj
+        ? Math.round(proj.particles.targetCount * 0.45 + biome.particleDensity * 0.55)
+        : Math.round(biome.particleDensity);
+      const opacity = proj ? proj.particles.opacity : 0.48;
       const sizeScale = proj ? proj.particles.sizeScale : 1.0;
-      this.particleSystem.update(dt, elapsedTime, flow, turb, count, opacity, sizeScale);
+      this.particleSystem.update(dt, elapsedTime, effectiveFlow, effectiveTurb, count, opacity, sizeScale);
     }
 
-    // Update Benthic Sediment Plumes
+    // Update Benthic Sediment & Erosion Plumes
     if (this.sedimentSystem) {
-      const flow = proj ? proj.flow.flowVelocity : new Vector3D(0.08, -0.01, 0.0);
-      this.sedimentSystem.update(dt, flow);
+      this.sedimentSystem.setBiomeTint(biome.sandTint);
+      this.sedimentSystem.update(dt, effectiveFlow);
     }
 
-    // Update plant materials with authoritative water flow and turbulence
+    // Update plant materials with biome light/flow/turbulence, optical shadow map, and abyssal + circadian night glow
+    const circadianNight = 0.5 + 0.5 * Math.cos((this.dayNightCycle.currentPhase - 0.88) * Math.PI * 2.0);
     if (this.coralObjects && this.coralObjects.plantMaterials) {
-      const flow = proj ? proj.flow.flowVelocity : new Vector3D(0.08, -0.01, 0.0);
-      const turb = proj ? proj.flow.turbulence : 0.15;
+      const effectiveNightGlow = Math.max(circadianNight, biome.abyssalGlow);
       for (let i = 0; i < this.coralObjects.plantMaterials.length; i++) {
         const mat = this.coralObjects.plantMaterials[i];
         mat.uniforms.uTime.value = elapsedTime;
+        if (mat.uniforms.uLightColor) {
+          mat.uniforms.uLightColor.value.setRGB(biome.lightColor[0], biome.lightColor[1], biome.lightColor[2]);
+        }
+        if (mat.uniforms.uAmbientColor) {
+          mat.uniforms.uAmbientColor.value.setRGB(biome.ambientColor[0], biome.ambientColor[1], biome.ambientColor[2]);
+        }
         if (mat.uniforms.uWaterFlow) {
-          mat.uniforms.uWaterFlow.value.set(flow.x, flow.y, flow.z);
+          mat.uniforms.uWaterFlow.value.set(effectiveFlow.x, effectiveFlow.y, effectiveFlow.z);
         }
         if (mat.uniforms.uWaterTurbulence) {
-          mat.uniforms.uWaterTurbulence.value = turb;
+          mat.uniforms.uWaterTurbulence.value = effectiveTurb;
+        }
+        if (mat.uniforms.uCircadianNight) {
+          mat.uniforms.uCircadianNight.value = effectiveNightGlow;
+        }
+        if (mat.uniforms.uColumnFieldTex && mat.uniforms.uColumnFieldTex.value !== this.columnTexture2D) {
+          mat.uniforms.uColumnFieldTex.value = this.columnTexture2D;
         }
       }
     }
 
-    // 5b. Update Botanical Plant Lifecycle (Organic Growth, Maturation, Senescence Wilting, Chlorosis, Detritus, Spores & Rebirth)
+    // 5b. Update Botanical Plant Lifecycle (Biome presence along w, Spore Colonization, Senescence, Detritus & Rebirth)
     if (this.coralObjects && this.coralObjects.plantLifecycleSim) {
-      this.coralObjects.plantLifecycleSim.update(dt, this.boidSim.timeSpeed);
+      this.coralObjects.plantLifecycleSim.activeBiomeContext = {
+        w: biome.w,
+        aliennessBias: biome.aliennessBias,
+        preferredLineages: biome.preferredLineages,
+      };
+      this.coralObjects.plantLifecycleSim.update(
+        dt,
+        this.boidSim.timeSpeed,
+        effectiveFlow,
+        this.boidSim.currentTimeW
+      );
       benchmarkEngine.markStage('plantLifecycle');
     }
 
-    // 6. Animate sea anemone waving tentacles
-    if (this.coralObjects && this.coralObjects.anemoneMesh) {
-      const mesh = this.coralObjects.anemoneMesh;
-      const bases = this.coralObjects.anemoneBasePositions;
-      const dummy = this.dummyObj;
-
-      for (let i = 0; i < bases.length; i++) {
-        const base = bases[i];
-        const waveX = Math.sin(elapsedTime * 1.8 + base.x * 0.8) * 0.22;
-        const waveZ = Math.cos(elapsedTime * 1.6 + base.z * 0.8) * 0.22;
-
-        dummy.position.copy(base);
-        dummy.rotation.set(waveX, base.x + elapsedTime * 0.1, waveZ);
-        dummy.scale.set(1.0, 1.0 + Math.sin(elapsedTime * 2.0 + i) * 0.15, 1.0);
-        dummy.updateMatrix();
-        mesh.setMatrixAt(i, dummy.matrix);
-      }
-      mesh.instanceMatrix.needsUpdate = true;
+    // 5c. Update 4D Geological Formations & Hydrothermal Vents
+    let activeVentCount = 0;
+    if (this.geologicalFormations) {
+      this.geologicalFormations.update(
+        elapsedTime,
+        this.boidSim.currentTimeW,
+        biome,
+        circadianNight,
+        this.landscapeSim,
+        this.resolveLocalChronoW
+      );
+      activeVentCount = this.geologicalFormations.getActiveVents(this.ventTelemetryPool);
     }
 
-    // 7. Update Rising Micro-Bubbles
+    // 5d. Step Coupled 3D Bio-Geomorphological Volumetric Field (Blooms, Sand Erosion, Vents, Bioluminescence)
+    if (this.volumetricField) {
+      const canopyLightNorm = this.topAquariumLight ? this.topAquariumLight.intensity / 2.4 : 1.0;
+      this.volumetricField.step({
+        dt,
+        timeW: this.boidSim.currentTimeW,
+        elapsedTime,
+        globalFlow: effectiveFlow,
+        turbidity: effectiveTurb,
+        abyssalGlow: biome.abyssalGlow,
+        circadianNight,
+        lightIntensity: canopyLightNorm,
+        deskLampEnabled: this.deskLampEnabled,
+        schoolCenter: this.boidSim.schoolCenter,
+        schoolActivity: this.boidSim.schoolActivity,
+        boids: this.boidSim.boids,
+        foodPellets: this.boidSim.foodPellets,
+        plants: this.coralObjects?.plantLifecycleSim?.plants,
+        biome,
+        landscapeField: this.landscapeSim.field4D,
+        vents: activeVentCount > 0 ? this.ventTelemetryPool : undefined,
+        vortices: this.boidSim.fluidVortices,
+        chronoLens: this.boidSim.chronoLens,
+      });
+
+      this.volumeTexture3D.needsUpdate = true;
+      this.columnTexture2D.needsUpdate = true;
+
+      // Emit continuous bedload erosion wisps from active high-shear dune crests
+      this.erosionEmitAccumulator += dt;
+      if (this.sedimentSystem && this.erosionEmitAccumulator >= 0.14) {
+        this.erosionEmitAccumulator = 0;
+        const crestCount = this.volumetricField.getTopErosionCrests(this.erosionCrestPool, 0.34);
+        if (crestCount > 0) {
+          const pick = this.erosionCrestPool[this.frameCount % crestCount];
+          this.sedimentSystem.emitErosionWisp(
+            pick.x,
+            pick.y,
+            pick.z,
+            pick.flowX,
+            pick.flowZ,
+            pick.shear
+          );
+        }
+      }
+
+      // Emit hydrothermal black-smoker / white-smoker smoke wisps & subtle thermal audio pulses
+      this.ventEmitAccumulator += dt;
+      if (this.sedimentSystem && activeVentCount > 0 && this.ventEmitAccumulator >= 0.10) {
+        this.ventEmitAccumulator = 0;
+        for (let v = 0; v < activeVentCount; v++) {
+          const vt = this.ventTelemetryPool[v];
+          if (vt.intensity > 0.12) {
+            this.sedimentSystem.emitVentSmokeWisp(
+              vt.x,
+              vt.y,
+              vt.z,
+              vt.updraftVy,
+              vt.intensity,
+              vt.kind === 'black_smoker'
+            );
+            if (vt.intensity > 0.55) {
+              aquariumAudio.playHydrothermalPulse(vt.intensity, vt.x / 14.0);
+            }
+          }
+        }
+      }
+    }
+
+    // 6. Update multi-phenotype sea anemone ecosystem (benthic anchors, 4D Tau bloom, flow, startle)
+    if (this.coralObjects?.anemoneEcosystem) {
+      const effectiveNightGlow = Math.max(circadianNight, biome.abyssalGlow);
+      this.coralObjects.anemoneEcosystem.columnMaterial.uniforms.uCausticStrength.value =
+        this.coralObjects.benthicCausticUniforms.uCausticStrength.value;
+      this.coralObjects.anemoneEcosystem.tentacleMaterial.uniforms.uCausticStrength.value =
+        this.coralObjects.benthicCausticUniforms.uCausticStrength.value;
+      this.coralObjects.anemoneEcosystem.update(
+        dt,
+        elapsedTime,
+        this.landscapeProjection,
+        this.coralObjects.reefMap,
+        this.coralObjects.rockMap,
+        this.boidSim,
+        effectiveNightGlow,
+        effectiveFlow
+      );
+    }
+
+    // 7. Update Rising Micro-Bubbles (Airstone + Benthic Gas Seep + White-Smoker Seep)
     if (this.coralObjects && this.coralObjects.bubblePositions) {
       const pos = this.coralObjects.bubblePositions;
       const vel = this.coralObjects.bubbleVelocities;
@@ -1337,9 +1674,22 @@ export class AquariumSceneManager {
 
         // Bubble pops at water surface
         if (pos[i * 3 + 1] > 6.7) {
-          pos[i * 3 + 1] = -6.5;
-          pos[i * 3] = -8.0 + (Math.random() - 0.5) * 0.8;
-          pos[i * 3 + 2] = -2.5 + (Math.random() - 0.5) * 0.8;
+          if (i >= count - 28 && i < count - 12) {
+            // BUBBLE_FIELD_NEXUS_01 benthic gas seep
+            pos[i * 3 + 1] = -6.4;
+            pos[i * 3] = -1.0 + (Math.random() - 0.5) * 0.65;
+            pos[i * 3 + 2] = -2.2 + (Math.random() - 0.5) * 0.65;
+          } else if (i >= count - 12 && this.ventTelemetryPool[1]) {
+            // White-smoker hydrothermal gas seep
+            const ws = this.ventTelemetryPool[1];
+            pos[i * 3 + 1] = ws.y;
+            pos[i * 3] = ws.x + (Math.random() - 0.5) * 0.4;
+            pos[i * 3 + 2] = ws.z + (Math.random() - 0.5) * 0.4;
+          } else {
+            pos[i * 3 + 1] = -6.5;
+            pos[i * 3] = -8.0 + (Math.random() - 0.5) * 0.8;
+            pos[i * 3 + 2] = -2.5 + (Math.random() - 0.5) * 0.8;
+          }
         }
       }
       this.coralObjects.bubbleSystem.geometry.attributes.position.needsUpdate = true;
@@ -1390,14 +1740,23 @@ export class AquariumSceneManager {
       }
     }
 
-    // 7c. Update Benthic Floor Caustics & Substrate Modulation
+    // 7c. Update Benthic Floor Caustics & Substrate Modulation (Biome + Ecology blend)
     if (this.coralObjects?.benthicCausticUniforms) {
-      this.coralObjects.benthicCausticUniforms.uTime.value = elapsedTime;
+      const bcu = this.coralObjects.benthicCausticUniforms;
+      bcu.uTime.value = elapsedTime;
+      bcu.uBiomeSandTint?.value.setRGB(biome.sandTint[0], biome.sandTint[1], biome.sandTint[2]);
+      bcu.uBiomeRockTint?.value.setRGB(biome.rockTint[0], biome.rockTint[1], biome.rockTint[2]);
+      bcu.uBiomeCausticTint?.value.setRGB(biome.causticTint[0], biome.causticTint[1], biome.causticTint[2]);
       if (proj) {
-        this.coralObjects.benthicCausticUniforms.uCausticStrength.value = proj.waterVolume.causticStrength;
-        this.coralObjects.benthicCausticUniforms.uTurbidity.value = proj.signature.turbidity;
-        this.coralObjects.benthicCausticUniforms.uClarity.value = 1.0 - proj.signature.turbidity;
-        this.coralObjects.benthicCausticUniforms.uDetritus.value = proj.substrate.detritusDarkening;
+        bcu.uCausticStrength.value = proj.waterVolume.causticStrength * 0.35 + biome.causticStrength * 0.65;
+        bcu.uTurbidity.value = proj.signature.turbidity * 0.4 + biome.turbidity * 0.6;
+        bcu.uClarity.value = 1.0 - bcu.uTurbidity.value;
+        bcu.uDetritus.value = Math.max(proj.substrate.detritusDarkening, biome.substrateDarkening * 0.75);
+      } else {
+        bcu.uCausticStrength.value = biome.causticStrength;
+        bcu.uTurbidity.value = biome.turbidity;
+        bcu.uClarity.value = 1.0 - biome.turbidity;
+        bcu.uDetritus.value = biome.substrateDarkening * 0.75;
       }
     }
 
@@ -1411,6 +1770,31 @@ export class AquariumSceneManager {
 
     this.microFaunaRenderer.update(dt);
     benchmarkEngine.markStage('microFaunaRender');
+
+    // 9a. Update Benthic/Pelagic Novelties (Tube Worms, Garden Eels, Comb Jellies, Chrono-Lens, Bubble Rings)
+    if (this.noveltiesManager) {
+      const effectiveNightGlow = Math.max(circadianNight, biome.abyssalGlow);
+      this.noveltiesManager.update(
+        dt,
+        elapsedTime,
+        this.boidSim,
+        this.landscapeProjection,
+        (rx, rz, rStrength) => this.addWaterRipple(rx, rz, rStrength),
+        effectiveNightGlow
+      );
+    }
+
+    // Periodic gentle surface raindrop ripples
+    this.raindropCooldown -= dt;
+    if (this.raindropCooldown <= 0) {
+      this.raindropCooldown = 2.0 + ((Math.sin(elapsedTime * 7.3) * 0.5 + 0.5) * 1.8);
+      const rx = Math.sin(elapsedTime * 4.13) * 10.5;
+      const rz = Math.cos(elapsedTime * 5.71) * 4.2;
+      this.addWaterRipple(rx, rz, 0.28);
+    }
+    if (this.vortexAudioCooldown > 0) {
+      this.vortexAudioCooldown = Math.max(0, this.vortexAudioCooldown - dt);
+    }
 
     // 9b. Update Authoritative Acoustic Soundscape Projection (Task 004)
     if (this.ecologySim) {
@@ -1470,7 +1854,7 @@ export class AquariumSceneManager {
         (this.tmpBubbleVec.y + 1.0) * 0.5
       );
 
-      // Throttle heavy screen-space post-processing updates when observer is ABSENT (Task 006 Priority 7)
+      // Throttle heavy screen-space wake updates when observer is ABSENT (Task 006 Priority 7)
       const observerState = this.ecologySim?.observer?.state || 'WATCHING';
       if (observerState !== 'ABSENT') {
         this.ssdPass.update(
@@ -1479,6 +1863,38 @@ export class AquariumSceneManager {
           this.boidSim.schoolActivity,
           this.bubbleScreenUv
         );
+      }
+
+      // Always keep camera inverse view-proj and tank-bounded volumetric field in sync
+      if (this.volumeTexture3D && this.columnTexture2D) {
+        this.tmpWaterTopColor.setRGB(
+          biome.topWaterColor[0],
+          biome.topWaterColor[1],
+          biome.topWaterColor[2]
+        );
+        this.tmpWaterDeepColor.setRGB(
+          biome.deepWaterColor[0],
+          biome.deepWaterColor[1],
+          biome.deepWaterColor[2]
+        );
+        const baseHaze = this.waterAtmosphereMat?.uniforms?.uDepthHaze?.value ?? biome.depthHaze;
+        this.ssdPass.updateVolumetrics({
+          camera: this.camera,
+          volumeTexture: this.volumeTexture3D,
+          columnTexture: this.columnTexture2D,
+          elapsedTime,
+          topLightColor: this.topAquariumLight ? this.topAquariumLight.color : this.circadianTopColor,
+          topLightIntensity: this.topAquariumLight ? this.topAquariumLight.intensity * 0.55 : 1.0,
+          deskLampColor: this.deskLampColor,
+          deskLampIntensity: this.deskLampEnabled ? this.deskLampLight.intensity * 0.85 : 0.0,
+          waterTopColor: this.tmpWaterTopColor,
+          waterDeepColor: this.tmpWaterDeepColor,
+          schoolCenter: sc,
+          schoolActivity: this.boidSim.schoolActivity,
+          baseHaze,
+          abyssalGlow: biome.abyssalGlow,
+          activeVents: this.ventTelemetryPool,
+        });
       }
 
       this.renderer.setRenderTarget(null);
@@ -1504,6 +1920,40 @@ export class AquariumSceneManager {
     console.error('Render loop error:', err);
   }
 }
+
+  private clampSandToTankInterior(sandMesh: THREE.Mesh) {
+    const posAttr = sandMesh.geometry?.attributes?.position;
+    if (!posAttr) return;
+    const maxHalfX = 14.18;
+    const maxHalfZ = 6.18;
+    let modified = false;
+    for (let i = 0; i < posAttr.count; i++) {
+      const lx = posAttr.getX(i);
+      const ly = posAttr.getY(i);
+      if (lx < -maxHalfX || lx > maxHalfX || ly < -maxHalfZ || ly > maxHalfZ) {
+        posAttr.setXY(
+          i,
+          lx < -maxHalfX ? -maxHalfX : lx > maxHalfX ? maxHalfX : lx,
+          ly < -maxHalfZ ? -maxHalfZ : ly > maxHalfZ ? maxHalfZ : ly
+        );
+        modified = true;
+      }
+    }
+    if (modified) {
+      posAttr.needsUpdate = true;
+    }
+  }
+
+  private syncAnemoneBasePositions(elapsedTime: number) {
+    this.coralObjects?.anemoneEcosystem?.update(
+      0,
+      elapsedTime,
+      this.landscapeProjection,
+      this.coralObjects.reefMap,
+      this.coralObjects.rockMap,
+      this.boidSim
+    );
+  }
 
   private updateFoodPellets() {
     // Zero-allocation update of pooled food meshes
@@ -1552,6 +2002,7 @@ export class AquariumSceneManager {
       }
 
       this.addWaterRipple(clampedX, clampedZ, 0.45);
+      this.volumetricField?.injectImpulse('bloom', clampedX, clampedY, clampedZ, 2.2, 0.28);
 
       if (this.ecologySim) {
         this.ecologySim.dropFood(clampedX, clampedY, clampedZ, 0.5);
@@ -1583,10 +2034,70 @@ export class AquariumSceneManager {
       this.microFaunaSim.startleNearby(target.x, target.y, target.z, 5.5);
       this.sedimentSystem.spawnPuff(target.x, target.z, 0.85);
       this.addWaterRipple(target.x, target.z, 0.75);
+      this.volumetricField?.injectImpulse('silt', target.x, -5.8, target.z, 2.9, 0.6);
+      this.volumetricField?.injectImpulse('biolum', target.x, target.y, target.z, 3.2, 0.65);
       if (this.ecologySim) {
         this.ecologySim.triggerDisturbance(0.9);
       }
     }
+  }
+
+  public stirVortexAtScreen(screenX: number, screenY: number, dxScreen: number, dyScreen: number) {
+    const rect = this.container.getBoundingClientRect();
+    this.interactionNdc.set(
+      ((screenX - rect.left) / Math.max(1, rect.width)) * 2 - 1,
+      -((screenY - rect.top) / Math.max(1, rect.height)) * 2 + 1
+    );
+    this.interactionRaycaster.setFromCamera(this.interactionNdc, this.camera);
+    if (!this.interactionRaycaster.ray.intersectPlane(this.interactionPlane, this.interactionTarget)) {
+      return;
+    }
+
+    const wx = THREE.MathUtils.clamp(this.interactionTarget.x, -13.2, 13.2);
+    const wy = THREE.MathUtils.clamp(this.interactionTarget.y, -6.2, 6.2);
+    const wz = THREE.MathUtils.clamp(this.interactionTarget.z, -4.5, 4.5);
+
+    const speed = Math.hypot(dxScreen, dyScreen);
+    const scale = Math.min(4.2, Math.max(0.8, speed * 0.14));
+    const dirX = speed > 0.5 ? (dxScreen / speed) * scale : 0.4;
+    const dirY = speed > 0.5 ? (-dyScreen / speed) * scale : 0.4;
+    const dirZ = Math.sin(wx * 0.5 + wy * 0.5) * 0.6;
+
+    this.boidSim.addFluidVortex(wx, wy, wz, dirX, dirY, dirZ, 1.85, 4.2, 2.8);
+    this.volumetricField?.injectVortex(wx, wy, wz, dirX, dirY, dirZ, 4.2, 1.85, 2.8);
+    this.volumetricField?.injectImpulse('biolum', wx, wy, wz, 2.6, 0.35);
+    if (wy < -3.6) {
+      this.volumetricField?.injectImpulse('silt', wx, -5.9, wz, 2.4, 0.28);
+      this.sedimentSystem?.spawnPuff(wx, wz, 0.42);
+    }
+    this.microFaunaSim.startleNearby(wx, wy, wz, 4.2);
+
+    if (this.vortexAudioCooldown <= 0) {
+      this.vortexAudioCooldown = 0.38;
+      this.addWaterRipple(wx, wz, 0.45);
+      aquariumAudio.playWaterSwirl();
+    }
+  }
+
+  public setChronoLensAtScreen(screenX: number, screenY: number, active: boolean, offsetW?: number) {
+    if (!active) {
+      this.boidSim.setChronoLens(false, undefined, undefined, undefined, offsetW);
+      return;
+    }
+    const rect = this.container.getBoundingClientRect();
+    this.interactionNdc.set(
+      ((screenX - rect.left) / Math.max(1, rect.width)) * 2 - 1,
+      -((screenY - rect.top) / Math.max(1, rect.height)) * 2 + 1
+    );
+    this.interactionRaycaster.setFromCamera(this.interactionNdc, this.camera);
+    if (!this.interactionRaycaster.ray.intersectPlane(this.interactionPlane, this.interactionTarget)) {
+      this.boidSim.setChronoLens(true, undefined, undefined, undefined, offsetW);
+      return;
+    }
+    const wx = THREE.MathUtils.clamp(this.interactionTarget.x, -12.5, 12.5);
+    const wy = THREE.MathUtils.clamp(this.interactionTarget.y, -5.8, 5.8);
+    const wz = THREE.MathUtils.clamp(this.interactionTarget.z, -4.0, 4.0);
+    this.boidSim.setChronoLens(true, wx, wy, wz, offsetW);
   }
 
   public dropSubstrateWafer(screenX?: number, screenY?: number) {
@@ -1603,6 +2114,7 @@ export class AquariumSceneManager {
         this.microFaunaSim.dropSubstrateWafer(target.x, target.z);
         this.sedimentSystem.spawnPuff(target.x, target.z, 0.6);
         this.addWaterRipple(target.x, target.z, 0.55);
+        this.volumetricField?.injectImpulse('silt', target.x, -6.1, target.z, 2.2, 0.42);
         if (this.ecologySim) {
           this.ecologySim.dropFood(target.x, -6.5, target.z, 0.8);
         }
@@ -1612,6 +2124,7 @@ export class AquariumSceneManager {
     this.microFaunaSim.dropSubstrateWafer();
     this.sedimentSystem.spawnPuff(0, 0, 0.6);
     this.addWaterRipple(0, 0, 0.55);
+    this.volumetricField?.injectImpulse('silt', 0, -6.1, 0, 2.2, 0.42);
     if (this.ecologySim) {
       this.ecologySim.dropFood(0, -6.5, 0, 0.8);
     }
@@ -1661,7 +2174,7 @@ export class AquariumSceneManager {
       const maxDist = Math.max(1.5, b.scale * 1.6);
       if (distToRay < maxDist) {
         const depthDist = ray.origin.distanceTo(tmpPt);
-        const score = distToRay * 2.0 + depthDist * 0.5;
+        const score = distToRay * 2.5 + depthDist * 0.35;
         if (score < closestDist) {
           closestDist = score;
           const cfg = SPECIES_CONFIGS[b.speciesIndex] || SPECIES_CONFIGS[0];
@@ -1706,7 +2219,7 @@ export class AquariumSceneManager {
       const maxDist = Math.max(1.4, e.sizeScale * 1.5);
       if (distToRay < maxDist) {
         const depthDist = ray.origin.distanceTo(tmpPt);
-        const score = distToRay * 2.0 + depthDist * 0.5;
+        const score = distToRay * 2.5 + depthDist * 0.35;
         if (score < closestDist) {
           closestDist = score;
           const speed = Math.sqrt(e.vx * e.vx + e.vy * e.vy + e.vz * e.vz);
@@ -1739,12 +2252,80 @@ export class AquariumSceneManager {
       }
     }
 
+    // 3. Check Multi-Phenotype Sea Anemones
+    if (this.coralObjects?.anemoneEcosystem) {
+      const hitAnemone = this.coralObjects.anemoneEcosystem.raycast(ray);
+      if (hitAnemone && hitAnemone.score < closestDist) {
+        closestDist = hitAnemone.score;
+        selected = this.coralObjects.anemoneEcosystem.toInspectedOrganism(hitAnemone.individual);
+      }
+    }
+
     if (selected) {
       this.trackedOrganism = selected;
       aquariumAudio.playTemporalChime(1.15);
       this.onOrganismSelect?.(selected);
     }
     return selected;
+  }
+
+  /**
+   * Synchronizes boid & food obstacle ellipsoids to live 4D-projected rock and brain coral meshes
+   * with zero per-frame allocations.
+   */
+  private syncBoidObstaclesFromScene(): void {
+    if (!this.coralObjects) return;
+    const rockMap = this.coralObjects.rockMap;
+    const reefMap = this.coralObjects.reefMap;
+    const obstacles = this.boidSim.obstacles;
+
+    for (let i = 0; i < obstacles.length; i++) {
+      const obs = obstacles[i];
+      let mesh: THREE.Mesh | undefined;
+      let factor = 0.75;
+
+      switch (obs.id) {
+        case 'rock_left_deep':
+          mesh = rockMap?.get('ROCK_001');
+          break;
+        case 'rock_left_front':
+          mesh = rockMap?.get('ROCK_002');
+          break;
+        case 'rock_right_deep':
+          mesh = rockMap?.get('ROCK_003');
+          break;
+        case 'rock_right_front':
+          mesh = rockMap?.get('ROCK_004');
+          break;
+        case 'rock_center_bed':
+          mesh = rockMap?.get('ROCK_005');
+          break;
+        case 'brain_coral_left':
+          mesh = reefMap?.get('REEF_001');
+          factor = 0.80;
+          break;
+        case 'brain_coral_right':
+          mesh = reefMap?.get('REEF_002');
+          factor = 0.80;
+          break;
+        default:
+          break;
+      }
+
+      if (!mesh) continue;
+      if (!mesh.visible) {
+        obs.rx = 0;
+        obs.ry = 0;
+        obs.rz = 0;
+      } else {
+        obs.x = mesh.position.x;
+        obs.y = mesh.position.y;
+        obs.z = mesh.position.z;
+        obs.rx = Math.abs(mesh.scale.x) * factor;
+        obs.ry = Math.abs(mesh.scale.y) * factor;
+        obs.rz = Math.abs(mesh.scale.z) * factor;
+      }
+    }
   }
 
   /**
@@ -1823,10 +2404,22 @@ export class AquariumSceneManager {
             curvature: parseFloat(telem.posture.curvature.toFixed(2)),
             compression: parseFloat(telem.posture.compression.toFixed(2)),
             propulsionTension: parseFloat(telem.posture.propulsionTension.toFixed(2)),
+            bauplan: telem.bauplanName,
+            gait: telem.gaitName,
+            eidonomyPattern: telem.eidonomyName,
+            strouhalNumber: telem.strouhalNumber,
+            dragCoefficient: telem.dragCoefficient,
+            chromatophoreState: telem.chromatophoreState,
+            ecoPlasticity: telem.ecoPlasticity,
           };
         })(),
       };
     } else {
+      const anemoneMatch = this.coralObjects?.anemoneEcosystem?.individuals.find((ind) => ind.spec.id === id);
+      if (anemoneMatch && this.coralObjects?.anemoneEcosystem) {
+        return this.coralObjects.anemoneEcosystem.toInspectedOrganism(anemoneMatch);
+      }
+
       const entity = this.microFaunaSim.entities.find((e) => e.id === id);
       if (!entity) return null;
       const speed = Math.sqrt(entity.vx * entity.vx + entity.vy * entity.vy + entity.vz * entity.vz);
@@ -2052,9 +2645,26 @@ export class AquariumSceneManager {
     if (this.ssdPass) {
       this.ssdPass.dispose();
     }
+    this.volumeTexture3D?.dispose();
+    this.columnTexture2D?.dispose();
+    this.geologicalFormations?.dispose();
+    this.noveltiesManager?.dispose();
+    this.coralObjects?.anemoneEcosystem?.dispose();
     if (this.deskLampBeamMesh) {
       this.deskLampBeamMesh.geometry.dispose();
       (this.deskLampBeamMesh.material as THREE.Material).dispose();
+    }
+    if (this.coralObjects?.plantLifecycleSim) {
+      for (const plant of this.coralObjects.plantLifecycleSim.plants) {
+        plant.stemMesh?.geometry?.dispose();
+        plant.splatMesh?.geometry?.dispose();
+        plant.stemMaterial?.dispose();
+        plant.splatMaterial?.dispose();
+      }
+      this.coralObjects.plantLifecycleSim.detritusMesh?.geometry?.dispose();
+      (this.coralObjects.plantLifecycleSim.detritusMesh?.material as THREE.Material | undefined)?.dispose();
+      this.coralObjects.plantLifecycleSim.sporePoints?.geometry?.dispose();
+      (this.coralObjects.plantLifecycleSim.sporePoints?.material as THREE.Material | undefined)?.dispose();
     }
     this.foodGeo.dispose();
     this.foodMat.dispose();

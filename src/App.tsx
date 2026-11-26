@@ -30,13 +30,13 @@ export default function App() {
   const [sceneManager, setSceneManager] = useState<AquariumSceneManager | null>(null);
 
   // App UI State
-  const [currentTool, setCurrentTool] = useState<InteractionTool>('feed');
+  const [currentTool, setCurrentTool] = useState<InteractionTool>('inspect');
   const [lightingPreset, setLightingPreset] = useState<LightingPreset>('daylight');
   const [deskLampOn, setDeskLampOn] = useState<boolean>(true);
   const [isTimeToolbarExpanded, setIsTimeToolbarExpanded] = useState<boolean>(false);
   const [currentTimeW, setCurrentTimeW] = useState<number>(50.0);
   const [timeDirection, setTimeDirection] = useState<number>(1);
-  const [timeSpeed, setTimeSpeed] = useState<number>(6.0);
+  const [timeSpeed, setTimeSpeed] = useState<number>(0.45);
   const [showEchoes, setShowEchoes] = useState<boolean>(true);
   const [showBenchmark, setShowBenchmark] = useState<boolean>(false);
   const [showBotanical, setShowBotanical] = useState<boolean>(false);
@@ -75,7 +75,7 @@ export default function App() {
     microCount: 240,
     currentTimeW: 50.0,
     timeDirection: 1,
-    timeSpeed: 6.0,
+    timeSpeed: 0.45,
     algaeCoverage: 0,
     foodCount: 0,
     kuramotoSync: 0.85,
@@ -177,6 +177,11 @@ export default function App() {
   // Handlers
   const handleSelectTool = (tool: InteractionTool) => {
     setCurrentTool(tool);
+    if (tool === 'chrono_lens') {
+      sceneManager?.setChronoLensAtScreen(window.innerWidth * 0.45, window.innerHeight * 0.5, true);
+    } else {
+      sceneManager?.setChronoLensAtScreen(0, 0, false);
+    }
   };
 
   const handleSelectLighting = (preset: LightingPreset) => {
@@ -287,6 +292,7 @@ export default function App() {
       // I: Inspect Tool
       if (key === 'i') {
         setCurrentTool('inspect');
+        sceneManager?.setChronoLensAtScreen(0, 0, false);
         showHotkeyFeedback('I', 'Tool: Organism Inspector');
         return;
       }
@@ -294,6 +300,7 @@ export default function App() {
       // F: Feed Flakes Tool + Spawn Flakes
       if (key === 'f') {
         setCurrentTool('feed');
+        sceneManager?.setChronoLensAtScreen(0, 0, false);
         if (sceneManager) {
           sceneManager.dropFoodAtScreen(window.innerWidth / 2, window.innerHeight * 0.35);
         }
@@ -304,6 +311,7 @@ export default function App() {
       // W: Substrate Wafer Tool + Drop Wafer
       if (key === 'w') {
         setCurrentTool('wafer');
+        sceneManager?.setChronoLensAtScreen(0, 0, false);
         if (sceneManager) {
           sceneManager.dropSubstrateWafer(0, 0);
         }
@@ -314,6 +322,7 @@ export default function App() {
       // C: Clean Glass Tool
       if (key === 'c') {
         setCurrentTool('clean_glass');
+        sceneManager?.setChronoLensAtScreen(0, 0, false);
         floraSim.cleanRadius(floraSim.width / 2, floraSim.height / 2, 80);
         showHotkeyFeedback('C', 'Clean Glass Scrubber');
         return;
@@ -322,10 +331,21 @@ export default function App() {
       // S: Stir Water Tool + Agitate Currents
       if (key === 's') {
         setCurrentTool('stir_water');
+        sceneManager?.setChronoLensAtScreen(0, 0, false);
         if (sceneManager) {
           sceneManager.stirWaterAtScreen(window.innerWidth / 2, window.innerHeight / 2);
         }
-        showHotkeyFeedback('S', 'Stir Currents & Tap Glass');
+        showHotkeyFeedback('S', 'Vortex Current Wand & Tap');
+        return;
+      }
+
+      // D: 4D Chrono-Lens Spatial Time Window
+      if (key === 'd') {
+        setCurrentTool('chrono_lens');
+        if (sceneManager) {
+          sceneManager.setChronoLensAtScreen(window.innerWidth * 0.45, window.innerHeight * 0.5, true);
+        }
+        showHotkeyFeedback('D', '4D Chrono-Lens (Peek Past/Future)');
         return;
       }
 

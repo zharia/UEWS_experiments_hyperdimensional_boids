@@ -154,10 +154,14 @@ export class VisualValidator {
     }
 
     // High-level architectural invariant checks (Section 26)
-    // 1. Geological evolution: elevation span changes across w slices
+    // 1. Geological evolution: mean surface elevation varies across w slices while closing seamlessly at 100 <-> 0
+    const meanElevations = sliceEvaluations.map(s => s.meanSurfaceElevation);
+    const minMeanElev = Math.min(...meanElevations);
+    const maxMeanElev = Math.max(...meanElevations);
     const elevW0 = sliceEvaluations[0].meanSurfaceElevation;
     const elevW100 = sliceEvaluations[4].meanSurfaceElevation;
-    const geologicalEvolutionDetected = Math.abs(elevW100 - elevW0) > 0.01;
+    const geologicalEvolutionDetected =
+      maxMeanElev - minMeanElev > 0.01 && Math.abs(elevW100 - elevW0) < 1e-4;
 
     // 2. Coherent structures: all slices remain coherent
     const structuresRemainCoherent = sliceEvaluations.every(s => s.coherent);

@@ -75,12 +75,13 @@ export class Landscape4DField {
    * Eliminates thousands of redundant sinusoidal/distance evaluations per frame.
    */
   public prepareEvaluation(w: number): void {
-    if (this.preparedW === w) return;
-    this.preparedW = w;
+    const wrappedW = ((w % 100.0) + 100.0) % 100.0;
+    if (this.preparedW === wrappedW) return;
+    this.preparedW = wrappedW;
     const mLen = this.modes.length;
     for (let i = 0; i < mLen; i++) {
       const m = this.modes[i];
-      this.modePhaseW[i] = m.omegaW * w + m.phase;
+      this.modePhaseW[i] = m.omegaW * wrappedW + m.phase;
     }
     this.activeGf = [];
     const gfLen = this.geologicalFormations.length;
@@ -105,74 +106,75 @@ export class Landscape4DField {
   }
 
   /**
-   * Initializes multi-scale 4D harmonic basis functions with incommensurate temporal frequencies
-   * ensuring non-periodic, drifting, rich continuous evolution.
+   * Initializes multi-scale 4D harmonic basis functions with integer harmonics of W_PERIOD = 100.0
+   * ensuring rich multi-frequency evolution that is C^infinity periodic across Tau = 100 <-> 0.
    */
   private initializeModes(): void {
-    const PHI = 1.618033988749895; // Golden ratio
-    const SQRT2 = 1.4142135623730951;
-    const SQRT3 = 1.7320508075688772;
+    const W_STEP = (Math.PI * 2.0) / 100.0;
 
-    // Mode 1: Primary macro dune undulation (matching initial state at w=0)
+    // Mode 1: Primary macro dune undulation (1 cycle per 100 Tau)
     this.modes.push({
       kx: 0.25,
       kz: 0.40,
-      omegaW: 0.08,
+      omegaW: 1 * W_STEP,
       amplitude: 0.35,
       phase: 0.0,
     });
 
-    // Mode 2: Orthogonal macro dune
+    // Mode 2: Orthogonal macro dune (2 cycles per 100 Tau)
     this.modes.push({
       kx: 0.35,
       kz: -0.22,
-      omegaW: 0.08 * PHI,
+      omegaW: 2 * W_STEP,
       amplitude: 0.25,
       phase: Math.PI * 0.3,
     });
 
-    // Mode 3: Intermediate migratory ridge
+    // Mode 3: Intermediate migratory ridge (3 cycles per 100 Tau)
     this.modes.push({
       kx: 0.65,
       kz: 0.55,
-      omegaW: 0.12 * SQRT2,
+      omegaW: 3 * W_STEP,
       amplitude: 0.18,
       phase: Math.PI * 0.7,
     });
 
-    // Mode 4: Current ripple crests
+    // Mode 4: Current ripple crests (5 cycles per 100 Tau)
     this.modes.push({
       kx: 1.6,
       kz: 0.8,
-      omegaW: 0.18 * SQRT3,
+      omegaW: 5 * W_STEP,
       amplitude: 0.12,
       phase: 0.2,
     });
 
-    // Mode 5: Transverse cross-current ripple
+    // Mode 5: Transverse cross-current ripple (4 cycles per 100 Tau)
     this.modes.push({
       kx: 2.4,
       kz: -1.2,
-      omegaW: 0.22 * (PHI - 0.5),
+      omegaW: 4 * W_STEP,
       amplitude: 0.06,
       phase: 1.1,
     });
 
-    // Mode 6: Fine benthic micro-hollows
+    // Mode 6: Fine benthic micro-hollows (5 cycles per 100 Tau)
     this.modes.push({
       kx: 4.0,
       kz: 3.0,
-      omegaW: 0.32,
+      omegaW: 5 * W_STEP,
       amplitude: 0.03,
       phase: 2.4,
     });
 
-    // Mode 7 & 8: Seeded subtle wandering modes
+    // Mode 7..10: Seeded subtle wandering modes snapped to integer harmonics of 100 Tau
     for (let i = 0; i < 4; i++) {
+      const kx = (this.random.next() - 0.5) * 1.8;
+      const kz = (this.random.next() - 0.5) * 1.8;
+      const harmonic = 1 + Math.floor(this.random.next() * 4);
       this.modes.push({
-        kx: (this.random.next() - 0.5) * 1.8,
-        kz: (this.random.next() - 0.5) * 1.8,
-        omegaW: 0.05 + this.random.next() * 0.15,
+        kx,
+        kz,
+        omegaW: harmonic * W_STEP,
         amplitude: 0.04 + this.random.next() * 0.04,
         phase: this.random.next() * Math.PI * 2,
       });

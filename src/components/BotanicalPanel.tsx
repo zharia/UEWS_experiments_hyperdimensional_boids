@@ -15,8 +15,11 @@ import {
   X,
   FastForward,
   Info,
+  Dna,
+  PlusCircle,
 } from 'lucide-react';
 import { BotanicalPlant, PlantLifecycleSimulation, PlantLifecycleStage } from '../simulation/plantLifecycle';
+import { GenomeLineage } from '../rendering/plantGenome';
 
 interface BotanicalPanelProps {
   lifecycleSim: PlantLifecycleSimulation | null | undefined;
@@ -24,12 +27,23 @@ interface BotanicalPanelProps {
   onClose: () => void;
 }
 
+const LINEAGE_LABELS: Record<GenomeLineage, string> = {
+  reef_branch: 'Dendritic Reef',
+  kelp_ribbon: 'Ribbon Kelp',
+  lace_rosette: 'Fenestrated Rosette',
+  gorgonian_fan: 'Gorgonian Sea Fan',
+  helical_spire: 'Helical Spire',
+  bladder_tower: 'Bladder Colony',
+  mycelial_coral: 'Mycelial Canopy',
+};
+
 export function BotanicalPanel({ lifecycleSim, isOpen, onClose }: BotanicalPanelProps) {
   const [, setTick] = useState(0);
   const [speed, setSpeed] = useState(1.0);
   const [selectedPlantId, setSelectedPlantId] = useState<string | null>(null);
+  const [cultivateMode, setCultivateMode] = useState<'earth' | 'hybrid' | 'alien'>('hybrid');
 
-  // Poll state at 6 Hz to display real-time growth, wilting, and detritus telemetry
+  // Poll state at 6 Hz to display real-time growth, wilting, colonization, and detritus
   useEffect(() => {
     if (!isOpen || !lifecycleSim) return;
     const interval = setInterval(() => {
@@ -41,11 +55,31 @@ export function BotanicalPanel({ lifecycleSim, isOpen, onClose }: BotanicalPanel
   if (!isOpen || !lifecycleSim) return null;
 
   const plants = lifecycleSim.plants;
-  const activePlant = plants.find(p => p.id === selectedPlantId) || plants[0];
+  const activePlant: BotanicalPlant | undefined =
+    plants.find(p => p.id === selectedPlantId) || plants[0];
 
   const handleSpeedChange = (val: number) => {
     setSpeed(val);
     lifecycleSim.setSpeedMultiplier(val);
+  };
+
+  const handleCultivateNovel = () => {
+    const aliennessBias =
+      cultivateMode === 'earth' ? 0.14 : cultivateMode === 'alien' ? 0.9 : 0.52;
+    const spawned = lifecycleSim.cultivateNovelSpecimen({ aliennessBias });
+    if (spawned) {
+      setSelectedPlantId(spawned.id);
+      setTick(t => t + 1);
+    }
+  };
+
+  const handleMutateActive = () => {
+    if (!activePlant) return;
+    const mutated = lifecycleSim.mutatePlant(activePlant.id);
+    if (mutated) {
+      setSelectedPlantId(mutated.id);
+      setTick(t => t + 1);
+    }
   };
 
   const getStageBadge = (stage: PlantLifecycleStage) => {
@@ -101,10 +135,10 @@ export function BotanicalPanel({ lifecycleSim, isOpen, onClose }: BotanicalPanel
           </div>
           <div>
             <h2 className="text-base font-semibold text-white tracking-wide">
-              Botanical Morphology & Lifecycle
+              Botanical Genome & Lifecycle
             </h2>
             <p className="text-xs text-slate-400">
-              C1/C2 Smooth-Minima Junctions & Splat Venation
+              Procedural Morphogenesis, Splat Venation & Spore Colonization
             </p>
           </div>
         </div>
@@ -118,7 +152,7 @@ export function BotanicalPanel({ lifecycleSim, isOpen, onClose }: BotanicalPanel
         </button>
       </div>
 
-      {/* Global Lifecycle Controls Bar */}
+      {/* Global Lifecycle & Cultivation Bar */}
       <div className="p-3.5 bg-slate-950/60 border-b border-slate-800 flex flex-col gap-2.5">
         <div className="flex items-center justify-between text-xs text-slate-300">
           <span className="flex items-center gap-1.5 font-medium">
@@ -140,24 +174,53 @@ export function BotanicalPanel({ lifecycleSim, isOpen, onClose }: BotanicalPanel
           />
         </div>
 
-        <div className="flex items-center gap-2 pt-1">
+        {/* Cultivation Bias Selector + Actions */}
+        <div className="flex items-center gap-1.5 pt-1">
+          <div className="flex rounded-md bg-slate-900 border border-slate-800 p-0.5 text-[11px]">
+            {(['earth', 'hybrid', 'alien'] as const).map(mode => (
+              <button
+                key={mode}
+                onClick={() => setCultivateMode(mode)}
+                className={`px-2 py-1 rounded capitalize transition-colors ${
+                  cultivateMode === mode
+                    ? 'bg-emerald-600/80 text-white font-medium'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                {mode}
+              </button>
+            ))}
+          </div>
+
+          <button
+            id="btn-cultivate-novel"
+            onClick={handleCultivateNovel}
+            className="flex-1 flex items-center justify-center gap-1.5 py-1.5 px-2.5 text-xs font-medium rounded-md bg-cyan-950/80 hover:bg-cyan-900/80 border border-cyan-600/60 text-cyan-200 transition-colors"
+          >
+            <PlusCircle className="w-3.5 h-3.5 text-cyan-400" />
+            Cultivate Seed
+          </button>
+
           <button
             id="btn-trigger-bloom"
             onClick={() => lifecycleSim.triggerSynchronizedBloom()}
-            className="flex-1 flex items-center justify-center gap-1.5 py-1.5 px-2.5 text-xs font-medium rounded-md bg-fuchsia-950/70 hover:bg-fuchsia-900/80 border border-fuchsia-700/60 text-fuchsia-200 transition-colors"
+            className="flex items-center justify-center gap-1.5 py-1.5 px-2.5 text-xs font-medium rounded-md bg-fuchsia-950/70 hover:bg-fuchsia-900/80 border border-fuchsia-700/60 text-fuchsia-200 transition-colors"
           >
             <Sparkles className="w-3.5 h-3.5 text-fuchsia-400" />
-            Spore Dispersal
+            Bloom
           </button>
         </div>
       </div>
 
       {/* Plant Specimen Selector Grid */}
       <div className="p-3 bg-slate-900/80 border-b border-slate-800">
-        <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">
-          Aquarium Specimens ({plants.length})
+        <div className="flex items-center justify-between text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">
+          <span>Aquarium Specimens ({plants.length}/{lifecycleSim.maxTotalPlants})</span>
+          <span className="text-[10px] font-mono text-cyan-400 normal-case">
+            {lifecycleSim.totalColonizations} spore sprouts
+          </span>
         </div>
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-2 gap-2 max-h-52 overflow-y-auto pr-1">
           {plants.map(p => {
             const isSelected = activePlant?.id === p.id;
             return (
@@ -165,24 +228,31 @@ export function BotanicalPanel({ lifecycleSim, isOpen, onClose }: BotanicalPanel
                 key={p.id}
                 id={`btn-select-plant-${p.id}`}
                 onClick={() => setSelectedPlantId(p.id)}
-                className={`p-2.5 rounded-lg border text-left transition-all flex flex-col gap-1 ${
+                className={`p-2 rounded-lg border text-left transition-all flex flex-col gap-1 ${
                   isSelected
                     ? 'bg-slate-800/95 border-emerald-500/80 shadow-sm shadow-emerald-950'
-                    : 'bg-slate-900/50 border-slate-800 hover:border-slate-700 hover:bg-slate-850'
+                    : 'bg-slate-900/50 border-slate-800 hover:border-slate-700 hover:bg-slate-800/60'
                 }`}
               >
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-medium text-slate-200 truncate max-w-[120px]">
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-xs font-medium text-slate-200 truncate">
                     {p.commonName}
                   </span>
                   {getStageBadge(p.stage)}
                 </div>
-                <span className="text-[10px] text-slate-400 italic truncate">
-                  {p.scientificName}
-                </span>
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-[10px] text-slate-400 italic truncate">
+                    {p.scientificName}
+                  </span>
+                  {p.isColonist && (
+                    <span className="text-[9px] font-mono px-1 rounded bg-cyan-950 text-cyan-300 border border-cyan-800/60">
+                      Spore
+                    </span>
+                  )}
+                </div>
 
                 {/* Mini lifecycle timeline bar */}
-                <div className="w-full h-1 bg-slate-800 rounded-full overflow-hidden mt-1">
+                <div className="w-full h-1 bg-slate-800 rounded-full overflow-hidden mt-0.5">
                   <div
                     className={`h-full transition-all duration-300 ${
                       p.stage === 'senescent'
@@ -204,7 +274,7 @@ export function BotanicalPanel({ lifecycleSim, isOpen, onClose }: BotanicalPanel
       {activePlant && (
         <div className="flex-1 overflow-y-auto p-4 space-y-4">
           <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-4 space-y-3">
-            <div className="flex items-start justify-between">
+            <div className="flex items-start justify-between gap-2">
               <div>
                 <h3 className="text-sm font-semibold text-white">
                   {activePlant.commonName}
@@ -265,24 +335,59 @@ export function BotanicalPanel({ lifecycleSim, isOpen, onClose }: BotanicalPanel
               </div>
             </div>
 
+            {/* Morphogenetic Genome Traits (when procedural genome is active) */}
+            {activePlant.genome && (
+              <div className="p-2.5 rounded-lg bg-slate-900/60 border border-slate-800/90 space-y-1.5">
+                <div className="flex items-center justify-between text-[11px] text-cyan-300 font-medium">
+                  <span className="flex items-center gap-1">
+                    <Dna className="w-3.5 h-3.5" />
+                    {LINEAGE_LABELS[activePlant.genome.lineage]}
+                  </span>
+                  <span className="font-mono text-slate-400">
+                    Gen {activePlant.genome.generation} · #{activePlant.genome.seed.toString(16).slice(0, 5)}
+                  </span>
+                </div>
+                <div className="grid grid-cols-3 gap-1.5 text-[10px] font-mono text-slate-300">
+                  <div className="bg-slate-950/70 px-2 py-1 rounded">
+                    Alien {Math.round(activePlant.genome.alienness * 100)}%
+                  </div>
+                  <div className="bg-slate-950/70 px-2 py-1 rounded">
+                    Lumen {Math.round(activePlant.genome.bioluminescence * 100)}%
+                  </div>
+                  <div className="bg-slate-950/70 px-2 py-1 rounded">
+                    Irid {Math.round(activePlant.genome.iridescence * 100)}%
+                  </div>
+                </div>
+              </div>
+            )}
+
             {/* Interactive Botanical Actions */}
-            <div className="flex gap-2 pt-2">
+            <div className="grid grid-cols-3 gap-2 pt-2">
               <button
                 id={`btn-fertilize-${activePlant.id}`}
                 onClick={() => lifecycleSim.fertilizePlant(activePlant.id)}
-                className="flex-1 flex items-center justify-center gap-1.5 py-2 px-3 text-xs font-medium rounded-lg bg-emerald-900/60 hover:bg-emerald-800/70 border border-emerald-600/60 text-emerald-200 transition-colors"
+                className="flex items-center justify-center gap-1 py-2 px-2 text-xs font-medium rounded-lg bg-emerald-900/60 hover:bg-emerald-800/70 border border-emerald-600/60 text-emerald-200 transition-colors"
               >
                 <Droplets className="w-3.5 h-3.5 text-emerald-400" />
-                Fertilize (Surge)
+                Fertilize
+              </button>
+
+              <button
+                id={`btn-mutate-${activePlant.id}`}
+                onClick={handleMutateActive}
+                className="flex items-center justify-center gap-1 py-2 px-2 text-xs font-medium rounded-lg bg-violet-900/60 hover:bg-violet-800/70 border border-violet-500/60 text-violet-200 transition-colors"
+              >
+                <Dna className="w-3.5 h-3.5 text-violet-300" />
+                Mutate
               </button>
 
               <button
                 id={`btn-prune-${activePlant.id}`}
                 onClick={() => lifecycleSim.prunePlant(activePlant.id)}
-                className="flex-1 flex items-center justify-center gap-1.5 py-2 px-3 text-xs font-medium rounded-lg bg-slate-800 hover:bg-slate-700/80 border border-slate-700 text-slate-200 transition-colors"
+                className="flex items-center justify-center gap-1 py-2 px-2 text-xs font-medium rounded-lg bg-slate-800 hover:bg-slate-700/80 border border-slate-700 text-slate-200 transition-colors"
               >
                 <Scissors className="w-3.5 h-3.5 text-slate-300" />
-                Prune & Regrow
+                Prune
               </button>
             </div>
           </div>
@@ -291,10 +396,10 @@ export function BotanicalPanel({ lifecycleSim, isOpen, onClose }: BotanicalPanel
           <div className="p-3.5 rounded-xl bg-slate-950/40 border border-slate-800/80 space-y-2">
             <div className="flex items-center gap-2 text-xs font-medium text-emerald-300">
               <Info className="w-4 h-4 text-emerald-400" />
-              Morphology & Splat Integration
+              Morphology, Splats & Spore Evolution
             </div>
             <p className="text-xs text-slate-400 leading-relaxed">
-              Stems and holdfasts are synthesized via quadratic smooth-minimum (<code className="text-emerald-300 font-mono">smin</code>) blending to eliminate rigid polygonal seams at branch bifurcations. Foliage surfaces utilize procedural oriented-quad splats with procedural venation, cellular stippling, and chloroplast scattering.
+              Stems use <code className="text-emerald-300 font-mono">smin</code> collar blending while foliage splats evaluate fenestrated lace, helical membranes, and bioluminescent venation in GLSL. Flourishing plants release benthic propagules that settle onto open sand and sprout mutated descendants.
             </p>
           </div>
         </div>

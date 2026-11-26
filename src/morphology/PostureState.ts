@@ -6,13 +6,14 @@
 import { MorphologicalSignature, hashBoidId } from './MorphologicalSignature';
 
 /**
- * Instantaneous Physical Posture Configuration (Task 005).
+ * Instantaneous Physical Posture, Strouhal Kinematics & Chromatophore State (Task 005 + Option 3).
  *
  * Core Principle:
  *   Morphology ≠ Posture ≠ Behaviour ≠ Animation
  *
  * Posture represents the moment-to-moment physical deformation of the organism's body
- * under hydrodynamic forces, turning acceleration, propulsion tension, and environmental flow.
+ * under hydrodynamic forces, Strouhal propulsion tension, environmental flow,
+ * ecological chromatophore flushing, and 4D biome eco-plasticity.
  */
 export interface PostureState {
   /** Lateral body spine curvature [-1.0 (hard left), +1.0 (hard right)] */
@@ -29,6 +30,12 @@ export interface PostureState {
   bankAngle: number;
   /** Wave phase accumulator for organic undulation */
   wavePhase: number;
+  /** Dimensionless Strouhal propulsion number St = f * A / U */
+  strouhalNumber: number;
+  /** Physiological chromatophore response [-0.45 cryptic rest, +1.0 startle/forage flash] */
+  chromatophoreFlush: number;
+  /** 4D Biome Eco-Plasticity expression [0.0 shallow reef -> 1.0 abyssal twilight] */
+  ecoPlasticity: number;
 }
 
 export interface PostureInputs {
@@ -41,6 +48,9 @@ export interface PostureInputs {
   flockCoherence?: number; // [0, 1] local school alignment
   environmentalFlowVelocity?: number; // fluid drift magnitude
   behaviourType?: string;
+  fearDrive?: number;
+  hungerDrive?: number;
+  abyssalGlow?: number; // [0, 1] from BiomeField4D
 }
 
 export class PostureManager {
@@ -59,6 +69,9 @@ export class PostureManager {
       turnIntensity: 0.0,
       bankAngle: 0.0,
       wavePhase: seedPhase,
+      strouhalNumber: 0.28,
+      chromatophoreFlush: 0.0,
+      ecoPlasticity: 0.0,
     };
   }
 
@@ -74,8 +87,9 @@ export class PostureManager {
     const flex = signature.flexibility;
     const normSpeed = Math.min(1.5, inputs.speed / Math.max(0.1, inputs.maxSpeed));
 
-    // 1. Turning Curvature Target
-    const rawCurvature = inputs.turnCurvature * 0.65 * flex;
+    // 1. Turning Curvature Target (scaled by lateral flexibility & wing added-mass)
+    const turnScale = signature.locomotionRegime === 1 ? 0.42 : 0.65;
+    const rawCurvature = inputs.turnCurvature * turnScale * flex;
     out.curvature = Math.max(
       -0.85,
       Math.min(0.85, rawCurvature + signature.curvatureTendency + signature.asymmetryBias * 0.4)
@@ -92,10 +106,11 @@ export class PostureManager {
       out.compression = 0.0;
     }
 
-    // 3. Torsional Twist / Banking
-    const targetBankAngle = -inputs.turnCurvature * normSpeed * 0.45;
+    // 3. Torsional Twist / Banking (wings bank strongly into turns, discs stabilize upright)
+    const bankFactor = signature.locomotionRegime === 1 ? 0.58 : signature.locomotionRegime === 3 ? 0.28 : 0.45;
+    const targetBankAngle = -inputs.turnCurvature * normSpeed * bankFactor;
     out.bankAngle = targetBankAngle;
-    out.twist = Math.max(-0.5, Math.min(0.5, targetBankAngle * 0.8 + inputs.verticalPitch * 0.25));
+    out.twist = Math.max(-0.55, Math.min(0.55, targetBankAngle * 0.8 + inputs.verticalPitch * 0.25));
 
     // 4. Propulsion Tension
     if (inputs.isBursting) {
@@ -105,12 +120,36 @@ export class PostureManager {
     } else if (inputs.behaviourType === 'rest') {
       out.propulsionTension = 0.05;
     } else {
-      out.propulsionTension = Math.max(0.15, Math.min(0.70, normSpeed * 0.55));
+      out.propulsionTension = Math.max(0.15, Math.min(0.72, normSpeed * 0.56));
     }
 
     // 5. Turn Intensity
     out.turnIntensity = Math.min(1.0, Math.abs(inputs.turnCurvature) * 1.4);
     out.wavePhase = 0;
+
+    // 6. Strouhal Target (optimal biological propulsion regime: St in [0.22, 0.39])
+    const baseSt = signature.locomotionRegime === 1 ? 0.25 : signature.locomotionRegime === 0 ? 0.27 : 0.31;
+    const burstStDelta = inputs.isBursting || inputs.behaviourType === 'flee' ? 0.07 : 0.0;
+    const flowStDelta = Math.min(0.04, Math.abs(inputs.environmentalFlowVelocity ?? 0) * 0.02);
+    out.strouhalNumber = Math.max(0.20, Math.min(0.42, baseSt + burstStDelta + flowStDelta));
+
+    // 7. Chromatophore Physiological Signalling
+    let targetFlush = normSpeed * 0.12;
+    if (inputs.behaviourType === 'flee' || (inputs.fearDrive ?? 0) > 0.55) {
+      targetFlush = 0.92;
+    } else if (inputs.isBursting) {
+      targetFlush = Math.max(targetFlush, 0.52);
+    } else if (inputs.behaviourType === 'feed' || (inputs.hungerDrive ?? 0) > 0.65) {
+      targetFlush = 0.62;
+    } else if (inputs.behaviourType === 'investigate') {
+      targetFlush = 0.38;
+    } else if (inputs.behaviourType === 'rest') {
+      targetFlush = -0.35;
+    }
+    out.chromatophoreFlush = Math.max(-0.45, Math.min(1.0, targetFlush));
+
+    // 8. 4D Biome Eco-Plasticity
+    out.ecoPlasticity = Math.max(0.0, Math.min(1.0, inputs.abyssalGlow ?? 0.0));
 
     return out;
   }
@@ -130,6 +169,9 @@ export class PostureManager {
       turnIntensity: 0,
       bankAngle: 0,
       wavePhase: 0,
+      strouhalNumber: 0.28,
+      chromatophoreFlush: 0,
+      ecoPlasticity: 0,
     };
     return PostureManager.computeTargetPostureInto(inputs, signature, out);
   }
@@ -140,7 +182,8 @@ export class PostureManager {
    * Form:
    *   P(t + dt) = P(t) + (1 - exp(-dt / tau)) * (P_target - P(t))
    *
-   * Eliminates instantaneous snapping or visual jitter.
+   * Eliminates instantaneous snapping or visual jitter while computing
+   * Strouhal-coupled locomotion frequency f = St * U / A.
    */
   public static updatePostureHysteresis(
     current: PostureState,
@@ -156,11 +199,15 @@ export class PostureManager {
     const tauCompression = 0.28;
     const tauTwist = 0.22;
     const tauTension = 0.25;
+    const tauChromatophore = 0.42;
+    const tauEco = 1.8;
 
     const alphaTurn = 1.0 - Math.exp(-dt / tauTurn);
     const alphaComp = 1.0 - Math.exp(-dt / tauCompression);
     const alphaTwist = 1.0 - Math.exp(-dt / tauTwist);
     const alphaTension = 1.0 - Math.exp(-dt / tauTension);
+    const alphaChroma = 1.0 - Math.exp(-dt / tauChromatophore);
+    const alphaEco = 1.0 - Math.exp(-dt / tauEco);
 
     current.curvature += (target.curvature - current.curvature) * alphaTurn;
     current.compression += (target.compression - current.compression) * alphaComp;
@@ -168,9 +215,28 @@ export class PostureManager {
     current.propulsionTension += (target.propulsionTension - current.propulsionTension) * alphaTension;
     current.turnIntensity += (target.turnIntensity - current.turnIntensity) * alphaTurn;
     current.bankAngle += (target.bankAngle - current.bankAngle) * alphaTurn;
+    current.strouhalNumber += (target.strouhalNumber - current.strouhalNumber) * alphaTension;
+    current.chromatophoreFlush += (target.chromatophoreFlush - current.chromatophoreFlush) * alphaChroma;
+    current.ecoPlasticity += (target.ecoPlasticity - current.ecoPlasticity) * alphaEco;
 
-    // Wave phase progression scaled by tension and movement speed
-    const strokeFreq = (2.5 + current.propulsionTension * 3.5) * Math.max(0.6, speed * 0.4);
-    current.wavePhase = (current.wavePhase + dt * strokeFreq) % (Math.PI * 2);
+    // Strouhal kinematics: f = St * U / A
+    // Larger, winged, or low-aspect bodies sweep with larger effective amplitude and lower frequency
+    const effectiveAmplitude = Math.max(
+      0.16,
+      0.24 * signature.flexibility * (0.55 + current.propulsionTension * 0.6) * (1.0 + Math.max(0, signature.lateralWingFlare) * 0.45)
+    );
+    const strouhalFreqHz = (current.strouhalNumber * Math.max(0.5, speed)) / effectiveAmplitude;
+    const regimeTempo = signature.locomotionRegime === 1 ? 0.58 : signature.locomotionRegime === 0 ? 0.72 : 1.15;
+    const angularVelocity = Math.max(1.4, Math.min(18.0, strouhalFreqHz * Math.PI * 2.0 * regimeTempo));
+
+    current.wavePhase = (current.wavePhase + dt * angularVelocity) % (Math.PI * 2);
+  }
+
+  public static describeChromatophoreState(flush: number): string {
+    if (flush >= 0.72) return 'Startle / Sympathetic Flash';
+    if (flush >= 0.42) return 'Foraging Chromatophore Surge';
+    if (flush >= 0.22) return 'Alert Iridescent Tone';
+    if (flush <= -0.18) return 'Cryptic Benthic Rest';
+    return 'Homeostatic Equilibrium';
   }
 }
