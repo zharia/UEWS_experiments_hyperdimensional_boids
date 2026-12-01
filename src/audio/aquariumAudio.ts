@@ -435,6 +435,52 @@ class AquariumAudioEngine {
       // Audio error fallback
     }
   }
+
+  private lastThunderTime = 0;
+
+  public playDistantThunder(intensity: number = 0.6) {
+    if (this.isMuted || !this.ctx || !this.masterGain) return;
+    const now = performance.now();
+    if (now - this.lastThunderTime < 2800) return;
+    this.lastThunderTime = now;
+
+    try {
+      const t = this.ctx.currentTime;
+      const dur = 1.4;
+      const sampleRate = this.ctx.sampleRate;
+      const len = Math.floor(sampleRate * dur);
+      const buffer = this.ctx.createBuffer(1, len, sampleRate);
+      const data = buffer.getChannelData(0);
+      let prev = 0;
+      for (let i = 0; i < len; i++) {
+        const white = Math.random() * 2 - 1;
+        prev = prev * 0.94 + white * 0.06;
+        data[i] = prev * 2.5;
+      }
+
+      const src = this.ctx.createBufferSource();
+      src.buffer = buffer;
+
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(140, t);
+      filter.frequency.exponentialRampToValueAtTime(55, t + dur);
+
+      const gain = this.ctx.createGain();
+      const peak = Math.min(0.16, 0.05 + intensity * 0.10);
+      gain.gain.setValueAtTime(0.001, t);
+      gain.gain.linearRampToValueAtTime(peak, t + 0.18);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.masterGain);
+      src.start(t);
+      src.stop(t + dur + 0.05);
+    } catch {
+      // Audio error fallback
+    }
+  }
 }
 
 export const aquariumAudio = new AquariumAudioEngine();

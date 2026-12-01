@@ -119,9 +119,11 @@ export class VisualValidator {
       const meanCurrent = currentSum / pointCount;
       const meanNutrients = nutrientSum / pointCount;
 
-      // Negative space: fraction of grid points further than 2.0 units from any structural feature
+      // Negative space: fraction of grid points further than 2.0 units from any currently visible structural feature
       let openPoints = 0;
-      const allPositions = Array.from(evaluatedStates.values()).map(s => s.projectedPosition);
+      const allPositions = Array.from(evaluatedStates.values())
+        .filter((s) => s.visible)
+        .map((s) => s.projectedPosition);
       for (const pt of sampleGridPoints) {
         let isOccupied = false;
         for (const pos of allPositions) {

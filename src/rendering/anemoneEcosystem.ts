@@ -63,9 +63,14 @@ export interface AnemoneIndividualState {
   worldX: number;
   worldY: number;
   worldZ: number;
+  targetWorldX: number;
+  targetWorldY: number;
+  targetWorldZ: number;
   normalX: number;
   normalY: number;
   normalZ: number;
+  alignQuat: THREE.Quaternion;
+  targetAlignQuat: THREE.Quaternion;
   retract: number;
   expansion: number;
   phase: number;
@@ -1293,6 +1298,11 @@ export class AnemoneEcosystem {
   private readonly tmpColorB = new THREE.Color();
   private readonly tmpColorC = new THREE.Color();
 
+  // Performance caches to skip redundant benthic queries and matrix transforms when steady
+  private lastAnchorW: number = -999999;
+  private anchorsInitialized: boolean = false;
+  private matrixFrameCounter: number = 0;
+
   constructor(parentGroup: THREE.Group) {
     this.group.name = 'anemone_phenotype_ecosystem';
     const catalog = buildAnemonePhenotypeCatalog();
@@ -1379,9 +1389,14 @@ export class AnemoneEcosystem {
         worldX: spec.anchorX,
         worldY: -6.6,
         worldZ: spec.anchorZ,
+        targetWorldX: spec.anchorX,
+        targetWorldY: -6.6,
+        targetWorldZ: spec.anchorZ,
         normalX: 0,
         normalY: 1,
         normalZ: 0,
+        alignQuat: new THREE.Quaternion(),
+        targetAlignQuat: new THREE.Quaternion(),
         retract: 0,
         expansion: 1.0,
         phase,
@@ -1956,12 +1971,21 @@ export class AnemoneEcosystem {
     const tentMotionArr = this.attrTentMotion.array as Float32Array;
     const tentStyleArr = this.attrTentStyle.array as Float32Array;
 
+    const refreshAnchors =
+      Boolean(landscapeProjection) &&
+      (!this.anchorsInitialized || Math.abs(currentW - this.lastAnchorW) >= 0.03);
+    const snapAnchors = !this.anchorsInitialized || clampedDt === 0;
+    const anchorDamp = snapAnchors ? 1.0 : 1.0 - Math.exp(-16.0 * clampedDt);
+
+    let statesMoved = false;
+    let anchorsMoved = false;
+
     for (let i = 0; i < this.individuals.length; i++) {
       const ind = this.individuals[i];
       const spec = ind.spec;
 
-      // 1. Resolve live benthic anchor point & surface normal
-      if (landscapeProjection) {
+      // 1. Resolve live benthic anchor point & surface normal (cached across small W deltas)
+      if (refreshAnchors && landscapeProjection) {
         const useReef =
           spec.substrate === 'reef_dome' || spec.substrate === 'reef_mound' ? reefMap : undefined;
         const useRock = spec.substrate === 'rock' ? rockMap : undefined;
@@ -1992,15 +2016,39 @@ export class AnemoneEcosystem {
             ? 0.05 + slopeTilt * spec.discRadius * 0.35
             : 0.06 + slopeTilt * spec.discRadius * 0.45;
 
-        ind.worldX = this.tmpAnchor.x;
-        ind.worldY = this.tmpAnchor.y - embedDepth;
-        ind.worldZ = this.tmpAnchor.z;
+        ind.targetWorldX = this.tmpAnchor.x;
+        ind.targetWorldY = this.tmpAnchor.y - embedDepth;
+        ind.targetWorldZ = this.tmpAnchor.z;
         ind.normalX = this.tmpNormal.x;
         ind.normalY = this.tmpNormal.y;
         ind.normalZ = this.tmpNormal.z;
+        ind.targetAlignQuat.setFromUnitVectors(this.tmpUp, this.tmpNormal);
+
+        if (snapAnchors) {
+          ind.worldX = ind.targetWorldX;
+          ind.worldY = ind.targetWorldY;
+          ind.worldZ = ind.targetWorldZ;
+          ind.alignQuat.copy(ind.targetAlignQuat);
+          anchorsMoved = true;
+        }
+      }
+
+      if (!snapAnchors) {
+        const dx = ind.targetWorldX - ind.worldX;
+        const dy = ind.targetWorldY - ind.worldY;
+        const dz = ind.targetWorldZ - ind.worldZ;
+        if (Math.abs(dx) + Math.abs(dy) + Math.abs(dz) > 1e-5) {
+          ind.worldX += dx * anchorDamp;
+          ind.worldY += dy * anchorDamp;
+          ind.worldZ += dz * anchorDamp;
+          ind.alignQuat.slerp(ind.targetAlignQuat, anchorDamp);
+          anchorsMoved = true;
+        }
       }
 
       // 2. Cyclical 4D Tau (W) phenotype bloom modulation
+      const prevExp = ind.expansion;
+      const prevRet = ind.retract;
       let dw = Math.abs(currentW - spec.preferredW);
       if (dw > wSpan * 0.5) dw = wSpan - dw;
       const normW = dw / Math.max(1, spec.wBandwidth);
@@ -2039,45 +2087,61 @@ export class AnemoneEcosystem {
       const retractRate = startled ? 6.5 : 0.85;
       ind.retract += (targetRetract - ind.retract) * Math.min(1.0, clampedDt * retractRate);
 
+      if (Math.abs(ind.expansion - prevExp) > 0.002 || Math.abs(ind.retract - prevRet) > 0.002) {
+        statesMoved = true;
+      }
+
       colStateArr[i * 4 + 0] = ind.retract;
       colStateArr[i * 4 + 1] = ind.expansion;
     }
 
-    this.syncInstanceTransforms(elapsedTime);
+    if (refreshAnchors) {
+      this.lastAnchorW = currentW;
+      this.anchorsInitialized = true;
+    }
 
-    // Sync per-tentacle live retract & expansion
-    for (let t = 0; t < this.tentacleAttachments.length; t++) {
-      const att = this.tentacleAttachments[t];
-      const ind = this.individuals[att.anemoneIndex];
-      tentMotionArr[t * 4 + 3] = ind.retract;
-      tentStyleArr[t * 4 + 3] = ind.expansion;
+    const updateTentacles =
+      (this.matrixFrameCounter++ & 1) === 0 || refreshAnchors || anchorsMoved || statesMoved || clampedDt === 0;
+    this.syncInstanceTransforms(elapsedTime, refreshAnchors || anchorsMoved || clampedDt === 0, updateTentacles);
+
+    if (statesMoved || refreshAnchors || clampedDt === 0) {
+      // Sync per-tentacle live retract & expansion
+      for (let t = 0; t < this.tentacleAttachments.length; t++) {
+        const att = this.tentacleAttachments[t];
+        const ind = this.individuals[att.anemoneIndex];
+        tentMotionArr[t * 4 + 3] = ind.retract;
+        tentStyleArr[t * 4 + 3] = ind.expansion;
+      }
+      this.attrTentMotion.needsUpdate = true;
+      this.attrTentStyle.needsUpdate = true;
     }
 
     this.attrColState.needsUpdate = true;
-    this.attrTentMotion.needsUpdate = true;
-    this.attrTentStyle.needsUpdate = true;
   }
 
-  private syncInstanceTransforms(elapsedTime: number): void {
-    // 1. Update column instance matrices
-    for (let i = 0; i < this.individuals.length; i++) {
-      const ind = this.individuals[i];
-      this.tmpNormal.set(ind.normalX, ind.normalY, ind.normalZ).normalize();
-      this.tmpAlignQuat.setFromUnitVectors(this.tmpUp, this.tmpNormal);
-      this.tmpParentPos.set(ind.worldX, ind.worldY, ind.worldZ);
-      this.tmpScale.set(1, 1, 1);
-      this.tmpMatrix.compose(this.tmpParentPos, this.tmpAlignQuat, this.tmpScale);
-      this.columnMesh.setMatrixAt(i, this.tmpMatrix);
+  private syncInstanceTransforms(
+    elapsedTime: number,
+    updateColumns: boolean = true,
+    updateTentacles: boolean = true
+  ): void {
+    // 1. Update column instance matrices (only needed when anchors refresh)
+    if (updateColumns) {
+      for (let i = 0; i < this.individuals.length; i++) {
+        const ind = this.individuals[i];
+        this.tmpParentPos.set(ind.worldX, ind.worldY, ind.worldZ);
+        this.tmpScale.set(1, 1, 1);
+        this.tmpMatrix.compose(this.tmpParentPos, ind.alignQuat, this.tmpScale);
+        this.columnMesh.setMatrixAt(i, this.tmpMatrix);
+      }
+      this.columnMesh.instanceMatrix.needsUpdate = true;
     }
-    this.columnMesh.instanceMatrix.needsUpdate = true;
+
+    if (!updateTentacles) return;
 
     // 2. Update tentacle instance matrices anchored onto parent oral disc
     for (let t = 0; t < this.tentacleAttachments.length; t++) {
       const att = this.tentacleAttachments[t];
       const ind = this.individuals[att.anemoneIndex];
-
-      this.tmpNormal.set(ind.normalX, ind.normalY, ind.normalZ).normalize();
-      this.tmpAlignQuat.setFromUnitVectors(this.tmpUp, this.tmpNormal);
 
       // Scale disc offset by parent expansion/retraction so tentacles track oral disc width
       const isTube = ind.spec.morphology === 'cerianthid_tube';
@@ -2090,10 +2154,10 @@ export class AnemoneEcosystem {
         att.localOffset.y * heightExpand,
         att.localOffset.z * discExpand * breath
       );
-      this.tmpLocalOffset.applyQuaternion(this.tmpAlignQuat);
+      this.tmpLocalOffset.applyQuaternion(ind.alignQuat);
       this.tmpParentPos.set(ind.worldX, ind.worldY, ind.worldZ).add(this.tmpLocalOffset);
 
-      this.tmpWorldQuat.multiplyQuaternions(this.tmpAlignQuat, att.localQuat);
+      this.tmpWorldQuat.multiplyQuaternions(ind.alignQuat, att.localQuat);
       this.tmpMatrix.compose(this.tmpParentPos, this.tmpWorldQuat, this.tmpScale);
       this.tentacleMesh.setMatrixAt(t, this.tmpMatrix);
     }

@@ -176,15 +176,23 @@ const fragmentShader = /* glsl */ `
     // Outside aquarium interior (desk, lamp, book, frame rim, outer walls) -> untouched!
     if (pathLen <= 0.02) return;
 
-    const int STEPS = 16;
+    const int STEPS = 10;
     float dt = pathLen / float(STEPS);
 
     // Interleaved gradient noise jitter removes stepping bands cleanly
     float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
 
-    vec3 tankSpan = uTankMax - uTankMin;
+    vec3 invTankSpan = 1.0 / (uTankMax - uTankMin);
     float cosTop = dot(rd, uTopLightDir);
     float topPhase = 0.25 + 1.35 * hgPhase(cosTop, 0.48);
+
+    float baseExtinction = uBaseHaze * 0.032;
+    vec3 bloomAlbedo = vec3(0.14, 0.68, 0.42);
+    vec3 siltAlbedo = vec3(0.82, 0.72, 0.56);
+    vec3 bioColorBase = mix(vec3(0.08, 0.85, 0.92), vec3(0.55, 0.35, 1.0), uAbyssalGlow) * 0.14;
+    float dtWeight = dt * 0.28;
+    float tShift055 = uTime * 0.55;
+    float tShift038 = uTime * 0.38;
 
     float transmittance = 1.0;
     vec3 scattered = vec3(0.0);
@@ -192,7 +200,7 @@ const fragmentShader = /* glsl */ `
     for (int i = 0; i < STEPS; i++) {
       float t = tNear + (float(i) + jitter) * dt;
       vec3 p = uCameraWorldPos + rd * t;
-      vec3 uvw = clamp((p - uTankMin) / tankSpan, 0.002, 0.998);
+      vec3 uvw = clamp((p - uTankMin) * invTankSpan, 0.002, 0.998);
 
       vec4 field = texture(uVolumeTex, uvw);
       float bloom = field.r;
@@ -204,7 +212,7 @@ const fragmentShader = /* glsl */ `
       float canopyShadow = exp(-colShadow.r * 1.15 - colShadow.g * 0.65);
 
       // Local optical extinction coefficient
-      float sigmaT = uBaseHaze * 0.032 + bloom * 0.095 + silt * 0.115;
+      float sigmaT = baseExtinction + bloom * 0.095 + silt * 0.115;
       float stepTrans = exp(-sigmaT * dt);
 
       // Vertical water gradient & depth attenuation
@@ -212,8 +220,8 @@ const fragmentShader = /* glsl */ `
       vec3 waterAmbient = mix(uWaterTopColor, uWaterDeepColor, pow(depthFactor, 0.85));
 
       // 1. Canopy Downwelling Volumetric Light Shafts
-      float shaftWave = sin(p.x * 0.52 + p.z * 0.34 + uTime * 0.55) *
-                        cos(p.x * 0.31 - p.z * 0.46 - uTime * 0.38);
+      float shaftWave = sin(p.x * 0.52 + p.z * 0.34 + tShift055) *
+                        cos(p.x * 0.31 - p.z * 0.46 - tShift038);
       float shafts = pow(clamp(shaftWave * 0.5 + 0.5, 0.0, 1.0), 2.3);
       float shaftDepthFade = exp(-depthFactor * 1.15);
       vec3 canopyLight = uTopLightColor * uTopLightIntensity * (0.28 + 0.72 * shafts) *
@@ -234,9 +242,7 @@ const fragmentShader = /* glsl */ `
 
       // 3. Biological Scattering Albedos:
       //    Bloom = vibrant chlorophyll emerald-jade; Silt = warm quartz sand beige; Base = clear teal haze
-      vec3 bloomAlbedo = vec3(0.14, 0.68, 0.42);
-      vec3 siltAlbedo = vec3(0.82, 0.72, 0.56);
-      vec3 scatterColor = waterAmbient * (uBaseHaze * 0.032) +
+      vec3 scatterColor = waterAmbient * baseExtinction +
                           bloomAlbedo * (bloom * 0.095) +
                           siltAlbedo * (silt * 0.115);
 
@@ -245,7 +251,7 @@ const fragmentShader = /* glsl */ `
       // 4. Bioluminescent Plankton & School Wake Emission
       float schoolProx = exp(-dot(p - uSchoolCenter, p - uSchoolCenter) / 28.0);
       float bioDrive = biolum * (0.12 + 0.88 * max(uAbyssalGlow, schoolProx * uSchoolActivity));
-      vec3 bioColor = mix(vec3(0.08, 0.85, 0.92), vec3(0.55, 0.35, 1.0), uAbyssalGlow) * bioDrive * 0.14;
+      vec3 bioColor = bioColorBase * bioDrive;
 
       // 5. Hydrothermal Vent Volumetric Plume Backlight (magma ember / cyan chemosynthesis)
       vec3 ventGlow = vec3(0.0);
@@ -263,7 +269,7 @@ const fragmentShader = /* glsl */ `
       }
 
       vec3 inScatter = stepIllum / max(0.0005, sigmaT);
-      scattered += transmittance * (inScatter * (1.0 - stepTrans) + (bioColor + ventGlow) * dt * 0.28);
+      scattered += transmittance * (inScatter * (1.0 - stepTrans) + (bioColor + ventGlow) * dtWeight);
       transmittance *= stepTrans;
     }
 

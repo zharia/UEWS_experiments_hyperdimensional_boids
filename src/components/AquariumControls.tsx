@@ -28,13 +28,20 @@ import {
   Camera,
   Eye,
   Compass,
+  CloudRain,
+  Snowflake,
+  Wind,
 } from 'lucide-react';
-import { InteractionTool, LightingPreset, ProcessRegimePreset } from '../types';
+import { InteractionTool, LightingPreset, ProcessRegimePreset, UnderwaterWeatherType } from '../types';
 import { ProceduralFloraSimulation } from '../simulation/flora';
 import { AquariumSceneManager, CameraPreset, CAMERA_PRESETS } from '../rendering/aquariumScene';
 import { BoidSimulation4D } from '../simulation/boids4D';
 import { SPECIES_CONFIGS } from '../simulation/species';
 import { sampleBiomeAt } from '../biome/BiomeField4D';
+import {
+  UNDERWATER_WEATHER_ORDER,
+  UNDERWATER_WEATHER_PROFILES,
+} from '../ecology/environment/UnderwaterWeatherSystem';
 
 interface AquariumControlsProps {
   currentTool: InteractionTool;
@@ -917,6 +924,143 @@ export const AquariumControls: React.FC<AquariumControlsProps> = ({
             </button>
           </div>
 
+          {/* Underwater Weather Regimes */}
+          {sceneManager && (() => {
+            const wSnap = sceneManager.weatherSystem.snapshot;
+            const activeWeather: UnderwaterWeatherType = wSnap.activeWeather;
+            const activeProfile = UNDERWATER_WEATHER_PROFILES[activeWeather];
+            const weatherAutoCycle = sceneManager.weatherSystem.autoCycle;
+            const weatherIntensity = sceneManager.weatherSystem.intensityScale;
+            const weatherPeriod = sceneManager.weatherSystem.cyclePeriodSeconds;
+
+            const renderWeatherIcon = (w: UnderwaterWeatherType) => {
+              if (w === 'tidal_surge') return <Waves className="w-3.5 h-3.5 text-cyan-400" />;
+              if (w === 'surface_storm') return <CloudRain className="w-3.5 h-3.5 text-indigo-300" />;
+              if (w === 'marine_snow') return <Snowflake className="w-3.5 h-3.5 text-slate-200" />;
+              if (w === 'silt_squall') return <Wind className="w-3.5 h-3.5 text-amber-300" />;
+              if (w === 'biolum_bloom') return <Sparkles className="w-3.5 h-3.5 text-teal-300" />;
+              return <Sun className="w-3.5 h-3.5 text-sky-300" />;
+            };
+
+            return (
+              <div className="pt-3 border-t border-slate-800 flex flex-col gap-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-mono uppercase tracking-wider text-slate-400 font-semibold flex items-center gap-1.5">
+                    {renderWeatherIcon(activeWeather)}
+                    <span>Underwater Weather</span>
+                  </span>
+                  <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-cyan-950 text-cyan-300 border border-cyan-800/60">
+                    {activeProfile.label}
+                  </span>
+                </div>
+
+                <div className="bg-slate-800/40 p-2.5 rounded-xl border border-cyan-900/30 flex flex-col gap-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-mono text-slate-300">Weather Progression</span>
+                    <button
+                      id="btn-weather-autocycle"
+                      onClick={() => {
+                        sceneManager.setWeatherAutoCycle(!weatherAutoCycle);
+                        forceUpdate();
+                      }}
+                      className={`flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono transition-all ${
+                        weatherAutoCycle
+                          ? 'bg-cyan-950 text-cyan-300 border border-cyan-700'
+                          : 'bg-slate-800 text-slate-400 border border-slate-700'
+                      }`}
+                    >
+                      {weatherAutoCycle ? (
+                        <>
+                          <Play className="w-2.5 h-2.5 fill-current" />
+                          <span>Auto-Cycle: ON</span>
+                        </>
+                      ) : (
+                        <>
+                          <Pause className="w-2.5 h-2.5" />
+                          <span>Locked Regime</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+
+                  {/* 6 Weather Regime Pills */}
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {UNDERWATER_WEATHER_ORDER.map((weatherId) => {
+                      const profile = UNDERWATER_WEATHER_PROFILES[weatherId];
+                      const isActive = activeWeather === weatherId;
+                      return (
+                        <button
+                          key={weatherId}
+                          id={`btn-weather-${weatherId}`}
+                          onClick={() => {
+                            sceneManager.setWeatherType(weatherId, true);
+                            forceUpdate();
+                          }}
+                          className={`flex items-center gap-1.5 p-2 rounded-xl border text-left text-[11px] transition-all ${
+                            isActive
+                              ? 'bg-cyan-950/80 text-cyan-200 border-cyan-500 shadow-[0_0_10px_rgba(6,182,212,0.2)]'
+                              : 'bg-slate-900/60 text-slate-300 border-slate-700/80 hover:bg-slate-800'
+                          }`}
+                        >
+                          {renderWeatherIcon(weatherId)}
+                          <span className="font-medium truncate">{profile.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <p className="text-[10px] text-slate-400 italic leading-snug">
+                    {activeProfile.description}
+                  </p>
+
+                  {/* Weather Intensity Scale Slider */}
+                  <div>
+                    <div className="flex justify-between text-[10px] text-slate-400 mb-0.5 font-mono">
+                      <span>Weather Intensity</span>
+                      <span className="text-cyan-300 font-semibold">{weatherIntensity.toFixed(2)}x</span>
+                    </div>
+                    <input
+                      id="slider-weather-intensity"
+                      type="range"
+                      min={0.2}
+                      max={1.5}
+                      step={0.05}
+                      value={weatherIntensity}
+                      onChange={(e) => {
+                        sceneManager.setWeatherIntensity(parseFloat(e.target.value));
+                        forceUpdate();
+                      }}
+                      className="w-full h-1.5 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-cyan-400"
+                    />
+                  </div>
+
+                  {/* Cycle Period Slider (when Auto-Cycle active) */}
+                  {weatherAutoCycle && (
+                    <div>
+                      <div className="flex justify-between text-[10px] text-slate-400 mb-0.5 font-mono">
+                        <span>Cycle Duration</span>
+                        <span className="text-cyan-300 font-semibold">{Math.round(weatherPeriod)}s</span>
+                      </div>
+                      <input
+                        id="slider-weather-period"
+                        type="range"
+                        min={20}
+                        max={180}
+                        step={5}
+                        value={weatherPeriod}
+                        onChange={(e) => {
+                          sceneManager.setWeatherCyclePeriod(parseInt(e.target.value, 10));
+                          forceUpdate();
+                        }}
+                        className="w-full h-1.5 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-cyan-400"
+                      />
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })()}
+
           {/* Benthic & Epibenthic Micro-Fauna */}
           <div className="pt-3 border-t border-slate-800 flex flex-col gap-2.5">
             <div className="flex items-center justify-between">
@@ -1374,8 +1518,11 @@ export const AquariumControls: React.FC<AquariumControlsProps> = ({
           {/* 4D Multi-Scalar Species Field Guide */}
           <div className="pt-3 border-t border-slate-800 flex flex-col gap-2">
             <span className="text-[11px] font-mono uppercase tracking-wider text-slate-400 font-semibold">
-              Species & Ecosystem Field Guide ({SPECIES_CONFIGS.length + 4})
+              Species & Ecosystem Field Guide ({SPECIES_CONFIGS.length + 10})
             </span>
+            <p className="text-[10px] text-slate-400 leading-relaxed">
+              Every fish morphs from one seamless fusiform surface with sculpted peduncles, forked caudal lobes, translucent fin membranes, and Strouhal burst-and-coast propulsion. Click any organism or reef feature in 3D to inspect it live.
+            </p>
             <div className="flex flex-col gap-1.5">
               {SPECIES_CONFIGS.map((sp, idx) => {
                 const rgbBody = `rgb(${Math.round(sp.bodyColor[0] * 255)}, ${Math.round(
@@ -1437,6 +1584,38 @@ export const AquariumControls: React.FC<AquariumControlsProps> = ({
                 </p>
               </div>
 
+              {/* Bioluminescent Hydromedusae */}
+              <div className="flex flex-col gap-1 p-2 rounded-xl bg-slate-800/40 border border-cyan-900/50 text-xs">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <div className="w-3.5 h-3.5 rounded-full border border-cyan-300 shadow-[0_0_8px_#38bdf8] bg-cyan-400/80" />
+                    <span className="text-slate-200 font-medium">Bioluminescent Hydromedusae</span>
+                  </div>
+                  <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-cyan-950 text-cyan-300 border border-cyan-800/60">
+                    Soft-Body 0.32x
+                  </span>
+                </div>
+                <p className="text-[10px] text-slate-400 italic pl-5">
+                  Spring-damper mesoglea umbrella bell with radial canals, glowing manubrium, marginal rhopalia, vortex jet wakes, and 12 Verlet soft-body trailing tentacles.
+                </p>
+              </div>
+
+              {/* Rainbow Comb Jellies */}
+              <div className="flex flex-col gap-1 p-2 rounded-xl bg-slate-800/40 border border-indigo-900/50 text-xs">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <div className="w-3.5 h-3.5 rounded-full border border-indigo-300 shadow-[0_0_8px_#818cf8] bg-indigo-400/80" />
+                    <span className="text-slate-200 font-medium">Rainbow Comb Jellies</span>
+                  </div>
+                  <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-indigo-950 text-indigo-300 border border-indigo-800/60">
+                    Pelagic 8x
+                  </span>
+                </div>
+                <p className="text-[10px] text-slate-400 italic pl-5">
+                  Translucent ctenophores cruising smoothly along curved 3D headings with shimmering iridescent ciliary comb-row diffraction bands.
+                </p>
+              </div>
+
               {/* Hermit & Shore Crabs */}
               <div className="flex flex-col gap-1 p-2 rounded-xl bg-slate-800/40 border border-teal-900/50 text-xs">
                 <div className="flex items-center justify-between">
@@ -1449,7 +1628,7 @@ export const AquariumControls: React.FC<AquariumControlsProps> = ({
                   </span>
                 </div>
                 <p className="text-[10px] text-slate-400 italic pl-5">
-                  Smooth-sculpted carapaces with gastric lobes and logarithmic spiral conch shells, 3-segment articulated walking legs (merus, carpus, dactylus), serrated clamping chelae, and exploratory antennules.
+                  Alternating tripod-gait shore & hermit crabs with sculpted gastric carapaces, spiral conch shells, 3-segment walking legs, and serrated chelae foraging sunken wafers.
                 </p>
               </div>
 
@@ -1465,23 +1644,87 @@ export const AquariumControls: React.FC<AquariumControlsProps> = ({
                   </span>
                 </div>
                 <p className="text-[10px] text-slate-400 italic pl-5">
-                  Helicospiral shells with smooth-min suture blending and flared aperture lips, crawling on cohesive muscular soles with peristaltic locomotion waves, dorsal operculum plates, and tactile ommatophore tentacles.
+                  Helicospiral shells crawling across both dunes and the front glass on cohesive muscular soles with peristaltic waves, grazing biofilm algae.
                 </p>
               </div>
 
-              {/* Bioluminescent Hydromedusae */}
-              <div className="flex flex-col gap-1 p-2 rounded-xl bg-slate-800/40 border border-cyan-900/50 text-xs">
+              {/* Ghost Shrimp */}
+              <div className="flex flex-col gap-1 p-2 rounded-xl bg-slate-800/40 border border-teal-900/50 text-xs">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <div className="w-3.5 h-3.5 rounded-full border border-cyan-300 shadow-[0_0_8px_#38bdf8] bg-cyan-400/80" />
-                    <span className="text-slate-200 font-medium">Bioluminescent Hydromedusae</span>
+                    <div className="w-3.5 h-3.5 rounded-full border border-teal-300 shadow-[0_0_8px_#5eead4] bg-teal-300/70" />
+                    <span className="text-slate-200 font-medium">Glass Ghost Shrimp</span>
                   </div>
-                  <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-cyan-950 text-cyan-300 border border-cyan-800/60">
-                    Pelagic 0.32x
+                  <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-teal-950 text-teal-300 border border-teal-800/60">
+                    Benthic 0.30x
                   </span>
                 </div>
                 <p className="text-[10px] text-slate-400 italic pl-5">
-                  Delicate translucent hydrozoan umbrella bell with dynamic peristaltic contraction, radial canals, internal glowing manubrium, marginal rhopalia beads, and gracefully trailing fluid tentacles.
+                  Segmented translucent crustaceans propelled by metachronal pleopod swimmeret ripples and rapid backward tail-flip evasions.
+                </p>
+              </div>
+
+              {/* Rift Tube Worms & Sand Garden Eels */}
+              <div className="flex flex-col gap-1 p-2 rounded-xl bg-slate-800/40 border border-rose-900/50 text-xs">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <div className="w-3.5 h-3.5 rounded-full border border-rose-400 shadow-[0_0_8px_#fb7185] bg-rose-500" />
+                    <span className="text-slate-200 font-medium">Rift Tube Worms & Garden Eels</span>
+                  </div>
+                  <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-rose-950 text-rose-300 border border-rose-800/60">
+                    Colonies 66x
+                  </span>
+                </div>
+                <p className="text-[10px] text-slate-400 italic pl-5">
+                  44 hydrothermal rift tube worms anchored near volcanic vents alongside 22 front-sand garden eels that duck into burrows when startled.
+                </p>
+              </div>
+
+              {/* Multi-Morphology Reef Corals */}
+              <div className="flex flex-col gap-1 p-2 rounded-xl bg-slate-800/40 border border-pink-900/50 text-xs">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <div className="w-3.5 h-3.5 rounded-full border border-pink-400 shadow-[0_0_8px_#f472b6] bg-pink-500" />
+                    <span className="text-slate-200 font-medium">Reef Coral Colonies</span>
+                  </div>
+                  <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-pink-950 text-pink-300 border border-pink-800/60">
+                    18 Colonies
+                  </span>
+                </div>
+                <p className="text-[10px] text-slate-400 italic pl-5">
+                  Seven calcareous growth forms (table plates, staghorns, pillars, scrolls, organ-pipes, brain boulders, lacy fans) with nocturnal polyp fluorescence and fish collision hulls.
+                </p>
+              </div>
+
+              {/* Multi-Species Seaweed & Kelp */}
+              <div className="flex flex-col gap-1 p-2 rounded-xl bg-slate-800/40 border border-emerald-900/50 text-xs">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <div className="w-3.5 h-3.5 rounded-full border border-emerald-400 shadow-[0_0_8px_#34d399] bg-emerald-500" />
+                    <span className="text-slate-200 font-medium">Seaweed, Kelp & Seagrass</span>
+                  </div>
+                  <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-800/60">
+                    20 Clumps
+                  </span>
+                </div>
+                <p className="text-[10px] text-slate-400 italic pl-5">
+                  Bull kelp, sea lettuce, bladderwrack, feather caulerpa, ribbon eelgrass, and crimson dulse anchored on holdfasts and swaying with weather currents.
+                </p>
+              </div>
+
+              {/* Multi-Phenotype Sea Anemones */}
+              <div className="flex flex-col gap-1 p-2 rounded-xl bg-slate-800/40 border border-fuchsia-900/50 text-xs">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <div className="w-3.5 h-3.5 rounded-full border border-fuchsia-400 shadow-[0_0_8px_#e879f9] bg-fuchsia-500" />
+                    <span className="text-slate-200 font-medium">Sea Anemone Guild</span>
+                  </div>
+                  <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-fuchsia-950 text-fuchsia-300 border border-fuchsia-800/60">
+                    30 Individuals
+                  </span>
+                </div>
+                <p className="text-[10px] text-slate-400 italic pl-5">
+                  Six phenotypes (bubble-tip, magnificent crown, tube, carpet, corkscrew, abyssal pompom) aligned to reef slopes with current-driven sway and startle retraction.
                 </p>
               </div>
             </div>

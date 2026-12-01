@@ -141,13 +141,19 @@ export class MicroFaunaSimulation {
       });
     }
 
-    // 3. Bioluminescent Hydromedusae (Graceful pelagic hydrozoans)
+    // 3. Bioluminescent Hydromedusae (Soft-Body Pelagic Hydrozoans)
     for (let i = 0; i < this.config.medusae; i++) {
       const x = -8 + i * 4.8 + (Math.random() - 0.5) * 2;
       const y = -1.2 + Math.random() * 4.8;
       const z = -3.5 + Math.random() * 7;
 
       const isInitiallyContracting = Math.random() > 0.65;
+      const initYaw = Math.random() * Math.PI * 2;
+      const tiltMag = 0.12 + Math.random() * 0.14;
+      const hx = Math.sin(initYaw) * tiltMag;
+      const hz = Math.cos(initYaw) * tiltMag;
+      const hy = Math.sqrt(Math.max(0.1, 1.0 - hx * hx - hz * hz));
+
       this.entities.push({
         id: `medusa_${i}_${Date.now()}`,
         category: 'medusa',
@@ -156,26 +162,35 @@ export class MicroFaunaSimulation {
         x,
         y,
         z,
-        vx: (Math.random() - 0.5) * 0.15,
+        vx: hx * 0.18,
         vy: 0.08,
-        vz: (Math.random() - 0.5) * 0.15,
-        rotationY: Math.random() * Math.PI * 2,
-        pitch: 0,
-        roll: 0,
-        targetX: x,
+        vz: hz * 0.18,
+        rotationY: initYaw,
+        pitch: Math.asin(Math.max(-0.99, Math.min(0.99, hz))),
+        roll: -Math.asin(Math.max(-0.99, Math.min(0.99, hx))),
+        targetX: Math.max(-10, Math.min(10, x + hx * 4.0)),
         targetY: y,
-        targetZ: z,
+        targetZ: Math.max(-3.8, Math.min(3.8, z + hz * 4.0)),
         state: isInitiallyContracting ? 'contracting' : 'relaxing',
-        stateTimer: isInitiallyContracting ? (0.15 + Math.random() * 0.2) : (0.5 + Math.random() * 1.0),
+        stateTimer: isInitiallyContracting ? (0.18 + Math.random() * 0.20) : (0.6 + Math.random() * 1.1),
         energy: 100,
         sizeScale: 0.85 + Math.random() * 0.3,
         attachedSurface: 'free_water',
         animCycle: Math.random() * Math.PI * 2,
         secondaryCycle: Math.random() * Math.PI * 2,
         alertness: 0,
-        constriction: 0,
+        constriction: isInitiallyContracting ? 0.35 : -0.05,
+        constrictionVel: 0,
+        bellTarget: isInitiallyContracting ? 0.9 : 0,
+        bellStrain: 0,
+        bellStrainVel: 0,
+        jetWakeStrength: isInitiallyContracting ? 0.45 : 0.1,
+        swimHeadingX: hx,
+        swimHeadingY: hy,
+        swimHeadingZ: hz,
         strokePhase: 0,
         pulseIntensity: 1.0,
+        escapePulsesRemaining: 0,
       });
     }
 
@@ -691,28 +706,35 @@ export class MicroFaunaSimulation {
     this.onSpawnBubble?.(shrimp.x, shrimp.y, shrimp.z, 2);
   }
 
-  // ==================== BIOLUMINESCENT HYDROMEDUSA BEHAVIOR ====================
+  // ==================== BIOLUMINESCENT HYDROMEDUSA SOFT-BODY PHYSICS ====================
   private updateMedusa(medusa: MicroFaunaEntity, dt: number, dayNightPhase: number = 0.25) {
+    if (dt <= 0) return;
     medusa.stateTimer -= dt;
-    medusa.animCycle += dt * 1.5;
 
+    // Initialize soft-body state defensively (handles externally constructed entities)
+    let c = medusa.constriction ?? 0;
+    let cVel = medusa.constrictionVel ?? 0;
+    let strain = medusa.bellStrain ?? 0;
+    let strainVel = medusa.bellStrainVel ?? 0;
+    let wake = medusa.jetWakeStrength ?? 0;
+    let hx = medusa.swimHeadingX ?? 0;
+    let hy = medusa.swimHeadingY ?? 1;
+    let hz = medusa.swimHeadingZ ?? 0;
     const pulseIntensity = medusa.pulseIntensity ?? 1.0;
 
-    // Diel Vertical Migration: Phototaxis preferred water column layer
-    // Day (0.15-0.45): shade seeking lower depth (-3.5 to -1.5)
-    // Night (0.65-0.95): phototaxis ascent to upper surface (1.0 to 4.2)
+    // 1. Diel Vertical Migration: Phototaxis preferred water column layer
     const isDaylight = dayNightPhase >= 0.15 && dayNightPhase <= 0.45;
     const isNight = dayNightPhase >= 0.65 || dayNightPhase < 0.10;
-    let preferredDepth = 0.0;
+    let preferredDepth = -0.4;
     if (isDaylight) {
-      preferredDepth = -2.8 + Math.sin(medusa.animCycle * 0.3) * 0.9;
+      preferredDepth = -2.4 + Math.sin(medusa.secondaryCycle * 0.25) * 0.85;
     } else if (isNight) {
-      preferredDepth = 2.4 + Math.sin(medusa.animCycle * 0.3) * 1.2;
+      preferredDepth = 2.1 + Math.sin(medusa.secondaryCycle * 0.25) * 1.05;
     } else {
-      preferredDepth = -0.5 + Math.sin(medusa.animCycle * 0.3) * 1.0;
+      preferredDepth = -0.3 + Math.sin(medusa.secondaryCycle * 0.25) * 0.95;
     }
 
-    // Bioluminescent Startle Flash: check nearby fish wake
+    // 2. Bioluminescent Startle Flash & Escape Trigger from fast fish wakes
     if (this.boidSim && this.boidSim.boids) {
       const boids = this.boidSim.boids;
       for (let bIdx = 0; bIdx < boids.length; bIdx += 4) {
@@ -721,124 +743,290 @@ export class MicroFaunaSimulation {
         const fdy = medusa.y - fish.y;
         const fdz = medusa.z - fish.z;
         const fDistSq = fdx * fdx + fdy * fdy + fdz * fdz;
-        if (fDistSq < 4.5 && fish.speed > 2.0) {
+        if (fDistSq < 4.2 && fish.speed > 2.2) {
           medusa.alertness = 1.0;
-          medusa.pulseIntensity = 2.2;
-          medusa.escapePulsesRemaining = 3;
+          medusa.pulseIntensity = 1.65;
+          medusa.escapePulsesRemaining = Math.max(medusa.escapePulsesRemaining ?? 0, 3);
+          const fDist = Math.max(0.25, Math.sqrt(fDistSq));
+          // Steer escape waypoint smoothly away from fish
+          medusa.targetX = Math.max(-10.5, Math.min(10.5, medusa.x + (fdx / fDist) * 4.5));
+          medusa.targetZ = Math.max(-3.8, Math.min(3.8, medusa.z + (fdz / fDist) * 4.5));
           if (medusa.state !== 'contracting') {
             medusa.state = 'contracting';
-            medusa.stateTimer = 0.24;
-            medusa.vy = Math.max(medusa.vy, 1.8);
+            medusa.stateTimer = 0.28;
           }
           break;
         }
       }
     }
 
+    // 3. Smooth 3D Heading Steering (wander, diel depth, soft tank margins, conspecific avoidance)
+    const sandFloor = this.sampleTerrainY(medusa.x, medusa.z) + 1.25;
+    const isEscaping = (medusa.escapePulsesRemaining ?? 0) > 0;
+
+    // Gentle wandering target shift continuously over time (no discrete velocity snapping!)
+    const wanderAngle = medusa.secondaryCycle * 0.22 + (medusa.id.charCodeAt(medusa.id.length - 1) || 0);
+    const toTargetX = (medusa.targetX - medusa.x) * 0.14 + Math.cos(wanderAngle) * 0.18;
+    const toTargetZ = (medusa.targetZ - medusa.z) * 0.14 + Math.sin(wanderAngle * 0.87) * 0.18;
+    let desiredX = toTargetX;
+    let desiredZ = toTargetZ;
+
+    // Vertical desire balances upright buoyancy posture + diel layer + seabed/surface cushion
+    let desiredY = 0.72 + (preferredDepth - medusa.y) * 0.14;
+
+    // Soft glass & terrain boundary turn-away steering
+    if (medusa.x > 9.4) desiredX -= (medusa.x - 9.4) * 0.55;
+    if (medusa.x < -9.4) desiredX += (-9.4 - medusa.x) * 0.55;
+    if (medusa.z > 3.2) desiredZ -= (medusa.z - 3.2) * 0.65;
+    if (medusa.z < -3.2) desiredZ += (-3.2 - medusa.z) * 0.65;
+    if (medusa.y > 4.2) desiredY -= (medusa.y - 4.2) * 0.75;
+    if (medusa.y < sandFloor + 1.0) desiredY += (sandFloor + 1.0 - medusa.y) * 1.15;
+
+    // Conspecific gentle avoidance so medusae weave smoothly around each other
+    for (let j = 0; j < this.entities.length; j++) {
+      const other = this.entities[j];
+      if (other.category === 'medusa' && other.id !== medusa.id) {
+        const odx = medusa.x - other.x;
+        const ody = medusa.y - other.y;
+        const odz = medusa.z - other.z;
+        const oDistSq = odx * odx + ody * ody + odz * odz;
+        if (oDistSq < 3.6 && oDistSq > 0.001) {
+          const oDist = Math.sqrt(oDistSq);
+          const rep = (1.0 - oDist / 1.9) * 0.55;
+          desiredX += (odx / oDist) * rep;
+          desiredY += (ody / oDist) * rep * 0.6;
+          desiredZ += (odz / oDist) * rep;
+        }
+      }
+    }
+
+    // Clamp max natural bell tilt angle (~42 deg normally, ~60 deg when escaping/avoiding)
+    const minUpY = isEscaping ? 0.35 : 0.62;
+    const desHoriz = Math.sqrt(desiredX * desiredX + desiredZ * desiredZ);
+    const desLen = Math.sqrt(desiredX * desiredX + desiredY * desiredY + desiredZ * desiredZ) || 1.0;
+    let normDesX = desiredX / desLen;
+    let normDesY = desiredY / desLen;
+    let normDesZ = desiredZ / desLen;
+    if (normDesY < minUpY && desHoriz > 0.0001) {
+      normDesY = minUpY;
+      const scaleH = Math.sqrt(Math.max(0, 1.0 - minUpY * minUpY)) / (desHoriz / desLen);
+      normDesX *= scaleH;
+      normDesZ *= scaleH;
+    } else if (normDesY < minUpY) {
+      normDesX = 0;
+      normDesY = 1;
+      normDesZ = 0;
+    }
+
+    // Steer heading smoothly (stronger turning torque during active stroke, gentle passive rotation during glide)
+    const turnRate = medusa.state === 'contracting' ? (isEscaping ? 4.2 : 2.3) : 1.05;
+    const turnAlpha = 1.0 - Math.exp(-dt * turnRate);
+    hx += (normDesX - hx) * turnAlpha;
+    hy += (normDesY - hy) * turnAlpha;
+    hz += (normDesZ - hz) * turnAlpha;
+    const hLen = Math.sqrt(hx * hx + hy * hy + hz * hz) || 1.0;
+    hx /= hLen;
+    hy /= hLen;
+    hz /= hLen;
+
+    // 4. Phase State Machine Driving Continuous Muscular Target (No Discontinuous Jumps)
+    let bellTarget = 0;
     if (medusa.state === 'contracting') {
-      // Systole: Muscular Power Stroke (0.38s normal, 0.26s escape)
-      const duration = (medusa.escapePulsesRemaining && medusa.escapePulsesRemaining > 0) ? 0.26 : 0.38;
+      const duration = isEscaping ? 0.28 : 0.42;
       const progress = Math.max(0, Math.min(1.0, 1.0 - medusa.stateTimer / duration));
-
-      // Constriction curve: progressive tightening of the marginal velum/nozzle
-      medusa.constriction = Math.sin(progress * Math.PI * 0.5) * pulseIntensity;
-      medusa.strokePhase = progress * 0.45;
-
-      // Hydrodynamic jet thrust: peak acceleration early in stroke
-      const thrust = (3.6 + pulseIntensity * 1.2) * Math.cos(progress * Math.PI * 0.5) * dt;
-      medusa.vy += thrust;
-
-      // Soft kinetic push along target vector + diel phototaxis vertical bias
-      medusa.vx += (medusa.targetX - medusa.x) * 0.04 * dt;
-      medusa.vz += (medusa.targetZ - medusa.z) * 0.04 * dt;
-      medusa.vy += (preferredDepth - medusa.y) * 0.12 * dt;
-
-      // Water drag on vertical ascent
-      medusa.vy *= (1.0 - 0.22 * dt);
-
-      medusa.y += medusa.vy * dt;
-      medusa.x += medusa.vx * dt;
-      medusa.z += medusa.vz * dt;
+      // Smooth raised-cosine neuromuscular activation envelope: 0 -> peak -> release
+      const envelope = Math.sin(progress * Math.PI * 0.65);
+      bellTarget = envelope * (0.95 * pulseIntensity);
+      medusa.strokePhase = progress * 0.35;
 
       if (medusa.stateTimer <= 0) {
         medusa.state = 'relaxing';
         if (medusa.escapePulsesRemaining && medusa.escapePulsesRemaining > 0) {
           medusa.escapePulsesRemaining--;
-          medusa.stateTimer = 0.42; // Fast recovery between escape pulses
+          medusa.stateTimer = 0.46; // Rapid escape cadence
         } else {
-          medusa.stateTimer = 1.1 + Math.random() * 0.8;
+          medusa.stateTimer = 1.25 + Math.random() * 0.95;
           medusa.pulseIntensity = 1.0;
         }
+        // Pick next gentle drift waypoint smoothly (zero velocity jump!)
+        medusa.targetX = Math.max(-10.5, Math.min(10.5, medusa.x + (Math.random() - 0.5) * 4.2));
+        medusa.targetZ = Math.max(-3.6, Math.min(3.6, medusa.z + (Math.random() - 0.5) * 3.4));
       }
     } else {
-      // Diastole: Elastic Mesoglea Recoil, Flaring, and Negative Buoyancy Glide
-      const totalRelax = 1.4;
-      const progress = Math.max(0, Math.min(1.0, 1.0 - medusa.stateTimer / totalRelax));
-      medusa.strokePhase = 0.45 + progress * 0.55;
-
-      if (progress < 0.45) {
-        // Early Diastole: Elastic recoil springs bell open into flared saucer
-        const flareProg = progress / 0.45;
-        medusa.constriction = Math.cos(flareProg * Math.PI * 0.5) - Math.sin(flareProg * Math.PI) * 0.35;
-      } else {
-        // Late Diastole: Damped harmonic settling to neutral bell
-        const settleProg = (progress - 0.45) / 0.55;
-        medusa.constriction = -0.15 * Math.cos(settleProg * Math.PI) * Math.exp(-settleProg * 2.5);
-      }
-
-      // Negative buoyancy: gentle sinking glide
-      medusa.vy -= 0.50 * dt;
-      medusa.vx *= 0.96;
-      medusa.vz *= 0.96;
-
-      medusa.y += medusa.vy * dt;
-      medusa.x += medusa.vx * dt;
-      medusa.z += medusa.vz * dt;
+      const relaxDuration = isEscaping ? 0.46 : 1.75;
+      const progress = Math.max(0, Math.min(1.0, 1.0 - medusa.stateTimer / relaxDuration));
+      bellTarget = 0;
+      medusa.strokePhase = 0.35 + progress * 0.65;
 
       if (medusa.stateTimer <= 0) {
         medusa.state = 'contracting';
-        const isEscaping = (medusa.escapePulsesRemaining && medusa.escapePulsesRemaining > 0);
-        medusa.stateTimer = isEscaping ? 0.26 : 0.38;
-        if (!isEscaping) {
+        const nextEscaping = (medusa.escapePulsesRemaining ?? 0) > 0;
+        medusa.stateTimer = nextEscaping ? 0.28 : 0.42;
+        if (!nextEscaping) {
           medusa.pulseIntensity = 1.0;
         }
+        aquariumAudio.playMedusaPulse();
+      }
+    }
+    medusa.bellTarget = bellTarget;
 
-        // Direct next pulse with gentle drift
-        medusa.targetX = Math.max(-11, Math.min(11, medusa.x + (Math.random() - 0.5) * 3));
-        medusa.targetZ = Math.max(-4, Math.min(4, medusa.z + (Math.random() - 0.5) * 3));
-        medusa.vx = (Math.random() - 0.5) * 0.35;
-        medusa.vz = (Math.random() - 0.5) * 0.35;
+    // 5. 2nd-Order Viscoelastic Bell Spring-Damper + Mesoglea Rim Strain ODE (2 substeps for unconditional stability)
+    const subSteps = 2;
+    const subDt = dt / subSteps;
+    let totalThrustImpulse = 0;
+    let totalRefillBoost = 0;
 
+    // Stiffer neuromuscular contraction during systole; springy mesoglea elastic recoil during diastole
+    const kSpring = medusa.state === 'contracting' ? (isEscaping ? 125.0 : 88.0) : 44.0;
+    const cDamp = medusa.state === 'contracting' ? 12.0 : 5.4; // Underdamped diastole gives natural elastic flare overshoot!
+    const kStrain = 115.0;
+    const cStrainDamp = 4.8;
+
+    for (let s = 0; s < subSteps; s++) {
+      const prevCVel = cVel;
+      // Nonlinear stiffening at extreme compression/flare
+      const elasticRestoring = kSpring * (bellTarget - c) - 18.0 * c * c * c;
+      const accC = elasticRestoring - cDamp * cVel;
+      cVel += accC * subDt;
+      c += cVel * subDt;
+      c = Math.max(-0.52, Math.min(1.85, c));
+
+      // Secondary gelatinous rim flutter excited by constriction snap & recoil jerk
+      const cJerk = (cVel - prevCVel) / Math.max(1e-4, subDt);
+      const accStrain = -kStrain * strain - cStrainDamp * strainVel - cJerk * 0.022;
+      strainVel += accStrain * subDt;
+      strain += strainVel * subDt;
+      strain = Math.max(-0.5, Math.min(0.5, strain));
+
+      // Hydrodynamic jet propulsion: expelled water momentum proportional to positive radial squeeze rate
+      if (cVel > 0.02) {
+        const squeezeEff = cVel * (0.45 + 0.55 * Math.max(0, c));
+        totalThrustImpulse += squeezeEff * 1.15 * subDt;
+      } else if (cVel < -0.05 && c > -0.18) {
+        // Stopping-vortex energy recovery during early elastic bell expansion (passive coast boost)
+        totalRefillBoost += (-cVel) * 0.24 * subDt;
+      }
+    }
+
+    // Apply jet thrust + stopping-vortex boost along true 3D tilted bell axis (hx, hy, hz)
+    const axialPush = totalThrustImpulse + totalRefillBoost;
+    medusa.vx += hx * axialPush;
+    medusa.vy += hy * axialPush;
+    medusa.vz += hz * axialPush;
+
+    // Smooth vortex wake energy accumulator (drives tentacle downwash & toroidal curl)
+    const activeSqueeze = Math.max(0, cVel);
+    wake = wake * Math.exp(-dt * 2.1) + activeSqueeze * dt * 0.95;
+    wake = Math.min(2.6, wake);
+
+    // 6. Mild Negative Buoyancy + Ambient Water Eddies + Painted Fluid Vortices + Hydrodynamic Drag
+    medusa.vy -= 0.24 * dt;
+
+    // Gentle ambient water column circulation
+    const flowPhase = medusa.secondaryCycle * 0.35;
+    medusa.vx += Math.sin(flowPhase + medusa.y * 0.3) * 0.045 * dt;
+    medusa.vz += Math.cos(flowPhase * 0.8 + medusa.x * 0.2) * 0.045 * dt;
+
+    // Couple nearby fluid vortices & stir disturbances from BoidSimulation4D
+    if (this.boidSim) {
+      const vortices = this.boidSim.fluidVortices;
+      for (let vp = 0; vp < vortices.length; vp++) {
+        const vor = vortices[vp];
+        if (vor.age >= vor.maxAge) continue;
+        const vdx = medusa.x - vor.x;
+        const vdy = medusa.y - vor.y;
+        const vdz = medusa.z - vor.z;
+        const d2 = vdx * vdx + vdy * vdy + vdz * vdz;
+        const r2 = vor.radius * vor.radius;
+        if (d2 < r2 && d2 > 0.04) {
+          const decay = 1.0 - vor.age / vor.maxAge;
+          const falloff = (1.0 - d2 / r2) * decay * vor.strength * 0.95;
+          medusa.vx += (vor.vx - vdy * 0.45) * falloff * dt;
+          medusa.vy += (vor.vy + vdx * 0.45) * falloff * dt;
+          medusa.vz += vor.vz * falloff * dt;
+          // Vortex shear gently perturbs heading & rim flutter
+          hx += (vor.vx - vdy * 0.25) * falloff * 0.18 * dt;
+          hz += vor.vz * falloff * 0.18 * dt;
+          strainVel += falloff * 0.35 * dt;
+        }
+      }
+      if (this.boidSim.disturbance) {
+        const distObj = this.boidSim.disturbance;
+        const ddx = medusa.x - distObj.x;
+        const ddy = medusa.y - distObj.y;
+        const ddz = medusa.z - distObj.z;
+        const d2 = ddx * ddx + ddy * ddy + ddz * ddz;
+        if (d2 < 16.0 && d2 > 0.02) {
+          const d = Math.sqrt(d2);
+          const f = (1.0 - d / 4.0) * distObj.strength * 2.2 * dt;
+          medusa.vx += (ddx / d) * f;
+          medusa.vy += (ddy / d) * f;
+          medusa.vz += (ddz / d) * f;
+        }
+      }
+    }
+
+    // Soft cushion near upper water surface & seabed before hard bounds
+    if (medusa.y > 4.6) {
+      medusa.vy -= (medusa.y - 4.6) * 1.4 * dt;
+    }
+    if (medusa.y < sandFloor + 0.35) {
+      medusa.vy += (sandFloor + 0.35 - medusa.y) * 2.2 * dt;
+      if (medusa.state !== 'contracting' && medusa.y < sandFloor + 0.1) {
+        medusa.state = 'contracting';
+        medusa.stateTimer = 0.42;
         aquariumAudio.playMedusaPulse();
       }
     }
 
-    // Dynamic hydrodynamic tilt: bell leans into direction of travel with fluid damping
-    const targetPitch = Math.max(-0.35, Math.min(0.35, medusa.vz * 0.45));
-    const targetRoll = Math.max(-0.35, Math.min(0.35, -medusa.vx * 0.45));
-    medusa.pitch += (targetPitch - medusa.pitch) * 0.08;
-    medusa.roll += (targetRoll - medusa.roll) * 0.08;
+    // Frame-rate independent added-mass & quadratic hydrodynamic drag
+    const speed = Math.sqrt(medusa.vx * medusa.vx + medusa.vy * medusa.vy + medusa.vz * medusa.vz);
+    // Lateral profile drag is higher than axial streamlined glide drag
+    const dragCoeff = 0.62 + 0.85 * speed + Math.max(0, -c) * 0.35;
+    const dragFactor = Math.exp(-dt * dragCoeff);
+    medusa.vx *= dragFactor;
+    medusa.vy *= dragFactor;
+    medusa.vz *= dragFactor;
 
-    // Tank vertical bounds
+    medusa.x += medusa.vx * dt;
+    medusa.y += medusa.vy * dt;
+    medusa.z += medusa.vz * dt;
+
+    // Outer safety boundary clamp (only engaged under extreme external push)
     if (medusa.y > 5.2) {
       medusa.y = 5.2;
-      medusa.vy = -0.15;
+      medusa.vy = Math.min(0, medusa.vy);
     }
-    const sandFloor = getSandBedHeight(medusa.x, medusa.z) + 1.2;
     if (medusa.y < sandFloor) {
       medusa.y = sandFloor;
-      if (medusa.state !== 'contracting') {
-        medusa.state = 'contracting';
-        medusa.stateTimer = 0.38;
-        medusa.vy = 1.0;
-        aquariumAudio.playMedusaPulse();
-      } else {
-        medusa.vy = Math.max(medusa.vy, 0.8);
-      }
+      medusa.vy = Math.max(0, medusa.vy);
     }
+    if (medusa.x > 12) { medusa.x = 12; medusa.vx = Math.min(0, medusa.vx); }
+    if (medusa.x < -12) { medusa.x = -12; medusa.vx = Math.max(0, medusa.vx); }
+    if (medusa.z > 4.5) { medusa.z = 4.5; medusa.vz = Math.min(0, medusa.vz); }
+    if (medusa.z < -4.5) { medusa.z = -4.5; medusa.vz = Math.max(0, medusa.vz); }
 
-    medusa.x = Math.max(-12, Math.min(12, medusa.x));
-    medusa.z = Math.max(-4.5, Math.min(4.5, medusa.z));
+    // 7. Smooth Hydrodynamic Bell Orientation Aligned to World (hx, hy, hz) in 'YXZ' Euler Frame
+    medusa.rotationY += dt * 0.14;
+    const cy = Math.cos(medusa.rotationY);
+    const sy = Math.sin(medusa.rotationY);
+    const localHx = hx * cy - hz * sy;
+    const localHz = hx * sy + hz * cy;
+    const targetRoll = Math.max(-0.85, Math.min(0.85, -Math.asin(Math.max(-0.98, Math.min(0.98, localHx)))));
+    const targetPitch = Math.max(-0.85, Math.min(0.85, Math.atan2(localHz, Math.max(0.1, hy))));
+    const rotAlpha = 1.0 - Math.exp(-dt * 6.5);
+    medusa.pitch += (targetPitch - medusa.pitch) * rotAlpha;
+    medusa.roll += (targetRoll - medusa.roll) * rotAlpha;
+
+    // Persist updated soft-body state
+    medusa.constriction = c;
+    medusa.constrictionVel = cVel;
+    medusa.bellStrain = strain;
+    medusa.bellStrainVel = strainVel;
+    medusa.jetWakeStrength = wake;
+    medusa.swimHeadingX = hx;
+    medusa.swimHeadingY = hy;
+    medusa.swimHeadingZ = hz;
   }
 
   // ==================== INTERACTIONS & EVENTS ====================
@@ -869,15 +1057,24 @@ export class MicroFaunaSimulation {
           const dist = Math.max(0.3, Math.sqrt(distSq));
           this.triggerShrimpEscape(e, dx / dist, dz / dist);
         } else if (e.category === 'medusa') {
-          // Escape burst: rapid power strokes jetting away
+          // Smooth escape steering & rapid contraction burst
           e.state = 'contracting';
-          e.stateTimer = 0.26;
-          e.pulseIntensity = 1.7;
+          e.stateTimer = 0.28;
+          e.pulseIntensity = 1.65;
           e.escapePulsesRemaining = 3;
           const dist = Math.max(0.3, Math.sqrt(distSq));
-          e.vx = (dx / dist) * 1.5;
-          e.vz = (dz / dist) * 1.5;
-          e.vy = Math.max(e.vy, 1.4);
+          const rx = dx / dist;
+          const ry = Math.max(0.35, dy / dist + 0.45);
+          const rz = dz / dist;
+          const rLen = Math.sqrt(rx * rx + ry * ry + rz * rz) || 1;
+          e.swimHeadingX = rx / rLen;
+          e.swimHeadingY = ry / rLen;
+          e.swimHeadingZ = rz / rLen;
+          e.targetX = Math.max(-10.5, Math.min(10.5, e.x + rx * 4.5));
+          e.targetZ = Math.max(-3.6, Math.min(3.6, e.z + rz * 4.5));
+          e.vx += (rx / rLen) * 0.85;
+          e.vy += (ry / rLen) * 0.85;
+          e.vz += (rz / rLen) * 0.85;
           aquariumAudio.playMedusaPulse();
           this.onSpawnBubble?.(e.x, e.y - 0.2, e.z, 2);
         }

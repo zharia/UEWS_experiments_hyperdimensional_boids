@@ -44,7 +44,8 @@ export type StructureFeatureKind =
   | 'reef'
   | 'reef_wall'
   | 'reef_mound'
-  | 'reef_ridge';
+  | 'reef_ridge'
+  | 'monument';
 
 export type SubstrateFeatureKind =
   | 'sand'
@@ -250,6 +251,7 @@ export const VALID_KINDS_BY_DOMAIN: Record<FeatureDomain, ReadonlySet<FeatureKin
     'reef_wall',
     'reef_mound',
     'reef_ridge',
+    'monument',
   ]),
   habitat: new Set<FeatureKind>([
     'shelter_zone',
@@ -297,7 +299,16 @@ export const VALID_KINDS_BY_DOMAIN: Record<FeatureDomain, ReadonlySet<FeatureKin
  */
 export function mapToLegacyCategory(domain: FeatureDomain, kind: FeatureKind): LandscapeFeatureCategory {
   if (domain === 'structure') {
-    if (kind === 'reef' || kind === 'reef_mound' || kind === 'reef_wall' || kind === 'reef_ridge' || kind === 'arch' || kind === 'overhang' || kind === 'cavern') {
+    if (
+      kind === 'reef' ||
+      kind === 'reef_mound' ||
+      kind === 'reef_wall' ||
+      kind === 'reef_ridge' ||
+      kind === 'arch' ||
+      kind === 'overhang' ||
+      kind === 'cavern' ||
+      kind === 'monument'
+    ) {
       return 'reef_structure';
     }
     return 'rock';

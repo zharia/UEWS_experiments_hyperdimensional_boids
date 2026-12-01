@@ -37,11 +37,31 @@ export class LandscapeProjection {
   private meshWidth: number = 28.36;
   private meshMinZ: number = -6.18;
   private meshDepth: number = 12.36;
+  private cachedBasePositions: Float32Array | null = null;
+  private cachedBaseHeights: Float32Array | null = null;
+  private lastProjectedGeo: THREE.BufferGeometry | null = null;
   private lastProjectionTime: number = 0;
   private lastProjectedW: number = -999999;
-  public minWDeltaThreshold: number = 0.035;
+  public minWDeltaThreshold: number = 0.06;
+  public keyframeStepW: number = 0.12;
   public volumetricField?: VolumetricEcologyField;
   private erosionFrameCounter: number = 0;
+
+  // Smooth keyframe interpolation buffers (zero per-frame allocations)
+  private kfWA: number = 0;
+  private kfWB: number = 0;
+  private kfValidA: boolean = false;
+  private kfValidB: boolean = false;
+  private kfPosA: Float32Array | null = null;
+  private kfPosB: Float32Array | null = null;
+  private kfHeightsA: Float32Array | null = null;
+  private kfHeightsB: Float32Array | null = null;
+  private kfNormalsA: Float32Array | null = null;
+  private kfNormalsB: Float32Array | null = null;
+  private smoothedErosion: Float32Array | null = null;
+  private erosionInitialized: boolean = false;
+  private readonly tmpFloraTarget = new THREE.Vector3();
+  private readonly tmpSpongePos = { x: 0, y: 0, z: 0 };
 
   // Active projection instance for global queries (e.g. getSandBedHeight)
   private static activeInstance: LandscapeProjection | null = null;
@@ -54,47 +74,129 @@ export class LandscapeProjection {
 
   public attachVolumetricField(field: VolumetricEcologyField): void {
     this.volumetricField = field;
+    this.erosionInitialized = false;
   }
 
   public static getActive(): LandscapeProjection | null {
     return LandscapeProjection.activeInstance;
   }
 
+  private evaluateMeshKeyframe(
+    targetW: number,
+    basePosY: number,
+    vertexCount: number,
+    geo: THREE.BufferGeometry,
+    posAttr: THREE.BufferAttribute,
+    normalAttr: THREE.BufferAttribute,
+    outPos: Float32Array,
+    outHeights: Float32Array,
+    outNormals: Float32Array
+  ): void {
+    this.evolutionSystem.projectMeshVertices(
+      this.baseVertexPositions!,
+      vertexCount,
+      targetW,
+      basePosY,
+      posAttr,
+      outHeights
+    );
+
+    // Clamp tank bed mesh edges cleanly inside glass interior before computing normals
+    // so edges never pop outside the walls and shading normals match the clamped rim.
+    if (this.meshWidth > 20.0 && this.meshWidth < 29.0) {
+      const maxHalfX = 14.18;
+      const maxHalfZ = 6.18;
+      const arr = posAttr.array as Float32Array;
+      for (let i = 0; i < vertexCount; i++) {
+        const i3 = i * 3;
+        const lx = arr[i3];
+        const ly = arr[i3 + 1];
+        if (lx < -maxHalfX) arr[i3] = -maxHalfX;
+        else if (lx > maxHalfX) arr[i3] = maxHalfX;
+        if (ly < -maxHalfZ) arr[i3 + 1] = -maxHalfZ;
+        else if (ly > maxHalfZ) arr[i3 + 1] = maxHalfZ;
+      }
+    }
+
+    geo.computeVertexNormals();
+    outPos.set(posAttr.array as Float32Array);
+    outNormals.set(normalAttr.array as Float32Array);
+  }
+
+  private swapKeyframes(): void {
+    const tmpW = this.kfWA;
+    this.kfWA = this.kfWB;
+    this.kfWB = tmpW;
+
+    const tmpPos = this.kfPosA;
+    this.kfPosA = this.kfPosB;
+    this.kfPosB = tmpPos;
+
+    const tmpH = this.kfHeightsA;
+    this.kfHeightsA = this.kfHeightsB;
+    this.kfHeightsB = tmpH;
+
+    const tmpN = this.kfNormalsA;
+    this.kfNormalsA = this.kfNormalsB;
+    this.kfNormalsB = tmpN;
+  }
+
   /**
    * Projects the authoritative 4D landscape state onto the Three.js sandMesh geometry.
    * Unified Spatial Transformation (GAP-003, Sections 7 & 8):
-   * Applies horizontal flow deformation (dx, dz) and vertical elevation displacement (dy)
-   * to vertex positions, ensuring terrain and features evaluated at logical (x, z, w)
-   * share the identical spatial deformation Phi_w(x, z).
+   * Uses smooth zero-allocation keyframe interpolation across adjacent w slices so vertices
+   * and surface normals evolve seamlessly at 60 FPS with zero discrete snapping or edge popping.
    */
   public projectOntoMesh(mesh: THREE.Mesh, force: boolean = false): void {
     if (!mesh) return;
     const geo = mesh.geometry as THREE.BufferGeometry;
     if (!geo || !geo.attributes.position) return;
 
-    const currentW = this.evolutionSystem.time4D;
-    const wShifted =
-      this.lastProjectedW === -999999 ||
-      Math.abs(currentW - this.lastProjectedW) >= this.minWDeltaThreshold;
-    this.erosionFrameCounter++;
-    const erosionRefresh = Boolean(this.volumetricField) && this.erosionFrameCounter % 4 === 0;
-
-    // Skip redundant re-projection if 4D time shift and erosion refresh are below threshold
-    if (!force && !wShifted && !erosionRefresh) {
-      return;
-    }
-
-    const posAttr = geo.attributes.position;
+    const posAttr = geo.attributes.position as THREE.BufferAttribute;
     const vertexCount = posAttr.count;
+    if (!geo.attributes.normal) {
+      geo.computeVertexNormals();
+    }
+    const normalAttr = geo.attributes.normal as THREE.BufferAttribute;
+
+    const currentW = this.evolutionSystem.time4D;
+    const geoChanged = this.lastProjectedGeo !== geo;
 
     if (this.cachedHeightGrid.length !== vertexCount) {
       this.cachedHeightGrid = new Float32Array(vertexCount);
     }
 
+    const needBufferResize =
+      !this.kfPosA ||
+      this.kfPosA.length !== vertexCount * 3 ||
+      !this.kfNormalsA ||
+      this.kfNormalsA.length !== vertexCount * 3 ||
+      !this.kfHeightsA ||
+      this.kfHeightsA.length !== vertexCount;
+
+    if (needBufferResize) {
+      this.kfPosA = new Float32Array(vertexCount * 3);
+      this.kfPosB = new Float32Array(vertexCount * 3);
+      this.kfHeightsA = new Float32Array(vertexCount);
+      this.kfHeightsB = new Float32Array(vertexCount);
+      this.kfNormalsA = new Float32Array(vertexCount * 3);
+      this.kfNormalsB = new Float32Array(vertexCount * 3);
+      this.cachedBasePositions = new Float32Array(vertexCount * 3);
+      this.cachedBaseHeights = new Float32Array(vertexCount);
+      this.smoothedErosion = new Float32Array(vertexCount);
+      this.kfValidA = false;
+      this.kfValidB = false;
+      this.erosionInitialized = false;
+    }
+
     // Preserve baseline undeformed logical vertex coordinates and grid bounds
-    if (!this.baseVertexPositions || this.baseVertexPositions.length !== vertexCount * 3) {
-      this.baseVertexPositions = new Float32Array(posAttr.array);
-      const params = (geo as unknown as { parameters?: { width?: number; height?: number; widthSegments?: number; heightSegments?: number } }).parameters;
+    if (geoChanged || !this.baseVertexPositions || this.baseVertexPositions.length !== vertexCount * 3) {
+      this.baseVertexPositions = new Float32Array(posAttr.array as Float32Array);
+      const params = (
+        geo as unknown as {
+          parameters?: { width?: number; height?: number; widthSegments?: number; heightSegments?: number };
+        }
+      ).parameters;
       if (params && params.width && params.height && params.widthSegments && params.heightSegments) {
         this.meshWidth = params.width;
         this.meshDepth = params.height;
@@ -104,38 +206,192 @@ export class LandscapeProjection {
         this.meshGridRows = params.heightSegments;
         this.totalVertices = (params.widthSegments + 1) * (params.heightSegments + 1);
       }
+      this.lastProjectedGeo = geo;
+      this.kfValidA = false;
+      this.kfValidB = false;
+      this.erosionInitialized = false;
     }
 
     const basePosY = mesh.position.y; // Typically -6.8
+    const stepW = Math.max(0.01, this.keyframeStepW);
 
-    // High-throughput zero-allocation batch projection (GAP-003, Sections 7 & 8)
-    this.evolutionSystem.projectMeshVertices(
-      this.baseVertexPositions,
-      vertexCount,
-      currentW,
-      basePosY,
-      posAttr,
-      this.cachedHeightGrid
-    );
+    if (force || !this.kfValidA) {
+      this.evaluateMeshKeyframe(
+        currentW,
+        basePosY,
+        vertexCount,
+        geo,
+        posAttr,
+        normalAttr,
+        this.kfPosA!,
+        this.kfHeightsA!,
+        this.kfNormalsA!
+      );
+      this.kfWA = currentW;
+      this.kfValidA = true;
+      this.kfValidB = false;
+    } else {
+      // Handle 100-Tau periodic wrap seamlessly so keyframes never snap across 100 <-> 0
+      let dwFromA = currentW - this.kfWA;
+      if (dwFromA < -90.0) {
+        this.kfWA -= 100.0;
+        if (this.kfValidB) this.kfWB -= 100.0;
+        dwFromA = currentW - this.kfWA;
+      } else if (dwFromA > 90.0) {
+        this.kfWA += 100.0;
+        if (this.kfValidB) this.kfWB += 100.0;
+        dwFromA = currentW - this.kfWA;
+      }
 
-    // Layer live Shields hydraulic sand scour / deposition displacement from VolumetricEcologyField
-    if (this.volumetricField) {
-      for (let i = 0; i < vertexCount; i++) {
-        const vx = posAttr.getX(i);
-        const vz = -posAttr.getY(i);
-        const erosionDy = this.volumetricField.getErosionDisplacementAt(vx, vz);
-        const adjustedElev = this.cachedHeightGrid[i] + erosionDy;
-        this.cachedHeightGrid[i] = adjustedElev;
-        posAttr.setZ(i, adjustedElev - basePosY);
+      if (Math.abs(currentW - this.lastProjectedW) < 1e-7 && !this.volumetricField) {
+        return;
+      }
+
+      if (!this.kfValidB) {
+        if (Math.abs(dwFromA) <= stepW * 1.5 && Math.abs(dwFromA) > 1e-7) {
+          const dir = dwFromA >= 0 ? 1 : -1;
+          this.kfWB = this.kfWA + dir * stepW;
+          this.evaluateMeshKeyframe(
+            this.kfWB,
+            basePosY,
+            vertexCount,
+            geo,
+            posAttr,
+            normalAttr,
+            this.kfPosB!,
+            this.kfHeightsB!,
+            this.kfNormalsB!
+          );
+          this.kfValidB = true;
+          if (dir < 0) {
+            this.swapKeyframes();
+          }
+        } else if (Math.abs(dwFromA) > stepW * 1.5) {
+          this.evaluateMeshKeyframe(
+            currentW,
+            basePosY,
+            vertexCount,
+            geo,
+            posAttr,
+            normalAttr,
+            this.kfPosA!,
+            this.kfHeightsA!,
+            this.kfNormalsA!
+          );
+          this.kfWA = currentW;
+          this.kfValidB = false;
+        }
+      } else {
+        // kfValidA && kfValidB with kfWA < kfWB
+        if (currentW > this.kfWB && currentW <= this.kfWB + stepW * 1.5) {
+          this.swapKeyframes();
+          this.kfWB = this.kfWA + stepW;
+          this.evaluateMeshKeyframe(
+            this.kfWB,
+            basePosY,
+            vertexCount,
+            geo,
+            posAttr,
+            normalAttr,
+            this.kfPosB!,
+            this.kfHeightsB!,
+            this.kfNormalsB!
+          );
+        } else if (currentW < this.kfWA && currentW >= this.kfWA - stepW * 1.5) {
+          this.swapKeyframes();
+          this.kfWA = this.kfWB - stepW;
+          this.evaluateMeshKeyframe(
+            this.kfWA,
+            basePosY,
+            vertexCount,
+            geo,
+            posAttr,
+            normalAttr,
+            this.kfPosA!,
+            this.kfHeightsA!,
+            this.kfNormalsA!
+          );
+        } else if (currentW < this.kfWA || currentW > this.kfWB) {
+          this.evaluateMeshKeyframe(
+            currentW,
+            basePosY,
+            vertexCount,
+            geo,
+            posAttr,
+            normalAttr,
+            this.kfPosA!,
+            this.kfHeightsA!,
+            this.kfNormalsA!
+          );
+          this.kfWA = currentW;
+          this.kfValidB = false;
+        }
       }
     }
 
+    const span = this.kfValidB ? this.kfWB - this.kfWA : 0;
+    const alpha = this.kfValidB && span > 1e-7 ? Math.max(0, Math.min(1, (currentW - this.kfWA) / span)) : 0;
+
+    const pArr = posAttr.array as Float32Array;
+    const nArr = normalAttr.array as Float32Array;
+
+    if (alpha <= 1e-6) {
+      pArr.set(this.kfPosA!);
+      nArr.set(this.kfNormalsA!);
+      this.cachedHeightGrid.set(this.kfHeightsA!);
+    } else if (alpha >= 1.0 - 1e-6) {
+      pArr.set(this.kfPosB!);
+      nArr.set(this.kfNormalsB!);
+      this.cachedHeightGrid.set(this.kfHeightsB!);
+    } else {
+      const oneMinusA = 1.0 - alpha;
+      const pA = this.kfPosA!;
+      const pB = this.kfPosB!;
+      const nA = this.kfNormalsA!;
+      const nB = this.kfNormalsB!;
+      const hA = this.kfHeightsA!;
+      const hB = this.kfHeightsB!;
+      const hOut = this.cachedHeightGrid;
+
+      for (let i = 0; i < vertexCount; i++) {
+        const i3 = i * 3;
+        pArr[i3] = pA[i3] * oneMinusA + pB[i3] * alpha;
+        pArr[i3 + 1] = pA[i3 + 1] * oneMinusA + pB[i3 + 1] * alpha;
+        pArr[i3 + 2] = pA[i3 + 2] * oneMinusA + pB[i3 + 2] * alpha;
+
+        nArr[i3] = nA[i3] * oneMinusA + nB[i3] * alpha;
+        nArr[i3 + 1] = nA[i3 + 1] * oneMinusA + nB[i3 + 1] * alpha;
+        nArr[i3 + 2] = nA[i3 + 2] * oneMinusA + nB[i3 + 2] * alpha;
+
+        hOut[i] = hA[i] * oneMinusA + hB[i] * alpha;
+      }
+    }
+
+    // Layer live Shields hydraulic sand scour / deposition smoothly every frame (no 8-frame snap)
+    if (this.volumetricField) {
+      const smoothed = this.smoothedErosion!;
+      const blend = !this.erosionInitialized || force ? 1.0 : 0.2;
+      for (let i = 0; i < vertexCount; i++) {
+        const i3 = i * 3;
+        const vx = pArr[i3];
+        const vz = -pArr[i3 + 1];
+        const targetErosion = this.volumetricField.getErosionDisplacementAt(vx, vz);
+        const er = blend >= 1.0 ? targetErosion : smoothed[i] + (targetErosion - smoothed[i]) * blend;
+        smoothed[i] = er;
+        const adjustedElev = this.cachedHeightGrid[i] + er;
+        this.cachedHeightGrid[i] = adjustedElev;
+        pArr[i3 + 2] = adjustedElev - basePosY;
+      }
+      this.erosionInitialized = true;
+    }
+
+    this.erosionFrameCounter++;
+    this.lastProjectedW = currentW;
     posAttr.needsUpdate = true;
-    geo.computeVertexNormals();
+    normalAttr.needsUpdate = true;
 
     // Record displacement metrics for diagnostics
     this.evolutionSystem.recordDisplacement(this.cachedHeightGrid);
-    this.lastProjectedW = currentW;
     this.lastProjectionTime = performance.now();
   }
 
@@ -191,8 +447,18 @@ export class LandscapeProjection {
    * Projects authoritative 4D rock feature states onto renderer rock meshes (Section 13).
    * Drives position, scale, rotation, and visibility from M^4.
    */
+  private static lerpAngle(current: number, target: number, t: number): number {
+    const diff = Math.atan2(Math.sin(target - current), Math.cos(target - current));
+    return current + diff * t;
+  }
+
+  /**
+   * Projects authoritative 4D rock feature states onto renderer rock meshes (Section 13).
+   * Drives position, scale, rotation, and visibility from M^4.
+   */
   public projectRocks(
-    rockMap: Map<string, THREE.Mesh> | Record<string, THREE.Mesh>
+    rockMap: Map<string, THREE.Mesh> | Record<string, THREE.Mesh>,
+    dampAlpha: number = 1.0
   ): void {
     if (!rockMap) return;
 
@@ -206,24 +472,37 @@ export class LandscapeProjection {
         this.evolutionSystem.getFeatureState(id);
       if (!state) continue;
 
+      const wasVisible = mesh.visible;
       mesh.visible = state.visible;
 
       if (state.visible) {
-        mesh.position.set(
-          state.projectedPosition.x,
-          state.projectedPosition.y,
-          state.projectedPosition.z
-        );
-        mesh.scale.set(
-          state.projectedScale.x,
-          state.projectedScale.y,
-          state.projectedScale.z
-        );
-        mesh.rotation.set(
-          state.projectedRotation.x,
-          state.projectedRotation.y,
-          state.projectedRotation.z
-        );
+        if (!wasVisible || dampAlpha >= 0.999) {
+          mesh.position.set(
+            state.projectedPosition.x,
+            state.projectedPosition.y,
+            state.projectedPosition.z
+          );
+          mesh.scale.set(
+            state.projectedScale.x,
+            state.projectedScale.y,
+            state.projectedScale.z
+          );
+          mesh.rotation.set(
+            state.projectedRotation.x,
+            state.projectedRotation.y,
+            state.projectedRotation.z
+          );
+        } else {
+          mesh.position.x += (state.projectedPosition.x - mesh.position.x) * dampAlpha;
+          mesh.position.y += (state.projectedPosition.y - mesh.position.y) * dampAlpha;
+          mesh.position.z += (state.projectedPosition.z - mesh.position.z) * dampAlpha;
+          mesh.scale.x += (state.projectedScale.x - mesh.scale.x) * dampAlpha;
+          mesh.scale.y += (state.projectedScale.y - mesh.scale.y) * dampAlpha;
+          mesh.scale.z += (state.projectedScale.z - mesh.scale.z) * dampAlpha;
+          mesh.rotation.x = LandscapeProjection.lerpAngle(mesh.rotation.x, state.projectedRotation.x, dampAlpha);
+          mesh.rotation.y = LandscapeProjection.lerpAngle(mesh.rotation.y, state.projectedRotation.y, dampAlpha);
+          mesh.rotation.z = LandscapeProjection.lerpAngle(mesh.rotation.z, state.projectedRotation.z, dampAlpha);
+        }
       }
     }
   }
@@ -232,7 +511,8 @@ export class LandscapeProjection {
    * Projects authoritative 4D reef structure states onto renderer meshes (Section 14).
    */
   public projectReefStructures(
-    reefMap: Map<string, THREE.Mesh> | Record<string, THREE.Mesh>
+    reefMap: Map<string, THREE.Mesh> | Record<string, THREE.Mesh>,
+    dampAlpha: number = 1.0
   ): void {
     if (!reefMap) return;
 
@@ -246,24 +526,37 @@ export class LandscapeProjection {
         this.evolutionSystem.getFeatureState(id);
       if (!state) continue;
 
+      const wasVisible = mesh.visible;
       mesh.visible = state.visible;
 
       if (state.visible) {
-        mesh.position.set(
-          state.projectedPosition.x,
-          state.projectedPosition.y,
-          state.projectedPosition.z
-        );
-        mesh.scale.set(
-          state.projectedScale.x,
-          state.projectedScale.y,
-          state.projectedScale.z
-        );
-        mesh.rotation.set(
-          state.projectedRotation.x,
-          state.projectedRotation.y,
-          state.projectedRotation.z
-        );
+        if (!wasVisible || dampAlpha >= 0.999) {
+          mesh.position.set(
+            state.projectedPosition.x,
+            state.projectedPosition.y,
+            state.projectedPosition.z
+          );
+          mesh.scale.set(
+            state.projectedScale.x,
+            state.projectedScale.y,
+            state.projectedScale.z
+          );
+          mesh.rotation.set(
+            state.projectedRotation.x,
+            state.projectedRotation.y,
+            state.projectedRotation.z
+          );
+        } else {
+          mesh.position.x += (state.projectedPosition.x - mesh.position.x) * dampAlpha;
+          mesh.position.y += (state.projectedPosition.y - mesh.position.y) * dampAlpha;
+          mesh.position.z += (state.projectedPosition.z - mesh.position.z) * dampAlpha;
+          mesh.scale.x += (state.projectedScale.x - mesh.scale.x) * dampAlpha;
+          mesh.scale.y += (state.projectedScale.y - mesh.scale.y) * dampAlpha;
+          mesh.scale.z += (state.projectedScale.z - mesh.scale.z) * dampAlpha;
+          mesh.rotation.x = LandscapeProjection.lerpAngle(mesh.rotation.x, state.projectedRotation.x, dampAlpha);
+          mesh.rotation.y = LandscapeProjection.lerpAngle(mesh.rotation.y, state.projectedRotation.y, dampAlpha);
+          mesh.rotation.z = LandscapeProjection.lerpAngle(mesh.rotation.z, state.projectedRotation.z, dampAlpha);
+        }
       }
     }
   }
@@ -279,7 +572,7 @@ export class LandscapeProjection {
    * Projects ecological flora anchors to keep botanical plants rooted to the evolving seabed (Section 15).
    * Prevents biological organisms from ever hovering or being engulfed by shifting substrate dunes.
    */
-  public projectFloraAnchors(plants: PlantAnchorTarget[]): void {
+  public projectFloraAnchors(plants: PlantAnchorTarget[], dampAlpha: number = 1.0): void {
     if (!plants || !Array.isArray(plants)) return;
 
     for (let i = 0; i < plants.length; i++) {
@@ -302,6 +595,10 @@ export class LandscapeProjection {
           anchorState.position4D.z - p.origin.z
         ) < 0.75;
 
+      let tx: number;
+      let ty: number;
+      let tz: number;
+
       if (matchesAnchorCoords && anchorState) {
         const erosionDy = this.volumetricField
           ? this.volumetricField.getErosionDisplacementAt(
@@ -309,18 +606,11 @@ export class LandscapeProjection {
               anchorState.projectedPosition.z
             )
           : 0;
-        // anchorState.projectedPosition.y has baseEmbedding (0.05) subtracted; add it back so origin.y sits
-        // flush on surface + erosionDy while holdfast roots extend -0.22m into the substrate.
         const embedding = anchorState.embeddingDepth ?? 0.05;
-        p.group.position.set(
-          anchorState.projectedPosition.x - p.origin.x,
-          anchorState.projectedPosition.y + embedding + erosionDy - p.origin.y,
-          anchorState.projectedPosition.z - p.origin.z
-        );
-        // Keep plant stems phototropically upright (world-baked geometries must not rotate around 0,0,0)
-        p.group.rotation.set(0, 0, 0);
+        tx = anchorState.projectedPosition.x - p.origin.x;
+        ty = anchorState.projectedPosition.y + embedding + erosionDy - p.origin.y;
+        tz = anchorState.projectedPosition.z - p.origin.z;
       } else {
-        // Authoritative surface displacement query directly at the plant's root (x, z)
         const surf = this.evolutionSystem.resolveSurfaceDisplacement(p.origin.x, p.origin.z);
         const wx = p.origin.x + surf.flowDelta.x;
         const wz = p.origin.z + surf.flowDelta.z;
@@ -328,13 +618,19 @@ export class LandscapeProjection {
           ? this.volumetricField.getErosionDisplacementAt(wx, wz)
           : 0;
         const targetY = surf.elevation + erosionDy;
-        p.group.position.set(
-          surf.flowDelta.x,
-          targetY - p.origin.y,
-          surf.flowDelta.z
-        );
-        p.group.rotation.set(0, 0, 0);
+        tx = surf.flowDelta.x;
+        ty = targetY - p.origin.y;
+        tz = surf.flowDelta.z;
       }
+
+      if (dampAlpha >= 0.999 || (p.group.position.x === 0 && p.group.position.y === 0 && p.group.position.z === 0)) {
+        p.group.position.set(tx, ty, tz);
+      } else {
+        this.tmpFloraTarget.set(tx, ty, tz);
+        p.group.position.lerp(this.tmpFloraTarget, dampAlpha);
+      }
+      // Keep plant stems phototropically upright (world-baked geometries must not rotate around 0,0,0)
+      p.group.rotation.set(0, 0, 0);
     }
   }
 
@@ -466,14 +762,21 @@ export class LandscapeProjection {
   /**
    * Projects tube sponges so their bases remain firmly embedded in the evolving sand bed.
    */
-  public projectTubeSponges(sponges: TubeSpongeAnchorTarget[]): void {
+  public projectTubeSponges(sponges: TubeSpongeAnchorTarget[], dampAlpha: number = 1.0): void {
     if (!sponges || !Array.isArray(sponges)) return;
-    const tmp = { x: 0, y: 0, z: 0 };
+    const tmp = this.tmpSpongePos;
     for (let i = 0; i < sponges.length; i++) {
       const sp = sponges[i];
       if (!sp || !sp.mesh) continue;
       this.resolveBenthicAnchorPoint(sp.x, sp.z, undefined, tmp);
-      sp.mesh.position.set(tmp.x, tmp.y - 0.16 + sp.height * 0.5, tmp.z);
+      const targetY = tmp.y - 0.16 + sp.height * 0.5;
+      if (dampAlpha >= 0.999 || (sp.mesh.position.x === 0 && sp.mesh.position.y === 0 && sp.mesh.position.z === 0)) {
+        sp.mesh.position.set(tmp.x, targetY, tmp.z);
+      } else {
+        sp.mesh.position.x += (tmp.x - sp.mesh.position.x) * dampAlpha;
+        sp.mesh.position.y += (targetY - sp.mesh.position.y) * dampAlpha;
+        sp.mesh.position.z += (tmp.z - sp.mesh.position.z) * dampAlpha;
+      }
     }
   }
 

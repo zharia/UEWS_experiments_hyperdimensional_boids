@@ -41,6 +41,9 @@ export interface VolumetricStepInput {
   vents?: readonly VolumetricVentSource[];
   vortices?: readonly FluidVortex[];
   chronoLens?: Readonly<ChronoLensState>;
+  weatherShearBoost?: number;
+  weatherBiolumBoost?: number;
+  weatherBloomBoost?: number;
 }
 
 export interface ErosionCrestSample {
@@ -127,10 +130,16 @@ export class VolumetricEcologyField {
   public readonly volumeBytes: Uint8Array;
   public readonly columnBytes: Uint8Array;
 
-  // Cached per-column surface nutrients & slope to avoid allocations
+  // Cached per-column surface nutrients, slope & ambient current to avoid redundant field queries
   private readonly columnNutrientCache: Float32Array;
   private readonly columnSlopeCache: Float32Array;
   private readonly columnBedElevationCache: Float32Array;
+  private readonly cachedStaticCurrX: Float32Array;
+  private readonly cachedStaticCurrY: Float32Array;
+  private readonly cachedStaticCurrZ: Float32Array;
+  private lastCachedFieldW: number = -999999;
+  private lastLandscapeField: Landscape4DField | undefined = undefined;
+  private hasCachedStaticField: boolean = false;
 
   private readonly chronoLensBiomeCache: BiomeSample = createEmptyBiomeSample();
 
@@ -181,6 +190,9 @@ export class VolumetricEcologyField {
     this.columnNutrientCache = new Float32Array(this.totalColumns);
     this.columnSlopeCache = new Float32Array(this.totalColumns);
     this.columnBedElevationCache = new Float32Array(this.totalColumns);
+    this.cachedStaticCurrX = new Float32Array(this.totalColumns);
+    this.cachedStaticCurrY = new Float32Array(this.totalColumns);
+    this.cachedStaticCurrZ = new Float32Array(this.totalColumns);
 
     this.volumeBytes = new Uint8Array(this.totalVoxels * 4);
     this.columnBytes = new Uint8Array(this.totalColumns * 4);
@@ -416,27 +428,52 @@ export class VolumetricEcologyField {
     // -------------------------------------------------------------------------
     // 1. Evaluate 2D Benthic Bed Conditions: Nutrients, Dune Slope, Shear Stress
     // -------------------------------------------------------------------------
+    const needFieldRefresh =
+      !this.hasCachedStaticField ||
+      input.landscapeField !== this.lastLandscapeField ||
+      Math.abs(w - this.lastCachedFieldW) >= 0.04;
+
+    const wPhase = w * ((Math.PI * 2.0) / 100.0);
+
     for (let iz = 0; iz < this.nz; iz++) {
       const wz = this.minZ + (iz + 0.5) * this.dz;
       for (let ix = 0; ix < this.nx; ix++) {
         const wx = this.minX + (ix + 0.5) * this.dx;
         const cIdx = this.columnIndex(ix, iz);
 
-        let bedElev = -6.8;
-        let slopeMag = 0.12;
-        if (input.landscapeField) {
-          bedElev = input.landscapeField.evaluateHeight(wx, wz, w);
-          const grad = input.landscapeField.evaluateGradient(wx, wz, w);
-          slopeMag = Math.sqrt(grad.dx * grad.dx + grad.dz * grad.dz);
+        let bedElev: number;
+        let slopeMag: number;
+        let currX: number;
+        let currZ: number;
+
+        if (needFieldRefresh) {
+          if (input.landscapeField) {
+            bedElev = input.landscapeField.evaluateHeight(wx, wz, w);
+            const grad = input.landscapeField.evaluateGradient(wx, wz, w);
+            slopeMag = Math.sqrt(grad.dx * grad.dx + grad.dz * grad.dz);
+          } else {
+            bedElev = -6.8 + Math.sin(wx * 0.25 + wPhase) * 0.32 + Math.cos(wz * 0.4) * 0.22;
+            slopeMag = Math.abs(Math.cos(wx * 0.25 + wPhase) * 0.08);
+          }
+
+          const curr = CurrentField.sample(wx, wz, w);
+          currX = curr.vector.x;
+          currZ = curr.vector.z;
+          this.cachedStaticCurrX[cIdx] = currX;
+          this.cachedStaticCurrY[cIdx] = curr.vector.y;
+          this.cachedStaticCurrZ[cIdx] = currZ;
+          this.columnSlopeCache[cIdx] = slopeMag;
+          this.columnBedElevationCache[cIdx] = bedElev;
+          this.columnNutrientCache[cIdx] = NutrientField.sample(wx, wz, w, bedElev);
         } else {
-          const wPhase = w * ((Math.PI * 2.0) / 100.0);
-          bedElev = -6.8 + Math.sin(wx * 0.25 + wPhase) * 0.32 + Math.cos(wz * 0.4) * 0.22;
-          slopeMag = Math.abs(Math.cos(wx * 0.25 + wPhase) * 0.08);
+          bedElev = this.columnBedElevationCache[cIdx];
+          slopeMag = this.columnSlopeCache[cIdx];
+          currX = this.cachedStaticCurrX[cIdx];
+          currZ = this.cachedStaticCurrZ[cIdx];
         }
 
-        const curr = CurrentField.sample(wx, wz, w);
-        const vx = curr.vector.x * 0.55 + gFlowX * 1.4;
-        const vz = curr.vector.z * 0.55 + gFlowZ * 1.4;
+        const vx = currX * 0.55 + gFlowX * 1.4;
+        const vz = currZ * 0.55 + gFlowZ * 1.4;
         const speedSq = vx * vx + vz * vz;
 
         // Shields hydraulic shear stress amplified over exposed sloping dune crests
@@ -446,15 +483,22 @@ export class VolumetricEcologyField {
         const dSchoolBed2 = (wx - schoolX) ** 2 + (wz - schoolZ) ** 2 + (bedElev - schoolY) ** 2;
         const schoolBedStir = dSchoolBed2 < 24.0 ? (1.0 - dSchoolBed2 / 24.0) * schoolAct * 0.45 : 0.0;
 
-        const tau = Math.min(1.5, speedSq * 0.68 * slopeAmplify * crestExpose + biomeTurb * 0.22 + schoolBedStir);
+        const weatherShear = input.weatherShearBoost ?? 0.0;
+        const tau = Math.min(
+          1.5,
+          speedSq * 0.68 * slopeAmplify * crestExpose + biomeTurb * 0.22 + schoolBedStir + weatherShear * 0.55
+        );
 
         this.shearStress[cIdx] = this.shearStress[cIdx] * 0.85 + tau * 0.15;
         this.bedFlowX[cIdx] = vx;
         this.bedFlowZ[cIdx] = vz;
-        this.columnSlopeCache[cIdx] = slopeMag;
-        this.columnBedElevationCache[cIdx] = bedElev;
-        this.columnNutrientCache[cIdx] = NutrientField.sample(wx, wz, w, bedElev);
       }
+    }
+
+    if (needFieldRefresh) {
+      this.lastCachedFieldW = w;
+      this.lastLandscapeField = input.landscapeField;
+      this.hasCachedStaticField = true;
     }
 
     // -------------------------------------------------------------------------
@@ -542,7 +586,9 @@ export class VolumetricEcologyField {
         const cIdx = this.columnIndex(ix, iz);
         const bedShear = this.shearStress[cIdx];
         const baseNutrient = this.columnNutrientCache[cIdx];
-        const curr = CurrentField.sample(wx, wz, w);
+        const cachedCurrX = this.cachedStaticCurrX[cIdx];
+        const cachedCurrY = this.cachedStaticCurrY[cIdx];
+        const cachedCurrZ = this.cachedStaticCurrZ[cIdx];
 
         // Track downward optical attenuation for self-shading (top -> bottom)
         let overheadBloomSum = 0.0;
@@ -561,9 +607,9 @@ export class VolumetricEcologyField {
           }
 
           // Local 3D hydrodynamic velocity
-          let vx = curr.vector.x * 0.55 + gFlowX * 1.6 + Math.sin(wy * 0.4 + elapsedTime * 0.35) * 0.12;
-          let vy = curr.vector.y * 0.4 + gFlowY * 1.2 + Math.cos(wx * 0.3 + wz * 0.3 + elapsedTime * 0.3) * 0.05;
-          let vz = curr.vector.z * 0.55 + gFlowZ * 1.6 + Math.cos(wy * 0.35 - elapsedTime * 0.28) * 0.10;
+          let vx = cachedCurrX * 0.55 + gFlowX * 1.6 + Math.sin(wy * 0.4 + elapsedTime * 0.35) * 0.12;
+          let vy = cachedCurrY * 0.4 + gFlowY * 1.2 + Math.cos(wx * 0.3 + wz * 0.3 + elapsedTime * 0.3) * 0.05;
+          let vz = cachedCurrZ * 0.55 + gFlowZ * 1.6 + Math.cos(wy * 0.35 - elapsedTime * 0.28) * 0.10;
 
           // Airstone rising bubble upwelling plume near (-8.0, -2.5)
           const airDist2 = (wx + 8.0) ** 2 + (wz + 2.5) ** 2;
@@ -645,21 +691,102 @@ export class VolumetricEcologyField {
             }
           }
 
-          // Backtrace coordinates for bloom & biolum (neutrally buoyant)
+          // Backtrace coordinates for bloom & biolum (neutrally buoyant -> identical grid cell & weights)
+          const invSpanX = this.nx / (this.maxX - this.minX);
+          const invSpanY = this.ny / (this.maxY - this.minY);
+          const invSpanZ = this.nz / (this.maxZ - this.minZ);
+          const maxFx = this.nx - 1.001;
+          const maxFy = this.ny - 1.001;
+          const maxFz = this.nz - 1.001;
+          const strideZ = this.ny * this.nx;
+
           const bx = wx - vx * dt;
           const by = wy - vy * dt;
           const bz = wz - vz * dt;
-          let advBloom = this.sampleTrilinear(this.bloom, bx, by, bz);
-          let advBiolum = this.sampleTrilinear(this.biolum, bx, by, bz);
+
+          const fxB = Math.max(0, Math.min(maxFx, (bx - this.minX) * invSpanX - 0.5));
+          const fyB = Math.max(0, Math.min(maxFy, (by - this.minY) * invSpanY - 0.5));
+          const fzB = Math.max(0, Math.min(maxFz, (bz - this.minZ) * invSpanZ - 0.5));
+          const x0 = fxB | 0;
+          const y0 = fyB | 0;
+          const z0 = fzB | 0;
+          const x1 = x0 + 1 < this.nx ? x0 + 1 : x0;
+          const y1 = y0 + 1 < this.ny ? y0 + 1 : y0;
+          const z1 = z0 + 1 < this.nz ? z0 + 1 : z0;
+          const tx = fxB - x0;
+          const ty = fyB - y0;
+          const tz = fzB - z0;
+
+          const row00 = z0 * strideZ + y0 * this.nx;
+          const row10 = z0 * strideZ + y1 * this.nx;
+          const row01 = z1 * strideZ + y0 * this.nx;
+          const row11 = z1 * strideZ + y1 * this.nx;
+          const i000 = row00 + x0;
+          const i100 = row00 + x1;
+          const i010 = row10 + x0;
+          const i110 = row10 + x1;
+          const i001 = row01 + x0;
+          const i101 = row01 + x1;
+          const i011 = row11 + x0;
+          const i111 = row11 + x1;
+
+          const bloomArr = this.bloom;
+          const b00 = bloomArr[i000] + (bloomArr[i100] - bloomArr[i000]) * tx;
+          const b10 = bloomArr[i010] + (bloomArr[i110] - bloomArr[i010]) * tx;
+          const b01 = bloomArr[i001] + (bloomArr[i101] - bloomArr[i001]) * tx;
+          const b11 = bloomArr[i011] + (bloomArr[i111] - bloomArr[i011]) * tx;
+          const bc0 = b00 + (b10 - b00) * ty;
+          const bc1 = b01 + (b11 - b01) * ty;
+          let advBloom = bc0 + (bc1 - bc0) * tz;
+
+          const bioArr = this.biolum;
+          const e00 = bioArr[i000] + (bioArr[i100] - bioArr[i000]) * tx;
+          const e10 = bioArr[i010] + (bioArr[i110] - bioArr[i010]) * tx;
+          const e01 = bioArr[i001] + (bioArr[i101] - bioArr[i001]) * tx;
+          const e11 = bioArr[i011] + (bioArr[i111] - bioArr[i011]) * tx;
+          const ec0 = e00 + (e10 - e00) * ty;
+          const ec1 = e01 + (e11 - e01) * ty;
+          let advBiolum = ec0 + (ec1 - ec0) * tz;
 
           // Backtrace silt with Stokes downward settling velocity (-0.34)
           const siltSettlingVy = vy - 0.34;
-          let advSilt = this.sampleTrilinear(this.silt, wx - vx * dt, wy - siltSettlingVy * dt, wz - vz * dt);
+          const fyS = Math.max(0, Math.min(maxFy, (wy - siltSettlingVy * dt - this.minY) * invSpanY - 0.5));
+          const sy0 = fyS | 0;
+          const sy1 = sy0 + 1 < this.ny ? sy0 + 1 : sy0;
+          const sty = fyS - sy0;
+          const sRow00 = z0 * strideZ + sy0 * this.nx;
+          const sRow10 = z0 * strideZ + sy1 * this.nx;
+          const sRow01 = z1 * strideZ + sy0 * this.nx;
+          const sRow11 = z1 * strideZ + sy1 * this.nx;
+          const siltArr = this.silt;
+          const s00 = siltArr[sRow00 + x0] + (siltArr[sRow00 + x1] - siltArr[sRow00 + x0]) * tx;
+          const s10 = siltArr[sRow10 + x0] + (siltArr[sRow10 + x1] - siltArr[sRow10 + x0]) * tx;
+          const s01 = siltArr[sRow01 + x0] + (siltArr[sRow01 + x1] - siltArr[sRow01 + x0]) * tx;
+          const s11 = siltArr[sRow11 + x0] + (siltArr[sRow11 + x1] - siltArr[sRow11 + x0]) * tx;
+          const sc0 = s00 + (s10 - s00) * sty;
+          const sc1 = s01 + (s11 - s01) * sty;
+          let advSilt = sc0 + (sc1 - sc0) * tz;
 
           // Gentle isotropic neighbor diffusion (stabilizes & spreads soft gradients)
-          const lapBloom = this.sampleLaplacian6(this.bloom, ix, iy, iz) - advBloom;
-          const lapSilt = this.sampleLaplacian6(this.silt, ix, iy, iz) - advSilt;
-          const lapBiolum = this.sampleLaplacian6(this.biolum, ix, iy, iz) - advBiolum;
+          const idxL = ix > 0 ? idx - 1 : idx;
+          const idxR = ix + 1 < this.nx ? idx + 1 : idx;
+          const idxD = iy > 0 ? idx - this.nx : idx;
+          const idxU = iy + 1 < this.ny ? idx + this.nx : idx;
+          const idxB = iz > 0 ? idx - strideZ : idx;
+          const idxF = iz + 1 < this.nz ? idx + strideZ : idx;
+
+          const lapBloom =
+            (bloomArr[idxL] + bloomArr[idxR] + bloomArr[idxD] + bloomArr[idxU] + bloomArr[idxB] + bloomArr[idxF]) *
+              (1.0 / 6.0) -
+            advBloom;
+          const lapSilt =
+            (siltArr[idxL] + siltArr[idxR] + siltArr[idxD] + siltArr[idxU] + siltArr[idxB] + siltArr[idxF]) *
+              (1.0 / 6.0) -
+            advSilt;
+          const lapBiolum =
+            (bioArr[idxL] + bioArr[idxR] + bioArr[idxD] + bioArr[idxU] + bioArr[idxB] + bioArr[idxF]) *
+              (1.0 / 6.0) -
+            advBiolum;
 
           advBloom = Math.max(0, advBloom + lapBloom * 0.14 * dt);
           advSilt = Math.max(0, advSilt + lapSilt * 0.12 * dt);
@@ -683,7 +810,8 @@ export class VolumetricEcologyField {
 
           // Algae/Plankton bloom logistic growth minus natural respiration/mortality
           const localNutrient = baseNutrient * (0.55 + 0.45 * (1.0 - yNorm * 0.6));
-          const bloomGrowth = 0.115 * irradiance * localNutrient * (1.0 - advBloom) * (0.28 + advBloom);
+          const weatherBloom = input.weatherBloomBoost ?? 0.0;
+          const bloomGrowth = (0.115 * irradiance * localNutrient + weatherBloom * 0.06) * (1.0 - advBloom) * (0.28 + advBloom);
           const bloomDecay = 0.042 * advBloom;
           const nextB = Math.min(0.95, Math.max(0.01, advBloom + (bloomGrowth - bloomDecay) * dt));
 
@@ -697,10 +825,12 @@ export class VolumetricEcologyField {
           const siltDecay = iy === 0 ? 0.22 * advSilt : 0.14 * advSilt;
           const nextS = Math.min(0.95, Math.max(0.0, advSilt + (siltResuspension - siltDecay) * dt));
 
-          // Bioluminescent plankton glow (abyssal + circadian night + travelling Milky Sea wave)
-          const nightDrive = Math.max(abyssalGlow, circadianNight * 0.85);
+          // Bioluminescent plankton glow (abyssal + circadian night + travelling Milky Sea wave + weather surge)
+          const weatherBiolum = input.weatherBiolumBoost ?? 0.0;
+          const nightDrive = Math.max(abyssalGlow, circadianNight * 0.85, weatherBiolum * 0.9);
           const milkyWave = 0.5 + 0.5 * Math.sin(wx * 0.32 + wz * 0.24 - elapsedTime * 1.35);
-          const biolumSource = (0.04 + 0.18 * nightDrive * (0.65 + 0.85 * milkyWave)) * (0.4 + 0.6 * nextB);
+          const biolumSource =
+            (0.04 + (0.18 + weatherBiolum * 0.14) * nightDrive * (0.65 + 0.85 * milkyWave)) * (0.4 + 0.6 * nextB);
           const biolumDecay = 0.18 * advBiolum;
           const nextBio = Math.min(0.95, Math.max(0.0, advBiolum + (biolumSource - biolumDecay) * dt));
 
@@ -799,61 +929,6 @@ export class VolumetricEcologyField {
   private worldToGridZ(z: number): number {
     const t = (z - this.minZ) / (this.maxZ - this.minZ);
     return Math.max(0, Math.min(this.nz - 1, Math.floor(t * this.nz)));
-  }
-
-  private sampleTrilinear(field: Float32Array, wx: number, wy: number, wz: number): number {
-    const fx = Math.max(0, Math.min(this.nx - 1.001, ((wx - this.minX) / (this.maxX - this.minX)) * this.nx - 0.5));
-    const fy = Math.max(0, Math.min(this.ny - 1.001, ((wy - this.minY) / (this.maxY - this.minY)) * this.ny - 0.5));
-    const fz = Math.max(0, Math.min(this.nz - 1.001, ((wz - this.minZ) / (this.maxZ - this.minZ)) * this.nz - 0.5));
-
-    const x0 = Math.floor(fx);
-    const y0 = Math.floor(fy);
-    const z0 = Math.floor(fz);
-    const x1 = Math.min(this.nx - 1, x0 + 1);
-    const y1 = Math.min(this.ny - 1, y0 + 1);
-    const z1 = Math.min(this.nz - 1, z0 + 1);
-
-    const tx = fx - x0;
-    const ty = fy - y0;
-    const tz = fz - z0;
-
-    const c000 = field[this.voxelIndex(x0, y0, z0)];
-    const c100 = field[this.voxelIndex(x1, y0, z0)];
-    const c010 = field[this.voxelIndex(x0, y1, z0)];
-    const c110 = field[this.voxelIndex(x1, y1, z0)];
-    const c001 = field[this.voxelIndex(x0, y0, z1)];
-    const c101 = field[this.voxelIndex(x1, y0, z1)];
-    const c011 = field[this.voxelIndex(x0, y1, z1)];
-    const c111 = field[this.voxelIndex(x1, y1, z1)];
-
-    const c00 = c000 + (c100 - c000) * tx;
-    const c10 = c010 + (c110 - c010) * tx;
-    const c01 = c001 + (c101 - c001) * tx;
-    const c11 = c011 + (c111 - c011) * tx;
-
-    const c0 = c00 + (c10 - c00) * ty;
-    const c1 = c01 + (c11 - c01) * ty;
-
-    return c0 + (c1 - c0) * tz;
-  }
-
-  private sampleLaplacian6(field: Float32Array, ix: number, iy: number, iz: number): number {
-    const xm = Math.max(0, ix - 1);
-    const xp = Math.min(this.nx - 1, ix + 1);
-    const ym = Math.max(0, iy - 1);
-    const yp = Math.min(this.ny - 1, iy + 1);
-    const zm = Math.max(0, iz - 1);
-    const zp = Math.min(this.nz - 1, iz + 1);
-
-    return (
-      (field[this.voxelIndex(xm, iy, iz)] +
-        field[this.voxelIndex(xp, iy, iz)] +
-        field[this.voxelIndex(ix, ym, iz)] +
-        field[this.voxelIndex(ix, yp, iz)] +
-        field[this.voxelIndex(ix, iy, zm)] +
-        field[this.voxelIndex(ix, iy, zp)]) /
-      6.0
-    );
   }
 
   /**

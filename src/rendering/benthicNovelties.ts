@@ -27,6 +27,11 @@ interface CombJellyState {
   vx: number;
   vy: number;
   vz: number;
+  dirX: number;
+  dirY: number;
+  dirZ: number;
+  squash: number;
+  squashVel: number;
   scale: number;
   phase: number;
   hueOffset: number;
@@ -89,6 +94,9 @@ export class BenthicAndPelagicNoveltiesManager {
 
   // Reusable math helpers (zero per-frame allocations)
   private readonly dummy: THREE.Object3D = new THREE.Object3D();
+  private readonly _upVec: THREE.Vector3 = new THREE.Vector3(0, 1, 0);
+  private readonly _dirVec: THREE.Vector3 = new THREE.Vector3(0, 1, 0);
+  private readonly _spinQuat: THREE.Quaternion = new THREE.Quaternion();
   private readonly geometries: THREE.BufferGeometry[] = [];
   private readonly materials: THREE.Material[] = [];
   private readonly chronoBiomeCache: BiomeSample = createEmptyBiomeSample();
@@ -376,9 +384,12 @@ export class BenthicAndPelagicNoveltiesManager {
         void main() {
           vState = aJellyState;
           vec3 pos = position;
-          // Gentle peristaltic bell undulation
-          float wave = sin(uTime * 2.6 + aJellyState.y - pos.y * 4.0) * 0.08;
-          pos.xz *= (1.0 + wave);
+          // Soft-body peristaltic ciliary wave & gentle elastic lobe undulation
+          float wavePhase = uTime * 2.1 + aJellyState.y - pos.y * 4.4;
+          float wave = sin(wavePhase) * (0.065 + 0.045 * aJellyState.w);
+          float lobeBias = smoothstep(0.32, -0.32, pos.y);
+          pos.xz *= (1.0 + wave * (0.65 + 0.55 * lobeBias));
+          pos.y += cos(wavePhase) * 0.018 * lobeBias;
           vLocalPos = pos;
           vNormalDir = normalize(normalMatrix * normal);
 
@@ -424,14 +435,23 @@ export class BenthicAndPelagicNoveltiesManager {
     this.combJellyMesh.frustumCulled = false;
 
     for (let i = 0; i < count; i++) {
+      const ivx = (this.deterministicRand(740 + i * 2) - 0.5) * 0.25;
+      const ivy = 0.08 + (this.deterministicRand(750 + i * 3) - 0.5) * 0.14;
+      const ivz = (this.deterministicRand(760 + i * 4) - 0.5) * 0.2;
+      const len = Math.hypot(ivx, ivy, ivz) || 1;
       this.combJellies.push({
         x: (this.deterministicRand(700 + i * 3) - 0.5) * 20.0,
         y: -2.5 + this.deterministicRand(710 + i * 5) * 6.5,
         z: (this.deterministicRand(720 + i * 7) - 0.5) * 8.0,
         w: this.deterministicRand(730 + i * 11) * 100.0,
-        vx: (this.deterministicRand(740 + i * 2) - 0.5) * 0.25,
-        vy: 0.06 + (this.deterministicRand(750 + i * 3) - 0.5) * 0.14,
-        vz: (this.deterministicRand(760 + i * 4) - 0.5) * 0.2,
+        vx: ivx,
+        vy: ivy,
+        vz: ivz,
+        dirX: ivx / len,
+        dirY: ivy / len,
+        dirZ: ivz / len,
+        squash: 0,
+        squashVel: 0,
         scale: 0.85 + this.deterministicRand(770 + i * 5) * 0.55,
         phase: this.deterministicRand(780 + i * 6) * Math.PI * 2,
         hueOffset: this.deterministicRand(790 + i * 7),
@@ -680,6 +700,7 @@ export class BenthicAndPelagicNoveltiesManager {
       }
 
       // Apply fluid vortices gently to drifting comb jellies
+      let vortexExcited = 0;
       for (let vp = 0; vp < vortices.length; vp++) {
         const vor = vortices[vp];
         if (vor.age >= vor.maxAge) continue;
@@ -693,27 +714,64 @@ export class BenthicAndPelagicNoveltiesManager {
           cj.vx += (vor.vx - vdy * 0.4) * falloff * clampedDt;
           cj.vy += (vor.vy + vdx * 0.4) * falloff * clampedDt;
           cj.vz += vor.vz * falloff * clampedDt;
+          vortexExcited += falloff * 0.6;
         }
       }
 
-      cj.vx = THREE.MathUtils.clamp(cj.vx + Math.sin(elapsedTime * 0.35 + cj.phase) * 0.06 * clampedDt, -0.8, 0.8);
-      cj.vy = THREE.MathUtils.clamp(cj.vy + Math.cos(elapsedTime * 0.45 + cj.phase) * 0.05 * clampedDt, -0.5, 0.5);
-      cj.vz = THREE.MathUtils.clamp(cj.vz + Math.sin(elapsedTime * 0.28 - cj.phase) * 0.05 * clampedDt, -0.6, 0.6);
+      // Smooth multi-harmonic ciliary propulsion + soft tank boundary turn-away steering
+      let steerX = Math.sin(elapsedTime * 0.32 + cj.phase) * 0.16;
+      let steerY = Math.cos(elapsedTime * 0.41 + cj.phase * 1.3) * 0.12;
+      let steerZ = Math.sin(elapsedTime * 0.27 - cj.phase) * 0.14;
 
-      cj.x += cj.vx * clampedDt;
-      cj.y += cj.vy * clampedDt;
-      cj.z += cj.vz * clampedDt;
+      if (cj.x < -10.5) steerX += (-10.5 - cj.x) * 0.35;
+      if (cj.x > 10.5) steerX -= (cj.x - 10.5) * 0.35;
+      if (cj.y < -2.6) steerY += (-2.6 - cj.y) * 0.42;
+      if (cj.y > 4.4) steerY -= (cj.y - 4.4) * 0.42;
+      if (cj.z < -3.6) steerZ += (-3.6 - cj.z) * 0.38;
+      if (cj.z > 3.6) steerZ -= (cj.z - 3.6) * 0.38;
 
-      if (cj.x < -12.4) { cj.x = -12.4; cj.vx = Math.abs(cj.vx); }
-      if (cj.x > 12.4) { cj.x = 12.4; cj.vx = -Math.abs(cj.vx); }
-      if (cj.y < -3.6) { cj.y = -3.6; cj.vy = Math.abs(cj.vy) + 0.05; }
-      if (cj.y > 5.4) { cj.y = 5.4; cj.vy = -Math.abs(cj.vy) - 0.05; }
-      if (cj.z < -4.8) { cj.z = -4.8; cj.vz = Math.abs(cj.vz); }
-      if (cj.z > 4.8) { cj.z = 4.8; cj.vz = -Math.abs(cj.vz); }
+      cj.vx += steerX * clampedDt;
+      cj.vy += steerY * clampedDt;
+      cj.vz += steerZ * clampedDt;
+
+      // Hydrodynamic viscous damping & speed clamping
+      const drag = Math.exp(-clampedDt * 0.55);
+      cj.vx = THREE.MathUtils.clamp(cj.vx * drag, -0.75, 0.75);
+      cj.vy = THREE.MathUtils.clamp(cj.vy * drag, -0.52, 0.52);
+      cj.vz = THREE.MathUtils.clamp(cj.vz * drag, -0.60, 0.60);
+
+      cj.x = THREE.MathUtils.clamp(cj.x + cj.vx * clampedDt, -12.4, 12.4);
+      cj.y = THREE.MathUtils.clamp(cj.y + cj.vy * clampedDt, -3.6, 5.4);
+      cj.z = THREE.MathUtils.clamp(cj.z + cj.vz * clampedDt, -4.8, 4.8);
+
+      // Smooth body axis alignment along curved 3D swim velocity
+      const spd = Math.hypot(cj.vx, cj.vy, cj.vz);
+      if (spd > 0.02) {
+        const alignAlpha = 1.0 - Math.exp(-clampedDt * 3.0);
+        cj.dirX += (cj.vx / spd - cj.dirX) * alignAlpha;
+        cj.dirY += (cj.vy / spd - cj.dirY) * alignAlpha;
+        cj.dirZ += (cj.vz / spd - cj.dirZ) * alignAlpha;
+        const dLen = Math.hypot(cj.dirX, cj.dirY, cj.dirZ) || 1.0;
+        cj.dirX /= dLen;
+        cj.dirY /= dLen;
+        cj.dirZ /= dLen;
+      }
+
+      // Soft-body elastic squash/stretch spring driven by ciliary thrust & vortices
+      const squashTarget = Math.sin(elapsedTime * 1.85 + cj.phase) * 0.08 + Math.min(0.14, spd * 0.14);
+      const squashAcc = 38.0 * (squashTarget - cj.squash) - 6.2 * cj.squashVel + vortexExcited * 0.35;
+      cj.squashVel += squashAcc * clampedDt;
+      cj.squash = THREE.MathUtils.clamp(cj.squash + cj.squashVel * clampedDt, -0.18, 0.22);
+
+      const stretchY = 1.0 + cj.squash;
+      const radialScale = cj.scale / Math.sqrt(Math.max(0.65, stretchY));
 
       dummy.position.set(cj.x, cj.y, cj.z);
-      dummy.rotation.set(Math.sin(elapsedTime * 0.5 + cj.phase) * 0.22, elapsedTime * 0.25 + cj.phase, Math.cos(elapsedTime * 0.4 + cj.phase) * 0.18);
-      dummy.scale.set(cj.scale, cj.scale, cj.scale);
+      this._dirVec.set(cj.dirX, cj.dirY, cj.dirZ).normalize();
+      dummy.quaternion.setFromUnitVectors(this._upVec, this._dirVec);
+      this._spinQuat.setFromAxisAngle(this._upVec, elapsedTime * 0.28 + cj.phase);
+      dummy.quaternion.multiply(this._spinQuat);
+      dummy.scale.set(radialScale, cj.scale * stretchY, radialScale);
       dummy.updateMatrix();
       this.combJellyMesh.setMatrixAt(i, dummy.matrix);
 
@@ -721,7 +779,7 @@ export class BenthicAndPelagicNoveltiesManager {
       jellyArr[i4 + 0] = cj.temporalAlpha;
       jellyArr[i4 + 1] = cj.phase;
       jellyArr[i4 + 2] = cj.hueOffset;
-      jellyArr[i4 + 3] = 1.0;
+      jellyArr[i4 + 3] = Math.min(1.5, 0.45 + spd * 0.9 + Math.abs(cj.squash) * 2.5);
     }
     this.combJellyMesh.instanceMatrix.needsUpdate = true;
     this.combJellyAttrState.needsUpdate = true;

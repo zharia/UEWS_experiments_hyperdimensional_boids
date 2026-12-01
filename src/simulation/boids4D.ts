@@ -319,6 +319,10 @@ export class BoidSimulation4D {
 
       const theta = this.random.next() * Math.PI * 2;
       const speed = 1.6 + this.random.next() * 0.5;
+      const vx = Math.cos(theta) * speed;
+      const vy = (this.random.next() - 0.5) * 0.3;
+      const vz = Math.sin(theta) * speed;
+      const hLen = Math.hypot(vx, vy, vz) || 1;
 
       this.boids.push({
         id: `macro_agent_${i + 1}`,
@@ -326,9 +330,9 @@ export class BoidSimulation4D {
         y,
         z,
         w,
-        vx: Math.cos(theta) * speed,
-        vy: (this.random.next() - 0.5) * 0.4,
-        vz: Math.sin(theta) * speed,
+        vx,
+        vy,
+        vz,
         vw: (this.random.next() - 0.5) * 1.5, // Slow, dignified temporal drift
         speciesIndex,
         regime: 'macro_pelagic',
@@ -339,8 +343,13 @@ export class BoidSimulation4D {
         bioluminescence: 0.8 + this.random.next() * 0.2,
         mass: 7.5, // High inertia
         burstPhase: this.random.next(),
+        burstIntensity: 0.55,
         isBursting: true,
         curiosityTimer: 0,
+        headingX: vx / hLen,
+        headingY: vy / hLen,
+        headingZ: vz / hLen,
+        smoothBank: 0,
       });
     }
 
@@ -360,8 +369,13 @@ export class BoidSimulation4D {
       const w = normalizeW(biomeCenter + spread);
 
       const theta = this.random.next() * Math.PI * 2;
-      const phi = (this.random.next() - 0.5) * Math.PI * 0.5;
+      const phi = (this.random.next() - 0.5) * Math.PI * 0.42;
       const speed = 1.8 + this.random.next() * (cfg.maxSpeed - 1.8);
+      const vx = Math.cos(theta) * Math.cos(phi) * speed;
+      const vy = Math.sin(phi) * speed * 0.55;
+      const vz = Math.sin(theta) * Math.cos(phi) * speed * 0.85;
+      const hLen = Math.hypot(vx, vy, vz) || 1;
+      const initBurstPhase = this.random.next();
 
       this.boids.push({
         id: `meso_agent_${i + 1}`,
@@ -369,9 +383,9 @@ export class BoidSimulation4D {
         y,
         z,
         w,
-        vx: Math.cos(theta) * Math.cos(phi) * speed,
-        vy: Math.sin(phi) * speed * 0.6,
-        vz: Math.sin(theta) * Math.cos(phi) * speed * 0.8,
+        vx,
+        vy,
+        vz,
         vw: (this.random.next() - 0.5) * 4.5,
         speciesIndex,
         regime: 'meso_schooling',
@@ -381,9 +395,14 @@ export class BoidSimulation4D {
         temporalAlpha: 1.0,
         bioluminescence: 0.5 + this.random.next() * 0.5,
         mass: 1.0,
-        burstPhase: this.random.next(),
-        isBursting: this.random.next() > 0.4,
+        burstPhase: initBurstPhase,
+        burstIntensity: initBurstPhase < 0.42 ? 0.8 : 0.15,
+        isBursting: initBurstPhase < 0.42,
         curiosityTimer: 0,
+        headingX: vx / hLen,
+        headingY: vy / hLen,
+        headingZ: vz / hLen,
+        smoothBank: 0,
       });
     }
 
@@ -766,6 +785,7 @@ export class BoidSimulation4D {
 
       // Acceleration accumulators
       let ax = 0, ay = 0, az = 0, aw = 0;
+      let isInspectingClose = false;
 
       // Symbiosis (Limestone Arch Cleaning Station) & Macro-Meso Avoidance / Defensive Bait-Balling
       const archPortal = this.archPortals.length > 0 ? this.archPortals[0] : null;
@@ -858,15 +878,18 @@ export class BoidSimulation4D {
             const cdy = b.curiosityTarget.y - b.y;
             const cdz = b.curiosityTarget.z - b.z;
             const cDist = Math.sqrt(cdx * cdx + cdy * cdy + cdz * cdz) || 1;
-            if (cDist > 0.6) {
-              ax += (cdx / cDist) * 2.4;
-              ay += (cdy / cDist) * 1.8;
-              az += (cdz / cDist) * 2.4;
+            if (cDist > 0.75) {
+              ax += (cdx / cDist) * 2.3;
+              ay += (cdy / cDist) * 1.65;
+              az += (cdz / cDist) * 2.3;
             } else {
-              // Gentle hovering & pitching down toward substrate
-              ax -= b.vx * 1.6;
-              ay -= b.vy * 1.6;
-              az -= b.vz * 1.6;
+              // Gentle orbital loitering around reef/coral/glass target without velocity chatter
+              isInspectingClose = true;
+              const orbitTanX = -cdz / cDist;
+              const orbitTanZ = cdx / cDist;
+              ax += orbitTanX * 1.15 + (cdx / cDist) * 0.35 - b.vx * 0.75;
+              ay += (cdy / cDist) * 0.45 - b.vy * 1.1;
+              az += orbitTanZ * 1.15 + (cdz / cDist) * 0.35 - b.vz * 0.75;
             }
           }
         } else {
@@ -875,14 +898,28 @@ export class BoidSimulation4D {
             b.curiosityTimer = 2.2 + this.random.next() * 2.5;
             const pick = this.random.next();
             if (pick < 0.24 && this.archPortals.length > 0) {
-              // Swim directly through the central opening of the limestone reef arch!
-              const portal = this.archPortals[0];
-              const sideOffset = b.z >= portal.z ? -1.4 : 1.4;
-              b.curiosityTarget = {
-                x: portal.x + (this.random.next() - 0.5) * 0.45,
-                y: portal.y + (this.random.next() - 0.5) * 0.45,
-                z: portal.z + sideOffset,
-              };
+              // Pick an active swim-through arch or temple colonnade portal
+              const startIdx = Math.floor(this.random.next() * this.archPortals.length);
+              let chosenPortal = this.archPortals[startIdx];
+              for (let p = 0; p < this.archPortals.length; p++) {
+                const cand = this.archPortals[(startIdx + p) % this.archPortals.length];
+                if (cand.width > 0.1 && cand.height > 0.1) {
+                  chosenPortal = cand;
+                  break;
+                }
+              }
+              if (chosenPortal && chosenPortal.width > 0.1 && chosenPortal.height > 0.1) {
+                const sideOffset = b.z >= chosenPortal.z ? -1.4 : 1.4;
+                const targetZ = Math.max(
+                  this.bounds.minZ + 0.55,
+                  Math.min(this.bounds.maxZ - 0.55, chosenPortal.z + sideOffset)
+                );
+                b.curiosityTarget = {
+                  x: chosenPortal.x + (this.random.next() - 0.5) * 0.45,
+                  y: chosenPortal.y + (this.random.next() - 0.5) * 0.45,
+                  z: targetZ,
+                };
+              }
             } else if (pick < 0.52) {
               // Central rock cluster crevices (hovering gracefully above rock surface)
               const cx = -4.0 + this.random.next() * 8.0;
@@ -890,6 +927,7 @@ export class BoidSimulation4D {
               let safeY = -3.2 + this.random.next() * 1.5;
               for (let o = 0; o < this.obstacles.length; o++) {
                 const obs = this.obstacles[o];
+                if (obs.rx <= 0.05 || obs.ry <= 0.05 || obs.rz <= 0.05) continue;
                 const nx = (cx - obs.x) / obs.rx;
                 const nz = (cz - obs.z) / obs.rz;
                 const hSq = nx * nx + nz * nz;
@@ -917,19 +955,28 @@ export class BoidSimulation4D {
           }
         }
 
-        // Startled fish near cavern shelter seek cover inside overhang pocket
+        // Startled fish near cavern or shipwreck shelter seek cover inside pocket
         if (this.disturbance && this.shelterZones.length > 0) {
-          const sh = this.shelterZones[0];
-          const sdx = sh.x - b.x;
-          const sdy = sh.y - b.y;
-          const sdz = sh.z - b.z;
-          const sDist2 = sdx * sdx + sdy * sdy + sdz * sdz;
-          if (sDist2 < 42.0 && sDist2 > 0.35) {
-            const sDist = Math.sqrt(sDist2);
+          let bestSh: { x: number; y: number; z: number; radius: number } | null = null;
+          let bestDist2 = 42.0;
+          for (let s = 0; s < this.shelterZones.length; s++) {
+            const cand = this.shelterZones[s];
+            if (cand.radius <= 0.1) continue;
+            const d2 =
+              (cand.x - b.x) * (cand.x - b.x) +
+              (cand.y - b.y) * (cand.y - b.y) +
+              (cand.z - b.z) * (cand.z - b.z);
+            if (d2 < bestDist2) {
+              bestDist2 = d2;
+              bestSh = cand;
+            }
+          }
+          if (bestSh && bestDist2 > 0.35) {
+            const sDist = Math.sqrt(bestDist2);
             const seek = (1.0 - sDist / 6.5) * 3.2;
-            ax += (sdx / sDist) * seek;
-            ay += (sdy / sDist) * seek * 0.8;
-            az += (sdz / sDist) * seek;
+            ax += ((bestSh.x - b.x) / sDist) * seek;
+            ay += ((bestSh.y - b.y) / sDist) * seek * 0.8;
+            az += ((bestSh.z - b.z) / sDist) * seek;
           }
         }
       }
@@ -1039,9 +1086,16 @@ export class BoidSimulation4D {
         aw += cdw * cohesWt * 0.08;
 
         ax += sepX * sepWt * turnAuth;
-        ay += sepY * sepWt * turnAuth;
+        ay += sepY * sepWt * turnAuth * 0.85;
         az += sepZ * sepWt * turnAuth;
         aw += sepW * (sepWt * 0.5);
+      }
+
+      // Natural Horizontal Schooling Strata Damping (gentle pitch stabilization in open water)
+      if (!isMacro) {
+        ay -= b.vy * 0.28;
+      } else {
+        ay -= b.vy * 0.45;
       }
 
       // Food Attraction
@@ -1139,6 +1193,7 @@ export class BoidSimulation4D {
       const totalObsCount = baseObsCount + this.extraObstacles.length;
       for (let o = 0; o < totalObsCount; o++) {
         const obs = o < baseObsCount ? this.obstacles[o] : this.extraObstacles[o - baseObsCount];
+        if (obs.rx <= 0.05 || obs.ry <= 0.05 || obs.rz <= 0.05) continue;
         const maxReach = Math.max(obs.rx, obs.ry, obs.rz) * 1.65 + lookaheadDist;
         if (
           Math.abs(b.x - obs.x) > maxReach ||
@@ -1289,42 +1344,61 @@ export class BoidSimulation4D {
         }
       }
 
-      // Macro cruising rhythm & gentle sinusoidal sweeps
+      // Macro cruising rhythm: graceful heading-relative lateral figure-eight glide & buoyant undulation
       if (isMacro) {
-        ax += Math.cos(b.swimPhase * 0.4) * 0.4;
-        az += Math.sin(b.swimPhase * 0.3) * 0.35;
+        const horizSpeed = Math.hypot(b.vx, b.vz) || 0.01;
+        const perpX = -b.vz / horizSpeed;
+        const perpZ = b.vx / horizSpeed;
+        const glideArc = Math.sin(nowSec * 0.38 + i * 2.1 + b.speciesIndex * 1.7);
+        const turnTorque = glideArc * (b.speciesIndex === 1 ? 0.55 : 0.42);
+        ax += perpX * turnTorque;
+        az += perpZ * turnTorque;
+        ay += Math.cos(nowSec * 0.52 + i * 1.4) * 0.24;
       }
 
-      // Burst-and-Coast Kinematics: Natural Intermittent Swimming Rhythm
+      // Burst-and-Coast Kinematics: Smooth Raised-Cosine Intermittent Swimming Rhythm
       if (!isMacro) {
-        if (b.burstPhase === undefined) b.burstPhase = Math.random();
-        const burstPeriod = 1.1 + (b.speciesIndex % 3) * 0.25;
+        if (b.burstPhase === undefined) b.burstPhase = this.random.next();
+        if (b.burstIntensity === undefined) b.burstIntensity = 0.4;
+        const burstPeriod = 1.15 + (b.speciesIndex % 3) * 0.28;
         b.burstPhase = (b.burstPhase + clampedDt / burstPeriod) % 1.0;
 
-        const isUrgent = (this.disturbance !== null) || (closestFood !== null) || (b.curiosityTimer !== undefined && b.curiosityTimer > 0);
-        b.isBursting = isUrgent || (b.burstPhase < 0.38);
+        const isUrgent =
+          (this.disturbance !== null) ||
+          (closestFood !== null) ||
+          (b.curiosityTimer !== undefined && b.curiosityTimer > 0 && !isInspectingClose) ||
+          ((b.fearDrive ?? 0) > 0.45);
+
+        const duty = 0.42;
+        let targetBurst = 0.1;
+        if (isUrgent) {
+          targetBurst = 1.0;
+        } else if (b.burstPhase < duty) {
+          // Smooth raised-cosine active propulsion pulse [0 -> 1 -> 0]
+          targetBurst = 0.5 - 0.5 * Math.cos((b.burstPhase / duty) * Math.PI * 2.0);
+        } else {
+          // Gentle post-stroke relaxation tail into passive coast
+          targetBurst = 0.10 * Math.exp(-(b.burstPhase - duty) * 4.5);
+        }
+
+        const burstAlpha = 1.0 - Math.exp(-clampedDt / 0.14);
+        b.burstIntensity += (targetBurst - b.burstIntensity) * burstAlpha;
+        b.isBursting = b.burstIntensity > 0.35;
 
         const currentSpeed = Math.sqrt(b.vx * b.vx + b.vy * b.vy + b.vz * b.vz) || 0.01;
-        if (b.isBursting) {
-          // Burst phase: active tail propulsion acceleration
-          const burstThrust = 0.45 * (0.85 + turnAuth * 0.15);
-          ax += (b.vx / currentSpeed) * burstThrust;
-          ay += (b.vy / currentSpeed) * (burstThrust * 0.3);
-          az += (b.vz / currentSpeed) * burstThrust;
-        } else {
-          // Coast phase: hydrodynamic gliding inversely proportional to glideEfficiency
-          const coastDecay = 0.22 / glideEff;
-          ax -= b.vx * coastDecay;
-          ay -= b.vy * coastDecay;
-          az -= b.vz * coastDecay;
-        }
+        const burstThrust = 0.54 * b.burstIntensity * (0.85 + turnAuth * 0.15);
+        const coastDecay = (1.0 - b.burstIntensity) * (0.20 / glideEff);
+        ax += (b.vx / currentSpeed) * burstThrust - b.vx * coastDecay;
+        ay += (b.vy / currentSpeed) * (burstThrust * 0.32) - b.vy * coastDecay;
+        az += (b.vz / currentSpeed) * burstThrust - b.vz * coastDecay;
       } else {
-        // Forward urge & quadratic hydrodynamic drag for macro pelagic giants
+        // Forward urge & smooth quadratic hydrodynamic drag for macro pelagic giants
         const currentSpeed = Math.sqrt(b.vx * b.vx + b.vy * b.vy + b.vz * b.vz) || 0.01;
-        const macroThrust = 0.08 * glideEff;
+        const macroThrust = 0.11 * glideEff;
         const dragDecay = hydroDrag * currentSpeed * 0.06;
+        b.burstIntensity = 0.42 + 0.18 * Math.sin(nowSec * 1.1 + i * 1.9);
         ax += (b.vx / currentSpeed) * macroThrust - b.vx * dragDecay;
-        ay += (b.vy / currentSpeed) * (macroThrust * 0.5) - b.vy * dragDecay;
+        ay += (b.vy / currentSpeed) * (macroThrust * 0.45) - b.vy * dragDecay;
         az += (b.vz / currentSpeed) * macroThrust - b.vz * dragDecay;
       }
 
@@ -1360,10 +1434,10 @@ export class BoidSimulation4D {
       b.vw *= 0.98;
       b.vw += Math.sin(b.x * 0.2 + b.z * 0.2 + nowSec) * 0.25 * clampedDt;
 
-      // Speed clamping
+      // Speed clamping (allows gentle low-speed hovering while inspecting coral/glass)
       const newSpeed = Math.sqrt(b.vx * b.vx + b.vy * b.vy + b.vz * b.vz);
       const targetMax = cfg.maxSpeed * (closestFood ? 1.35 : 1.0);
-      const minSpeed = isMacro ? 0.9 : 0.55;
+      const minSpeed = isMacro ? 0.88 : (isInspectingClose ? 0.26 : 0.55);
       if (newSpeed > targetMax) {
         const scale = targetMax / newSpeed;
         b.vx *= scale;
@@ -1383,14 +1457,32 @@ export class BoidSimulation4D {
       b.z += b.vz * clampedDt;
       b.w += b.vw * clampedDt;
 
-      // Boundaries hard clamp
-      if (b.x < this.bounds.minX) { b.x = this.bounds.minX; b.vx = Math.abs(b.vx); }
-      if (b.x > this.bounds.maxX) { b.x = this.bounds.maxX; b.vx = -Math.abs(b.vx); }
+      // Smooth tangential tank-glass & water-surface deflection (prevents sharp 180-deg wall bounce snaps)
+      if (b.x < this.bounds.minX) {
+        b.x = this.bounds.minX;
+        if (b.vx < 0) b.vx = Math.abs(b.vx) * 0.25;
+      }
+      if (b.x > this.bounds.maxX) {
+        b.x = this.bounds.maxX;
+        if (b.vx > 0) b.vx = -Math.abs(b.vx) * 0.25;
+      }
       const bottomFloor = isMacro ? this.bounds.minY + 1.2 : this.bounds.minY + 0.5;
-      if (b.y < bottomFloor) { b.y = bottomFloor; b.vy = Math.abs(b.vy); }
-      if (b.y > this.bounds.maxY - 0.4) { b.y = this.bounds.maxY - 0.4; b.vy = -Math.abs(b.vy); }
-      if (b.z < this.bounds.minZ) { b.z = this.bounds.minZ; b.vz = Math.abs(b.vz); }
-      if (b.z > this.bounds.maxZ) { b.z = this.bounds.maxZ; b.vz = -Math.abs(b.vz); }
+      if (b.y < bottomFloor) {
+        b.y = bottomFloor;
+        if (b.vy < 0) b.vy = Math.abs(b.vy) * 0.22;
+      }
+      if (b.y > this.bounds.maxY - 0.4) {
+        b.y = this.bounds.maxY - 0.4;
+        if (b.vy > 0) b.vy = -Math.abs(b.vy) * 0.22;
+      }
+      if (b.z < this.bounds.minZ) {
+        b.z = this.bounds.minZ;
+        if (b.vz < 0) b.vz = Math.abs(b.vz) * 0.25;
+      }
+      if (b.z > this.bounds.maxZ) {
+        b.z = this.bounds.maxZ;
+        if (b.vz > 0) b.vz = -Math.abs(b.vz) * 0.25;
+      }
 
       // Obstacle penetration clamp: multi-pass projection ensures clean resolution across compound/adjacent obstacles
       for (let pass = 0; pass < 3; pass++) {
@@ -1403,6 +1495,7 @@ export class BoidSimulation4D {
 
         for (let o = 0; o < this.obstacles.length; o++) {
           const obs = this.obstacles[o];
+          if (obs.rx <= 0.05 || obs.ry <= 0.05 || obs.rz <= 0.05) continue;
           if (
             Math.abs(b.x - obs.x) > obs.rx ||
             Math.abs(b.y - obs.y) > obs.ry ||
@@ -1446,15 +1539,15 @@ export class BoidSimulation4D {
         const normZ = gz / gLen;
         const vDotN = b.vx * normX + b.vy * normY + b.vz * normZ;
         if (vDotN < 0) {
-          b.vx -= vDotN * normX * 1.35;
-          b.vy -= vDotN * normY * 1.35;
-          b.vz -= vDotN * normZ * 1.35;
+          b.vx -= vDotN * normX * 1.25;
+          b.vy -= vDotN * normY * 1.25;
+          b.vz -= vDotN * normZ * 1.25;
         }
       }
 
-      // Intermittent Swim Phase: Active tail strokes during burst, smooth glide during coast
+      // Continuous Swim Phase: smooth modulation between burst stroke & coasting glide
       if (!isMacro) {
-        const strokeMultiplier = b.isBursting ? 1.35 : 0.18;
+        const strokeMultiplier = 0.30 + 1.05 * (b.burstIntensity ?? (b.isBursting ? 1.0 : 0.0));
         b.swimPhase += b.speed * cfg.tailWagFrequency * strokeMultiplier * clampedDt;
       } else {
         b.swimPhase += b.speed * cfg.tailWagFrequency * clampedDt;

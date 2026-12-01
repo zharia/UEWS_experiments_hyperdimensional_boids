@@ -157,10 +157,11 @@ export class BoidMorphologyManager {
 
       const speedSq = Math.max(0.001, b.vx * b.vx + b.vy * b.vy + b.vz * b.vz);
       const speed = Math.sqrt(speedSq);
-      const accelMag = Math.sqrt(ax * ax + ay * ay + az * az);
+      const accelMag = Math.min(18.0, Math.sqrt(ax * ax + ay * ay + az * az));
 
-      // Lateral turn curvature in horizontal/yaw plane: (vx * az - vz * ax) / speed^2
-      const rawTurnCurvature = (b.vx * az - b.vz * ax) / speedSq;
+      // Lateral turn curvature with hydrodynamic floor so low-speed hovers do not spike curvature
+      const curvatureDenom = Math.max(0.45, speedSq);
+      const rawTurnCurvature = (b.vx * az - b.vz * ax) / curvatureDenom;
       const turnCurvature = Math.max(-1.5, Math.min(1.5, rawTurnCurvature));
 
       // Pitch angle (swimming upwards/downwards)
@@ -180,6 +181,7 @@ export class BoidMorphologyManager {
       pIn.turnCurvature = turnCurvature;
       pIn.verticalPitch = verticalPitch;
       pIn.isBursting = b.isBursting;
+      pIn.burstIntensity = b.burstIntensity;
       pIn.environmentalFlowVelocity = flowInfluence;
       pIn.behaviourType = b.behaviourType;
       pIn.fearDrive = b.fearDrive ?? 0;
@@ -190,6 +192,9 @@ export class BoidMorphologyManager {
 
       // Advance posture with multi-scalar temporal hysteresis & Strouhal wave coupling
       PostureManager.updatePostureHysteresis(currentPosture, targetPosture, clampedDt, sig, speed);
+
+      // Expose smoothed hydrodynamic roll banking directly on boid for zero-allocation mesh orienting
+      b.smoothBank = currentPosture.bankAngle;
 
       // Pack into GPU instanced buffer arrays
       const i4 = i * 4;

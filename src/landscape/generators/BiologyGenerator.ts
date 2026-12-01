@@ -122,6 +122,142 @@ export class BiologyGenerator implements FeatureGenerator<ILandscapeFeature> {
       })
     );
 
+    // Coral Colony: Ruffled Scroll Chalice Guild (Central Lagoon)
+    features.push(
+      new BiologicalColony4DFeature({
+        id: 'CORAL_COLONY_SCROLL_01',
+        name: 'Central Lagoon Ruffled Scroll Coral',
+        domain: 'colony',
+        kind: 'coral_colony',
+        speciesType: 'Montipora capricornis',
+        position4D: { x: -3.8, y: -6.4, z: 4.6, w: 18.0 },
+        scale4D: { x: 1.3, y: 0.85, z: 1.3, w: 44.0 },
+        colonyDensity: 0.82,
+        morphology: {
+          archetype: 'plate',
+          flattening: 0.45,
+          surfaceComplexity: 0.85,
+        },
+        relationships: [
+          { sourceId: 'CORAL_COLONY_SCROLL_01', targetId: 'TERRAIN', type: 'rooted-in' },
+        ],
+        parentId: 'ZONE_CENTRAL_REEF',
+      })
+    );
+
+    // Coral Colony: Ruby Organ-Pipe Reef Margin (West Shelf)
+    features.push(
+      new BiologicalColony4DFeature({
+        id: 'CORAL_COLONY_ORGAN_PIPE_01',
+        name: 'Western Margin Organ-Pipe Stolon Colony',
+        domain: 'colony',
+        kind: 'coral_colony',
+        speciesType: 'Tubipora musica',
+        position4D: { x: -6.2, y: -6.2, z: -1.6, w: 22.0 },
+        scale4D: { x: 1.15, y: 0.95, z: 1.15, w: 50.0 },
+        colonyDensity: 0.86,
+        morphology: {
+          archetype: 'tube',
+          surfaceComplexity: 0.78,
+        },
+        relationships: [
+          { sourceId: 'CORAL_COLONY_ORGAN_PIPE_01', targetId: 'ROCK_001', type: 'grows-on' },
+        ],
+        parentId: 'ZONE_WEST_SHELF',
+      })
+    );
+
+    // Coral Colony: Cathedral Pillar Coral Spires (East Shelf)
+    features.push(
+      new BiologicalColony4DFeature({
+        id: 'CORAL_COLONY_PILLAR_01',
+        name: 'Eastern Cathedral Pillar Coral Spires',
+        domain: 'colony',
+        kind: 'coral_colony',
+        speciesType: 'Dendrogyra cylindrus',
+        position4D: { x: 12.2, y: -6.1, z: 2.0, w: 32.0 },
+        scale4D: { x: 1.3, y: 1.55, z: 1.3, w: 48.0 },
+        colonyDensity: 0.88,
+        morphology: {
+          archetype: 'massive',
+          elongation: 1.6,
+          surfaceComplexity: 0.82,
+        },
+        relationships: [
+          { sourceId: 'CORAL_COLONY_PILLAR_01', targetId: 'FORMATION_EAST_BANK', type: 'attached-to' },
+        ],
+        parentId: 'ZONE_EAST_PLATEAU',
+      })
+    );
+
+    // Coral Colony: Royal Purple Lace Sea Fan (West Flank)
+    features.push(
+      new BiologicalColony4DFeature({
+        id: 'CORAL_COLONY_SEAFAN_01',
+        name: 'Western Deep Gorgonian Lace Sea Fan',
+        domain: 'colony',
+        kind: 'coral_colony',
+        speciesType: 'Gorgonia ventalina',
+        position4D: { x: -9.0, y: -6.3, z: -4.6, w: 46.0 },
+        scale4D: { x: 1.2, y: 1.48, z: 0.6, w: 44.0 },
+        colonyDensity: 0.76,
+        morphology: {
+          archetype: 'fan',
+          flattening: 0.25,
+          surfaceComplexity: 0.92,
+        },
+        relationships: [
+          { sourceId: 'CORAL_COLONY_SEAFAN_01', targetId: 'FORMATION_WEST_SHELF', type: 'rooted-in' },
+        ],
+        parentId: 'ZONE_WEST_SHELF',
+      })
+    );
+
+    // Coral Colony: Solaris Grooved Brain Boulder (East Lagoon)
+    features.push(
+      new BiologicalColony4DFeature({
+        id: 'CORAL_COLONY_BRAIN_02',
+        name: 'Eastern Solaris Labyrinth Brain Coral',
+        domain: 'colony',
+        kind: 'coral_colony',
+        speciesType: 'Symphyllia agaricia',
+        position4D: { x: 9.4, y: -6.3, z: 4.6, w: 8.0 },
+        scale4D: { x: 1.32, y: 0.85, z: 1.32, w: 50.0 },
+        colonyDensity: 0.92,
+        morphology: {
+          archetype: 'brain',
+          surfaceComplexity: 0.94,
+          roughness: 0.45,
+        },
+        relationships: [
+          { sourceId: 'CORAL_COLONY_BRAIN_02', targetId: 'TERRAIN', type: 'attached-to' },
+        ],
+        parentId: 'ZONE_EAST_PLATEAU',
+      })
+    );
+
+    // Coral Colony: Abyssal Bioluminescent Chalice & Lantern Pillars (Trench Margin)
+    features.push(
+      new BiologicalColony4DFeature({
+        id: 'CORAL_COLONY_ABYSSAL_01',
+        name: 'Trench Margin Bioluminescent Pillar & Chalice Guild',
+        domain: 'colony',
+        kind: 'coral_colony',
+        speciesType: 'Stylophora pistillata',
+        position4D: { x: 2.6, y: -6.5, z: -4.7, w: 80.0 },
+        scale4D: { x: 1.15, y: 1.18, z: 1.15, w: 36.0 },
+        colonyDensity: 0.78,
+        morphology: {
+          archetype: 'branching',
+          surfaceComplexity: 0.88,
+        },
+        relationships: [
+          { sourceId: 'CORAL_COLONY_ABYSSAL_01', targetId: 'FORMATION_CENTRAL_TRENCH', type: 'attached-to' },
+        ],
+        parentId: 'ZONE_TRENCH_DEPTHS',
+      })
+    );
+
     // Kelp Forest: Giant Benthic Kelp Forest Patch
     features.push(
       new BiologicalColony4DFeature({
@@ -162,6 +298,113 @@ export class BiologyGenerator implements FeatureGenerator<ILandscapeFeature> {
           { sourceId: 'SEAGRASS_MEADOW_CENTRAL_01', targetId: 'TERRAIN', type: 'rooted-in' },
         ],
         parentId: 'ZONE_CENTRAL_REEF',
+      })
+    );
+
+    // Seaweed Canopy: Western Giant Bull Kelp Forest (West Shelf)
+    features.push(
+      new BiologicalColony4DFeature({
+        id: 'SEAWEED_FOREST_BULL_KELP_WEST',
+        name: 'Western Giant Bull Kelp Forest',
+        domain: 'vegetation',
+        kind: 'kelp_forest',
+        speciesType: 'Nereocystis luetkeana',
+        position4D: { x: -8.6, y: -6.4, z: -2.3, w: 16.0 },
+        scale4D: { x: 1.4, y: 2.5, z: 1.4, w: 54.0 },
+        colonyDensity: 0.92,
+        morphology: {
+          archetype: 'kelp_blade',
+          elongation: 3.0,
+        },
+        relationships: [
+          { sourceId: 'SEAWEED_FOREST_BULL_KELP_WEST', targetId: 'FORMATION_WEST_SHELF', type: 'rooted-in' },
+        ],
+        parentId: 'ZONE_WEST_SHELF',
+      })
+    );
+
+    // Seaweed Canopy: Eastern Bull Kelp & Crimson Dulse Bed (East Plateau)
+    features.push(
+      new BiologicalColony4DFeature({
+        id: 'SEAWEED_FOREST_EAST_KELP',
+        name: 'Eastern Canopy Bull Kelp & Dulse Stand',
+        domain: 'vegetation',
+        kind: 'kelp_forest',
+        speciesType: 'Nereocystis luetkeana',
+        position4D: { x: 9.4, y: -6.5, z: -1.9, w: 36.0 },
+        scale4D: { x: 1.4, y: 2.4, z: 1.4, w: 52.0 },
+        colonyDensity: 0.9,
+        morphology: {
+          archetype: 'kelp_blade',
+          elongation: 2.9,
+        },
+        relationships: [
+          { sourceId: 'SEAWEED_FOREST_EAST_KELP', targetId: 'FORMATION_EAST_BANK', type: 'rooted-in' },
+        ],
+        parentId: 'ZONE_EAST_PLATEAU',
+      })
+    );
+
+    // Seaweed Patch: Ruffled Ulva Sea Lettuce & Bladderwrack (West Shelf)
+    features.push(
+      new BiologicalColony4DFeature({
+        id: 'SEAWEED_PATCH_ULVA_WEST',
+        name: 'Western Shelf Sea Lettuce & Bladderwrack Bed',
+        domain: 'vegetation',
+        kind: 'algae_bed',
+        speciesType: 'Ulva lactuca',
+        position4D: { x: -8.2, y: -6.5, z: 0.2, w: 44.0 },
+        scale4D: { x: 1.2, y: 1.5, z: 1.2, w: 48.0 },
+        colonyDensity: 0.84,
+        morphology: {
+          archetype: 'kelp_blade',
+        },
+        relationships: [
+          { sourceId: 'SEAWEED_PATCH_ULVA_WEST', targetId: 'TERRAIN', type: 'rooted-in' },
+        ],
+        parentId: 'ZONE_WEST_SHELF',
+      })
+    );
+
+    // Seaweed Meadow: Foreground Eelgrass & Vallisneria Meadow (Central Reef)
+    features.push(
+      new BiologicalColony4DFeature({
+        id: 'SEAWEED_MEADOW_EELGRASS_FORE',
+        name: 'Foreground Slender Eelgrass & Vallisneria Meadow',
+        domain: 'vegetation',
+        kind: 'seagrass_meadow',
+        speciesType: 'Zostera marina',
+        position4D: { x: -3.2, y: -6.7, z: 4.4, w: 40.0 },
+        scale4D: { x: 1.6, y: 1.1, z: 1.4, w: 54.0 },
+        colonyDensity: 0.88,
+        morphology: {
+          archetype: 'seagrass_shoot',
+        },
+        relationships: [
+          { sourceId: 'SEAWEED_MEADOW_EELGRASS_FORE', targetId: 'TERRAIN', type: 'rooted-in' },
+        ],
+        parentId: 'ZONE_CENTRAL_REEF',
+      })
+    );
+
+    // Seaweed Trench Margin: Abyssal Feather Caulerpa & Iridescent Nori (Trench Depths)
+    features.push(
+      new BiologicalColony4DFeature({
+        id: 'SEAWEED_TRENCH_CAULERPA_01',
+        name: 'Trench Margin Abyssal Feather Weed & Nori',
+        domain: 'vegetation',
+        kind: 'algae_bed',
+        speciesType: 'Caulerpa taxifolia',
+        position4D: { x: 2.9, y: -6.6, z: -4.6, w: 78.0 },
+        scale4D: { x: 1.3, y: 1.7, z: 1.3, w: 40.0 },
+        colonyDensity: 0.78,
+        morphology: {
+          archetype: 'cabomba_stem',
+        },
+        relationships: [
+          { sourceId: 'SEAWEED_TRENCH_CAULERPA_01', targetId: 'FORMATION_CENTRAL_TRENCH', type: 'rooted-in' },
+        ],
+        parentId: 'ZONE_TRENCH_DEPTHS',
       })
     );
 

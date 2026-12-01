@@ -10,12 +10,14 @@ import {
   Brain,
   Camera,
   Clock,
+  CloudRain,
   Cpu,
   Eye,
   Fish,
   HelpCircle,
   Moon,
   Mountain,
+  Snowflake,
   Sparkles,
   Sprout,
   Sun,
@@ -24,6 +26,7 @@ import {
   Volume2,
   VolumeX,
   Waves,
+  Wind,
 } from 'lucide-react';
 import { SimulationStats } from '../types';
 import { aquariumAudio } from '../audio/aquariumAudio';
@@ -122,6 +125,27 @@ export const DeskHeader: React.FC<DeskHeaderProps> = ({
   } else {
     swarmTrend = 'Waning ↘';
   }
+
+  // Underwater Weather Badge Formatting
+  let WeatherIcon = Sun;
+  let weatherBadgeClass = 'text-sky-300 border-sky-800/50 bg-slate-900/80';
+  if (stats.weatherType === 'tidal_surge') {
+    WeatherIcon = Waves;
+    weatherBadgeClass = 'text-cyan-300 border-cyan-700/60 bg-cyan-950/60';
+  } else if (stats.weatherType === 'surface_storm') {
+    WeatherIcon = CloudRain;
+    weatherBadgeClass = 'text-indigo-200 border-indigo-700/60 bg-indigo-950/60';
+  } else if (stats.weatherType === 'marine_snow') {
+    WeatherIcon = Snowflake;
+    weatherBadgeClass = 'text-slate-100 border-slate-600/60 bg-slate-900/80';
+  } else if (stats.weatherType === 'silt_squall') {
+    WeatherIcon = Wind;
+    weatherBadgeClass = 'text-amber-200 border-amber-700/60 bg-amber-950/60';
+  } else if (stats.weatherType === 'biolum_bloom') {
+    WeatherIcon = Sparkles;
+    weatherBadgeClass = 'text-teal-200 border-teal-700/60 bg-teal-950/60';
+  }
+
   return (
     <header className="absolute top-3 left-4 right-4 z-20 flex flex-wrap items-center justify-between gap-3 pointer-events-none">
       {/* Brand & Concept */}
@@ -165,6 +189,18 @@ export const DeskHeader: React.FC<DeskHeaderProps> = ({
           <CircadianIcon className="w-3.5 h-3.5" />
           <span>{timeStr}</span>
           <span className="text-[10px] opacity-75">{circadianLabel}</span>
+        </div>
+
+        {/* Underwater Weather Telemetry Badge */}
+        <div
+          className={`flex items-center gap-1.5 backdrop-blur-md px-2.5 py-1.5 rounded-lg border text-xs font-mono shadow-sm ${weatherBadgeClass}`}
+          title={`Underwater Weather: ${stats.weatherLabel} • Intensity: ${Math.round(stats.weatherIntensity * 100)}% • ${stats.weatherAutoCycle ? 'Auto-Cycling' : 'Locked Regime'}`}
+        >
+          <WeatherIcon className="w-3.5 h-3.5" />
+          <span>{stats.weatherLabel}</span>
+          <span className="text-[10px] opacity-75 hidden xl:inline">
+            {stats.weatherIntensity.toFixed(1)}x
+          </span>
         </div>
 
         {/* 4D Temporal Coordinate */}
@@ -379,11 +415,11 @@ export const DeskHeader: React.FC<DeskHeaderProps> = ({
           )}
         </div>
 
-        {/* Keyboard Shortcuts Help */}
+        {/* Simulation Guide & Keyboard Controls */}
         {onOpenShortcuts && (
           <button
             onClick={onOpenShortcuts}
-            title="Keyboard Shortcuts & Quick Guide (Hotkey: ?)"
+            title="Simulation Visual Guide & Keyboard Controls (Hotkey: ?)"
             className="flex items-center justify-center w-8 h-8 rounded-lg bg-slate-900/80 hover:bg-slate-800 text-slate-400 hover:text-slate-200 border border-slate-800 hover:border-slate-700 transition-all cursor-pointer shadow-sm"
           >
             <HelpCircle className="w-4 h-4" />

@@ -236,6 +236,25 @@ export class LandscapeEvolutionSystem {
   }
 
   /**
+   * Lightweight render-loop slice update: evaluates 4D features at w without running full
+   * topological diagnostics every tick unless requested.
+   */
+  public setRenderTime4D(w: number, runTopologyAudit: boolean = false): void {
+    this.time4D = w;
+    this.geometry.setTime4D(this.time4D);
+
+    const featureStates = this.featureRegistry.evaluateAll(
+      this.time4D,
+      (x, z, evalW) => this.resolveSurfaceAt(x, z, evalW !== undefined ? evalW : this.time4D)
+    );
+
+    if (runTopologyAudit) {
+      this.topology.updateFeatureGeometry(this.geometry, (x, z) => this.sampleHeight(x, z));
+      this.topology.validateGeometricTopology(featureStates);
+    }
+  }
+
+  /**
    * Configures traversal velocity (v_w).
    * Supports positive progression, pause (0), or reversal (<0).
    */
@@ -409,16 +428,23 @@ export class LandscapeEvolutionSystem {
   ): void {
     this.field4D.prepareEvaluation(targetW);
 
-    const PHI = 1.61803398875;
-    const f1 = Math.sin(targetW * 0.09);
-    const shiftX = Math.sin(targetW * 0.14 * PHI + 1.2);
-    const pulse = Math.cos(targetW * 0.11 + 2.5);
-    const omegaW4 = 0.16 * targetW;
-    const wTerm5 = targetW * 0.07 * PHI - 3.14;
-    const curvFactor = Math.sin(targetW * 0.13 + 0.4) * -0.22 * this.curvatureStrength;
+    const W_STEP = (Math.PI * 2.0) / 100.0;
+    const m0 = this.modes[0]?.active !== false;
+    const m1 = this.modes[1]?.active !== false;
+    const m2 = this.modes[2]?.active !== false;
+    const m3 = this.modes[3]?.active !== false;
+    const m4 = this.modes[4]?.active !== false;
+    const m5 = this.modes[5]?.active !== false;
+
+    const f1 = m0 ? Math.sin(targetW * W_STEP) : 0;
+    const shiftX = Math.sin(targetW * (4 * W_STEP) + 1.2);
+    const pulse = m2 ? Math.cos(targetW * (2 * W_STEP) + 2.5) : 0;
+    const omegaW4 = targetW * (3 * W_STEP);
+    const wTerm5 = targetW * (2 * W_STEP) - 3.14;
+    const curvFactor = m5 ? Math.sin(targetW * (2 * W_STEP) + 0.4) * -0.22 * this.curvatureStrength : 0;
     const maxAllowedDistortion = this.maxAllowedDistortion;
-    const conformalStrength = this.conformalStrength;
-    const quasiConformalStrength = this.quasiConformalStrength;
+    const conformalStrength = m3 ? this.conformalStrength : 0;
+    const quasiConformalStrength = m4 ? this.quasiConformalStrength : 0;
 
     for (let i = 0; i < vertexCount; i++) {
       const baseLocalX = basePositions[i * 3 + 0];
@@ -434,31 +460,39 @@ export class LandscapeEvolutionSystem {
       let totalDz = worldZ * 0.012 * f1;
 
       // Mode 2: Ridge migration
-      const ridgeProfile = Math.exp(-Math.pow((worldX - shiftX * 2.5 + 4.0) / 4.0, 2));
-      totalDx += shiftX * 0.06 * ridgeProfile;
-      totalDy += 0.18 * ridgeProfile * Math.cos(worldZ * 0.45);
+      if (m1) {
+        const ridgeProfile = Math.exp(-Math.pow((worldX - shiftX * 2.5 + 4.0) / 4.0, 2));
+        totalDx += shiftX * 0.06 * ridgeProfile;
+        totalDy += 0.18 * ridgeProfile * Math.cos(worldZ * 0.45);
+      }
 
       // Mode 3: Basin expansion
-      const rSq = (worldX * worldX) / 25.0 + (worldZ * worldZ) / 12.0;
-      const bell = Math.exp(-rSq);
-      totalDx += worldX * 0.03 * pulse * bell;
-      totalDy += -0.15 * pulse * bell;
-      totalDz += worldZ * 0.03 * pulse * bell;
+      if (m2) {
+        const rSq = (worldX * worldX) / 25.0 + (worldZ * worldZ) / 12.0;
+        const bell = Math.exp(-rSq);
+        totalDx += worldX * 0.03 * pulse * bell;
+        totalDy += -0.15 * pulse * bell;
+        totalDz += worldZ * 0.03 * pulse * bell;
+      }
 
       // Mode 4: Conformal wave
-      const k4 = 0.12;
-      const u4 = Math.cos(k4 * worldX - omegaW4) * Math.cosh(k4 * worldZ);
-      const v4 = -Math.sin(k4 * worldX - omegaW4) * Math.sinh(k4 * worldZ);
-      totalDx += (u4 * 0.02) * conformalStrength;
-      totalDy += ((u4 + v4) * 0.06) * conformalStrength;
-      totalDz += (v4 * 0.02) * conformalStrength;
+      if (conformalStrength !== 0) {
+        const k4 = 0.12;
+        const u4 = Math.cos(k4 * worldX - omegaW4) * Math.cosh(k4 * worldZ);
+        const v4 = -Math.sin(k4 * worldX - omegaW4) * Math.sinh(k4 * worldZ);
+        totalDx += (u4 * 0.02) * conformalStrength;
+        totalDy += ((u4 + v4) * 0.06) * conformalStrength;
+        totalDz += (v4 * 0.02) * conformalStrength;
+      }
 
       // Mode 5: Quasi-conformal pulse
-      const rawDist = Math.sin(0.35 * worldX + 0.25 * worldZ - wTerm5);
-      const boundedD = maxAllowedDistortion * Math.tanh(rawDist / maxAllowedDistortion);
-      totalDx += (boundedD * 0.05 * worldZ) * quasiConformalStrength;
-      totalDy += (boundedD * 0.14 * Math.sin(0.4 * worldX)) * quasiConformalStrength;
-      totalDz += (-boundedD * 0.03 * worldX) * quasiConformalStrength;
+      if (quasiConformalStrength !== 0) {
+        const rawDist = Math.sin(0.35 * worldX + 0.25 * worldZ - wTerm5);
+        const boundedD = maxAllowedDistortion * Math.tanh(rawDist / maxAllowedDistortion);
+        totalDx += (boundedD * 0.05 * worldZ) * quasiConformalStrength;
+        totalDy += (boundedD * 0.14 * Math.sin(0.4 * worldX)) * quasiConformalStrength;
+        totalDz += (-boundedD * 0.03 * worldX) * quasiConformalStrength;
+      }
 
       // Mode 6: Curvature flow
       totalDy += lap * curvFactor;

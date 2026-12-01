@@ -45,6 +45,7 @@ export interface PostureInputs {
   turnCurvature: number; // Signed lateral curvature from (vx * az - vz * ax)
   verticalPitch: number; // Pitch angle derived from vy / speed
   isBursting?: boolean;
+  burstIntensity?: number; // Continuous [0..1] burst envelope
   flockCoherence?: number; // [0, 1] local school alignment
   environmentalFlowVelocity?: number; // fluid drift magnitude
   behaviourType?: string;
@@ -86,6 +87,9 @@ export class PostureManager {
   ): PostureState {
     const flex = signature.flexibility;
     const normSpeed = Math.min(1.5, inputs.speed / Math.max(0.1, inputs.maxSpeed));
+    const burstEnv = inputs.burstIntensity !== undefined
+      ? Math.max(0.0, Math.min(1.0, inputs.burstIntensity))
+      : (inputs.isBursting ? 1.0 : 0.0);
 
     // 1. Turning Curvature Target (scaled by lateral flexibility & wing added-mass)
     const turnScale = signature.locomotionRegime === 1 ? 0.42 : 0.65;
@@ -95,11 +99,12 @@ export class PostureManager {
       Math.min(0.85, rawCurvature + signature.curvatureTendency + signature.asymmetryBias * 0.4)
     );
 
-    // 2. Axial Compression Target
-    if (inputs.isBursting || inputs.accelerationMagnitude > 1.2) {
-      out.compression = Math.min(0.45, inputs.accelerationMagnitude * 0.12 * flex);
+    // 2. Axial Compression Target (smooth blend between cruise stretch and burst compression)
+    if (inputs.isBursting || inputs.accelerationMagnitude > 1.2 || burstEnv > 0.55) {
+      const accelTerm = Math.max(inputs.accelerationMagnitude * 0.12 * flex, burstEnv * 0.18 * flex);
+      out.compression = Math.min(0.45, accelTerm);
     } else if (normSpeed > 0.6) {
-      out.compression = -Math.min(0.25, (normSpeed - 0.5) * 0.25);
+      out.compression = -Math.min(0.25, (normSpeed - 0.5) * 0.25) * (1.0 - burstEnv * 0.6);
     } else if (inputs.behaviourType === 'rest') {
       out.compression = -0.15;
     } else {
@@ -112,15 +117,15 @@ export class PostureManager {
     out.bankAngle = targetBankAngle;
     out.twist = Math.max(-0.55, Math.min(0.55, targetBankAngle * 0.8 + inputs.verticalPitch * 0.25));
 
-    // 4. Propulsion Tension
-    if (inputs.isBursting) {
-      out.propulsionTension = 0.85;
-    } else if (inputs.behaviourType === 'flee') {
+    // 4. Propulsion Tension (continuous burst-and-coast blend)
+    if (inputs.behaviourType === 'flee') {
       out.propulsionTension = 0.95;
     } else if (inputs.behaviourType === 'rest') {
       out.propulsionTension = 0.05;
     } else {
-      out.propulsionTension = Math.max(0.15, Math.min(0.72, normSpeed * 0.56));
+      const baseCruiseTension = Math.max(0.15, Math.min(0.68, normSpeed * 0.52));
+      const burstTargetTension = Math.max(baseCruiseTension, 0.85);
+      out.propulsionTension = baseCruiseTension + (burstTargetTension - baseCruiseTension) * burstEnv;
     }
 
     // 5. Turn Intensity
@@ -129,7 +134,7 @@ export class PostureManager {
 
     // 6. Strouhal Target (optimal biological propulsion regime: St in [0.22, 0.39])
     const baseSt = signature.locomotionRegime === 1 ? 0.25 : signature.locomotionRegime === 0 ? 0.27 : 0.31;
-    const burstStDelta = inputs.isBursting || inputs.behaviourType === 'flee' ? 0.07 : 0.0;
+    const burstStDelta = inputs.behaviourType === 'flee' ? 0.07 : 0.07 * burstEnv;
     const flowStDelta = Math.min(0.04, Math.abs(inputs.environmentalFlowVelocity ?? 0) * 0.02);
     out.strouhalNumber = Math.max(0.20, Math.min(0.42, baseSt + burstStDelta + flowStDelta));
 
@@ -227,7 +232,8 @@ export class PostureManager {
     );
     const strouhalFreqHz = (current.strouhalNumber * Math.max(0.5, speed)) / effectiveAmplitude;
     const regimeTempo = signature.locomotionRegime === 1 ? 0.58 : signature.locomotionRegime === 0 ? 0.72 : 1.15;
-    const angularVelocity = Math.max(1.4, Math.min(18.0, strouhalFreqHz * Math.PI * 2.0 * regimeTempo));
+    const strokeCadence = 0.62 + 0.58 * Math.min(1.0, Math.max(0.0, current.propulsionTension));
+    const angularVelocity = Math.max(1.1, Math.min(18.0, strouhalFreqHz * Math.PI * 2.0 * regimeTempo * strokeCadence));
 
     current.wavePhase = (current.wavePhase + dt * angularVelocity) % (Math.PI * 2);
   }

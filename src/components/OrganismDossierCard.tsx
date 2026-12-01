@@ -11,6 +11,7 @@ import {
   FastForward,
   Fish,
   Layers,
+  Leaf,
   Sparkles,
   Video,
   Volume2,
@@ -40,7 +41,7 @@ export const OrganismDossierCard: React.FC<OrganismDossierCardProps> = ({
 
   const handleFeedNearby = () => {
     if (!sceneManager) return;
-    if (organism.type === 'boid' || organism.type === 'anemone') {
+    if (organism.type === 'boid' || organism.type === 'anemone' || organism.type === 'coral') {
       sceneManager.boidSim.addFood(organism.x, organism.y + 0.8, organism.z);
     } else {
       sceneManager.microFaunaSim.dropSubstrateWafer(organism.x, organism.z);
@@ -73,6 +74,10 @@ export const OrganismDossierCard: React.FC<OrganismDossierCardProps> = ({
               <Fish className="w-4 h-4 text-cyan-400" />
             ) : organism.type === 'anemone' ? (
               <Sparkles className="w-4 h-4 text-rose-400" />
+            ) : organism.type === 'coral' ? (
+              <Layers className="w-4 h-4 text-amber-400" />
+            ) : organism.type === 'seaweed' ? (
+              <Leaf className="w-4 h-4 text-emerald-400" />
             ) : (
               <span className="text-base leading-none">🦀</span>
             )}
@@ -355,6 +360,138 @@ export const OrganismDossierCard: React.FC<OrganismDossierCardProps> = ({
                   : organism.anemonePhenotype.bulbStrength > 0
                   ? `${organism.anemonePhenotype.bulbStrength.toFixed(1)}x`
                   : `${organism.anemonePhenotype.retractionPct}%`}
+              </span>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Multi-Morphology Reef Coral Details */}
+      {organism.coralMorphology && (
+        <div className="mb-3 bg-slate-950/60 p-2.5 rounded-xl border border-slate-800/90 text-xs font-mono">
+          <div className="flex items-center justify-between text-[10px] text-slate-400 mb-1.5">
+            <div className="flex items-center gap-1.5">
+              <Layers className="w-3 h-3 text-amber-400" />
+              <span>Coral Colony Morphology</span>
+            </div>
+            <div className="flex items-center gap-1">
+              <span
+                className="w-2.5 h-2.5 rounded-full border border-white/20"
+                style={{ backgroundColor: organism.coralMorphology.skeletonColorHex }}
+                title={`Calcareous Base ${organism.coralMorphology.skeletonColorHex}`}
+              />
+              <span
+                className="w-2.5 h-2.5 rounded-full border border-white/20"
+                style={{ backgroundColor: organism.coralMorphology.coralliteColorHex }}
+                title={`Corallites ${organism.coralMorphology.coralliteColorHex}`}
+              />
+              <span
+                className="w-2.5 h-2.5 rounded-full border border-white/20"
+                style={{ backgroundColor: organism.coralMorphology.polypTipColorHex }}
+                title={`Polyp Tips ${organism.coralMorphology.polypTipColorHex}`}
+              />
+            </div>
+          </div>
+
+          <div className="mb-1.5 px-2 py-1 rounded bg-slate-900/90 border border-slate-800 flex flex-col gap-0.5 text-[10px]">
+            <div className="flex justify-between items-center gap-2">
+              <span className="text-slate-500">Growth Form:</span>
+              <span className="text-amber-300 font-semibold capitalize">
+                {organism.coralMorphology.growthForm.replace(/_/g, ' ')}
+              </span>
+            </div>
+            <div className="flex justify-between items-center gap-2">
+              <span className="text-slate-500">Structure:</span>
+              <span className="text-purple-300 text-right truncate">
+                {organism.coralMorphology.morphologyLabel}
+              </span>
+            </div>
+            <div className="flex justify-between items-center gap-2">
+              <span className="text-slate-500">Substrate Anchor:</span>
+              <span className="text-teal-300 capitalize">
+                {organism.coralMorphology.substrate.replace(/_/g, ' ')}
+              </span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-3 gap-1.5 text-[10px] text-slate-300">
+            <div className="bg-slate-900/80 p-1.5 rounded border border-slate-800 flex flex-col">
+              <span className="text-slate-500 text-[9px]">Polyp Ext.</span>
+              <span className="text-emerald-300">{organism.coralMorphology.polypExtensionPct}%</span>
+            </div>
+            <div className="bg-slate-900/80 p-1.5 rounded border border-slate-800 flex flex-col">
+              <span className="text-slate-500 text-[9px]">Fluorescence</span>
+              <span className="text-cyan-300">{Math.round(organism.coralMorphology.fluorescence * 100)}%</span>
+            </div>
+            <div className="bg-slate-900/80 p-1.5 rounded border border-slate-800 flex flex-col">
+              <span className="text-slate-500 text-[9px]">Calcification</span>
+              <span className="text-amber-300">{Math.round(organism.coralMorphology.calcification * 100)}%</span>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Multi-Morphology Seaweed & Macroalgae Details */}
+      {organism.seaweedBiology && (
+        <div className="mb-3 bg-slate-950/60 p-2.5 rounded-xl border border-slate-800/90 text-xs font-mono">
+          <div className="flex items-center justify-between text-[10px] text-slate-400 mb-1.5">
+            <div className="flex items-center gap-1.5">
+              <Leaf className="w-3 h-3 text-emerald-400" />
+              <span>Seaweed &amp; Macroalgae</span>
+            </div>
+            <div className="flex items-center gap-1">
+              <span
+                className="w-2.5 h-2.5 rounded-full border border-white/20"
+                style={{ backgroundColor: organism.seaweedBiology.baseColorHex }}
+                title={`Holdfast Base ${organism.seaweedBiology.baseColorHex}`}
+              />
+              <span
+                className="w-2.5 h-2.5 rounded-full border border-white/20"
+                style={{ backgroundColor: organism.seaweedBiology.bladeColorHex }}
+                title={`Blade Pigment ${organism.seaweedBiology.bladeColorHex}`}
+              />
+              <span
+                className="w-2.5 h-2.5 rounded-full border border-white/20"
+                style={{ backgroundColor: organism.seaweedBiology.tipColorHex }}
+                title={`Frond Tips ${organism.seaweedBiology.tipColorHex}`}
+              />
+            </div>
+          </div>
+
+          <div className="mb-1.5 px-2 py-1 rounded bg-slate-900/90 border border-slate-800 flex flex-col gap-0.5 text-[10px]">
+            <div className="flex justify-between items-center gap-2">
+              <span className="text-slate-500">Growth Form:</span>
+              <span className="text-emerald-300 font-semibold capitalize">
+                {organism.seaweedBiology.growthForm.replace(/_/g, ' ')}
+              </span>
+            </div>
+            <div className="flex justify-between items-center gap-2">
+              <span className="text-slate-500">Structure:</span>
+              <span className="text-teal-300 text-right truncate">
+                {organism.seaweedBiology.morphologyLabel}
+              </span>
+            </div>
+            <div className="flex justify-between items-center gap-2">
+              <span className="text-slate-500">Substrate Anchor:</span>
+              <span className="text-cyan-300 capitalize">
+                {organism.seaweedBiology.substrate.replace(/_/g, ' ')}
+              </span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-3 gap-1.5 text-[10px] text-slate-300">
+            <div className="bg-slate-900/80 p-1.5 rounded border border-slate-800 flex flex-col">
+              <span className="text-slate-500 text-[9px]">Fronds</span>
+              <span className="text-slate-200">{organism.seaweedBiology.bladeCount} blades</span>
+            </div>
+            <div className="bg-slate-900/80 p-1.5 rounded border border-slate-800 flex flex-col">
+              <span className="text-slate-500 text-[9px]">Canopy</span>
+              <span className="text-emerald-300">{organism.seaweedBiology.canopyHeightM.toFixed(2)} m</span>
+            </div>
+            <div className="bg-slate-900/80 p-1.5 rounded border border-slate-800 flex flex-col">
+              <span className="text-slate-500 text-[9px]">Bladders</span>
+              <span className="text-amber-300">
+                {organism.seaweedBiology.buoyancyBladders ? 'Gas Floats' : `${organism.seaweedBiology.chlorophyllPct}% Chl`}
               </span>
             </div>
           </div>

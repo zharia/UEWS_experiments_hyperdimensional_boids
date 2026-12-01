@@ -24,6 +24,8 @@ import {
 } from './plantGenome';
 import { LandscapeProjection, TubeSpongeAnchorTarget } from '../landscape/LandscapeProjection';
 import { AnemoneEcosystem } from './anemoneEcosystem';
+import { CoralEcosystem } from './coralEcosystem';
+import { SeaweedEcosystem } from './seaweedEcosystem';
 
 export interface AnemoneAnchorPoint {
   x: number;
@@ -37,6 +39,8 @@ export interface CoralSceneObjects {
   rockMap: Map<string, THREE.Mesh>;
   reefMap: Map<string, THREE.Mesh>;
   tubeSponges: TubeSpongeAnchorTarget[];
+  coralEcosystem: CoralEcosystem;
+  seaweedEcosystem: SeaweedEcosystem;
   anemoneEcosystem: AnemoneEcosystem;
   anemoneMesh: THREE.InstancedMesh;
   anemoneBasePositions: THREE.Vector3[];
@@ -59,6 +63,8 @@ export function createCoralReef(scene: THREE.Scene): CoralSceneObjects {
   coralGroup.name = 'coralReef';
   const plantMaterials: THREE.ShaderMaterial[] = [];
   const plantLifecycleSim = new PlantLifecycleSimulation();
+  let coralEcosystem: CoralEcosystem | null = null;
+  let seaweedEcosystem: SeaweedEcosystem | null = null;
 
   const benthicCausticUniforms: BenthicCausticUniforms = {
     uTime: { value: 0 },
@@ -91,6 +97,7 @@ export function createCoralReef(scene: THREE.Scene): CoralSceneObjects {
     emissiveIntensity: 0.42,
   });
 
+  rockMat.customProgramCacheKey = () => 'benthic-rock-caustic-v1';
   rockMat.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = benthicCausticUniforms.uTime;
     shader.uniforms.uCausticStrength = benthicCausticUniforms.uCausticStrength;
@@ -722,6 +729,26 @@ export function createCoralReef(scene: THREE.Scene): CoralSceneObjects {
       if (Math.hypot(cx - rx, cz - rz) < rad) return false;
     }
 
+    if (coralEcosystem) {
+      const coralZones = coralEcosystem.getExclusionZones();
+      for (let i = 0; i < coralZones.length; i++) {
+        const czZone = coralZones[i];
+        if (Math.hypot(cx - czZone.x, cz - czZone.z) < czZone.radius + 0.55) {
+          return false;
+        }
+      }
+    }
+
+    if (seaweedEcosystem) {
+      const swZones = seaweedEcosystem.getExclusionZones();
+      for (let i = 0; i < swZones.length; i++) {
+        const swZone = swZones[i];
+        if (Math.hypot(cx - swZone.x, cz - swZone.z) < swZone.radius + 0.45) {
+          return false;
+        }
+      }
+    }
+
     return true;
   }
 
@@ -1071,6 +1098,20 @@ export function createCoralReef(scene: THREE.Scene): CoralSceneObjects {
   const anemoneBasePositions: THREE.Vector3[] = [];
   const anemoneAnchors: AnemoneAnchorPoint[] = [];
 
+  // 8b. Multi-Morphology Reef Coral Ecosystem (7 Growth Forms, 18 Colonies)
+  coralEcosystem = new CoralEcosystem(
+    coralGroup,
+    rockTexture,
+    rockBumpTexture,
+    benthicCausticUniforms
+  );
+
+  // 8c. Multi-Morphology Seaweed & Seagrass Ecosystem (6 Growth Forms, 20 Clumps)
+  seaweedEcosystem = new SeaweedEcosystem(
+    coralGroup,
+    benthicCausticUniforms
+  );
+
   // 9. Airstone & Micro-Bubbles System
   const bubbleCount = 180;
   const bubbleGeo = new THREE.BufferGeometry();
@@ -1124,6 +1165,8 @@ export function createCoralReef(scene: THREE.Scene): CoralSceneObjects {
     rockMap,
     reefMap,
     tubeSponges,
+    coralEcosystem,
+    seaweedEcosystem,
     anemoneEcosystem,
     anemoneMesh,
     anemoneBasePositions,

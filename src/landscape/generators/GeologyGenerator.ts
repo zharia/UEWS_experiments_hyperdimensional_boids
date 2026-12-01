@@ -327,6 +327,272 @@ export class GeologyGenerator implements FeatureGenerator<ILandscapeFeature> {
       })
     );
 
+    // =========================================================================
+    // 4. EVOLVING REGIONAL GEOLOGICAL FEATURES (Emerge & Recede across Tau)
+    // =========================================================================
+
+    // Sunlit Travertine Rimstone Terraces (Shallows peak w = 4)
+    features.push(
+      new SemanticEnvironmentFeature({
+        id: 'TRAVERTINE_TERRACE_01',
+        name: 'Sunlit Travertine Rimstone Pools',
+        domain: 'geomorphology',
+        kind: 'shelf',
+        position4D: { x: -6.5, y: -6.4, z: 4.5, w: 4.0 },
+        scale4D: { x: 1.8, y: 0.95, z: 1.5, w: 26.0 },
+        wRange: [-22, 30],
+        baseEmbedding: 0.2,
+        morphology: {
+          archetype: 'plate',
+          elongation: 1.25,
+          roughness: 0.45,
+          flattening: 0.7,
+        },
+        relationships: [
+          { sourceId: 'TRAVERTINE_TERRACE_01', targetId: 'FORMATION_WEST_SHELF', type: 'supported-by' },
+        ],
+        parentId: 'ZONE_WEST_SHELF',
+      })
+    );
+
+    // Wave-Carved Sedimentary Sea Stack (Shallows/Reef Crest peak w = 16)
+    features.push(
+      new SemanticEnvironmentFeature({
+        id: 'SEA_STACK_PINNACLE_01',
+        name: 'Western Wave-Cut Sea Stack',
+        domain: 'structure',
+        kind: 'pinnacle',
+        position4D: { x: -9.6, y: -6.2, z: 1.2, w: 16.0 },
+        scale4D: { x: 1.35, y: 2.45, z: 1.25, w: 26.0 },
+        wRange: [-10, 42],
+        baseEmbedding: 0.3,
+        morphology: {
+          archetype: 'pinnacle',
+          elongation: 1.1,
+          roughness: 0.78,
+          surfaceComplexity: 0.82,
+        },
+        spatialInfluence: {
+          radius: 1.8,
+          decay: 'gaussian',
+          affectsBoids: true,
+        },
+        relationships: [
+          { sourceId: 'SEA_STACK_PINNACLE_01', targetId: 'FORMATION_WEST_SHELF', type: 'supported-by' },
+        ],
+        parentId: 'ZONE_WEST_SHELF',
+      })
+    );
+
+    // Eroded Karst Limestone Hoodoo (Reef Crest peak w = 32)
+    features.push(
+      new SemanticEnvironmentFeature({
+        id: 'KARST_HOODOO_01',
+        name: 'Western Eroded Karst Hoodoo',
+        domain: 'structure',
+        kind: 'pillar',
+        position4D: { x: -9.9, y: -6.3, z: 4.5, w: 32.0 },
+        scale4D: { x: 1.4, y: 2.15, z: 1.3, w: 26.0 },
+        wRange: [6, 58],
+        baseEmbedding: 0.28,
+        morphology: {
+          archetype: 'pillar',
+          elongation: 1.1,
+          roughness: 0.68,
+          surfaceComplexity: 0.78,
+        },
+        spatialInfluence: {
+          radius: 1.7,
+          decay: 'gaussian',
+          affectsBoids: true,
+        },
+        relationships: [
+          { sourceId: 'KARST_HOODOO_01', targetId: 'FORMATION_WEST_SHELF', type: 'supported-by' },
+        ],
+        parentId: 'ZONE_WEST_SHELF',
+      })
+    );
+
+    // Banded Obsidian & Sulfide Blade Cluster (Twilight peak w = 54)
+    features.push(
+      new SemanticEnvironmentFeature({
+        id: 'OBSIDIAN_FISSURE_01',
+        name: 'Twilight Obsidian Blade Fissure',
+        domain: 'structure',
+        kind: 'outcrop',
+        position4D: { x: 7.2, y: -6.3, z: 1.5, w: 54.0 },
+        scale4D: { x: 1.45, y: 2.2, z: 1.3, w: 26.0 },
+        wRange: [28, 80],
+        baseEmbedding: 0.25,
+        morphology: {
+          archetype: 'shard',
+          elongation: 1.15,
+          roughness: 0.22,
+          surfaceComplexity: 0.88,
+        },
+        spatialInfluence: {
+          radius: 1.9,
+          decay: 'gaussian',
+          affectsBoids: true,
+        },
+        relationships: [
+          { sourceId: 'OBSIDIAN_FISSURE_01', targetId: 'FORMATION_EAST_BANK', type: 'supported-by' },
+        ],
+        parentId: 'ZONE_EAST_PLATEAU',
+      })
+    );
+
+    // Abyssal Methane Hydrate & Salt Spire (Abyss peak w = 82)
+    features.push(
+      new SemanticEnvironmentFeature({
+        id: 'METHANE_HYDRATE_SPIRE_01',
+        name: 'Abyssal Methane Clathrate Spires',
+        domain: 'structure',
+        kind: 'pinnacle',
+        position4D: { x: 4.4, y: -6.4, z: 0.6, w: 82.0 },
+        scale4D: { x: 1.4, y: 2.05, z: 1.3, w: 26.0 },
+        wRange: [56, 100],
+        baseEmbedding: 0.24,
+        morphology: {
+          archetype: 'pinnacle',
+          elongation: 1.1,
+          roughness: 0.45,
+          surfaceComplexity: 0.84,
+        },
+        spatialInfluence: {
+          radius: 1.75,
+          decay: 'gaussian',
+          affectsBoids: true,
+        },
+        relationships: [
+          { sourceId: 'METHANE_HYDRATE_SPIRE_01', targetId: 'FORMATION_EAST_BANK', type: 'supported-by' },
+        ],
+        parentId: 'ZONE_EAST_PLATEAU',
+      })
+    );
+
+    // =========================================================================
+    // 5. SUNKEN AQUARIUM DECORATIVE MONUMENTS (Slowly Arise & Fall Away)
+    // =========================================================================
+
+    // Sunken Classical Greek Temple Colonnade Ruins (Peak w = 18)
+    features.push(
+      new SemanticEnvironmentFeature({
+        id: 'MONUMENT_TEMPLE_RUINS_01',
+        name: 'Sunken Classical Colonnade Ruins',
+        domain: 'structure',
+        kind: 'monument',
+        position4D: { x: 1.85, y: -6.5, z: 4.55, w: 18.0 },
+        scale4D: { x: 2.1, y: 2.05, z: 1.25, w: 24.0 },
+        wRange: [-6, 42],
+        baseEmbedding: 0.25,
+        morphology: {
+          archetype: 'arch',
+          elongation: 1.65,
+          roughness: 0.58,
+          surfaceComplexity: 0.86,
+        },
+        spatialInfluence: {
+          radius: 2.1,
+          decay: 'gaussian',
+          shelterCapacity: 5,
+          affectsBoids: true,
+        },
+        relationships: [
+          { sourceId: 'MONUMENT_TEMPLE_RUINS_01', targetId: 'STRUCTURE_001', type: 'near' },
+        ],
+        parentId: 'ZONE_CENTRAL_REEF',
+      })
+    );
+
+    // Sunken Stone Moai Guardian Statue (Peak w = 40)
+    features.push(
+      new SemanticEnvironmentFeature({
+        id: 'MONUMENT_MOAI_STATUE_01',
+        name: 'Sunken Basalt Moai Monolith',
+        domain: 'structure',
+        kind: 'monument',
+        position4D: { x: -0.65, y: -6.5, z: 4.1, w: 40.0 },
+        scale4D: { x: 1.35, y: 2.35, z: 1.3, w: 24.0 },
+        wRange: [16, 64],
+        baseEmbedding: 0.26,
+        morphology: {
+          archetype: 'pillar',
+          elongation: 1.05,
+          roughness: 0.72,
+          surfaceComplexity: 0.88,
+        },
+        spatialInfluence: {
+          radius: 1.65,
+          decay: 'gaussian',
+          affectsBoids: true,
+        },
+        relationships: [
+          { sourceId: 'MONUMENT_MOAI_STATUE_01', targetId: 'STRUCTURE_001', type: 'near' },
+        ],
+        parentId: 'ZONE_CENTRAL_REEF',
+      })
+    );
+
+    // Sunken Galleon Shipwreck Prow & Anchor (Peak w = 62)
+    features.push(
+      new SemanticEnvironmentFeature({
+        id: 'MONUMENT_SHIPWRECK_01',
+        name: 'Sunken Galleon Bow & Anchor',
+        domain: 'structure',
+        kind: 'monument',
+        position4D: { x: 6.4, y: -6.5, z: 4.4, w: 62.0 },
+        scale4D: { x: 2.2, y: 1.95, z: 1.35, w: 24.0 },
+        wRange: [38, 86],
+        baseEmbedding: 0.28,
+        morphology: {
+          archetype: 'overhang',
+          elongation: 1.75,
+          roughness: 0.76,
+          surfaceComplexity: 0.9,
+        },
+        spatialInfluence: {
+          radius: 2.1,
+          decay: 'gaussian',
+          shelterCapacity: 6,
+          affectsBoids: true,
+        },
+        relationships: [
+          { sourceId: 'MONUMENT_SHIPWRECK_01', targetId: 'FORMATION_EAST_BANK', type: 'supported-by' },
+        ],
+        parentId: 'ZONE_EAST_PLATEAU',
+      })
+    );
+
+    // Sunken Stone Pagoda Lantern Shrine (Peak w = 86)
+    features.push(
+      new SemanticEnvironmentFeature({
+        id: 'MONUMENT_PAGODA_SHRINE_01',
+        name: 'Sunken Stone Pagoda Lantern',
+        domain: 'structure',
+        kind: 'monument',
+        position4D: { x: 11.6, y: -6.4, z: 4.2, w: 86.0 },
+        scale4D: { x: 1.3, y: 2.4, z: 1.3, w: 24.0 },
+        wRange: [62, 100],
+        baseEmbedding: 0.26,
+        morphology: {
+          archetype: 'pinnacle',
+          elongation: 1.0,
+          roughness: 0.68,
+          surfaceComplexity: 0.9,
+        },
+        spatialInfluence: {
+          radius: 1.65,
+          decay: 'gaussian',
+          affectsBoids: true,
+        },
+        relationships: [
+          { sourceId: 'MONUMENT_PAGODA_SHRINE_01', targetId: 'FORMATION_EAST_BANK', type: 'supported-by' },
+        ],
+        parentId: 'ZONE_EAST_PLATEAU',
+      })
+    );
+
     return features;
   }
 }

@@ -844,4 +844,80 @@ describe('Task 007A — 4D Landscape Feature Integration', () => {
       expect(Number.isFinite(posAttr.getZ(0))).toBe(true);
     });
   });
+
+  // --------------------------------------------------------------------------
+  // 15. Smooth 60 FPS Terrain Projection & Keyframe Continuity
+  // --------------------------------------------------------------------------
+  describe('15. Smooth 60 FPS Terrain Projection & Keyframe Continuity', () => {
+    it('evolves vertices and normals smoothly every frame without freeze-then-snap shudder or edge popping', () => {
+      const sys = new LandscapeEvolutionSystem(4242);
+      const proj = new LandscapeProjection(sys);
+
+      const sandGeo = new THREE.PlaneGeometry(28.36, 12.36, 64, 32);
+      const sandMesh = new THREE.Mesh(sandGeo);
+      sandMesh.rotation.x = -Math.PI / 2;
+      sandMesh.position.y = -6.8;
+
+      sys.setTime4D(0);
+      proj.projectOntoMesh(sandMesh, true);
+
+      const posAttr = sandGeo.attributes.position as THREE.BufferAttribute;
+      const prev = new Float32Array(posAttr.array as Float32Array);
+
+      let minFrameMaxJump = Infinity;
+      let maxFrameMaxJump = 0;
+
+      for (let f = 1; f <= 45; f++) {
+        sys.time4D = (f * 0.0075) % 100.0;
+        proj.projectOntoMesh(sandMesh);
+
+        const cur = posAttr.array as Float32Array;
+        let frameMax = 0;
+        for (let i = 0; i < posAttr.count; i++) {
+          const i3 = i * 3;
+          expect(Math.abs(cur[i3])).toBeLessThanOrEqual(14.1801);
+          expect(Math.abs(cur[i3 + 1])).toBeLessThanOrEqual(6.1801);
+
+          const d = Math.hypot(
+            cur[i3] - prev[i3],
+            cur[i3 + 1] - prev[i3 + 1],
+            cur[i3 + 2] - prev[i3 + 2]
+          );
+          if (d > frameMax) frameMax = d;
+        }
+        if (frameMax < minFrameMaxJump) minFrameMaxJump = frameMax;
+        if (frameMax > maxFrameMaxJump) maxFrameMaxJump = frameMax;
+        prev.set(cur);
+      }
+
+      // Every frame advances smoothly without stalling for 7 frames and snapping
+      expect(minFrameMaxJump).toBeGreaterThan(0.0002);
+      expect(maxFrameMaxJump).toBeLessThan(0.003);
+    });
+
+    it('keeps projectMeshVertices strictly aligned with resolveSurfaceDisplacement across w', () => {
+      const sys = new LandscapeEvolutionSystem(1337);
+      const proj = new LandscapeProjection(sys);
+
+      const baseGeo = new THREE.PlaneGeometry(16, 8, 8, 4);
+      const basePos = baseGeo.attributes.position as THREE.BufferAttribute;
+      const sandGeo = new THREE.PlaneGeometry(16, 8, 8, 4);
+      const sandMesh = new THREE.Mesh(sandGeo);
+      sandMesh.position.y = -6.8;
+
+      const testW = 27.4;
+      sys.setTime4D(testW);
+      proj.projectOntoMesh(sandMesh, true);
+
+      const posAttr = sandGeo.attributes.position as THREE.BufferAttribute;
+      for (let i = 0; i < posAttr.count; i++) {
+        const bx = basePos.getX(i);
+        const by = basePos.getY(i);
+        const surf = sys.resolveSurfaceDisplacement(bx, -by, testW);
+        expect(posAttr.getX(i)).toBeCloseTo(bx + surf.flowDelta.x, 4);
+        expect(posAttr.getY(i)).toBeCloseTo(by - surf.flowDelta.z, 4);
+        expect(posAttr.getZ(i)).toBeCloseTo(surf.elevation - (-6.8), 4);
+      }
+    });
+  });
 });

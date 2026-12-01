@@ -92,6 +92,10 @@ export default function App() {
     shrimpCount: 6,
     medusaCount: 4,
     totalMicroFauna: 18,
+    weatherType: 'calm',
+    weatherLabel: 'Clear Calm',
+    weatherIntensity: 1.0,
+    weatherAutoCycle: true,
   });
 
   // Mount Three.js Scene
@@ -165,6 +169,10 @@ export default function App() {
         shrimpCount: manager.microFaunaSim.config.shrimp,
         medusaCount: manager.microFaunaSim.config.medusae,
         totalMicroFauna: manager.microFaunaSim.entities.length,
+        weatherType: manager.weatherSystem.snapshot.activeWeather,
+        weatherLabel: manager.weatherSystem.snapshot.label,
+        weatherIntensity: manager.weatherSystem.snapshot.intensityScale,
+        weatherAutoCycle: manager.weatherSystem.snapshot.autoCycle,
       });
     }, 300);
 

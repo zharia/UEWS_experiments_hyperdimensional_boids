@@ -19,28 +19,84 @@ import { MorphologicalGrammar } from '../morphology/MorphologicalGrammar';
  */
 export function createFishGeometry(): THREE.BufferGeometry {
   const length = 1.6;
-  const segmentsX = 36;
-  const segmentsRadial = 24;
+  const segmentsX = 48;
+  const segmentsRadial = 28;
 
-  // Base neutral spindle cylinder along X axis (+X anterior, -X posterior)
-  const bodyGeo = new THREE.CylinderGeometry(0.24, 0.06, length, segmentsRadial, segmentsX);
-  bodyGeo.rotateZ(Math.PI / 2);
+  const rings = segmentsX + 1;
+  const cols = segmentsRadial + 1;
+  const vertexCount = rings * cols;
 
-  const pos = bodyGeo.attributes.position;
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i);
-    const y = pos.getY(i);
-    const z = pos.getZ(i);
+  const positions = new Float32Array(vertexCount * 3);
+  const uvs = new Float32Array(vertexCount * 2);
+  const indices: number[] = [];
 
-    // Spine parameter: 0 at posterior (-0.8), 1 at anterior (+0.8)
-    const t = Math.max(0, Math.min(1, (x + length * 0.5) / length));
+  for (let i = 0; i <= segmentsX; i++) {
+    const u = i / segmentsX;
+    // Cluster ring density gently toward caudal blade (u ~ 0) and cranial curve (u ~ 1)
+    const t = u - 0.095 * Math.sin(u * Math.PI * 2.0);
+    const x = (t - 0.5) * length;
 
-    // Smooth baseline spindle envelope
-    const envelope = Math.max(0.12, Math.sin(t * Math.PI));
-    pos.setXYZ(i, x, y * envelope, z * envelope);
+    // Smooth closed capsule envelope: vanishes cleanly at t=0 (caudal notch) and t=1 (snout apex),
+    // while maintaining full cross-section resolution along the trunk & tail blade.
+    const isPole = i === 0 || i === segmentsX;
+    const rawSine = Math.max(0, Math.sin(Math.max(0, Math.min(1, t)) * Math.PI));
+    const poleTaper = isPole ? 0.0 : Math.pow(rawSine, 0.32);
+    const trunkScale = (0.11 + 0.125 * Math.sin(Math.pow(t, 0.72) * Math.PI)) * poleTaper;
+
+    for (let j = 0; j <= segmentsRadial; j++) {
+      const v = j / segmentsRadial;
+      const theta = v * Math.PI * 2.0;
+
+      const idx = i * cols + j;
+      const idx3 = idx * 3;
+      const idx2 = idx * 2;
+
+      positions[idx3 + 0] = x;
+      positions[idx3 + 1] = Math.sin(theta) * trunkScale;
+      positions[idx3 + 2] = Math.cos(theta) * trunkScale;
+
+      uvs[idx2 + 0] = t;
+      uvs[idx2 + 1] = v;
+    }
   }
 
+  for (let i = 0; i < segmentsX; i++) {
+    for (let j = 0; j < segmentsRadial; j++) {
+      const a = i * cols + j;
+      const b = (i + 1) * cols + j;
+      const c = (i + 1) * cols + (j + 1);
+      const d = i * cols + (j + 1);
+
+      // Outward winding around +X axis ((+X) x (+theta) points outward)
+      indices.push(a, b, d);
+      indices.push(b, c, d);
+    }
+  }
+
+  const bodyGeo = new THREE.BufferGeometry();
+  bodyGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  bodyGeo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  bodyGeo.setIndex(indices);
   bodyGeo.computeVertexNormals();
+
+  // Assign clean unit axial normals at closed posterior/anterior poles and weld UV-seam normals
+  const normAttr = bodyGeo.getAttribute('normal') as THREE.BufferAttribute;
+  for (let j = 0; j <= segmentsRadial; j++) {
+    normAttr.setXYZ(j, -1, 0, 0);
+    normAttr.setXYZ(segmentsX * cols + j, 1, 0, 0);
+  }
+  for (let i = 1; i < segmentsX; i++) {
+    const seamA = i * cols;
+    const seamB = i * cols + segmentsRadial;
+    const nx = (normAttr.getX(seamA) + normAttr.getX(seamB)) * 0.5;
+    const ny = (normAttr.getY(seamA) + normAttr.getY(seamB)) * 0.5;
+    const nz = (normAttr.getZ(seamA) + normAttr.getZ(seamB)) * 0.5;
+    const len = Math.hypot(nx, ny, nz) || 1;
+    normAttr.setXYZ(seamA, nx / len, ny / len, nz / len);
+    normAttr.setXYZ(seamB, nx / len, ny / len, nz / len);
+  }
+  normAttr.needsUpdate = true;
+
   bodyGeo.computeBoundingSphere();
 
   return bodyGeo;
@@ -118,7 +174,7 @@ export function createFishShaderMaterial(): THREE.ShaderMaterial {
         );
         vLocalPos = deformedPos;
 
-        // Orthonormal surface tangent finite differences for smooth normals across wings, discs & keels
+        // Orthonormal surface tangent finite differences with pole singularity safeguard
         float eps = 0.022;
         vec3 dX = applyMorphologicalGrammarEx(position + vec3(eps, 0.0, 0.0), aMorphology, aSignature, aPosture, aWavePhase, aBauplan, aGielis) -
                   applyMorphologicalGrammarEx(position - vec3(eps, 0.0, 0.0), aMorphology, aSignature, aPosture, aWavePhase, aBauplan, aGielis);
@@ -129,7 +185,9 @@ export function createFishShaderMaterial(): THREE.ShaderMaterial {
         vec3 dC = applyMorphologicalGrammarEx(position + tangC * eps, aMorphology, aSignature, aPosture, aWavePhase, aBauplan, aGielis) -
                   applyMorphologicalGrammarEx(position - tangC * eps, aMorphology, aSignature, aPosture, aWavePhase, aBauplan, aGielis);
 
-        vec3 deformedNormal = normalize(cross(dX, dC));
+        vec3 rawCross = cross(dX, dC);
+        float crossLen = length(rawCross);
+        vec3 deformedNormal = crossLen > 1e-5 ? rawCross / crossLen : normal;
         if (dot(deformedNormal, normal) < 0.0) {
           deformedNormal = -deformedNormal;
         }
@@ -194,6 +252,18 @@ export function createFishShaderMaterial(): THREE.ShaderMaterial {
         float chromaFlush = vEidonomy.z;
         float photophoreDensity = vEidonomy.w;
 
+        // Smooth anatomical fin-membrane masks derived from manifold coordinates
+        float rCrossRaw = length(vRawPos.yz);
+        float dirYRaw = rCrossRaw > 1e-5 ? vRawPos.y / rCrossRaw : 0.0;
+        float dirZRaw = rCrossRaw > 1e-5 ? vRawPos.z / rCrossRaw : 0.0;
+        float tailFinMask = smoothstep(0.22, 0.04, vSpineT);
+        float dorsalFinMask = smoothstep(0.45, 0.85, dirYRaw) * max(0.0, sin(clamp((vSpineT - 0.28) / 0.36, 0.0, 1.0) * 3.14159265));
+        float analFinMask = smoothstep(0.50, 0.85, -dirYRaw) * max(0.0, sin(clamp((vSpineT - 0.20) / 0.24, 0.0, 1.0) * 3.14159265));
+        float pecFinMask = (vBauplan.x < 0.5)
+          ? smoothstep(0.48, 0.85, abs(dirZRaw)) * smoothstep(0.35, -0.35, dirYRaw) * max(0.0, sin(clamp((vSpineT - 0.46) / 0.24, 0.0, 1.0) * 3.14159265))
+          : 0.0;
+        float finMembrane = clamp(max(max(tailFinMask, dorsalFinMask), max(analFinMask, pecFinMask)), 0.0, 1.0);
+
         // ---------------------------------------------------------------------
         // ORGANISMIC EIDONOMY: TURING FIELDS, IRIDESCENCE & PHOTOPHORES
         // (Zero eyes, zero scales, continuous differential surface fields)
@@ -207,7 +277,6 @@ export function createFishShaderMaterial(): THREE.ShaderMaterial {
         vec3 organismColor = mix(baseColor, baseColor * 0.44, dorsal * 0.52);
         organismColor = mix(organismColor, baseColor * 1.28 + vec3(0.06), ventral * 0.34);
 
-        float turingMask = 0.0;
         float photophoreGlow = 0.0;
 
         if (patternIdx == 0) {
@@ -247,6 +316,18 @@ export function createFishShaderMaterial(): THREE.ShaderMaterial {
           photophoreGlow = barPulse * 1.15 + lateralCanal * 0.55;
         }
 
+        // Translucent sculpted fin membrane tint & subtle ray striation
+        if (finMembrane > 0.01) {
+          float finRay = 0.90 + 0.10 * sin(vLocalPos.y * 36.0 + vSpineT * 28.0);
+          vec3 finTint = mix(stripeColor, vec3(0.84, 0.95, 1.0), 0.36) * finRay;
+          organismColor = mix(organismColor, finTint, finMembrane * 0.46);
+        }
+
+        // Subtle cranial operculum shadow contour separating anterior head capsule from trunk
+        float operculumArch = vSpineT - 0.72 + abs(vLocalPos.y) * 0.18;
+        float operculumShadow = exp(-pow(operculumArch / 0.022, 2.0)) * (1.0 - smoothstep(0.18, 0.32, abs(vLocalPos.y)));
+        organismColor *= (1.0 - operculumShadow * 0.16);
+
         // Chromatophore Physiological Response: cryptic dulling vs sympathetic/forage flush
         float flushMix = clamp(chromaFlush, -0.45, 1.0);
         if (flushMix < 0.0) {
@@ -270,6 +351,10 @@ export function createFishShaderMaterial(): THREE.ShaderMaterial {
         float NdotL = max(dot(normal, sunDir), 0.0);
         vec3 diffuse = NdotL * vec3(0.65, 0.85, 0.95);
 
+        // Subsurface translucent backlighting through thin caudal, dorsal & pectoral membranes
+        float sunForwardScatter = pow(max(dot(-sunDir, viewDir), 0.0) * 0.5 + 0.5, 2.0);
+        vec3 finSSS = finMembrane * (0.28 + 0.45 * sunForwardScatter) * mix(stripeColor, vec3(0.45, 0.88, 1.0), 0.5);
+
         // Dynamic surface caustic ripples
         float caustic = sin(vWorldPosition.x * 2.1 + uTime * 2.4) *
                         sin(vWorldPosition.z * 2.3 + uTime * 2.0) *
@@ -284,6 +369,13 @@ export function createFishShaderMaterial(): THREE.ShaderMaterial {
         float lampWrap = max((dot(normal, lampDir) + 0.4) / 1.4, 0.0);
         vec3 lampDiffuse = pow(lampWrap, 1.3) * uDeskLampColor * uDeskLampIntensity * lampAtten * 0.6;
 
+        // Wet-mucus Blinn-Phong specular sheen on trunk musculature
+        vec3 halfSun = normalize(sunDir + viewDir);
+        float sunSpec = pow(max(dot(normal, halfSun), 0.0), 42.0) * (0.34 + iridStrength * 0.18);
+        vec3 halfLamp = normalize(lampDir + viewDir);
+        float lampSpec = pow(max(dot(normal, halfLamp), 0.0), 28.0) * uDeskLampIntensity * lampAtten * 0.42;
+        vec3 wetSpecular = (sunSpec * vec3(0.75, 0.93, 1.0) + lampSpec * uDeskLampColor) * (1.0 - finMembrane * 0.55);
+
         // Organic translucent edge / Fresnel rim glow
         vec3 rim = fresnel * (baseColor * 0.85 + vec3(0.2, 0.45, 0.65));
 
@@ -292,7 +384,7 @@ export function createFishShaderMaterial(): THREE.ShaderMaterial {
         vec3 emission = biolumColor * biolumPulse * (photophoreGlow + fresnel * 0.45);
 
         // Final lit color
-        vec3 finalColor = organismColor * (ambient + diffuse + lampDiffuse) + rim + emission;
+        vec3 finalColor = organismColor * (ambient + diffuse + lampDiffuse) + finSSS + wetSpecular + rim + emission;
 
         // 4D Temporal phase dispersion shimmer
         if (vTemporalAlpha < 0.95) {
@@ -302,7 +394,8 @@ export function createFishShaderMaterial(): THREE.ShaderMaterial {
           finalColor += vec3(0.12, 0.28, 0.38) * fresnel * phaseFactor * 2.0;
         }
 
-        gl_FragColor = vec4(finalColor, vTemporalAlpha);
+        float finAlphaMod = 1.0 - finMembrane * 0.22 * (1.0 - fresnel);
+        gl_FragColor = vec4(finalColor, vTemporalAlpha * finAlphaMod);
       }
     `,
     transparent: true,

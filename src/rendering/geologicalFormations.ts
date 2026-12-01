@@ -4,6 +4,7 @@
  */
 
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { BiomeSample, computeWPresence } from '../biome/BiomeField4D';
 import { LandscapeEvolutionSystem } from '../landscape/LandscapeEvolutionSystem';
 import { Obstacle3D } from '../simulation/boids4D';
@@ -45,12 +46,26 @@ export interface ColonizationExclusionZone {
   radius: number;
 }
 
+export interface GeologicalPresenceSnapshot {
+  id: string;
+  presence: number;
+  visible: boolean;
+  worldY: number;
+}
+
 interface BasaltColumnDef {
   dx: number;
   dz: number;
   radius: number;
   height: number; // height above local sandbed
   rotY: number;
+}
+
+interface TravertineStepDef {
+  dx: number;
+  dz: number;
+  radius: number;
+  height: number;
 }
 
 const BASALT_COLUMN_DEFS: BasaltColumnDef[] = [
@@ -65,6 +80,18 @@ const BASALT_COLUMN_DEFS: BasaltColumnDef[] = [
   { dx: 0.42, dz: 0.82, radius: 0.34, height: 0.76, rotY: 0.33 },
 ];
 
+const TRAVERTINE_STEP_DEFS: TravertineStepDef[] = [
+  { dx: -0.35, dz: -0.28, radius: 0.86, height: 0.92 },
+  { dx: 0.42, dz: -0.05, radius: 0.78, height: 0.66 },
+  { dx: -0.18, dz: 0.42, radius: 0.74, height: 0.44 },
+  { dx: 0.48, dz: 0.56, radius: 0.58, height: 0.24 },
+];
+
+function smoothstepRange(edge0: number, edge1: number, x: number): number {
+  const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+  return t * t * (3 - 2 * t);
+}
+
 /**
  * Attaches benthic caustic & bloom-canopy shadow projection onto a rock/geological MeshStandardMaterial.
  */
@@ -73,6 +100,7 @@ function bindBenthicCausticShader(
   benthicUniforms: BenthicCausticUniforms,
   tintWeight: number = 0.85
 ): void {
+  mat.customProgramCacheKey = () => `benthic-geo-caustic-v1-${tintWeight.toFixed(2)}`;
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = benthicUniforms.uTime;
     shader.uniforms.uCausticStrength = benthicUniforms.uCausticStrength;
@@ -155,14 +183,28 @@ function bindBenthicCausticShader(
 }
 
 /**
- * Manages the richer geological architecture inside the aquarium:
- * 1. Volcanic Caldera & Black-Smoker Hydrothermal Vent (VOLCANO_CALDERA_01 / THERMAL_VENT_BLACK_01)
- * 2. Abyssal White-Smoker Carbonate Chimneys (THERMAL_VENT_WHITE_01)
- * 3. Swim-Through Limestone Reef Arch (ARCH_BENTHIC_01)
- * 4. Deep Overhang Shelter Cavern (CAVERN_SHELTER_01)
- * 5. Stepped Climbable Basalt Organ-Pipe Columns (BASALT_COLUMNS_WEST_01)
- * 6. Hypersaline Trench Brine Pool (BRINE_POOL_TRENCH_01)
- * 7. Abyssal Quartz & Amethyst Geode Rift (CRYSTAL_RIFT_EAST_01)
+ * Manages evolving 4D geological architecture and sunken tank monuments inside the aquarium:
+ * Core Landmarks:
+ *  1. Volcanic Caldera & Black-Smoker Vent (VOLCANO_CALDERA_01 / THERMAL_VENT_BLACK_01)
+ *  2. Abyssal White-Smoker Carbonate Chimneys (THERMAL_VENT_WHITE_01)
+ *  3. Swim-Through Limestone Reef Arch (ARCH_BENTHIC_01)
+ *  4. Deep Overhang Shelter Cavern (CAVERN_SHELTER_01)
+ *  5. Stepped Climbable Basalt Organ-Pipe Columns (BASALT_COLUMNS_WEST_01)
+ *  6. Hypersaline Trench Brine Pool (BRINE_POOL_TRENCH_01)
+ *  7. Abyssal Quartz & Amethyst Geode Rift (CRYSTAL_RIFT_EAST_01)
+ *
+ * Regional Evolving Formations (staggered across Tau):
+ *  8. Sunlit Travertine Rimstone Pools (TRAVERTINE_TERRACE_01)
+ *  9. Wave-Carved Sedimentary Sea Stack (SEA_STACK_PINNACLE_01)
+ * 10. Eroded Karst Limestone Hoodoo (KARST_HOODOO_01)
+ * 11. Twilight Obsidian Blade Fissure (OBSIDIAN_FISSURE_01)
+ * 12. Abyssal Methane Clathrate Spires (METHANE_HYDRATE_SPIRE_01)
+ *
+ * Sunken Decorative Aquarium Monuments (slowly arise from and sink into the sand across Tau):
+ * 13. Sunken Classical Colonnade Ruins (MONUMENT_TEMPLE_RUINS_01) — swim-through pediment arch
+ * 14. Sunken Basalt Moai Monolith (MONUMENT_MOAI_STATUE_01)
+ * 15. Sunken Galleon Bow & Anchor (MONUMENT_SHIPWRECK_01)
+ * 16. Sunken Stone Pagoda Lantern Shrine (MONUMENT_PAGODA_SHRINE_01)
  */
 export class GeologicalFormationManager {
   public readonly group: THREE.Group;
@@ -170,7 +212,7 @@ export class GeologicalFormationManager {
   private readonly geometries: THREE.BufferGeometry[] = [];
   private readonly materials: THREE.Material[] = [];
 
-  // Root anchors (world X, Z synced to LandscapeEvolutionSystem)
+  // Core formation groups & animated materials
   private volcanoGroup!: THREE.Group;
   private volcanoThroatMat!: THREE.ShaderMaterial;
   private volcanoFissureMat!: THREE.ShaderMaterial;
@@ -185,7 +227,25 @@ export class GeologicalFormationManager {
   private crystalGroup!: THREE.Group;
   private crystalShardMat!: THREE.ShaderMaterial;
 
-  // Dynamic state updated cleanly every frame with zero heap allocations
+  // Regional evolving formations
+  private travertineGroup!: THREE.Group;
+  private travertinePoolMat!: THREE.ShaderMaterial;
+  private seaStackGroup!: THREE.Group;
+  private karstHoodooGroup!: THREE.Group;
+  private obsidianGroup!: THREE.Group;
+  private obsidianSeamMat!: THREE.ShaderMaterial;
+  private methaneGroup!: THREE.Group;
+  private methaneIceMat!: THREE.ShaderMaterial;
+
+  // Sunken decorative aquarium monuments
+  private templeGroup!: THREE.Group;
+  private moaiGroup!: THREE.Group;
+  private moaiEyeMat!: THREE.MeshStandardMaterial;
+  private shipwreckGroup!: THREE.Group;
+  private pagodaGroup!: THREE.Group;
+  private pagodaFlameMat!: THREE.ShaderMaterial;
+
+  // Dynamic world positions (zero per-frame heap allocation)
   private volcanoWorldPos = { x: 4.75, y: -6.5, z: -2.75 };
   private whiteSmokerWorldPos = { x: -5.8, y: -6.7, z: -4.0 };
   private archWorldPos = { x: 2.2, y: -6.7, z: -0.8 };
@@ -194,6 +254,18 @@ export class GeologicalFormationManager {
   private brineWorldPos = { x: 0.6, y: -6.85, z: -4.1 };
   private crystalWorldPos = { x: 10.6, y: -6.6, z: -3.6 };
 
+  private travertineWorldPos = { x: -6.5, y: -6.6, z: 4.5 };
+  private seaStackWorldPos = { x: -9.6, y: -6.6, z: 1.2 };
+  private karstHoodooWorldPos = { x: -9.9, y: -6.6, z: 4.5 };
+  private obsidianWorldPos = { x: 7.2, y: -6.6, z: 1.5 };
+  private methaneWorldPos = { x: 4.4, y: -6.6, z: 0.6 };
+
+  private templeWorldPos = { x: 1.85, y: -6.6, z: 4.55 };
+  private moaiWorldPos = { x: -0.65, y: -6.6, z: 4.1 };
+  private shipwreckWorldPos = { x: 6.4, y: -6.6, z: 4.4 };
+  private pagodaWorldPos = { x: 11.6, y: -6.6, z: 4.2 };
+
+  // Smooth presence scalars [0..1]
   private basaltPresence: number = 1.0;
   private archPresence: number = 1.0;
   private cavernPresence: number = 1.0;
@@ -201,6 +273,17 @@ export class GeologicalFormationManager {
   private whiteSmokerPresence: number = 0.55;
   private brinePresence: number = 0.5;
   private crystalPresence: number = 0.55;
+
+  private travertinePresence: number = 0.0;
+  private seaStackPresence: number = 0.0;
+  private karstHoodooPresence: number = 0.0;
+  private obsidianPresence: number = 0.0;
+  private methanePresence: number = 0.0;
+
+  private templePresence: number = 0.0;
+  private moaiPresence: number = 0.0;
+  private shipwreckPresence: number = 0.0;
+  private pagodaPresence: number = 0.0;
 
   private blackVentHeat: number = 0.75;
   private whiteVentHeat: number = 0.5;
@@ -233,6 +316,8 @@ export class GeologicalFormationManager {
     },
   ];
 
+  // Dynamic obstacle hulls (0..8 core, 9..13 evolving geology, 14..19 sunken monuments)
+  // Submerged features dynamically zero out rx/ry/rz so fish swim unobstructed over empty sand.
   private readonly obstacleHulls: Obstacle3D[] = [
     // 0: Volcanic Caldera Cone
     { x: 4.75, y: -5.0, z: -2.75, rx: 2.1, ry: 2.8, rz: 2.0, repelStrength: 1.35 },
@@ -249,14 +334,48 @@ export class GeologicalFormationManager {
     { x: -11.3, y: -5.25, z: -3.3, rx: 1.55, ry: 2.4, rz: 1.35, repelStrength: 1.2 },
     // 8: Crystal Rift Geode
     { x: 10.6, y: -5.55, z: -3.6, rx: 1.4, ry: 1.95, rz: 1.3, repelStrength: 1.2 },
+
+    // 9: Travertine Rimstone Terrace
+    { x: -6.5, y: -6.1, z: 4.5, rx: 1.45, ry: 0.65, rz: 1.2, repelStrength: 1.05 },
+    // 10: Sea Stack Pinnacle
+    { x: -9.6, y: -5.3, z: 1.2, rx: 1.1, ry: 1.4, rz: 1.0, repelStrength: 1.2 },
+    // 11: Karst Hoodoo
+    { x: -9.9, y: -5.4, z: 4.5, rx: 1.15, ry: 1.25, rz: 1.05, repelStrength: 1.15 },
+    // 12: Obsidian Blade Fissure
+    { x: 7.2, y: -5.5, z: 1.5, rx: 1.2, ry: 1.3, rz: 1.1, repelStrength: 1.2 },
+    // 13: Methane Hydrate Spires
+    { x: 4.4, y: -5.6, z: 0.6, rx: 1.15, ry: 1.2, rz: 1.05, repelStrength: 1.15 },
+
+    // 14..16: Sunken Classical Temple Colonnade (Left column, Right column, Top pediment lintel -> center swim-through!)
+    { x: 0.8, y: -5.65, z: 4.55, rx: 0.42, ry: 0.95, rz: 0.48, repelStrength: 1.15 },
+    { x: 2.9, y: -5.65, z: 4.55, rx: 0.42, ry: 0.95, rz: 0.48, repelStrength: 1.15 },
+    { x: 1.85, y: -4.45, z: 4.55, rx: 1.55, ry: 0.42, rz: 0.62, repelStrength: 1.1 },
+    // 17: Sunken Moai Statue
+    { x: -0.65, y: -5.4, z: 4.1, rx: 0.88, ry: 1.35, rz: 0.88, repelStrength: 1.2 },
+    // 18: Sunken Galleon Shipwreck
+    { x: 6.4, y: -5.6, z: 4.4, rx: 1.65, ry: 1.15, rz: 1.05, repelStrength: 1.25 },
+    // 19: Sunken Pagoda Lantern Shrine
+    { x: 11.6, y: -5.35, z: 4.2, rx: 0.85, ry: 1.35, rz: 0.85, repelStrength: 1.15 },
+  ];
+
+  private readonly persistentObstacleHulls: Obstacle3D[] = [
+    this.obstacleHulls[0],
+    this.obstacleHulls[2],
+    this.obstacleHulls[3],
+    this.obstacleHulls[4],
+    this.obstacleHulls[5],
+    this.obstacleHulls[6],
+    this.obstacleHulls[7],
   ];
 
   private readonly archPortals: ArchPortal[] = [
     { x: 2.2, y: -5.45, z: -0.8, axisX: 0, axisZ: 1, width: 1.45, height: 1.35 },
+    { x: 1.85, y: -5.55, z: 4.55, axisX: 0, axisZ: 1, width: 1.35, height: 1.25 },
   ];
 
   private readonly shelterZones: ShelterZone[] = [
     { x: -3.5, y: -5.7, z: -2.1, radius: 1.45 },
+    { x: 6.4, y: -5.7, z: 4.4, radius: 1.25 },
   ];
 
   private readonly exclusionZones: ColonizationExclusionZone[] = [
@@ -265,6 +384,15 @@ export class GeologicalFormationManager {
     { x: 0.6, z: -4.1, radius: 1.75 },   // Hypersaline brine pool
     { x: -11.3, z: -3.3, radius: 1.8 },  // Basalt columns
     { x: 10.6, z: -3.6, radius: 1.65 },  // Crystal rift
+    { x: -6.5, z: 4.5, radius: 1.75 },   // Travertine terrace pools
+    { x: -9.6, z: 1.2, radius: 1.45 },   // Sea stack
+    { x: -9.9, z: 4.5, radius: 1.45 },   // Karst hoodoo
+    { x: 7.2, z: 1.5, radius: 1.55 },    // Obsidian fissure
+    { x: 4.4, z: 0.6, radius: 1.45 },    // Methane hydrate spires
+    { x: 1.85, z: 4.55, radius: 2.0 },   // Sunken Greek temple colonnade
+    { x: -0.65, z: 4.1, radius: 1.35 },  // Sunken Moai statue
+    { x: 6.4, z: 4.4, radius: 2.05 },    // Sunken galleon shipwreck
+    { x: 11.6, z: 4.2, radius: 1.35 },   // Sunken pagoda shrine
   ];
 
   constructor(
@@ -276,6 +404,7 @@ export class GeologicalFormationManager {
     this.group = new THREE.Group();
     this.group.name = 'geologicalFormations';
 
+    // Core 7 formations
     this.buildVolcanoCaldera(rockTexture, rockBumpTexture, benthicUniforms);
     this.buildWhiteSmokerChimneys(rockTexture, rockBumpTexture, benthicUniforms);
     this.buildLimestoneArch(rockTexture, rockBumpTexture, benthicUniforms);
@@ -283,6 +412,40 @@ export class GeologicalFormationManager {
     this.buildBasaltColumns(rockTexture, rockBumpTexture, benthicUniforms);
     this.buildBrinePool();
     this.buildCrystalRift(rockTexture, rockBumpTexture, benthicUniforms);
+
+    // 5 Evolving regional geological formations
+    this.buildTravertineTerrace(rockTexture, rockBumpTexture, benthicUniforms);
+    this.buildSeaStack(rockTexture, rockBumpTexture, benthicUniforms);
+    this.buildKarstHoodoo(rockTexture, rockBumpTexture, benthicUniforms);
+    this.buildObsidianFissure(rockTexture, rockBumpTexture, benthicUniforms);
+    this.buildMethaneSpire(rockTexture, rockBumpTexture, benthicUniforms);
+
+    // 4 Multi-part sunken aquarium tank monuments
+    this.buildTempleRuins(rockTexture, rockBumpTexture, benthicUniforms);
+    this.buildMoaiStatue(rockTexture, rockBumpTexture, benthicUniforms);
+    this.buildShipwreck(rockTexture, rockBumpTexture, benthicUniforms);
+    this.buildPagodaShrine(rockTexture, rockBumpTexture, benthicUniforms);
+
+    // Consolidate static MeshStandardMaterial child meshes per formation/subgroup to cut draw calls
+    this.consolidateStaticMeshes(this.whiteSmokerGroup);
+    this.consolidateStaticMeshes(this.cavernGroup);
+    this.consolidateStaticMeshes(this.basaltGroup);
+    this.consolidateStaticMeshes(this.travertineGroup);
+    this.consolidateStaticMeshes(this.seaStackGroup);
+    this.consolidateStaticMeshes(this.karstHoodooGroup);
+    this.consolidateStaticMeshes(this.obsidianGroup);
+    if (this.templeGroup.children[0]) {
+      this.consolidateStaticMeshes(this.templeGroup.children[0]);
+    }
+    if (this.moaiGroup.children[0]) {
+      this.consolidateStaticMeshes(this.moaiGroup.children[0]);
+    }
+    if (this.shipwreckGroup.children[0]) {
+      this.consolidateStaticMeshes(this.shipwreckGroup.children[0]);
+    }
+    if (this.pagodaGroup.children[0]) {
+      this.consolidateStaticMeshes(this.pagodaGroup.children[0]);
+    }
 
     scene.add(this.group);
   }
@@ -297,6 +460,113 @@ export class GeologicalFormationManager {
     return mat;
   }
 
+  private consolidateStaticMeshes(targetGroup: THREE.Object3D): void {
+    targetGroup.updateMatrixWorld(true);
+    const parentInv = new THREE.Matrix4().copy(targetGroup.matrixWorld).invert();
+    const relMat = new THREE.Matrix4();
+
+    const buckets = new Map<THREE.MeshStandardMaterial, THREE.Mesh[]>();
+    const candidateOldGeos = new Set<THREE.BufferGeometry>();
+
+    targetGroup.traverse((child) => {
+      if ((child as THREE.Mesh).isMesh) {
+        const mesh = child as THREE.Mesh;
+        const mat = mesh.material;
+        if (mat instanceof THREE.MeshStandardMaterial) {
+          let list = buckets.get(mat);
+          if (!list) {
+            list = [];
+            buckets.set(mat, list);
+          }
+          list.push(mesh);
+        }
+      }
+    });
+
+    for (const [mat, meshes] of buckets.entries()) {
+      if (meshes.length < 2) continue;
+
+      let hasColors = false;
+      for (let i = 0; i < meshes.length; i++) {
+        if (meshes[i].geometry.attributes.color) {
+          hasColors = true;
+          break;
+        }
+      }
+
+      const allowedAttrs = hasColors
+        ? new Set(['position', 'normal', 'uv', 'color'])
+        : new Set(['position', 'normal', 'uv']);
+      const parts: THREE.BufferGeometry[] = [];
+
+      for (let i = 0; i < meshes.length; i++) {
+        const m = meshes[i];
+        candidateOldGeos.add(m.geometry);
+        relMat.multiplyMatrices(parentInv, m.matrixWorld);
+        const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+        g.applyMatrix4(relMat);
+        if (!g.attributes.normal) {
+          g.computeVertexNormals();
+        }
+        const vCount = g.attributes.position.count;
+        if (!g.attributes.uv) {
+          g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(vCount * 2), 2));
+        }
+        if (hasColors && !g.attributes.color) {
+          const whiteArr = new Float32Array(vCount * 3);
+          whiteArr.fill(1.0);
+          g.setAttribute('color', new THREE.BufferAttribute(whiteArr, 3));
+        }
+        for (const attrName of Object.keys(g.attributes)) {
+          if (!allowedAttrs.has(attrName)) {
+            g.deleteAttribute(attrName);
+          }
+        }
+        parts.push(g);
+      }
+
+      const merged = mergeGeometries(parts, false);
+      for (let i = 0; i < parts.length; i++) {
+        parts[i].dispose();
+      }
+      if (!merged) continue;
+
+      for (let i = 0; i < meshes.length; i++) {
+        const m = meshes[i];
+        const parent = m.parent;
+        parent?.remove(m);
+        if (parent && parent !== targetGroup && parent.children.length === 0) {
+          parent.parent?.remove(parent);
+        }
+      }
+
+      this.trackGeo(merged);
+      targetGroup.add(new THREE.Mesh(merged, mat));
+    }
+
+    if (candidateOldGeos.size > 0) {
+      const stillUsed = new Set<THREE.BufferGeometry>();
+      this.group.traverse((child) => {
+        if ((child as THREE.Mesh).isMesh) {
+          stillUsed.add((child as THREE.Mesh).geometry);
+        }
+      });
+      for (const oldGeo of candidateOldGeos) {
+        if (!stillUsed.has(oldGeo)) {
+          oldGeo.dispose();
+          const idx = this.geometries.indexOf(oldGeo);
+          if (idx >= 0) {
+            this.geometries.splice(idx, 1);
+          }
+        }
+      }
+    }
+  }
+
+  // ===========================================================================
+  // 1. CORE 7 GEOLOGICAL FORMATIONS
+  // ===========================================================================
+
   private buildVolcanoCaldera(
     rockTex: THREE.Texture,
     bumpTex: THREE.Texture,
@@ -305,17 +575,16 @@ export class GeologicalFormationManager {
     this.volcanoGroup = new THREE.Group();
     this.volcanoGroup.name = 'VOLCANO_CALDERA_01';
 
-    // 1. Tall fluted basalt-sulfide volcanic caldera lathe profile (buried skirt y = -0.95 -> rim crest y = 3.15)
     const profile: THREE.Vector2[] = [
-      new THREE.Vector2(2.35, -0.95), // buried skirt well below shifting sand
+      new THREE.Vector2(2.35, -0.95),
       new THREE.Vector2(2.12, 0.0),
       new THREE.Vector2(1.78, 0.72),
       new THREE.Vector2(1.42, 1.52),
       new THREE.Vector2(1.12, 2.32),
-      new THREE.Vector2(0.88, 3.08), // outer caldera rim shoulder
-      new THREE.Vector2(0.64, 3.16), // jagged caldera lip
-      new THREE.Vector2(0.48, 2.52), // inner crater bowl wall
-      new THREE.Vector2(0.22, 2.24), // molten throat floor
+      new THREE.Vector2(0.88, 3.08),
+      new THREE.Vector2(0.64, 3.16),
+      new THREE.Vector2(0.48, 2.52),
+      new THREE.Vector2(0.22, 2.24),
     ];
     const coneGeo = this.trackGeo(new THREE.LatheGeometry(profile, 40));
     const pos = coneGeo.attributes.position;
@@ -328,14 +597,12 @@ export class GeologicalFormationManager {
       const theta = r > 0.005 ? Math.atan2(vz, vx) : 0;
 
       if (r >= 0.01) {
-        // Fluted basalt cooling ridges + crater rim teeth (lower front notches expose glowing lava dome!)
         const ridge =
           Math.sin(theta * 9.0 + vy * 1.1) * 0.12 +
           Math.cos(theta * 5.0 - vy * 1.8) * 0.08 +
           Math.sin(theta * 14.0 + vy * 3.2) * 0.03;
         let rimNotch =
           vy > 2.55 ? Math.sin(theta * 7.0 + 0.6) * 0.22 * Math.min(1, (vy - 2.55) / 0.55) : 0;
-        // Front camera sight-notch (+Z face) so the molten crater glow is clearly visible
         if (vy > 2.7 && vz > 0.25) {
           rimNotch -= 0.18 * Math.min(1.0, (vz - 0.25) / 0.45) * Math.min(1.0, (vy - 2.7) / 0.45);
         }
@@ -343,8 +610,6 @@ export class GeologicalFormationManager {
         pos.setXYZ(i, vx * scaleR, vy + rimNotch, vz * scaleR);
       }
 
-      // Geological mineral stratification vertex colors:
-      // obsidian-basalt flanks -> iron-oxide crust -> ochre-sulfur rim -> hot ember inner bowl
       const heightT = Math.max(0, Math.min(1, vy / 3.15));
       const sulfurBand = Math.max(0, 1.0 - Math.abs(heightT - 0.86) * 4.5);
       const innerBowl = r < 0.56 && vy > 2.2 ? Math.min(1, (0.56 - r) * 3.2) : 0;
@@ -354,12 +619,10 @@ export class GeologicalFormationManager {
       let cg = (0.30 + 0.10 * heightT) * flankVar;
       let cb = (0.32 + 0.04 * heightT) * flankVar;
 
-      // Sulfur / iron-oxide hydrothermal mineral crust near upper rim
       cr = cr * (1.0 - sulfurBand * 0.55) + 0.78 * sulfurBand * 0.55;
       cg = cg * (1.0 - sulfurBand * 0.55) + 0.52 * sulfurBand * 0.55;
       cb = cb * (1.0 - sulfurBand * 0.55) + 0.20 * sulfurBand * 0.55;
 
-      // Charred ember lip inside throat
       cr = cr * (1.0 - innerBowl * 0.6) + 0.92 * innerBowl * 0.6;
       cg = cg * (1.0 - innerBowl * 0.6) + 0.28 * innerBowl * 0.6;
       cb = cb * (1.0 - innerBowl * 0.6) + 0.08 * innerBowl * 0.6;
@@ -389,7 +652,6 @@ export class GeologicalFormationManager {
     const coneMesh = new THREE.Mesh(coneGeo, basaltMat);
     this.volcanoGroup.add(coneMesh);
 
-    // 2. Parasitic side black-smoker chimney spire (DoubleSide so mouth interior is never culled)
     const chimneyMat = this.trackMat(
       new THREE.MeshStandardMaterial({
         color: 0x5c514d,
@@ -421,7 +683,6 @@ export class GeologicalFormationManager {
     chimneyMesh.rotation.z = -0.11;
     this.volcanoGroup.add(chimneyMesh);
 
-    // 3. Domed molten magma core bulging inside crater rim (visible over notched front lip!)
     const domeGeo = this.trackGeo(
       new THREE.SphereGeometry(0.66, 28, 14, 0, Math.PI * 2, 0, Math.PI * 0.52)
     );
@@ -475,7 +736,6 @@ export class GeologicalFormationManager {
     domeMesh.position.set(0, 2.74, 0);
     this.volcanoGroup.add(domeMesh);
 
-    // 4. Glowing exterior magma fissure veins & crater rim spillover visible from front-angled camera
     const fissureProfile: THREE.Vector2[] = [
       new THREE.Vector2(1.56, 1.25),
       new THREE.Vector2(1.24, 2.05),
@@ -520,7 +780,6 @@ export class GeologicalFormationManager {
             float theta = atan(vLocal.z, vLocal.x);
             float h = clamp((vLocal.y - 1.25) / 1.91, 0.0, 1.0);
 
-            // Organic branching fissure cracks glowing down upper flanks + bright rim crown
             float crackA = pow(max(0.0, 1.0 - abs(sin(theta * 4.0 + sin(vLocal.y * 2.6) * 0.85)) * 4.8), 2.4);
             float crackB = pow(max(0.0, 1.0 - abs(cos(theta * 7.0 - vLocal.y * 1.9)) * 5.6), 2.8);
             float rimCrown = smoothstep(0.76, 0.99, h) * (0.65 + 0.35 * sin(theta * 7.0 + 0.6));
@@ -543,7 +802,6 @@ export class GeologicalFormationManager {
     const fissureMesh = new THREE.Mesh(fissureGeo, this.volcanoFissureMat);
     this.volcanoGroup.add(fissureMesh);
 
-    // 5. Local hydrothermal magma PointLight casting warm pulsing glow onto crater, fish & nearby reef
     this.volcanoLight = new THREE.PointLight(0xff5a18, 2.2, 11.5, 1.6);
     this.volcanoLight.position.set(0, 3.35, 0.25);
     this.volcanoGroup.add(this.volcanoLight);
@@ -560,7 +818,6 @@ export class GeologicalFormationManager {
     this.whiteSmokerGroup = new THREE.Group();
     this.whiteSmokerGroup.name = 'THERMAL_VENT_WHITE_01';
 
-    // Pale travertine / calcium-carbonate material
     const carbonateMat = this.trackMat(
       new THREE.MeshStandardMaterial({
         color: 0xd4dde2,
@@ -575,23 +832,21 @@ export class GeologicalFormationManager {
     );
     bindBenthicCausticShader(carbonateMat, benthicUniforms, 0.6);
 
-    // 3 clustered pagoda-flanged carbonate spires
     const spires = [
       { x: 0.0, z: 0.0, scaleR: 1.0, height: 2.35 },
       { x: -0.58, z: 0.34, scaleR: 0.76, height: 1.72 },
       { x: 0.52, z: 0.28, scaleR: 0.68, height: 1.48 },
     ];
 
-    // Pagoda mineral flange profile
     const spireProfile: THREE.Vector2[] = [
-      new THREE.Vector2(0.75, -0.8),
+      new THREE.Vector2(0.75, -1.05),
       new THREE.Vector2(0.58, 0.0),
       new THREE.Vector2(0.46, 0.35),
-      new THREE.Vector2(0.62, 0.52), // flange 1
+      new THREE.Vector2(0.62, 0.52),
       new THREE.Vector2(0.36, 0.65),
-      new THREE.Vector2(0.52, 1.05), // flange 2
+      new THREE.Vector2(0.52, 1.05),
       new THREE.Vector2(0.29, 1.22),
-      new THREE.Vector2(0.42, 1.65), // flange 3
+      new THREE.Vector2(0.42, 1.65),
       new THREE.Vector2(0.22, 1.85),
       new THREE.Vector2(0.26, 2.25),
       new THREE.Vector2(0.14, 2.32),
@@ -616,7 +871,6 @@ export class GeologicalFormationManager {
       this.whiteSmokerGroup.add(m);
     }
 
-    // Chemosynthetic cyan-violet rim glow inside central carbonate mouth
     const rimGeo = this.trackGeo(new THREE.CircleGeometry(0.24, 20));
     rimGeo.rotateX(-Math.PI * 0.5);
     this.whiteSmokerRimMat = this.trackMat(
@@ -684,15 +938,14 @@ export class GeologicalFormationManager {
     );
     bindBenthicCausticShader(limestoneMat, benthicUniforms, 0.9);
 
-    // Swept karst arch curve with deeply buried pillar bases (-0.85) and ~2.0 height central span
     const curve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(-1.35, -0.85, 0.0),
+      new THREE.Vector3(-1.35, -0.95, 0.0),
       new THREE.Vector3(-1.26, 0.45, 0.05),
       new THREE.Vector3(-0.92, 1.55, 0.02),
       new THREE.Vector3(0.0, 2.02, -0.04),
       new THREE.Vector3(0.92, 1.58, 0.02),
       new THREE.Vector3(1.26, 0.48, 0.05),
-      new THREE.Vector3(1.35, -0.85, 0.0),
+      new THREE.Vector3(1.35, -0.95, 0.0),
     ]);
 
     const archGeo = this.trackGeo(new THREE.TubeGeometry(curve, 36, 0.44, 14, false));
@@ -705,7 +958,6 @@ export class GeologicalFormationManager {
         Math.sin(vx * 3.4 + vy * 2.7) * 0.08 +
         Math.cos(vz * 4.5 - vy * 3.1) * 0.06 +
         Math.sin((vx + vy) * 7.2) * 0.035;
-      // Widen pillars slightly near base for stable grounded silhouette
       const baseFlare = vy < 0.4 ? 1.0 + (0.4 - vy) * 0.22 : 1.0;
       aPos.setXYZ(i, vx * baseFlare + karstNoise * 0.5, vy + karstNoise * 0.4, vz * baseFlare + karstNoise * 0.65);
     }
@@ -740,7 +992,6 @@ export class GeologicalFormationManager {
     );
     bindBenthicCausticShader(cavernMat, benthicUniforms, 0.85);
 
-    // Sweeping cantilevered cavern shelf/hood opening forward toward +Z
     const hoodGeo = this.trackGeo(new THREE.SphereGeometry(1.75, 28, 18, 0, Math.PI * 2, 0, Math.PI * 0.64));
     const hPos = hoodGeo.attributes.position;
     for (let i = 0; i < hPos.count; i++) {
@@ -748,14 +999,12 @@ export class GeologicalFormationManager {
       let vy = hPos.getY(i);
       let vz = hPos.getZ(i);
 
-      // Hollow out front-lower face to form a sheltering grotto pocket
       if (vz > -0.25 && vy < 0.72) {
         const pushBack = (0.72 - vy) * 0.65 * Math.min(1, (vz + 0.25) / 1.4);
         vz -= pushBack * 0.9;
         vy += pushBack * 0.38;
       }
 
-      // Stratified cliff ledges
       const strata = Math.sin(vy * 5.2 + vx * 1.4) * 0.11 + Math.cos(vx * 3.1 + vz * 2.8) * 0.09;
       vx *= 1.15;
       vy *= 0.88;
@@ -768,15 +1017,14 @@ export class GeologicalFormationManager {
     const hoodMesh = new THREE.Mesh(hoodGeo, cavernMat);
     this.cavernGroup.add(hoodMesh);
 
-    // Rear anchor rock wall embedded down into sand (-0.85)
-    const wallGeo = this.trackGeo(new THREE.CylinderGeometry(1.35, 1.75, 1.9, 16, 4));
+    const wallGeo = this.trackGeo(new THREE.CylinderGeometry(1.35, 1.75, 2.1, 16, 4));
     const wPos = wallGeo.attributes.position;
     for (let i = 0; i < wPos.count; i++) {
       const vx = wPos.getX(i);
       const vy = wPos.getY(i);
       const vz = wPos.getZ(i);
       const n = Math.sin(vx * 2.5 + vy * 3.0) * 0.12;
-      wPos.setXYZ(i, vx * 1.15 + n, vy + 0.2, vz * 0.52 - 0.78);
+      wPos.setXYZ(i, vx * 1.15 + n, vy + 0.12, vz * 0.52 - 0.78);
     }
     wallGeo.computeVertexNormals();
     const wallMesh = new THREE.Mesh(wallGeo, cavernMat);
@@ -796,7 +1044,7 @@ export class GeologicalFormationManager {
 
     const basaltMat = this.trackMat(
       new THREE.MeshStandardMaterial({
-        color: 0x4f565f, // dark columnar basalt slate
+        color: 0x4f565f,
         map: rockTex,
         bumpMap: bumpTex,
         bumpScale: 0.12,
@@ -808,13 +1056,12 @@ export class GeologicalFormationManager {
     );
     bindBenthicCausticShader(basaltMat, benthicUniforms, 0.85);
 
-    const skirtDepth = 0.8;
+    const skirtDepth = 0.95;
     for (const def of BASALT_COLUMN_DEFS) {
       const totalH = def.height + skirtDepth;
       const colGeo = this.trackGeo(
         new THREE.CylinderGeometry(def.radius * 0.94, def.radius * 1.04, totalH, 6, 3)
       );
-      // Slight bevel & jointing notches
       const p = colGeo.attributes.position;
       for (let i = 0; i < p.count; i++) {
         const vx = p.getX(i);
@@ -839,7 +1086,6 @@ export class GeologicalFormationManager {
     this.brinePoolGroup = new THREE.Group();
     this.brinePoolGroup.name = 'BRINE_POOL_TRENCH_01';
 
-    // Dark mineral salt crust ring
     const rimGeo = this.trackGeo(new THREE.RingGeometry(1.15, 1.65, 36));
     rimGeo.rotateX(-Math.PI * 0.5);
     rimGeo.scale(1.18, 1.0, 0.78);
@@ -857,7 +1103,6 @@ export class GeologicalFormationManager {
     rimMesh.position.y = 0.03;
     this.brinePoolGroup.add(rimMesh);
 
-    // Dense hypersaline mirror lens with concentric halocline ripples
     const lensGeo = this.trackGeo(new THREE.CircleGeometry(1.25, 36));
     lensGeo.rotateX(-Math.PI * 0.5);
     lensGeo.scale(1.18, 1.0, 0.78);
@@ -894,7 +1139,7 @@ export class GeologicalFormationManager {
             vec3 halocline = vec3(0.42, 0.88, 0.92);
             vec3 col = mix(deepBrine, halocline, sheen * 0.55 + edgeFoam * 0.5);
 
-            float alpha = (1.0 - smoothstep(0.90, 1.0, r)) * (0.35 + 0.58 * uPresence);
+            float alpha = (1.0 - smoothstep(0.90, 1.0, r)) * (0.25 + 0.68 * uPresence);
             gl_FragColor = vec4(col, alpha);
           }
         `,
@@ -921,14 +1166,13 @@ export class GeologicalFormationManager {
     this.crystalGroup = new THREE.Group();
     this.crystalGroup.name = 'CRYSTAL_RIFT_EAST_01';
 
-    // Dark fractured slate matrix base embedded into sand
     const baseGeo = this.trackGeo(new THREE.DodecahedronGeometry(1.1, 1));
     const bPos = baseGeo.attributes.position;
     for (let i = 0; i < bPos.count; i++) {
       const vx = bPos.getX(i);
       const vy = bPos.getY(i);
       const vz = bPos.getZ(i);
-      bPos.setXYZ(i, vx * 1.25, vy * 0.65 - 0.1, vz * 1.1);
+      bPos.setXYZ(i, vx * 1.25, vy * 0.75 - 0.15, vz * 1.1);
     }
     baseGeo.computeVertexNormals();
     const slateMat = this.trackMat(
@@ -947,7 +1191,6 @@ export class GeologicalFormationManager {
     const baseMesh = new THREE.Mesh(baseGeo, slateMat);
     this.crystalGroup.add(baseMesh);
 
-    // Translucent Fresnel-lit amethyst/quartz crystal cluster shader
     this.crystalShardMat = this.trackMat(
       new THREE.ShaderMaterial({
         uniforms: {
@@ -1005,7 +1248,6 @@ export class GeologicalFormationManager {
       { x: 0.08, y: 0.26, z: 0.52, r: 0.13, h: 0.88, rx: 0.44, rz: 0.05 },
     ];
 
-    // Tapered hexagonal quartz prism
     const prismGeo = this.trackGeo(new THREE.CylinderGeometry(0.02, 1.0, 1.0, 6, 1));
     for (const s of shardDefs) {
       const shard = new THREE.Mesh(prismGeo, this.crystalShardMat);
@@ -1019,8 +1261,1098 @@ export class GeologicalFormationManager {
     this.group.add(this.crystalGroup);
   }
 
+  // ===========================================================================
+  // 2. FIVE EVOLVING REGIONAL GEOLOGICAL FORMATIONS
+  // ===========================================================================
+
+  private buildTravertineTerrace(
+    rockTex: THREE.Texture,
+    bumpTex: THREE.Texture,
+    benthicUniforms: BenthicCausticUniforms
+  ): void {
+    this.travertineGroup = new THREE.Group();
+    this.travertineGroup.name = 'TRAVERTINE_TERRACE_01';
+
+    const travertineMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xe3d2b4,
+        map: rockTex,
+        bumpMap: bumpTex,
+        bumpScale: 0.15,
+        roughness: 0.58,
+        metalness: 0.04,
+        emissive: 0x261f12,
+        emissiveIntensity: 0.26,
+      })
+    );
+    bindBenthicCausticShader(travertineMat, benthicUniforms, 0.78);
+
+    const rimMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xf1e5cf,
+        map: rockTex,
+        bumpMap: bumpTex,
+        bumpScale: 0.11,
+        roughness: 0.48,
+        metalness: 0.05,
+        emissive: 0x2d2618,
+        emissiveIntensity: 0.22,
+      })
+    );
+    bindBenthicCausticShader(rimMat, benthicUniforms, 0.7);
+
+    this.travertinePoolMat = this.trackMat(
+      new THREE.ShaderMaterial({
+        uniforms: {
+          uTime: { value: 0 },
+          uPresence: { value: 1.0 },
+        },
+        vertexShader: `
+          varying vec2 vUv;
+          void main() {
+            vUv = uv;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }
+        `,
+        fragmentShader: `
+          varying vec2 vUv;
+          uniform float uTime;
+          uniform float uPresence;
+          void main() {
+            vec2 p = (vUv - 0.5) * 2.0;
+            float r = length(p);
+            if (r > 1.0) discard;
+            float ripple = sin(r * 14.0 - uTime * 2.1 + p.x * 4.0) * 0.5 + 0.5;
+            vec3 mineral = mix(vec3(0.14, 0.62, 0.72), vec3(0.48, 0.92, 0.96), ripple * 0.45 + (1.0 - r) * 0.35);
+            float alpha = (1.0 - smoothstep(0.84, 1.0, r)) * (0.45 + 0.45 * uPresence);
+            gl_FragColor = vec4(mineral, alpha);
+          }
+        `,
+        transparent: true,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2,
+      })
+    );
+
+    const skirtDepth = 0.85;
+    for (let s = 0; s < TRAVERTINE_STEP_DEFS.length; s++) {
+      const step = TRAVERTINE_STEP_DEFS[s];
+      const totalH = step.height + skirtDepth;
+      const bodyGeo = this.trackGeo(
+        new THREE.CylinderGeometry(step.radius * 0.96, step.radius * 1.12, totalH, 22, 4)
+      );
+      const bPos = bodyGeo.attributes.position;
+      for (let i = 0; i < bPos.count; i++) {
+        const vx = bPos.getX(i);
+        const vy = bPos.getY(i);
+        const vz = bPos.getZ(i);
+        const theta = Math.atan2(vz, vx);
+        const scallop = 1.0 + Math.sin(theta * 5.0 + s * 1.3) * 0.08 + Math.cos(vy * 5.0) * 0.04;
+        bPos.setXYZ(i, vx * scallop, vy, vz * scallop);
+      }
+      bodyGeo.computeVertexNormals();
+      const bodyMesh = new THREE.Mesh(bodyGeo, travertineMat);
+      bodyMesh.position.set(step.dx, step.height - totalH * 0.5, step.dz);
+      this.travertineGroup.add(bodyMesh);
+
+      // Raised calcified travertine rim lip
+      const lipGeo = this.trackGeo(new THREE.TorusGeometry(step.radius * 0.86, 0.065, 8, 24));
+      lipGeo.rotateX(Math.PI * 0.5);
+      const lipMesh = new THREE.Mesh(lipGeo, rimMat);
+      lipMesh.position.set(step.dx, step.height + 0.02, step.dz);
+      this.travertineGroup.add(lipMesh);
+
+      // Shimmering mineral pool lens in upper 3 basins
+      if (s < 3) {
+        const poolGeo = this.trackGeo(new THREE.CircleGeometry(step.radius * 0.82, 24));
+        poolGeo.rotateX(-Math.PI * 0.5);
+        const poolMesh = new THREE.Mesh(poolGeo, this.travertinePoolMat);
+        poolMesh.position.set(step.dx, step.height + 0.035, step.dz);
+        this.travertineGroup.add(poolMesh);
+      }
+    }
+
+    this.travertineGroup.position.set(
+      this.travertineWorldPos.x,
+      this.travertineWorldPos.y,
+      this.travertineWorldPos.z
+    );
+    this.group.add(this.travertineGroup);
+  }
+
+  private buildSeaStack(
+    rockTex: THREE.Texture,
+    bumpTex: THREE.Texture,
+    benthicUniforms: BenthicCausticUniforms
+  ): void {
+    this.seaStackGroup = new THREE.Group();
+    this.seaStackGroup.name = 'SEA_STACK_PINNACLE_01';
+
+    // Stratified sedimentary sandstone/limestone sea stack with wave-cut undercut notch
+    const profile: THREE.Vector2[] = [
+      new THREE.Vector2(1.18, -1.1),
+      new THREE.Vector2(0.95, 0.0),
+      new THREE.Vector2(0.58, 0.42), // wave-cut undercut waist
+      new THREE.Vector2(0.54, 0.72),
+      new THREE.Vector2(0.76, 1.15),
+      new THREE.Vector2(0.84, 1.65),
+      new THREE.Vector2(0.72, 2.08),
+      new THREE.Vector2(0.45, 2.26),
+      new THREE.Vector2(0.02, 2.3),
+    ];
+    const stackGeo = this.trackGeo(new THREE.LatheGeometry(profile, 28));
+    const pos = stackGeo.attributes.position;
+    const colors = new Float32Array(pos.count * 3);
+    for (let i = 0; i < pos.count; i++) {
+      const vx = pos.getX(i);
+      const vy = pos.getY(i);
+      const vz = pos.getZ(i);
+      const theta = Math.atan2(vz, vx);
+      const strata = Math.sin(vy * 8.5 + Math.cos(theta * 2.0) * 0.35) * 0.075;
+      const flute = Math.cos(theta * 6.0 + vy * 0.8) * 0.08;
+      pos.setXYZ(i, vx * (1.0 + strata + flute), vy, vz * (1.0 + strata + flute));
+
+      // Warm sedimentary ochre/sandstone horizontal bands
+      const band = Math.sin(vy * 6.4) * 0.5 + 0.5;
+      colors[i * 3 + 0] = 0.64 + 0.22 * band;
+      colors[i * 3 + 1] = 0.56 + 0.16 * band;
+      colors[i * 3 + 2] = 0.46 + 0.08 * band;
+    }
+    stackGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    stackGeo.computeVertexNormals();
+
+    const stackMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        vertexColors: true,
+        map: rockTex,
+        bumpMap: bumpTex,
+        bumpScale: 0.18,
+        roughness: 0.76,
+        metalness: 0.06,
+        emissive: 0x221b14,
+        emissiveIntensity: 0.28,
+      })
+    );
+    bindBenthicCausticShader(stackMat, benthicUniforms, 0.85);
+    this.seaStackGroup.add(new THREE.Mesh(stackGeo, stackMat));
+
+    // Overhanging capstone slab
+    const capGeo = this.trackGeo(new THREE.CylinderGeometry(0.95, 0.78, 0.34, 14, 2));
+    const cPos = capGeo.attributes.position;
+    for (let i = 0; i < cPos.count; i++) {
+      const vx = cPos.getX(i);
+      const vy = cPos.getY(i);
+      const vz = cPos.getZ(i);
+      const j = Math.sin(vx * 3.8 + vz * 4.2) * 0.08;
+      cPos.setXYZ(i, vx + j * 0.5, vy + j * 0.25, vz + j * 0.5);
+    }
+    capGeo.computeVertexNormals();
+    const capMesh = new THREE.Mesh(capGeo, stackMat);
+    capMesh.position.set(0.06, 2.22, -0.04);
+    capMesh.rotation.set(0.05, 0.3, -0.07);
+    this.seaStackGroup.add(capMesh);
+
+    // Fallen talus boulders around undercut skirt
+    const talusMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x8f806f,
+        map: rockTex,
+        bumpMap: bumpTex,
+        bumpScale: 0.15,
+        roughness: 0.84,
+        metalness: 0.04,
+      })
+    );
+    bindBenthicCausticShader(talusMat, benthicUniforms, 0.85);
+    const talusGeo = this.trackGeo(new THREE.DodecahedronGeometry(0.36, 0));
+    const t1 = new THREE.Mesh(talusGeo, talusMat);
+    t1.position.set(-0.78, 0.12, 0.42);
+    t1.scale.set(1.2, 0.75, 0.95);
+    t1.rotation.set(0.2, 0.7, 0.4);
+    this.seaStackGroup.add(t1);
+
+    const t2 = new THREE.Mesh(talusGeo, talusMat);
+    t2.position.set(0.74, 0.08, 0.48);
+    t2.scale.set(0.95, 0.65, 1.15);
+    t2.rotation.set(-0.3, 1.2, 0.2);
+    this.seaStackGroup.add(t2);
+
+    this.seaStackGroup.position.set(
+      this.seaStackWorldPos.x,
+      this.seaStackWorldPos.y,
+      this.seaStackWorldPos.z
+    );
+    this.group.add(this.seaStackGroup);
+  }
+
+  private buildKarstHoodoo(
+    rockTex: THREE.Texture,
+    bumpTex: THREE.Texture,
+    benthicUniforms: BenthicCausticUniforms
+  ): void {
+    this.karstHoodooGroup = new THREE.Group();
+    this.karstHoodooGroup.name = 'KARST_HOODOO_01';
+
+    const stalkMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xa49b8d,
+        map: rockTex,
+        bumpMap: bumpTex,
+        bumpScale: 0.18,
+        roughness: 0.76,
+        metalness: 0.05,
+        emissive: 0x1e1b17,
+        emissiveIntensity: 0.28,
+      })
+    );
+    bindBenthicCausticShader(stalkMat, benthicUniforms, 0.88);
+
+    const capMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x6f685f,
+        map: rockTex,
+        bumpMap: bumpTex,
+        bumpScale: 0.22,
+        roughness: 0.84,
+        metalness: 0.06,
+        emissive: 0x181513,
+        emissiveIntensity: 0.25,
+      })
+    );
+    bindBenthicCausticShader(capMat, benthicUniforms, 0.82);
+
+    // Fluted eroded stalk tapering to narrow neck
+    const stalkProfile: THREE.Vector2[] = [
+      new THREE.Vector2(0.98, -1.1),
+      new THREE.Vector2(0.78, 0.0),
+      new THREE.Vector2(0.56, 0.55),
+      new THREE.Vector2(0.36, 1.15),
+      new THREE.Vector2(0.28, 1.48),
+      new THREE.Vector2(0.44, 1.78),
+    ];
+    const stalkGeo = this.trackGeo(new THREE.LatheGeometry(stalkProfile, 22));
+    const sPos = stalkGeo.attributes.position;
+    for (let i = 0; i < sPos.count; i++) {
+      const vx = sPos.getX(i);
+      const vy = sPos.getY(i);
+      const vz = sPos.getZ(i);
+      const theta = Math.atan2(vz, vx);
+      const flute = 1.0 + Math.sin(theta * 7.0 + vy * 2.2) * 0.1;
+      sPos.setXYZ(i, vx * flute, vy, vz * flute);
+    }
+    stalkGeo.computeVertexNormals();
+    this.karstHoodooGroup.add(new THREE.Mesh(stalkGeo, stalkMat));
+
+    // Overhanging broad mushroom cap plate
+    const capGeo = this.trackGeo(new THREE.CylinderGeometry(1.06, 1.18, 0.42, 18, 3));
+    const cPos = capGeo.attributes.position;
+    for (let i = 0; i < cPos.count; i++) {
+      const vx = cPos.getX(i);
+      const vy = cPos.getY(i);
+      const vz = cPos.getZ(i);
+      const theta = Math.atan2(vz, vx);
+      const rim = Math.sin(theta * 5.0) * 0.09 + Math.cos(theta * 9.0 + vy * 3.0) * 0.04;
+      cPos.setXYZ(i, vx * (1.0 + rim), vy + rim * 0.35, vz * (1.0 + rim));
+    }
+    capGeo.computeVertexNormals();
+    const capMesh = new THREE.Mesh(capGeo, capMat);
+    capMesh.position.set(0.05, 1.88, 0.02);
+    capMesh.rotation.set(0.06, 0.25, -0.08);
+    this.karstHoodooGroup.add(capMesh);
+
+    // 3 mineral drip fins supporting underside of cap
+    const finGeo = this.trackGeo(new THREE.ConeGeometry(0.16, 0.65, 6));
+    for (let f = 0; f < 3; f++) {
+      const ang = (f / 3) * Math.PI * 2 + 0.4;
+      const fin = new THREE.Mesh(finGeo, stalkMat);
+      fin.position.set(Math.cos(ang) * 0.56, 1.56, Math.sin(ang) * 0.56);
+      fin.rotation.set(Math.PI, ang, 0.15);
+      this.karstHoodooGroup.add(fin);
+    }
+
+    this.karstHoodooGroup.position.set(
+      this.karstHoodooWorldPos.x,
+      this.karstHoodooWorldPos.y,
+      this.karstHoodooWorldPos.z
+    );
+    this.group.add(this.karstHoodooGroup);
+  }
+
+  private buildObsidianFissure(
+    rockTex: THREE.Texture,
+    bumpTex: THREE.Texture,
+    benthicUniforms: BenthicCausticUniforms
+  ): void {
+    this.obsidianGroup = new THREE.Group();
+    this.obsidianGroup.name = 'OBSIDIAN_FISSURE_01';
+
+    // Dark vesicular pumice ridge base
+    const pumiceGeo = this.trackGeo(new THREE.DodecahedronGeometry(1.05, 1));
+    const pPos = pumiceGeo.attributes.position;
+    for (let i = 0; i < pPos.count; i++) {
+      const vx = pPos.getX(i);
+      const vy = pPos.getY(i);
+      const vz = pPos.getZ(i);
+      pPos.setXYZ(i, vx * 1.2, vy * 0.68 - 0.18, vz * 0.98);
+    }
+    pumiceGeo.computeVertexNormals();
+    const pumiceMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x2f2d34,
+        map: rockTex,
+        bumpMap: bumpTex,
+        bumpScale: 0.2,
+        roughness: 0.88,
+        metalness: 0.08,
+        emissive: 0x160908,
+        emissiveIntensity: 0.3,
+      })
+    );
+    bindBenthicCausticShader(pumiceMat, benthicUniforms, 0.65);
+    this.obsidianGroup.add(new THREE.Mesh(pumiceGeo, pumiceMat));
+
+    // Glossy chamfered obsidian glass blades
+    const obsidianMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x171d28,
+        roughness: 0.25,
+        metalness: 0.42,
+        emissive: 0x0b1220,
+        emissiveIntensity: 0.38,
+      })
+    );
+    const bladeGeo = this.trackGeo(new THREE.CylinderGeometry(0.02, 0.26, 1.0, 5, 1));
+    const bladeDefs = [
+      { x: 0.0, y: 0.95, z: 0.0, sx: 1.15, sy: 2.05, sz: 0.72, rx: 0.06, ry: 0.2, rz: -0.08 },
+      { x: -0.44, y: 0.72, z: 0.18, sx: 0.9, sy: 1.55, sz: 0.62, rx: 0.22, ry: 0.8, rz: 0.28 },
+      { x: 0.45, y: 0.78, z: -0.14, sx: 0.95, sy: 1.68, sz: 0.64, rx: -0.18, ry: -0.6, rz: -0.32 },
+      { x: -0.22, y: 0.56, z: -0.38, sx: 0.78, sy: 1.25, sz: 0.55, rx: -0.3, ry: 1.2, rz: 0.14 },
+      { x: 0.26, y: 0.54, z: 0.36, sx: 0.75, sy: 1.18, sz: 0.54, rx: 0.28, ry: -1.1, rz: -0.18 },
+      { x: -0.68, y: 0.42, z: -0.05, sx: 0.66, sy: 0.95, sz: 0.48, rx: 0.08, ry: 0.5, rz: 0.46 },
+      { x: 0.68, y: 0.45, z: 0.08, sx: 0.68, sy: 1.02, sz: 0.5, rx: -0.1, ry: -0.4, rz: -0.44 },
+    ];
+    for (const b of bladeDefs) {
+      const blade = new THREE.Mesh(bladeGeo, obsidianMat);
+      blade.position.set(b.x, b.y, b.z);
+      blade.scale.set(b.sx, b.sy, b.sz);
+      blade.rotation.set(b.rx, b.ry, b.rz);
+      this.obsidianGroup.add(blade);
+    }
+
+    // Glowing copper-ember magma seam nestled in fissure cleft
+    const seamGeo = this.trackGeo(new THREE.SphereGeometry(0.46, 18, 12));
+    seamGeo.scale(1.4, 0.36, 0.85);
+    this.obsidianSeamMat = this.trackMat(
+      new THREE.ShaderMaterial({
+        uniforms: {
+          uTime: { value: 0 },
+          uGlow: { value: 0.8 },
+        },
+        vertexShader: `
+          varying vec2 vUv;
+          void main() {
+            vUv = uv;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }
+        `,
+        fragmentShader: `
+          varying vec2 vUv;
+          uniform float uTime;
+          uniform float uGlow;
+          void main() {
+            float vein = pow(abs(sin(vUv.x * 12.0 + sin(vUv.y * 8.0) * 1.2 - uTime * 0.8)), 3.0);
+            float pulse = 0.7 + 0.3 * sin(uTime * 2.4 + vUv.x * 5.0);
+            vec3 col = mix(vec3(0.95, 0.28, 0.05), vec3(1.0, 0.72, 0.24), vein);
+            float alpha = clamp((0.28 + vein * 0.72) * pulse * uGlow, 0.0, 1.0);
+            gl_FragColor = vec4(col * 1.2, alpha);
+          }
+        `,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      })
+    );
+    const seamMesh = new THREE.Mesh(seamGeo, this.obsidianSeamMat);
+    seamMesh.position.set(0, 0.24, 0.05);
+    this.obsidianGroup.add(seamMesh);
+
+    this.obsidianGroup.position.set(
+      this.obsidianWorldPos.x,
+      this.obsidianWorldPos.y,
+      this.obsidianWorldPos.z
+    );
+    this.group.add(this.obsidianGroup);
+  }
+
+  private buildMethaneSpire(
+    rockTex: THREE.Texture,
+    bumpTex: THREE.Texture,
+    benthicUniforms: BenthicCausticUniforms
+  ): void {
+    this.methaneGroup = new THREE.Group();
+    this.methaneGroup.name = 'METHANE_HYDRATE_SPIRE_01';
+
+    const crustGeo = this.trackGeo(new THREE.DodecahedronGeometry(0.96, 1));
+    const cPos = crustGeo.attributes.position;
+    for (let i = 0; i < cPos.count; i++) {
+      cPos.setXYZ(
+        i,
+        cPos.getX(i) * 1.18,
+        cPos.getY(i) * 0.62 - 0.16,
+        cPos.getZ(i) * 1.08
+      );
+    }
+    crustGeo.computeVertexNormals();
+    const crustMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xc2b98f,
+        map: rockTex,
+        bumpMap: bumpTex,
+        bumpScale: 0.16,
+        roughness: 0.78,
+        metalness: 0.06,
+        emissive: 0x16242c,
+        emissiveIntensity: 0.3,
+      })
+    );
+    bindBenthicCausticShader(crustMat, benthicUniforms, 0.75);
+    this.methaneGroup.add(new THREE.Mesh(crustGeo, crustMat));
+
+    this.methaneIceMat = this.trackMat(
+      new THREE.ShaderMaterial({
+        uniforms: {
+          uTime: { value: 0 },
+          uAbyssalGlow: { value: 0.5 },
+        },
+        vertexShader: `
+          varying vec3 vNormalView;
+          varying vec3 vViewPos;
+          varying float vY;
+          void main() {
+            vY = clamp(position.y, 0.0, 1.0);
+            vec4 mv = modelViewMatrix * vec4(position, 1.0);
+            vViewPos = -mv.xyz;
+            vNormalView = normalize(normalMatrix * normal);
+            gl_Position = projectionMatrix * mv;
+          }
+        `,
+        fragmentShader: `
+          varying vec3 vNormalView;
+          varying vec3 vViewPos;
+          varying float vY;
+          uniform float uTime;
+          uniform float uAbyssalGlow;
+          void main() {
+            vec3 N = normalize(vNormalView);
+            vec3 V = normalize(vViewPos);
+            float fresnel = pow(1.0 - abs(dot(N, V)), 2.0);
+            float pulse = 0.8 + 0.2 * sin(uTime * 1.5 + vY * 5.0);
+            vec3 iceCore = vec3(0.55, 0.85, 0.95);
+            vec3 glowRim = vec3(0.32, 0.96, 0.88);
+            vec3 col = mix(iceCore * 0.7, glowRim, fresnel * 0.75 + vY * 0.25);
+            col += glowRim * (0.25 + 0.65 * uAbyssalGlow) * pulse * fresnel;
+            gl_FragColor = vec4(col, 0.82);
+          }
+        `,
+        transparent: true,
+        depthWrite: true,
+      })
+    );
+
+    const clathrateProfile: THREE.Vector2[] = [
+      new THREE.Vector2(0.36, -0.3),
+      new THREE.Vector2(0.32, 0.25),
+      new THREE.Vector2(0.24, 0.75),
+      new THREE.Vector2(0.30, 1.05),
+      new THREE.Vector2(0.18, 1.48),
+      new THREE.Vector2(0.05, 1.85),
+    ];
+    const clathrateGeo = this.trackGeo(new THREE.LatheGeometry(clathrateProfile, 16));
+    const spireDefs = [
+      { x: 0.0, z: 0.0, sx: 1.15, sy: 1.08, rz: 0.03 },
+      { x: -0.45, z: 0.25, sx: 0.82, sy: 0.78, rz: 0.16 },
+      { x: 0.44, z: 0.18, sx: 0.88, sy: 0.86, rz: -0.14 },
+      { x: -0.22, z: -0.38, sx: 0.74, sy: 0.68, rz: 0.1 },
+      { x: 0.28, z: -0.34, sx: 0.72, sy: 0.64, rz: -0.12 },
+    ];
+    for (const s of spireDefs) {
+      const m = new THREE.Mesh(clathrateGeo, this.methaneIceMat);
+      m.position.set(s.x, 0.18, s.z);
+      m.scale.set(s.sx, s.sy, s.sx);
+      m.rotation.z = s.rz;
+      this.methaneGroup.add(m);
+    }
+
+    this.methaneGroup.position.set(
+      this.methaneWorldPos.x,
+      this.methaneWorldPos.y,
+      this.methaneWorldPos.z
+    );
+    this.group.add(this.methaneGroup);
+  }
+
+  // ===========================================================================
+  // 3. FOUR SUNKEN DECORATIVE AQUARIUM MONUMENTS (Arise & Sink Across Tau)
+  // ===========================================================================
+
+  private buildTempleRuins(
+    rockTex: THREE.Texture,
+    bumpTex: THREE.Texture,
+    benthicUniforms: BenthicCausticUniforms
+  ): void {
+    this.templeGroup = new THREE.Group();
+    this.templeGroup.name = 'MONUMENT_TEMPLE_RUINS_01';
+
+    const marbleMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xd9d2c5,
+        map: rockTex,
+        bumpMap: bumpTex,
+        bumpScale: 0.12,
+        roughness: 0.56,
+        metalness: 0.06,
+        emissive: 0x24221e,
+        emissiveIntensity: 0.28,
+      })
+    );
+    bindBenthicCausticShader(marbleMat, benthicUniforms, 0.82);
+
+    const agedStoneMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xa6a89b,
+        map: rockTex,
+        bumpMap: bumpTex,
+        bumpScale: 0.16,
+        roughness: 0.76,
+        metalness: 0.05,
+        emissive: 0x18201a,
+        emissiveIntensity: 0.26,
+      })
+    );
+    bindBenthicCausticShader(agedStoneMat, benthicUniforms, 0.85);
+
+    const innerTilt = new THREE.Group();
+    innerTilt.rotation.set(-0.03, 0.08, 0.045);
+
+    // 1. Deeply grounded stepped stylobate base (extends down to -1.15 so emerging looks physical)
+    const lowerBaseGeo = this.trackGeo(new THREE.BoxGeometry(3.05, 1.32, 1.56));
+    const lowerBase = new THREE.Mesh(lowerBaseGeo, agedStoneMat);
+    lowerBase.position.set(0, -0.49, 0);
+    innerTilt.add(lowerBase);
+
+    const upperStepGeo = this.trackGeo(new THREE.BoxGeometry(2.74, 0.22, 1.26));
+    const upperStep = new THREE.Mesh(upperStepGeo, marbleMat);
+    upperStep.position.set(0, 0.24, 0);
+    innerTilt.add(upperStep);
+
+    // 2. Pair of fluted Doric columns with echinus & square abacus capitals (wide center span for swim-through!)
+    const shaftGeo = this.trackGeo(new THREE.CylinderGeometry(0.18, 0.22, 1.32, 18, 4));
+    const sPos = shaftGeo.attributes.position;
+    for (let i = 0; i < sPos.count; i++) {
+      const vx = sPos.getX(i);
+      const vy = sPos.getY(i);
+      const vz = sPos.getZ(i);
+      const theta = Math.atan2(vz, vx);
+      const flute = 1.0 - Math.max(0, Math.sin(theta * 14.0)) * 0.065;
+      sPos.setXYZ(i, vx * flute, vy, vz * flute);
+    }
+    shaftGeo.computeVertexNormals();
+
+    const echinusGeo = this.trackGeo(new THREE.CylinderGeometry(0.26, 0.19, 0.12, 16));
+    const abacusGeo = this.trackGeo(new THREE.BoxGeometry(0.56, 0.1, 0.56));
+
+    for (const colX of [-1.05, 1.05]) {
+      const shaft = new THREE.Mesh(shaftGeo, marbleMat);
+      shaft.position.set(colX, 0.98, 0);
+      innerTilt.add(shaft);
+
+      const echinus = new THREE.Mesh(echinusGeo, marbleMat);
+      echinus.position.set(colX, 1.66, 0);
+      innerTilt.add(echinus);
+
+      const abacus = new THREE.Mesh(abacusGeo, marbleMat);
+      abacus.position.set(colX, 1.75, 0);
+      innerTilt.add(abacus);
+    }
+
+    // 3. Architrave entablature & triangular beveled pediment gable
+    const architraveGeo = this.trackGeo(new THREE.BoxGeometry(2.96, 0.22, 0.72));
+    const architrave = new THREE.Mesh(architraveGeo, marbleMat);
+    architrave.position.set(0, 1.9, 0);
+    innerTilt.add(architrave);
+
+    const pedimentShape = new THREE.Shape();
+    pedimentShape.moveTo(-1.54, 0);
+    pedimentShape.lineTo(1.54, 0);
+    pedimentShape.lineTo(0, 0.58);
+    pedimentShape.closePath();
+    const pedimentGeo = this.trackGeo(
+      new THREE.ExtrudeGeometry(pedimentShape, {
+        depth: 0.76,
+        bevelEnabled: true,
+        bevelThickness: 0.05,
+        bevelSize: 0.04,
+        bevelSegments: 2,
+      })
+    );
+    pedimentGeo.translate(0, 0, -0.38);
+    const pediment = new THREE.Mesh(pedimentGeo, agedStoneMat);
+    pediment.position.set(0, 2.0, 0);
+    innerTilt.add(pediment);
+
+    // 4. Fallen broken column drum resting beside the plinth
+    const drumGeo = this.trackGeo(new THREE.CylinderGeometry(0.19, 0.2, 0.58, 14));
+    const drum1 = new THREE.Mesh(drumGeo, marbleMat);
+    drum1.position.set(-1.32, 0.14, 0.72);
+    drum1.rotation.set(Math.PI * 0.48, 0.35, 0.22);
+    innerTilt.add(drum1);
+
+    const drum2 = new THREE.Mesh(drumGeo, agedStoneMat);
+    drum2.position.set(1.25, 0.12, -0.68);
+    drum2.rotation.set(Math.PI * 0.44, -0.5, -0.18);
+    innerTilt.add(drum2);
+
+    this.templeGroup.add(innerTilt);
+    this.templeGroup.position.set(this.templeWorldPos.x, this.templeWorldPos.y, this.templeWorldPos.z);
+    this.group.add(this.templeGroup);
+  }
+
+  private buildMoaiStatue(
+    rockTex: THREE.Texture,
+    bumpTex: THREE.Texture,
+    benthicUniforms: BenthicCausticUniforms
+  ): void {
+    this.moaiGroup = new THREE.Group();
+    this.moaiGroup.name = 'MONUMENT_MOAI_STATUE_01';
+
+    const tuffMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x6f7378,
+        map: rockTex,
+        bumpMap: bumpTex,
+        bumpScale: 0.18,
+        roughness: 0.78,
+        metalness: 0.08,
+        emissive: 0x14181e,
+        emissiveIntensity: 0.3,
+      })
+    );
+    bindBenthicCausticShader(tuffMat, benthicUniforms, 0.85);
+
+    const scoriaMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x7d3d33,
+        map: rockTex,
+        bumpMap: bumpTex,
+        bumpScale: 0.2,
+        roughness: 0.85,
+        metalness: 0.06,
+        emissive: 0x1c0b09,
+        emissiveIntensity: 0.28,
+      })
+    );
+    bindBenthicCausticShader(scoriaMat, benthicUniforms, 0.72);
+
+    this.moaiEyeMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x9ef7ea,
+        roughness: 0.28,
+        metalness: 0.15,
+        emissive: 0x22d3ee,
+        emissiveIntensity: 0.65,
+      })
+    );
+
+    const inner = new THREE.Group();
+    inner.rotation.set(0.04, -0.22, -0.055);
+
+    // 1. Buried stone chest/collar base (-1.15 -> 0.45)
+    const torsoGeo = this.trackGeo(new THREE.CylinderGeometry(0.62, 0.82, 1.65, 10, 2));
+    torsoGeo.scale(1.08, 1.0, 0.82);
+    const torso = new THREE.Mesh(torsoGeo, tuffMat);
+    torso.position.set(0, -0.32, 0);
+    inner.add(torso);
+
+    // 2. Tapered trapezoidal carved Moai head block (0.42 -> 2.15)
+    const headGeo = this.trackGeo(new THREE.BoxGeometry(0.92, 1.75, 0.86, 4, 6, 4));
+    const hPos = headGeo.attributes.position;
+    for (let i = 0; i < hPos.count; i++) {
+      const vx = hPos.getX(i);
+      const vy = hPos.getY(i);
+      const vz = hPos.getZ(i);
+      const ht = (vy + 0.875) / 1.75; // 0 bottom .. 1 top
+      const taperX = 1.0 - ht * 0.2;
+      const taperZ = 1.0 - ht * 0.16;
+      // Subtle forward chin tilt & concave cheek plane
+      const cheekScoop = vz > 0.2 && ht > 0.35 && ht < 0.75 ? -0.06 : 0;
+      hPos.setXYZ(i, vx * taperX, vy, vz * taperZ + ht * 0.08 + cheekScoop);
+    }
+    headGeo.computeVertexNormals();
+    const head = new THREE.Mesh(headGeo, tuffMat);
+    head.position.set(0, 1.28, 0.02);
+    inner.add(head);
+
+    // 3. Heavy overhanging brow ridge
+    const browGeo = this.trackGeo(new THREE.BoxGeometry(0.84, 0.22, 0.36));
+    const brow = new THREE.Mesh(browGeo, tuffMat);
+    brow.position.set(0, 1.74, 0.36);
+    brow.rotation.x = 0.18;
+    inner.add(brow);
+
+    // 4. Long angular concave nose bridge
+    const noseGeo = this.trackGeo(new THREE.BoxGeometry(0.24, 0.68, 0.32));
+    const nose = new THREE.Mesh(noseGeo, tuffMat);
+    nose.position.set(0, 1.34, 0.44);
+    nose.rotation.x = -0.22;
+    inner.add(nose);
+
+    // 5. Recessed eye sockets with subtle bioluminescent coral/mineral inlays
+    const eyeGeo = this.trackGeo(new THREE.CylinderGeometry(0.085, 0.085, 0.08, 10));
+    eyeGeo.rotateX(Math.PI * 0.5);
+    for (const ex of [-0.21, 0.21]) {
+      const eye = new THREE.Mesh(eyeGeo, this.moaiEyeMat);
+      eye.position.set(ex, 1.56, 0.39);
+      inner.add(eye);
+    }
+
+    // 6. Carved pursed lips & elongated side ears
+    const lipGeo = this.trackGeo(new THREE.BoxGeometry(0.42, 0.11, 0.16));
+    const lips = new THREE.Mesh(lipGeo, tuffMat);
+    lips.position.set(0, 0.88, 0.42);
+    inner.add(lips);
+
+    const earGeo = this.trackGeo(new THREE.BoxGeometry(0.14, 0.78, 0.24));
+    for (const side of [-1, 1]) {
+      const ear = new THREE.Mesh(earGeo, tuffMat);
+      ear.position.set(side * 0.44, 1.24, -0.02);
+      inner.add(ear);
+    }
+
+    // 7. Weathered red-scoria Pukao cylindrical topknot
+    const pukaoGeo = this.trackGeo(new THREE.CylinderGeometry(0.38, 0.44, 0.44, 16));
+    const pukao = new THREE.Mesh(pukaoGeo, scoriaMat);
+    pukao.position.set(0, 2.3, 0.04);
+    pukao.rotation.z = 0.05;
+    inner.add(pukao);
+
+    this.moaiGroup.add(inner);
+    this.moaiGroup.position.set(this.moaiWorldPos.x, this.moaiWorldPos.y, this.moaiWorldPos.z);
+    this.group.add(this.moaiGroup);
+  }
+
+  private buildShipwreck(
+    rockTex: THREE.Texture,
+    bumpTex: THREE.Texture,
+    benthicUniforms: BenthicCausticUniforms
+  ): void {
+    this.shipwreckGroup = new THREE.Group();
+    this.shipwreckGroup.name = 'MONUMENT_SHIPWRECK_01';
+
+    const oakHullMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x6b5340,
+        map: rockTex,
+        bumpMap: bumpTex,
+        bumpScale: 0.16,
+        roughness: 0.82,
+        metalness: 0.06,
+        emissive: 0x1b140e,
+        emissiveIntensity: 0.25,
+      })
+    );
+    bindBenthicCausticShader(oakHullMat, benthicUniforms, 0.78);
+
+    const driftwoodMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x877a66,
+        map: rockTex,
+        bumpMap: bumpTex,
+        bumpScale: 0.12,
+        roughness: 0.76,
+        metalness: 0.04,
+        emissive: 0x1a1914,
+        emissiveIntensity: 0.24,
+      })
+    );
+    bindBenthicCausticShader(driftwoodMat, benthicUniforms, 0.82);
+
+    const verdigrisMetalMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x4b706a,
+        roughness: 0.42,
+        metalness: 0.65,
+        emissive: 0x0c1b18,
+        emissiveIntensity: 0.25,
+      })
+    );
+    bindBenthicCausticShader(verdigrisMetalMat, benthicUniforms, 0.6);
+
+    const inner = new THREE.Group();
+    inner.rotation.set(0.06, -0.42, 0.14);
+
+    // 1. Pointed bow hull & deeply buried keel (-1.05..0.55)
+    const hullGeo = this.trackGeo(new THREE.BoxGeometry(2.6, 1.35, 1.3, 8, 4, 4));
+    const hPos = hullGeo.attributes.position;
+    for (let i = 0; i < hPos.count; i++) {
+      const vx = hPos.getX(i);
+      const vy = hPos.getY(i);
+      const vz = hPos.getZ(i);
+      const prowT = Math.max(0, (vx + 0.3) / 1.6); // taper toward +X prow
+      const pinchZ = 1.0 - prowT * prowT * 0.82;
+      const keelT = Math.max(0, 1.0 - (vy + 0.675) / 1.35);
+      const sheerY = vx > 0 ? vx * vx * 0.18 : 0;
+      hPos.setXYZ(i, vx, vy + sheerY, vz * pinchZ * (1.0 - keelT * 0.45));
+    }
+    hullGeo.computeVertexNormals();
+    const hull = new THREE.Mesh(hullGeo, oakHullMat);
+    hull.position.set(0, -0.18, 0);
+    inner.add(hull);
+
+    // 2. Deck planking cap & stern break
+    const deckGeo = this.trackGeo(new THREE.BoxGeometry(2.15, 0.14, 1.05));
+    const deck = new THREE.Mesh(deckGeo, driftwoodMat);
+    deck.position.set(-0.1, 0.52, 0);
+    inner.add(deck);
+
+    // 3. Exposed curved hull ribs along the broken flank
+    for (let r = 0; r < 5; r++) {
+      const rx = -0.95 + r * 0.38;
+      const ribCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(rx, 0.46, -0.52),
+        new THREE.Vector3(rx, 0.92, -0.44),
+        new THREE.Vector3(rx, 1.12, -0.12),
+      ]);
+      const ribGeo = this.trackGeo(new THREE.TubeGeometry(ribCurve, 10, 0.055, 6, false));
+      inner.add(new THREE.Mesh(ribGeo, driftwoodMat));
+    }
+
+    // 4. Jutting angled bowsprit spar pointing forward (+X, +Y)
+    const bowspritGeo = this.trackGeo(new THREE.CylinderGeometry(0.055, 0.11, 1.75, 10));
+    const bowsprit = new THREE.Mesh(bowspritGeo, driftwoodMat);
+    bowsprit.position.set(1.55, 1.02, 0);
+    bowsprit.rotation.z = -1.08;
+    inner.add(bowsprit);
+
+    // 5. Broken mainmast with crow's nest & tilted yardarm
+    const mastGeo = this.trackGeo(new THREE.CylinderGeometry(0.075, 0.12, 1.85, 10));
+    const mast = new THREE.Mesh(mastGeo, oakHullMat);
+    mast.position.set(-0.25, 1.25, 0);
+    mast.rotation.z = 0.08;
+    inner.add(mast);
+
+    const nestGeo = this.trackGeo(new THREE.CylinderGeometry(0.24, 0.18, 0.18, 10));
+    const nest = new THREE.Mesh(nestGeo, driftwoodMat);
+    nest.position.set(-0.31, 1.72, 0);
+    inner.add(nest);
+
+    const yardGeo = this.trackGeo(new THREE.CylinderGeometry(0.045, 0.055, 1.45, 8));
+    const yard = new THREE.Mesh(yardGeo, driftwoodMat);
+    yard.position.set(-0.29, 1.55, 0.04);
+    yard.rotation.set(1.22, 0.2, 0.35);
+    inner.add(yard);
+
+    // 6. Leaning verdigris ship's anchor & chain ring at bow
+    const shankGeo = this.trackGeo(new THREE.CylinderGeometry(0.045, 0.055, 0.95, 8));
+    const anchorGroup = new THREE.Group();
+    anchorGroup.add(new THREE.Mesh(shankGeo, verdigrisMetalMat));
+
+    const stockGeo = this.trackGeo(new THREE.CylinderGeometry(0.035, 0.035, 0.62, 8));
+    stockGeo.rotateZ(Math.PI * 0.5);
+    const stock = new THREE.Mesh(stockGeo, verdigrisMetalMat);
+    stock.position.y = 0.34;
+    anchorGroup.add(stock);
+
+    const flukeGeo = this.trackGeo(
+      new THREE.TorusGeometry(0.28, 0.042, 8, 14, Math.PI * 0.95)
+    );
+    const fluke = new THREE.Mesh(flukeGeo, verdigrisMetalMat);
+    fluke.position.y = -0.22;
+    fluke.rotation.z = Math.PI * 1.025;
+    anchorGroup.add(fluke);
+
+    const ringGeo = this.trackGeo(new THREE.TorusGeometry(0.09, 0.025, 6, 12));
+    const ring = new THREE.Mesh(ringGeo, verdigrisMetalMat);
+    ring.position.y = 0.52;
+    anchorGroup.add(ring);
+
+    anchorGroup.position.set(0.88, 0.42, 0.56);
+    anchorGroup.rotation.set(-0.25, 0.3, -0.38);
+    inner.add(anchorGroup);
+
+    this.shipwreckGroup.add(inner);
+    this.shipwreckGroup.position.set(
+      this.shipwreckWorldPos.x,
+      this.shipwreckWorldPos.y,
+      this.shipwreckWorldPos.z
+    );
+    this.group.add(this.shipwreckGroup);
+  }
+
+  private buildPagodaShrine(
+    rockTex: THREE.Texture,
+    bumpTex: THREE.Texture,
+    benthicUniforms: BenthicCausticUniforms
+  ): void {
+    this.pagodaGroup = new THREE.Group();
+    this.pagodaGroup.name = 'MONUMENT_PAGODA_SHRINE_01';
+
+    const graniteMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x868c89,
+        map: rockTex,
+        bumpMap: bumpTex,
+        bumpScale: 0.16,
+        roughness: 0.72,
+        metalness: 0.08,
+        emissive: 0x16201c,
+        emissiveIntensity: 0.28,
+      })
+    );
+    bindBenthicCausticShader(graniteMat, benthicUniforms, 0.85);
+
+    const roofMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x626b68,
+        map: rockTex,
+        bumpMap: bumpTex,
+        bumpScale: 0.14,
+        roughness: 0.62,
+        metalness: 0.1,
+        emissive: 0x121c1a,
+        emissiveIntensity: 0.3,
+      })
+    );
+    bindBenthicCausticShader(roofMat, benthicUniforms, 0.75);
+
+    const inner = new THREE.Group();
+    inner.rotation.set(0.03, 0.25, -0.04);
+
+    // 1. Mossy granite stepped base pedestal (buried down to -1.1)
+    const plinthGeo = this.trackGeo(new THREE.CylinderGeometry(0.68, 0.84, 1.38, 6));
+    const plinth = new THREE.Mesh(plinthGeo, graniteMat);
+    plinth.position.y = -0.41;
+    inner.add(plinth);
+
+    // 2. Carved lotus shaft post
+    const shaftGeo = this.trackGeo(new THREE.CylinderGeometry(0.24, 0.32, 0.62, 10));
+    const shaft = new THREE.Mesh(shaftGeo, graniteMat);
+    shaft.position.y = 0.56;
+    inner.add(shaft);
+
+    // 3. Lower lantern platform slab
+    const platformGeo = this.trackGeo(new THREE.CylinderGeometry(0.56, 0.42, 0.16, 6));
+    const platform = new THREE.Mesh(platformGeo, graniteMat);
+    platform.position.y = 0.92;
+    inner.add(platform);
+
+    // 4. Open 4-pillar hexagonal lantern chamber
+    const postGeo = this.trackGeo(new THREE.CylinderGeometry(0.055, 0.06, 0.48, 8));
+    for (let p = 0; p < 4; p++) {
+      const ang = (p / 4) * Math.PI * 2 + Math.PI * 0.25;
+      const post = new THREE.Mesh(postGeo, graniteMat);
+      post.position.set(Math.cos(ang) * 0.34, 1.22, Math.sin(ang) * 0.34);
+      inner.add(post);
+    }
+
+    // 5. Pulsing warm-amber/jade shrine spirit flame core inside chamber
+    const flameGeo = this.trackGeo(new THREE.OctahedronGeometry(0.18, 1));
+    this.pagodaFlameMat = this.trackMat(
+      new THREE.ShaderMaterial({
+        uniforms: {
+          uTime: { value: 0 },
+          uNightGlow: { value: 0.5 },
+        },
+        vertexShader: `
+          varying float vY;
+          void main() {
+            vY = clamp(position.y * 2.5 + 0.5, 0.0, 1.0);
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }
+        `,
+        fragmentShader: `
+          varying float vY;
+          uniform float uTime;
+          uniform float uNightGlow;
+          void main() {
+            float flicker = 0.8 + 0.2 * sin(uTime * 3.8) * cos(uTime * 2.1);
+            vec3 amber = vec3(1.0, 0.72, 0.26);
+            vec3 jade = vec3(0.32, 0.96, 0.78);
+            vec3 col = mix(amber, jade, 0.35 + 0.45 * uNightGlow) * (0.9 + 0.5 * vY) * flicker;
+            gl_FragColor = vec4(col, 0.92);
+          }
+        `,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      })
+    );
+    const flame = new THREE.Mesh(flameGeo, this.pagodaFlameMat);
+    flame.position.y = 1.22;
+    inner.add(flame);
+
+    // 6. Upturned curved pagoda roofs (2 tiers via LatheGeometry)
+    const roofProfile: THREE.Vector2[] = [
+      new THREE.Vector2(0.86, 0.06), // upturned outer eave lip
+      new THREE.Vector2(0.74, -0.02),
+      new THREE.Vector2(0.42, 0.16),
+      new THREE.Vector2(0.18, 0.36),
+      new THREE.Vector2(0.0, 0.4),
+    ];
+    const roofGeo = this.trackGeo(new THREE.LatheGeometry(roofProfile, 6));
+    const roof1 = new THREE.Mesh(roofGeo, roofMat);
+    roof1.position.y = 1.44;
+    inner.add(roof1);
+
+    const roof2 = new THREE.Mesh(roofGeo, roofMat);
+    roof2.position.y = 1.76;
+    roof2.scale.set(0.68, 0.72, 0.68);
+    inner.add(roof2);
+
+    // 7. Sculpted Hoju lotus-bud finial crest
+    const finialGeo = this.trackGeo(new THREE.ConeGeometry(0.11, 0.34, 8));
+    const finial = new THREE.Mesh(finialGeo, graniteMat);
+    finial.position.y = 2.18;
+    inner.add(finial);
+
+    this.pagodaGroup.add(inner);
+    this.pagodaGroup.position.set(this.pagodaWorldPos.x, this.pagodaWorldPos.y, this.pagodaWorldPos.z);
+    this.group.add(this.pagodaGroup);
+  }
+
+  // ===========================================================================
+  // 4. PER-FRAME 4D EVOLUTION, EMERGENCE & HULL SYNCHRONIZATION
+  // ===========================================================================
+
+  private applyEmergence(
+    group: THREE.Group,
+    worldPos: { x: number; y: number; z: number },
+    baseX: number,
+    baseZ: number,
+    surfaceElevation: number,
+    flowDeltaX: number,
+    flowDeltaZ: number,
+    flowWeight: number,
+    presence: number,
+    buryDepth: number
+  ): number {
+    const eased = smoothstepRange(0.02, 0.98, presence);
+    const scale = 0.84 + 0.16 * eased;
+    worldPos.x = baseX + flowDeltaX * flowWeight;
+    worldPos.y = surfaceElevation - (1.0 - eased) * buryDepth;
+    worldPos.z = baseZ + flowDeltaZ * flowWeight;
+
+    group.position.set(worldPos.x, worldPos.y, worldPos.z);
+    group.scale.set(scale, scale, scale);
+    group.visible = eased > 0.015;
+    return eased;
+  }
+
   /**
-   * Projects 4D manifold height & flow, updates shader uniforms, obstacle hulls, and vent telemetry.
+   * Projects 4D manifold height & flow, drives smooth emergence/subsidence across Tau,
+   * and updates shader uniforms, obstacle hulls, portals, and vent telemetry.
    */
   public update(
     elapsedTime: number,
@@ -1038,90 +2370,244 @@ export class GeologicalFormationManager {
     const wBrine = localWResolver ? localWResolver(0.6, -6.5, -4.1) : w;
     const wCrystal = localWResolver ? localWResolver(10.6, -5.4, -3.6) : w;
 
-    // 1. Compute smooth 4D manifold presences across biomes (keep rock landmarks clearly visible at all w slices)
-    this.volcanoPresence = computeWPresence(wVolc, 46.0, 38.0, 0.62);
-    this.whiteSmokerPresence = computeWPresence(wWhite, 76.0, 36.0, 0.55);
-    this.archPresence = computeWPresence(wArch, 22.0, 42.0, 0.55);
-    this.cavernPresence = computeWPresence(wCav, 45.0, 40.0, 0.52);
-    this.basaltPresence = computeWPresence(wBasalt, 25.0, 45.0, 0.55);
-    this.brinePresence = computeWPresence(wBrine, 58.0, 30.0, 0.24);
-    this.crystalPresence = computeWPresence(wCrystal, 76.0, 36.0, 0.55);
+    const wTravertine = localWResolver ? localWResolver(-6.5, -5.8, 4.5) : w;
+    const wSeaStack = localWResolver ? localWResolver(-9.6, -5.4, 1.2) : w;
+    const wKarst = localWResolver ? localWResolver(-9.9, -5.4, 4.5) : w;
+    const wObsidian = localWResolver ? localWResolver(7.2, -5.4, 1.5) : w;
+    const wMethane = localWResolver ? localWResolver(4.4, -5.4, 0.6) : w;
 
-    // 2. Sample authoritative seabed height + spatial flow for each formation
+    const wTemple = localWResolver ? localWResolver(1.85, -5.4, 4.55) : w;
+    const wMoai = localWResolver ? localWResolver(-0.65, -5.4, 4.1) : w;
+    const wShipwreck = localWResolver ? localWResolver(6.4, -5.4, 4.4) : w;
+    const wPagoda = localWResolver ? localWResolver(11.6, -5.4, 4.2) : w;
+
+    // 1. Compute smooth toroidal 4D presences
+    // Core formations evolve subtly while preserving key anchors
+    this.volcanoPresence = computeWPresence(wVolc, 46.0, 38.0, 0.25);
+    this.whiteSmokerPresence = computeWPresence(wWhite, 76.0, 30.0, 0.0);
+    this.archPresence = computeWPresence(wArch, 22.0, 42.0, 0.38);
+    this.cavernPresence = computeWPresence(wCav, 45.0, 40.0, 0.38);
+    this.basaltPresence = computeWPresence(wBasalt, 25.0, 45.0, 0.38);
+    this.brinePresence = computeWPresence(wBrine, 58.0, 28.0, 0.0);
+    this.crystalPresence = computeWPresence(wCrystal, 76.0, 30.0, 0.0);
+
+    // Regional evolving geology staggered around Tau
+    this.travertinePresence = computeWPresence(wTravertine, 4.0, 26.0, 0.0);
+    this.seaStackPresence = computeWPresence(wSeaStack, 16.0, 26.0, 0.0);
+    this.karstHoodooPresence = computeWPresence(wKarst, 32.0, 26.0, 0.0);
+    this.obsidianPresence = computeWPresence(wObsidian, 54.0, 26.0, 0.0);
+    this.methanePresence = computeWPresence(wMethane, 82.0, 26.0, 0.0);
+
+    // Sunken tank monuments slowly rise out of sediment and recede across biomes
+    this.templePresence = computeWPresence(wTemple, 18.0, 24.0, 0.0);
+    this.moaiPresence = computeWPresence(wMoai, 40.0, 24.0, 0.0);
+    this.shipwreckPresence = computeWPresence(wShipwreck, 62.0, 24.0, 0.0);
+    this.pagodaPresence = computeWPresence(wPagoda, 86.0, 24.0, 0.0);
+
+    // 2. Sample authoritative seabed heights + spatial flow & apply smooth vertical emergence
     const sVolc = landscapeSim.resolveSurfaceAt(4.75, -2.75, wVolc);
     this.volcanoWorldPos.x = 4.75 + sVolc.flowDelta.x * 0.45;
-    this.volcanoWorldPos.y = sVolc.elevation - (1.0 - this.volcanoPresence) * 0.32;
+    this.volcanoWorldPos.y = sVolc.elevation - (1.0 - this.volcanoPresence) * 0.65;
     this.volcanoWorldPos.z = -2.75 + sVolc.flowDelta.z * 0.45;
+    const vScaleY = 0.72 + 0.28 * this.volcanoPresence;
+    this.volcanoGroup.position.set(this.volcanoWorldPos.x, this.volcanoWorldPos.y, this.volcanoWorldPos.z);
+    this.volcanoGroup.scale.set(1.0, vScaleY, 1.0);
 
     const sWhite = landscapeSim.resolveSurfaceAt(-5.8, -4.0, wWhite);
-    this.whiteSmokerWorldPos.x = -5.8 + sWhite.flowDelta.x * 0.45;
-    this.whiteSmokerWorldPos.y = sWhite.elevation - (1.0 - this.whiteSmokerPresence) * 0.38;
-    this.whiteSmokerWorldPos.z = -4.0 + sWhite.flowDelta.z * 0.45;
+    const whiteEased = this.applyEmergence(
+      this.whiteSmokerGroup,
+      this.whiteSmokerWorldPos,
+      -5.8,
+      -4.0,
+      sWhite.elevation,
+      sWhite.flowDelta.x,
+      sWhite.flowDelta.z,
+      0.4,
+      this.whiteSmokerPresence,
+      2.3
+    );
 
     const sArch = landscapeSim.resolveSurfaceAt(2.2, -0.8, wArch);
     this.archWorldPos.x = 2.2 + sArch.flowDelta.x * 0.4;
-    this.archWorldPos.y = sArch.elevation - (1.0 - this.archPresence) * 0.38;
+    this.archWorldPos.y = sArch.elevation - (1.0 - this.archPresence) * 0.42;
     this.archWorldPos.z = -0.8 + sArch.flowDelta.z * 0.4;
+    const aScaleY = 0.76 + 0.24 * this.archPresence;
+    this.archGroup.position.set(this.archWorldPos.x, this.archWorldPos.y, this.archWorldPos.z);
+    this.archGroup.scale.set(1.0, aScaleY, 1.0);
 
     const sCav = landscapeSim.resolveSurfaceAt(-3.5, -2.5, wCav);
     this.cavernWorldPos.x = -3.5 + sCav.flowDelta.x * 0.4;
-    this.cavernWorldPos.y = sCav.elevation - (1.0 - this.cavernPresence) * 0.38;
+    this.cavernWorldPos.y = sCav.elevation - (1.0 - this.cavernPresence) * 0.42;
     this.cavernWorldPos.z = -2.5 + sCav.flowDelta.z * 0.4;
+    const cScaleY = 0.76 + 0.24 * this.cavernPresence;
+    this.cavernGroup.position.set(this.cavernWorldPos.x, this.cavernWorldPos.y, this.cavernWorldPos.z);
+    this.cavernGroup.scale.set(1.0, cScaleY, 1.0);
 
     const sBasalt = landscapeSim.resolveSurfaceAt(-11.3, -3.3, wBasalt);
     this.basaltWorldPos.x = -11.3 + sBasalt.flowDelta.x * 0.35;
-    this.basaltWorldPos.y = sBasalt.elevation - (1.0 - this.basaltPresence) * 0.42;
+    this.basaltWorldPos.y = sBasalt.elevation - (1.0 - this.basaltPresence) * 0.48;
     this.basaltWorldPos.z = -3.3 + sBasalt.flowDelta.z * 0.35;
+    const bScaleY = 0.72 + 0.28 * this.basaltPresence;
+    this.basaltGroup.position.set(this.basaltWorldPos.x, this.basaltWorldPos.y, this.basaltWorldPos.z);
+    this.basaltGroup.scale.set(1.0, bScaleY, 1.0);
 
     const sBrine = landscapeSim.resolveSurfaceAt(0.6, -4.1, wBrine);
     this.brineWorldPos.x = 0.6 + sBrine.flowDelta.x * 0.4;
     this.brineWorldPos.y = sBrine.elevation;
     this.brineWorldPos.z = -4.1 + sBrine.flowDelta.z * 0.4;
+    this.brinePoolGroup.position.set(this.brineWorldPos.x, this.brineWorldPos.y, this.brineWorldPos.z);
+    const brineScale = 0.55 + 0.45 * this.brinePresence;
+    this.brinePoolGroup.scale.set(brineScale, 1.0, brineScale);
+    this.brinePoolGroup.visible = this.brinePresence > 0.06;
 
     const sCrystal = landscapeSim.resolveSurfaceAt(10.6, -3.6, wCrystal);
-    this.crystalWorldPos.x = 10.6 + sCrystal.flowDelta.x * 0.35;
-    this.crystalWorldPos.y = sCrystal.elevation - (1.0 - this.crystalPresence) * 0.42;
-    this.crystalWorldPos.z = -3.6 + sCrystal.flowDelta.z * 0.35;
-
-    // 3. Apply transforms & scale emergence smoothly (strictly within tank interior)
-    const vScaleY = 0.78 + 0.22 * this.volcanoPresence;
-    this.volcanoGroup.position.set(this.volcanoWorldPos.x, this.volcanoWorldPos.y, this.volcanoWorldPos.z);
-    this.volcanoGroup.scale.set(1.0, vScaleY, 1.0);
-
-    const wScaleY = 0.72 + 0.28 * this.whiteSmokerPresence;
-    this.whiteSmokerGroup.position.set(
-      this.whiteSmokerWorldPos.x,
-      this.whiteSmokerWorldPos.y,
-      this.whiteSmokerWorldPos.z
+    const crystalEased = this.applyEmergence(
+      this.crystalGroup,
+      this.crystalWorldPos,
+      10.6,
+      -3.6,
+      sCrystal.elevation,
+      sCrystal.flowDelta.x,
+      sCrystal.flowDelta.z,
+      0.35,
+      this.crystalPresence,
+      2.1
     );
-    this.whiteSmokerGroup.scale.set(1.0, wScaleY, 1.0);
 
-    const aScaleY = 0.76 + 0.24 * this.archPresence;
-    this.archGroup.position.set(this.archWorldPos.x, this.archWorldPos.y, this.archWorldPos.z);
-    this.archGroup.scale.set(1.0, aScaleY, 1.0);
+    const sTrav = landscapeSim.resolveSurfaceAt(-6.5, 4.5, wTravertine);
+    const travEased = this.applyEmergence(
+      this.travertineGroup,
+      this.travertineWorldPos,
+      -6.5,
+      4.5,
+      sTrav.elevation,
+      sTrav.flowDelta.x,
+      sTrav.flowDelta.z,
+      0.28,
+      this.travertinePresence,
+      1.15
+    );
 
-    const cScaleY = 0.76 + 0.24 * this.cavernPresence;
-    this.cavernGroup.position.set(this.cavernWorldPos.x, this.cavernWorldPos.y, this.cavernWorldPos.z);
-    this.cavernGroup.scale.set(1.0, cScaleY, 1.0);
+    const sStack = landscapeSim.resolveSurfaceAt(-9.6, 1.2, wSeaStack);
+    const stackEased = this.applyEmergence(
+      this.seaStackGroup,
+      this.seaStackWorldPos,
+      -9.6,
+      1.2,
+      sStack.elevation,
+      sStack.flowDelta.x,
+      sStack.flowDelta.z,
+      0.28,
+      this.seaStackPresence,
+      2.55
+    );
 
-    const bScaleY = 0.74 + 0.26 * this.basaltPresence;
-    this.basaltGroup.position.set(this.basaltWorldPos.x, this.basaltWorldPos.y, this.basaltWorldPos.z);
-    this.basaltGroup.scale.set(1.0, bScaleY, 1.0);
+    const sKarst = landscapeSim.resolveSurfaceAt(-9.9, 4.5, wKarst);
+    const karstEased = this.applyEmergence(
+      this.karstHoodooGroup,
+      this.karstHoodooWorldPos,
+      -9.9,
+      4.5,
+      sKarst.elevation,
+      sKarst.flowDelta.x,
+      sKarst.flowDelta.z,
+      0.28,
+      this.karstHoodooPresence,
+      2.35
+    );
 
-    this.brinePoolGroup.position.set(this.brineWorldPos.x, this.brineWorldPos.y, this.brineWorldPos.z);
-    const brineScale = 0.72 + 0.28 * this.brinePresence;
-    this.brinePoolGroup.scale.set(brineScale, 1.0, brineScale);
-    this.brinePoolGroup.visible = this.brinePresence > 0.08;
+    const sObsidian = landscapeSim.resolveSurfaceAt(7.2, 1.5, wObsidian);
+    const obsidianEased = this.applyEmergence(
+      this.obsidianGroup,
+      this.obsidianWorldPos,
+      7.2,
+      1.5,
+      sObsidian.elevation,
+      sObsidian.flowDelta.x,
+      sObsidian.flowDelta.z,
+      0.28,
+      this.obsidianPresence,
+      2.25
+    );
 
-    const crScale = 0.74 + 0.26 * this.crystalPresence;
-    this.crystalGroup.position.set(this.crystalWorldPos.x, this.crystalWorldPos.y, this.crystalWorldPos.z);
-    this.crystalGroup.scale.set(crScale, 0.72 + 0.28 * this.crystalPresence, crScale);
+    const sMethane = landscapeSim.resolveSurfaceAt(4.4, 0.6, wMethane);
+    const methaneEased = this.applyEmergence(
+      this.methaneGroup,
+      this.methaneWorldPos,
+      4.4,
+      0.6,
+      sMethane.elevation,
+      sMethane.flowDelta.x,
+      sMethane.flowDelta.z,
+      0.28,
+      this.methanePresence,
+      2.2
+    );
 
-    // 4. Update geological shaders & hydrothermal surge pulses
+    const sTemple = landscapeSim.resolveSurfaceAt(1.85, 4.55, wTemple);
+    const templeEased = this.applyEmergence(
+      this.templeGroup,
+      this.templeWorldPos,
+      1.85,
+      4.55,
+      sTemple.elevation,
+      sTemple.flowDelta.x,
+      sTemple.flowDelta.z,
+      0.22,
+      this.templePresence,
+      2.45
+    );
+
+    const sMoai = landscapeSim.resolveSurfaceAt(-0.65, 4.1, wMoai);
+    const moaiEased = this.applyEmergence(
+      this.moaiGroup,
+      this.moaiWorldPos,
+      -0.65,
+      4.1,
+      sMoai.elevation,
+      sMoai.flowDelta.x,
+      sMoai.flowDelta.z,
+      0.22,
+      this.moaiPresence,
+      2.55
+    );
+
+    const sShip = landscapeSim.resolveSurfaceAt(6.4, 4.4, wShipwreck);
+    const shipEased = this.applyEmergence(
+      this.shipwreckGroup,
+      this.shipwreckWorldPos,
+      6.4,
+      4.4,
+      sShip.elevation,
+      sShip.flowDelta.x,
+      sShip.flowDelta.z,
+      0.22,
+      this.shipwreckPresence,
+      2.35
+    );
+
+    const sPagoda = landscapeSim.resolveSurfaceAt(11.6, 4.2, wPagoda);
+    const pagodaEased = this.applyEmergence(
+      this.pagodaGroup,
+      this.pagodaWorldPos,
+      11.6,
+      4.2,
+      sPagoda.elevation,
+      sPagoda.flowDelta.x,
+      sPagoda.flowDelta.z,
+      0.22,
+      this.pagodaPresence,
+      2.55
+    );
+
+    // 3. Update geological shaders & hydrothermal surge pulses
     const surgeBlack = 0.76 + 0.24 * Math.sin(elapsedTime * 0.55 + 0.5);
     const surgeWhite = 0.75 + 0.25 * Math.cos(elapsedTime * 0.42 + 1.4);
     this.blackVentHeat = Math.min(1.0, this.volcanoPresence * surgeBlack * (0.82 + 0.28 * biome.abyssalGlow));
-    this.whiteVentHeat = Math.min(1.0, this.whiteSmokerPresence * surgeWhite * (0.72 + 0.48 * biome.abyssalGlow));
+    this.whiteVentHeat = Math.min(
+      1.0,
+      this.whiteSmokerPresence * whiteEased * surgeWhite * (0.72 + 0.48 * biome.abyssalGlow)
+    );
 
     const throatHeat = 0.38 + 0.62 * this.blackVentHeat;
     this.volcanoThroatMat.uniforms.uTime.value = elapsedTime;
@@ -1150,7 +2636,21 @@ export class GeologicalFormationManager {
       0.78 + biome.causticTint[2] * 0.22
     );
 
-    // 5. Sync obstacle hulls, arch portal, shelter zone & vent telemetry (zero allocation)
+    this.travertinePoolMat.uniforms.uTime.value = elapsedTime;
+    this.travertinePoolMat.uniforms.uPresence.value = travEased;
+
+    this.obsidianSeamMat.uniforms.uTime.value = elapsedTime;
+    this.obsidianSeamMat.uniforms.uGlow.value = (0.45 + 0.55 * nightGlow) * obsidianEased;
+
+    this.methaneIceMat.uniforms.uTime.value = elapsedTime;
+    this.methaneIceMat.uniforms.uAbyssalGlow.value = nightGlow;
+
+    this.moaiEyeMat.emissiveIntensity = (0.35 + 0.75 * nightGlow) * moaiEased;
+
+    this.pagodaFlameMat.uniforms.uTime.value = elapsedTime;
+    this.pagodaFlameMat.uniforms.uNightGlow.value = nightGlow;
+
+    // 4. Sync vent telemetry, obstacle hulls, arch portals & shelter zones (zero allocation)
     this.ventPool[0].x = this.volcanoWorldPos.x;
     this.ventPool[0].y = this.volcanoWorldPos.y + 3.05 * vScaleY;
     this.ventPool[0].z = this.volcanoWorldPos.z;
@@ -1158,23 +2658,30 @@ export class GeologicalFormationManager {
     this.ventPool[0].heat = this.blackVentHeat;
 
     this.ventPool[1].x = this.whiteSmokerWorldPos.x;
-    this.ventPool[1].y = this.whiteSmokerWorldPos.y + 2.3 * wScaleY;
+    this.ventPool[1].y = this.whiteSmokerWorldPos.y + 2.3;
     this.ventPool[1].z = this.whiteSmokerWorldPos.z;
     this.ventPool[1].intensity = this.whiteVentHeat;
     this.ventPool[1].heat = this.whiteVentHeat;
 
-    // Update obstacle hulls
+    // Core hulls 0..8
     this.obstacleHulls[0].x = this.volcanoWorldPos.x;
     this.obstacleHulls[0].y = this.volcanoWorldPos.y + 1.45 * vScaleY;
     this.obstacleHulls[0].z = this.volcanoWorldPos.z;
     this.obstacleHulls[0].ry = 1.68 * vScaleY;
 
-    this.obstacleHulls[1].x = this.whiteSmokerWorldPos.x;
-    this.obstacleHulls[1].y = this.whiteSmokerWorldPos.y + 1.15 * wScaleY;
-    this.obstacleHulls[1].z = this.whiteSmokerWorldPos.z;
-    this.obstacleHulls[1].ry = 1.35 * wScaleY;
+    if (whiteEased > 0.12) {
+      this.obstacleHulls[1].x = this.whiteSmokerWorldPos.x;
+      this.obstacleHulls[1].y = this.whiteSmokerWorldPos.y + 1.15;
+      this.obstacleHulls[1].z = this.whiteSmokerWorldPos.z;
+      this.obstacleHulls[1].rx = 1.25 * whiteEased;
+      this.obstacleHulls[1].ry = 1.35 * whiteEased;
+      this.obstacleHulls[1].rz = 1.15 * whiteEased;
+    } else {
+      this.obstacleHulls[1].rx = 0;
+      this.obstacleHulls[1].ry = 0;
+      this.obstacleHulls[1].rz = 0;
+    }
 
-    // Composite arch: left pillar, right pillar, top lintel (open tunnel in center!)
     this.obstacleHulls[2].x = this.archWorldPos.x - 1.22;
     this.obstacleHulls[2].y = this.archWorldPos.y + 0.9 * aScaleY;
     this.obstacleHulls[2].z = this.archWorldPos.z;
@@ -1189,7 +2696,6 @@ export class GeologicalFormationManager {
     this.obstacleHulls[4].y = this.archWorldPos.y + 1.98 * aScaleY;
     this.obstacleHulls[4].z = this.archWorldPos.z;
 
-    // Cavern rear wall + overhang hood
     this.obstacleHulls[5].x = this.cavernWorldPos.x;
     this.obstacleHulls[5].y = this.cavernWorldPos.y + 0.85 * cScaleY;
     this.obstacleHulls[5].z = this.cavernWorldPos.z - 0.8;
@@ -1198,25 +2704,116 @@ export class GeologicalFormationManager {
     this.obstacleHulls[6].y = this.cavernWorldPos.y + 1.65 * cScaleY;
     this.obstacleHulls[6].z = this.cavernWorldPos.z + 0.15;
 
-    // Basalt columns
     this.obstacleHulls[7].x = this.basaltWorldPos.x;
     this.obstacleHulls[7].y = this.basaltWorldPos.y + 1.05 * bScaleY;
     this.obstacleHulls[7].z = this.basaltWorldPos.z;
     this.obstacleHulls[7].ry = 1.35 * bScaleY;
 
-    // Crystal rift
-    this.obstacleHulls[8].x = this.crystalWorldPos.x;
-    this.obstacleHulls[8].y = this.crystalWorldPos.y + 0.95 * (0.55 + 0.45 * this.crystalPresence);
-    this.obstacleHulls[8].z = this.crystalWorldPos.z;
+    if (crystalEased > 0.12) {
+      this.obstacleHulls[8].x = this.crystalWorldPos.x;
+      this.obstacleHulls[8].y = this.crystalWorldPos.y + 0.95;
+      this.obstacleHulls[8].z = this.crystalWorldPos.z;
+      this.obstacleHulls[8].rx = 1.4 * crystalEased;
+      this.obstacleHulls[8].ry = 1.45 * crystalEased;
+      this.obstacleHulls[8].rz = 1.3 * crystalEased;
+    } else {
+      this.obstacleHulls[8].rx = 0;
+      this.obstacleHulls[8].ry = 0;
+      this.obstacleHulls[8].rz = 0;
+    }
 
-    // Arch portal & shelter zone coordinates
+    // Evolving geology hulls 9..13 (zeroed when buried)
+    this.syncDynamicHull(9, this.travertineWorldPos, 0.45, 1.45, 0.58, 1.2, travEased);
+    this.syncDynamicHull(10, this.seaStackWorldPos, 1.15, 1.08, 1.32, 1.0, stackEased);
+    this.syncDynamicHull(11, this.karstHoodooWorldPos, 1.1, 1.12, 1.2, 1.05, karstEased);
+    this.syncDynamicHull(12, this.obsidianWorldPos, 1.0, 1.18, 1.22, 1.08, obsidianEased);
+    this.syncDynamicHull(13, this.methaneWorldPos, 0.92, 1.1, 1.15, 1.02, methaneEased);
+
+    // Sunken temple colonnade hulls 14..16 (left column, right column, top pediment)
+    if (templeEased > 0.12) {
+      this.obstacleHulls[14].x = this.templeWorldPos.x - 1.05;
+      this.obstacleHulls[14].y = this.templeWorldPos.y + 0.95;
+      this.obstacleHulls[14].z = this.templeWorldPos.z;
+      this.obstacleHulls[14].rx = 0.42 * templeEased;
+      this.obstacleHulls[14].ry = 0.95 * templeEased;
+      this.obstacleHulls[14].rz = 0.48 * templeEased;
+
+      this.obstacleHulls[15].x = this.templeWorldPos.x + 1.05;
+      this.obstacleHulls[15].y = this.templeWorldPos.y + 0.95;
+      this.obstacleHulls[15].z = this.templeWorldPos.z;
+      this.obstacleHulls[15].rx = 0.42 * templeEased;
+      this.obstacleHulls[15].ry = 0.95 * templeEased;
+      this.obstacleHulls[15].rz = 0.48 * templeEased;
+
+      this.obstacleHulls[16].x = this.templeWorldPos.x;
+      this.obstacleHulls[16].y = this.templeWorldPos.y + 2.1;
+      this.obstacleHulls[16].z = this.templeWorldPos.z;
+      this.obstacleHulls[16].rx = 1.55 * templeEased;
+      this.obstacleHulls[16].ry = 0.42 * templeEased;
+      this.obstacleHulls[16].rz = 0.62 * templeEased;
+    } else {
+      for (let h = 14; h <= 16; h++) {
+        this.obstacleHulls[h].rx = 0;
+        this.obstacleHulls[h].ry = 0;
+        this.obstacleHulls[h].rz = 0;
+      }
+    }
+
+    // Sunken monument hulls 17..19
+    this.syncDynamicHull(17, this.moaiWorldPos, 1.2, 0.88, 1.35, 0.88, moaiEased);
+    this.syncDynamicHull(18, this.shipwreckWorldPos, 0.85, 1.65, 1.15, 1.05, shipEased);
+    this.syncDynamicHull(19, this.pagodaWorldPos, 1.15, 0.85, 1.35, 0.85, pagodaEased);
+
+    // Arch portals & shelter zones
     this.archPortals[0].x = this.archWorldPos.x;
     this.archPortals[0].y = this.archWorldPos.y + 0.92 * aScaleY;
     this.archPortals[0].z = this.archWorldPos.z;
+    this.archPortals[0].width = 1.45;
+    this.archPortals[0].height = 1.35 * aScaleY;
+
+    this.archPortals[1].x = this.templeWorldPos.x;
+    this.archPortals[1].y = this.templeWorldPos.y + 1.08;
+    this.archPortals[1].z = this.templeWorldPos.z;
+    if (templeEased > 0.35) {
+      this.archPortals[1].width = 1.35 * templeEased;
+      this.archPortals[1].height = 1.25 * templeEased;
+    } else {
+      this.archPortals[1].width = 0;
+      this.archPortals[1].height = 0;
+    }
 
     this.shelterZones[0].x = this.cavernWorldPos.x;
     this.shelterZones[0].y = this.cavernWorldPos.y + 0.65 * cScaleY;
     this.shelterZones[0].z = this.cavernWorldPos.z + 0.25;
+
+    this.shelterZones[1].x = this.shipwreckWorldPos.x;
+    this.shelterZones[1].y = this.shipwreckWorldPos.y + 0.72;
+    this.shelterZones[1].z = this.shipwreckWorldPos.z;
+    this.shelterZones[1].radius = shipEased > 0.3 ? 1.25 * shipEased : 0;
+  }
+
+  private syncDynamicHull(
+    idx: number,
+    worldPos: { x: number; y: number; z: number },
+    yOffset: number,
+    baseRx: number,
+    baseRy: number,
+    baseRz: number,
+    eased: number
+  ): void {
+    const hull = this.obstacleHulls[idx];
+    if (eased > 0.12) {
+      hull.x = worldPos.x;
+      hull.y = worldPos.y + yOffset;
+      hull.z = worldPos.z;
+      hull.rx = baseRx * eased;
+      hull.ry = baseRy * eased;
+      hull.rz = baseRz * eased;
+    } else {
+      hull.rx = 0;
+      hull.ry = 0;
+      hull.rz = 0;
+    }
   }
 
   public getActiveVents(out: ThermalVentTelemetry[]): number {
@@ -1244,6 +2841,14 @@ export class GeologicalFormationManager {
     return this.obstacleHulls;
   }
 
+  /**
+   * Returns only persistent core geological hulls for static startup volumetric occlusion,
+   * so transient/sinking features don't permanently mask water cells when submerged.
+   */
+  public getPersistentObstacleHulls(): readonly Obstacle3D[] {
+    return this.persistentObstacleHulls;
+  }
+
   public getArchPortals(): readonly ArchPortal[] {
     return this.archPortals;
   }
@@ -1256,28 +2861,66 @@ export class GeologicalFormationManager {
     return this.exclusionZones;
   }
 
+  public getFormationStates(): GeologicalPresenceSnapshot[] {
+    return [
+      { id: 'VOLCANO_CALDERA_01', presence: this.volcanoPresence, visible: this.volcanoGroup.visible, worldY: this.volcanoWorldPos.y },
+      { id: 'THERMAL_VENT_WHITE_01', presence: this.whiteSmokerPresence, visible: this.whiteSmokerGroup.visible, worldY: this.whiteSmokerWorldPos.y },
+      { id: 'ARCH_BENTHIC_01', presence: this.archPresence, visible: this.archGroup.visible, worldY: this.archWorldPos.y },
+      { id: 'CAVERN_SHELTER_01', presence: this.cavernPresence, visible: this.cavernGroup.visible, worldY: this.cavernWorldPos.y },
+      { id: 'BASALT_COLUMNS_WEST_01', presence: this.basaltPresence, visible: this.basaltGroup.visible, worldY: this.basaltWorldPos.y },
+      { id: 'BRINE_POOL_TRENCH_01', presence: this.brinePresence, visible: this.brinePoolGroup.visible, worldY: this.brineWorldPos.y },
+      { id: 'CRYSTAL_RIFT_EAST_01', presence: this.crystalPresence, visible: this.crystalGroup.visible, worldY: this.crystalWorldPos.y },
+      { id: 'TRAVERTINE_TERRACE_01', presence: this.travertinePresence, visible: this.travertineGroup.visible, worldY: this.travertineWorldPos.y },
+      { id: 'SEA_STACK_PINNACLE_01', presence: this.seaStackPresence, visible: this.seaStackGroup.visible, worldY: this.seaStackWorldPos.y },
+      { id: 'KARST_HOODOO_01', presence: this.karstHoodooPresence, visible: this.karstHoodooGroup.visible, worldY: this.karstHoodooWorldPos.y },
+      { id: 'OBSIDIAN_FISSURE_01', presence: this.obsidianPresence, visible: this.obsidianGroup.visible, worldY: this.obsidianWorldPos.y },
+      { id: 'METHANE_HYDRATE_SPIRE_01', presence: this.methanePresence, visible: this.methaneGroup.visible, worldY: this.methaneWorldPos.y },
+      { id: 'MONUMENT_TEMPLE_RUINS_01', presence: this.templePresence, visible: this.templeGroup.visible, worldY: this.templeWorldPos.y },
+      { id: 'MONUMENT_MOAI_STATUE_01', presence: this.moaiPresence, visible: this.moaiGroup.visible, worldY: this.moaiWorldPos.y },
+      { id: 'MONUMENT_SHIPWRECK_01', presence: this.shipwreckPresence, visible: this.shipwreckGroup.visible, worldY: this.shipwreckWorldPos.y },
+      { id: 'MONUMENT_PAGODA_SHRINE_01', presence: this.pagodaPresence, visible: this.pagodaGroup.visible, worldY: this.pagodaWorldPos.y },
+    ];
+  }
+
   /**
-   * Returns climbable stepped basalt column elevation if (x, z) lies over a basalt terrace,
-   * allowing crabs and snails to walk seamlessly onto basalt steps!
+   * Returns climbable stepped basalt column or travertine terrace elevation if (x, z) lies over a terrace,
+   * allowing crabs and snails to walk seamlessly onto basalt & travertine steps!
    */
   public getSurfaceElevationOverride(x: number, z: number, baseSandY: number): number {
-    const dxGroup = x - this.basaltWorldPos.x;
-    const dzGroup = z - this.basaltWorldPos.z;
-    if (dxGroup * dxGroup + dzGroup * dzGroup > 3.5) {
-      return baseSandY;
-    }
-
-    const bScaleY = 0.68 + 0.32 * this.basaltPresence;
     let maxTop = baseSandY;
-    for (let i = 0; i < BASALT_COLUMN_DEFS.length; i++) {
-      const col = BASALT_COLUMN_DEFS[i];
-      const ddx = dxGroup - col.dx;
-      const ddz = dzGroup - col.dz;
-      if (ddx * ddx + ddz * ddz <= col.radius * col.radius * 1.15) {
-        const topY = this.basaltWorldPos.y + col.height * bScaleY;
-        if (topY > maxTop) maxTop = topY;
+
+    const dxBasalt = x - this.basaltWorldPos.x;
+    const dzBasalt = z - this.basaltWorldPos.z;
+    if (dxBasalt * dxBasalt + dzBasalt * dzBasalt <= 3.5) {
+      const bScaleY = 0.72 + 0.28 * this.basaltPresence;
+      for (let i = 0; i < BASALT_COLUMN_DEFS.length; i++) {
+        const col = BASALT_COLUMN_DEFS[i];
+        const ddx = dxBasalt - col.dx;
+        const ddz = dzBasalt - col.dz;
+        if (ddx * ddx + ddz * ddz <= col.radius * col.radius * 1.15) {
+          const topY = this.basaltWorldPos.y + col.height * bScaleY;
+          if (topY > maxTop) maxTop = topY;
+        }
       }
     }
+
+    if (this.travertineGroup.visible) {
+      const dxTrav = x - this.travertineWorldPos.x;
+      const dzTrav = z - this.travertineWorldPos.z;
+      if (dxTrav * dxTrav + dzTrav * dzTrav <= 3.6) {
+        const travScale = this.travertineGroup.scale.y;
+        for (let i = 0; i < TRAVERTINE_STEP_DEFS.length; i++) {
+          const step = TRAVERTINE_STEP_DEFS[i];
+          const ddx = dxTrav - step.dx;
+          const ddz = dzTrav - step.dz;
+          if (ddx * ddx + ddz * ddz <= step.radius * step.radius) {
+            const topY = this.travertineWorldPos.y + step.height * travScale;
+            if (topY > maxTop) maxTop = topY;
+          }
+        }
+      }
+    }
+
     return maxTop;
   }
 

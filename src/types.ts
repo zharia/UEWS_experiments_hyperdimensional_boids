@@ -56,9 +56,14 @@ export interface Boid4D {
 
   // Subtle Kinematic & Biological Behaviors
   burstPhase?: number; // Burst-and-coast propulsion cycle (0-1)
+  burstIntensity?: number; // Smooth continuous muscular stroke envelope [0..1]
   isBursting?: boolean; // Currently flapping caudal fin vs low-drag coasting
   curiosityTimer?: number; // Duration remaining investigating reef/substrate/cursor
   curiosityTarget?: { x: number; y: number; z: number };
+  headingX?: number; // Smoothed visual forward axis X
+  headingY?: number; // Smoothed visual forward axis Y
+  headingZ?: number; // Smoothed visual forward axis Z
+  smoothBank?: number; // Smoothed hydrodynamic banking angle (radians)
 
   // Ecological Agent Linkage (Task 006 Priority 3)
   ecologicalAgentId?: string; // Linked EcologicalAgent ID
@@ -229,7 +234,15 @@ export interface MicroFaunaEntity {
   alertness: number; // 0 (calm) to 1 (alert / threatened)
 
   // Jellyfish soft-body dynamics
-  constriction?: number; // -0.4 (flared) to 1.0 (constricted)
+  constriction?: number; // -0.45 (flared) to 1.8 (constricted)
+  constrictionVel?: number; // Radial contraction velocity (for viscoelastic ODE & travelling wave)
+  bellTarget?: number; // Muscular contraction drive target
+  bellStrain?: number; // Secondary mesoglea elastic rim flutter displacement
+  bellStrainVel?: number; // Secondary rim flutter velocity
+  jetWakeStrength?: number; // Trailing vortex ring wake intensity
+  swimHeadingX?: number; // Normalized 3D thrust axis X
+  swimHeadingY?: number; // Normalized 3D thrust axis Y
+  swimHeadingZ?: number; // Normalized 3D thrust axis Z
   strokePhase?: number; // 0 to 1
   pulseIntensity?: number; // 1.0 normal, 1.8 escape
   escapePulsesRemaining?: number;
@@ -247,6 +260,14 @@ export interface MicroFaunaPopulationConfig {
   shrimp: number;
   medusae: number;
 }
+
+export type UnderwaterWeatherType =
+  | 'calm'
+  | 'tidal_surge'
+  | 'surface_storm'
+  | 'marine_snow'
+  | 'silt_squall'
+  | 'biolum_bloom';
 
 export interface SimulationStats {
   fps: number;
@@ -274,11 +295,15 @@ export interface SimulationStats {
   shrimpCount: number;
   medusaCount: number;
   totalMicroFauna: number;
+  weatherType: UnderwaterWeatherType;
+  weatherLabel: string;
+  weatherIntensity: number;
+  weatherAutoCycle: boolean;
 }
 
 export interface InspectedOrganism {
   id: string;
-  type: 'boid' | 'microfauna' | 'anemone';
+  type: 'boid' | 'microfauna' | 'anemone' | 'coral' | 'seaweed';
   name: string;
   scientificName: string;
   category: string;
@@ -332,6 +357,29 @@ export interface InspectedOrganism {
     retractionPct: number;
     baseColorHex: string;
     discColorHex: string;
+    tipColorHex: string;
+  };
+  coralMorphology?: {
+    growthForm: string;
+    morphologyLabel: string;
+    substrate: string;
+    polypExtensionPct: number;
+    fluorescence: number;
+    calcification: number;
+    skeletonColorHex: string;
+    coralliteColorHex: string;
+    polypTipColorHex: string;
+  };
+  seaweedBiology?: {
+    growthForm: string;
+    morphologyLabel: string;
+    substrate: string;
+    bladeCount: number;
+    canopyHeightM: number;
+    chlorophyllPct: number;
+    buoyancyBladders: boolean;
+    baseColorHex: string;
+    bladeColorHex: string;
     tipColorHex: string;
   };
 }
