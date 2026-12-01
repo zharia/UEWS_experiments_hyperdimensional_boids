@@ -92,6 +92,7 @@ const GUIDE_SECTIONS = [
       '30 Multi-Phenotype Anemones: Bubble-tip, crown, cerianthid tube, carpet, corkscrew, and abyssal pompom anemones sway with water currents and retract defensively when startled.',
       'Soft-Body Jellyfish & Comb Jellies: Hydromedusae contract via spring-damper mesoglea physics with 12 Verlet-simulated trailing tentacles; comb jellies drift with iridescent ciliary diffraction bands.',
       'Kuramoto Fireflies & Benthic Crew: Bioluminescent plankton synchronize flashes via coupled oscillators alongside tripod-gait crabs, glass-grazing snails, ghost shrimp, rift tube worms, and retracting sand garden eels.',
+      '8 Taxonomic Marine Orders: Clickable nudibranch sea slugs, sea stars, brittle stars, fluted giant Tridacna clams (which snap shut when startled), pygmy seahorses, chromatophore-flashing dwarf cuttlefish, crinoid feather stars, and pelagic salp chains.',
     ],
   },
   {

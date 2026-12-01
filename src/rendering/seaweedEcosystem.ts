@@ -10,6 +10,7 @@ import { LandscapeProjection } from '../landscape/LandscapeProjection';
 import { BoidSimulation4D } from '../simulation/boids4D';
 import { InspectedOrganism } from '../types';
 import { BenthicCausticUniforms } from './sandTexture';
+import { GLSL_PERTURB_NORMAL } from './surfaceMaps';
 
 export type SeaweedGrowthForm =
   | 'bull_kelp'
@@ -85,7 +86,7 @@ function bindSharedSeaweedShader(
   sharedFlowUniform: { value: THREE.Vector3 },
   sharedNightGlowUniform: { value: number }
 ): void {
-  mat.customProgramCacheKey = () => 'seaweed-gpu-shared-v1';
+  mat.customProgramCacheKey = () => 'seaweed-gpu-shared-v2';
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = benthicUniforms.uTime;
     shader.uniforms.uCausticStrength = benthicUniforms.uCausticStrength;
@@ -105,6 +106,7 @@ function bindSharedSeaweedShader(
       uniform vec3 uFlowVec;
       uniform float uNightGlow;
       varying vec3 vWorldPosSeaweed;
+      varying vec3 vLocalPosSeaweed;
       varying float vHeightNormSeaweed;
       varying float vBioGlowSeaweed;
       ${shader.vertexShader}
@@ -140,12 +142,14 @@ function bindSharedSeaweedShader(
       '#include <worldpos_vertex>',
       `
       #include <worldpos_vertex>
+      vLocalPosSeaweed = transformed;
       vWorldPosSeaweed = (modelMatrix * vec4(transformed, 1.0)).xyz;
       `
     );
 
     shader.fragmentShader = `
       varying vec3 vWorldPosSeaweed;
+      varying vec3 vLocalPosSeaweed;
       varying float vHeightNormSeaweed;
       varying float vBioGlowSeaweed;
       uniform float uTime;
@@ -180,9 +184,24 @@ function bindSharedSeaweedShader(
         return pow(abs(sin(n1 * 6.28 + n2 * 6.28)), 3.0);
       }
 
+      ${GLSL_PERTURB_NORMAL}
+
       ${shader.fragmentShader}
-    `.replace(
-      '#include <dithering_fragment>',
+    `
+      .replace(
+        '#include <normal_fragment_maps>',
+        `
+        #include <normal_fragment_maps>
+        // Procedural kelp blade corrugation, central midrib spine & cellular vesicle micro-relief
+        float swRib = sin(vLocalPosSeaweed.x * 46.0 + vLocalPosSeaweed.z * 42.0 + sin(vHeightNormSeaweed * 18.0) * 1.4);
+        float swCrease = sin(vHeightNormSeaweed * 54.0 + vLocalPosSeaweed.x * 16.0);
+        float swCellular = sin(vLocalPosSeaweed.x * 110.0) * cos(vLocalPosSeaweed.y * 85.0);
+        float swBumpH = swRib * 0.45 + swCrease * 0.35 + swCellular * 0.20;
+        normal = chronosPerturbNormal(-vViewPosition, normal, swBumpH, 0.032);
+        `
+      )
+      .replace(
+        '#include <dithering_fragment>',
       `
       vec2 swColUv = clamp((vWorldPosSeaweed.xz - uTankBoundsXZ.xy) * uTankBoundsXZ.zw, 0.001, 0.999);
       vec4 swColSample = texture2D(uColumnFieldTex, swColUv);

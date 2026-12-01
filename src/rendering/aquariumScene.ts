@@ -44,6 +44,13 @@ import {
   ThermalVentTelemetry,
 } from './geologicalFormations';
 import { BenthicAndPelagicNoveltiesManager } from './benthicNovelties';
+import { TaxonomicOrdersManager } from './taxonomicOrders';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import {
+  applyTextureAnisotropy,
+  createBrushedMetalTextures,
+  createWoodGrainTextures,
+} from './surfaceMaps';
 
 interface CircadianKeyframe {
   phase: number;
@@ -430,6 +437,8 @@ export class AquariumSceneManager {
 
   // Geological formations & hydrothermal vents (Option 3)
   public geologicalFormations!: GeologicalFormationManager;
+  private environmentRenderTarget: THREE.WebGLRenderTarget | null = null;
+  private ownedSurfaceTextures: THREE.Texture[] = [];
   private ventTelemetryPool: ThermalVentTelemetry[] = [
     {
       id: 'THERMAL_VENT_BLACK_01',
@@ -460,6 +469,7 @@ export class AquariumSceneManager {
 
   // Low-cost biodiversity & optical novelties (tube worms, garden eels, comb jellies, Chrono-Lens, bubble rings)
   public noveltiesManager!: BenthicAndPelagicNoveltiesManager;
+  public ordersManager!: TaxonomicOrdersManager;
   private raindropCooldown: number = 1.8;
   private vortexAudioCooldown: number = 0;
   private readonly interactionRaycaster: THREE.Raycaster = new THREE.Raycaster();
@@ -509,10 +519,38 @@ export class AquariumSceneManager {
     // Initialize Screen Space Displacement Pass
     this.ssdPass = new ScreenSpaceDisplacementPass(width, height, pixelRatio);
 
+    // Subtle physical IBL reflections via PMREM RoomEnvironment so tangent-space normal maps & metals catch grazing speculars
+    const pmremGenerator = new THREE.PMREMGenerator(this.renderer);
+    pmremGenerator.compileEquirectangularShader();
+    const roomEnv = new RoomEnvironment();
+    this.environmentRenderTarget = pmremGenerator.fromScene(roomEnv, 0.04);
+    this.scene.environment = this.environmentRenderTarget.texture;
+    this.scene.environmentIntensity = 0.22;
+    roomEnv.dispose();
+    pmremGenerator.dispose();
+
     // 3. Build scene components
     this.initDeskAndEnvironment();
     this.initAquariumGlass();
     this.coralObjects = createCoralReef(this.scene);
+
+    // Apply max GPU anisotropy across floor, reef, flora, and desk normal/albedo maps
+    const maxAnisotropy = this.renderer.capabilities.getMaxAnisotropy();
+    const sandMat = this.coralObjects.sandMesh?.material as THREE.MeshStandardMaterial | undefined;
+    applyTextureAnisotropy(
+      [
+        this.coralObjects.rockTexture,
+        this.coralObjects.rockNormalTexture,
+        this.coralObjects.rockRoughnessTexture,
+        this.coralObjects.coralNormalTexture,
+        sandMat?.map,
+        sandMat?.normalMap,
+        sandMat?.roughnessMap,
+        this.floraTexture,
+        ...this.ownedSurfaceTextures,
+      ],
+      maxAnisotropy
+    );
 
     // Initialize Dynamic 4D Landscape Evolution System (Task 007 & Task 007A)
     this.landscapeSim = new LandscapeEvolutionSystem(1337);
@@ -523,7 +561,9 @@ export class AquariumSceneManager {
       this.scene,
       this.coralObjects.rockTexture,
       this.coralObjects.rockBumpTexture,
-      this.coralObjects.benthicCausticUniforms
+      this.coralObjects.benthicCausticUniforms,
+      this.coralObjects.rockNormalTexture,
+      this.coralObjects.rockRoughnessTexture
     );
     this.geologicalFormations.getActiveVents(this.ventTelemetryPool);
     const combinedExtraObstacles = this.coralObjects?.coralEcosystem
@@ -662,6 +702,14 @@ export class AquariumSceneManager {
     };
     this.microFaunaRenderer = new MicroFaunaRenderer(this.scene, this.microFaunaSim);
     this.noveltiesManager = new BenthicAndPelagicNoveltiesManager(this.scene, this.landscapeProjection);
+    const seahorseAnchors = this.coralObjects?.seaweedEcosystem?.clumps
+      ?.slice(0, 6)
+      .map((c) => ({ x: c.spec.anchorX, z: c.spec.anchorZ }));
+    this.ordersManager = new TaxonomicOrdersManager(
+      this.scene,
+      this.landscapeProjection,
+      seahorseAnchors
+    );
 
     // Initialize food mesh pool
     for (let i = 0; i < this.maxFoodPellets; i++) {
@@ -688,11 +736,26 @@ export class AquariumSceneManager {
   }
 
   private initDeskAndEnvironment() {
-    // 1. Warm wood grain desk surface (Modular with recessed tank footprint so seabed never clips)
+    // 1. Warm walnut wood grain desk surface with procedural tangent-space normal & roughness relief
+    const walnutWood = createWoodGrainTextures('walnut_desk', 256);
+    walnutWood.map.repeat.set(3, 3);
+    walnutWood.normalMap.repeat.set(3, 3);
+    walnutWood.roughnessMap.repeat.set(3, 3);
+    this.ownedSurfaceTextures.push(
+      walnutWood.map,
+      walnutWood.normalMap,
+      walnutWood.roughnessMap,
+      walnutWood.bumpMap
+    );
+
     const deskMat = new THREE.MeshStandardMaterial({
-      color: 0x523424, // Rich walnut / mahogany visible under room lighting
-      roughness: 0.48,
-      metalness: 0.08,
+      color: 0xd4a98a, // Warm walnut multiplier over procedural wood grain albedo
+      map: walnutWood.map,
+      normalMap: walnutWood.normalMap,
+      normalScale: new THREE.Vector2(0.85, 0.85),
+      roughnessMap: walnutWood.roughnessMap,
+      roughness: 0.62,
+      metalness: 0.06,
       emissive: 0x120a05,
       emissiveIntensity: 0.35,
     });
@@ -737,10 +800,15 @@ export class AquariumSceneManager {
 
     // Lamp base
     const baseGeo = new THREE.CylinderGeometry(1.5, 1.7, 0.4, 24);
+    const brassMaps = createBrushedMetalTextures(256);
+    this.ownedSurfaceTextures.push(brassMaps.normalMap, brassMaps.roughnessMap);
     const brassMat = new THREE.MeshStandardMaterial({
       color: 0xc8a463, // Brushed warm brass
       metalness: 0.85,
-      roughness: 0.28,
+      roughness: 0.34,
+      roughnessMap: brassMaps.roughnessMap,
+      normalMap: brassMaps.normalMap,
+      normalScale: new THREE.Vector2(0.45, 0.45),
       side: THREE.DoubleSide,
     });
     const baseMesh = new THREE.Mesh(baseGeo, brassMat);
@@ -881,9 +949,14 @@ export class AquariumSceneManager {
     const tankDepth = 12.4;
 
     // 1. Tank Glass Frame / Beveled Rim (Perimeter trim with hollow floor footprint)
+    const rimMaps = createBrushedMetalTextures(256);
+    this.ownedSurfaceTextures.push(rimMaps.normalMap, rimMaps.roughnessMap);
     const rimMat = new THREE.MeshStandardMaterial({
-      color: 0x1a242f, // Matte anodized aluminum trim
-      roughness: 0.3,
+      color: 0x1a242f, // Matte anodized aluminum trim with brushed micro-grain
+      roughness: 0.36,
+      roughnessMap: rimMaps.roughnessMap,
+      normalMap: rimMaps.normalMap,
+      normalScale: new THREE.Vector2(0.38, 0.38),
       metalness: 0.8,
     });
 
@@ -1539,7 +1612,13 @@ export class AquariumSceneManager {
       ? this.ecologySim.environment.getVisualProjection(this.ecologySim.observer.state)
       : null;
 
-    // Modulate scene lighting gently with biome palette & underwater weather clouds/lightning while preserving circadian cycle
+    // Modulate scene lighting & subtle IBL reflections gently with biome palette & underwater weather while preserving circadian cycle
+    const envDaylight = THREE.MathUtils.clamp((this.circadianTopIntensity - 0.95) / 1.85, 0.08, 1.0);
+    this.scene.environmentIntensity =
+      (0.08 + 0.18 * envDaylight * (1.0 - Math.min(0.65, biome.abyssalGlow * 0.65))) *
+        (0.75 + 0.25 * weather.cloudFlicker) +
+      weather.thunderFlash * 0.22;
+
     if (this.ambientLight) {
       this.tmpBiomeColor.setRGB(biome.ambientColor[0] * 1.4, biome.ambientColor[1] * 1.4, biome.ambientColor[2] * 1.4);
       this.ambientLight.color.copy(this.circadianAmbientColor).lerp(this.tmpBiomeColor, 0.45);
@@ -2004,15 +2083,23 @@ export class AquariumSceneManager {
     this.microFaunaRenderer.update(dt);
     benchmarkEngine.markStage('microFaunaRender');
 
-    // 9a. Update Benthic/Pelagic Novelties (Tube Worms, Garden Eels, Comb Jellies, Chrono-Lens, Bubble Rings)
-    if (this.noveltiesManager) {
+    // 9a. Update Benthic/Pelagic Novelties & Taxonomic Marine Orders
+    if (this.noveltiesManager || this.ordersManager) {
       const effectiveNightGlow = Math.max(circadianNight, biome.abyssalGlow);
-      this.noveltiesManager.update(
+      this.noveltiesManager?.update(
         dt,
         elapsedTime,
         this.boidSim,
         this.landscapeProjection,
         (rx, rz, rStrength) => this.addWaterRipple(rx, rz, rStrength),
+        effectiveNightGlow
+      );
+      this.ordersManager?.update(
+        dt,
+        elapsedTime,
+        this.boidSim,
+        this.landscapeProjection,
+        effectiveFlow,
         effectiveNightGlow
       );
     }
@@ -2512,6 +2599,15 @@ export class AquariumSceneManager {
       }
     }
 
+    // 6. Check Taxonomic Marine Orders (Nudibranchs, Sea Stars, Brittle Stars, Giant Clams, Seahorses, Cuttlefish, Feather Stars, Salps)
+    if (this.ordersManager) {
+      const hitOrder = this.ordersManager.raycast(ray);
+      if (hitOrder && hitOrder.score < closestDist) {
+        closestDist = hitOrder.score;
+        selected = hitOrder.organism;
+      }
+    }
+
     if (selected) {
       this.trackedOrganism = selected;
       aquariumAudio.playTemporalChime(1.15);
@@ -2679,6 +2775,11 @@ export class AquariumSceneManager {
       const seaweedMatch = this.coralObjects?.seaweedEcosystem?.clumps.find((s) => s.spec.id === id);
       if (seaweedMatch && this.coralObjects?.seaweedEcosystem) {
         return this.coralObjects.seaweedEcosystem.toInspectedOrganism(seaweedMatch);
+      }
+
+      const orderMatch = this.ordersManager?.getInspectedOrganismById(id);
+      if (orderMatch) {
+        return orderMatch;
       }
 
       const entity = this.microFaunaSim.entities.find((e) => e.id === id);
@@ -2910,6 +3011,7 @@ export class AquariumSceneManager {
     this.columnTexture2D?.dispose();
     this.geologicalFormations?.dispose();
     this.noveltiesManager?.dispose();
+    this.ordersManager?.dispose();
     this.coralObjects?.anemoneEcosystem?.dispose();
     this.coralObjects?.coralEcosystem?.dispose();
     this.coralObjects?.seaweedEcosystem?.dispose();
@@ -2931,6 +3033,15 @@ export class AquariumSceneManager {
     }
     this.foodGeo.dispose();
     this.foodMat.dispose();
+    if (this.environmentRenderTarget) {
+      this.scene.environment = null;
+      this.environmentRenderTarget.dispose();
+      this.environmentRenderTarget = null;
+    }
+    for (const tex of this.ownedSurfaceTextures) {
+      tex.dispose();
+    }
+    this.ownedSurfaceTextures.length = 0;
     this.renderer.dispose();
     if (this.container.contains(this.renderer.domElement)) {
       this.container.removeChild(this.renderer.domElement);

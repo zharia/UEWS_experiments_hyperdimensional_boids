@@ -9,6 +9,10 @@ import { BiomeSample, computeWPresence } from '../biome/BiomeField4D';
 import { LandscapeEvolutionSystem } from '../landscape/LandscapeEvolutionSystem';
 import { Obstacle3D } from '../simulation/boids4D';
 import { BenthicCausticUniforms } from './sandTexture';
+import {
+  createBrushedMetalTextures,
+  createWoodGrainTextures,
+} from './surfaceMaps';
 
 export interface ThermalVentTelemetry {
   id: string;
@@ -211,6 +215,7 @@ export class GeologicalFormationManager {
 
   private readonly geometries: THREE.BufferGeometry[] = [];
   private readonly materials: THREE.Material[] = [];
+  private readonly ownedTextures: THREE.Texture[] = [];
 
   // Core formation groups & animated materials
   private volcanoGroup!: THREE.Group;
@@ -399,7 +404,9 @@ export class GeologicalFormationManager {
     scene: THREE.Scene,
     rockTexture: THREE.Texture,
     rockBumpTexture: THREE.Texture,
-    benthicUniforms: BenthicCausticUniforms
+    benthicUniforms: BenthicCausticUniforms,
+    rockNormalTexture?: THREE.Texture,
+    rockRoughnessTexture?: THREE.Texture
   ) {
     this.group = new THREE.Group();
     this.group.name = 'geologicalFormations';
@@ -425,6 +432,23 @@ export class GeologicalFormationManager {
     this.buildMoaiStatue(rockTexture, rockBumpTexture, benthicUniforms);
     this.buildShipwreck(rockTexture, rockBumpTexture, benthicUniforms);
     this.buildPagodaShrine(rockTexture, rockBumpTexture, benthicUniforms);
+
+    // Upgrade stone materials using shared rockBumpTexture to crisp tangent-space normalMap + roughnessMap
+    if (rockNormalTexture) {
+      for (let i = 0; i < this.materials.length; i++) {
+        const mat = this.materials[i];
+        if (mat instanceof THREE.MeshStandardMaterial && mat.bumpMap === rockBumpTexture) {
+          const strength = Math.max(0.65, Math.min(1.6, (mat.bumpScale || 0.14) * 7.5));
+          mat.bumpMap = null;
+          mat.normalMap = rockNormalTexture;
+          mat.normalScale.set(strength, strength);
+          if (rockRoughnessTexture && !mat.roughnessMap) {
+            mat.roughnessMap = rockRoughnessTexture;
+          }
+          mat.needsUpdate = true;
+        }
+      }
+    }
 
     // Consolidate static MeshStandardMaterial child meshes per formation/subgroup to cut draw calls
     this.consolidateStaticMeshes(this.whiteSmokerGroup);
@@ -2044,21 +2068,31 @@ export class GeologicalFormationManager {
   }
 
   private buildShipwreck(
-    rockTex: THREE.Texture,
-    bumpTex: THREE.Texture,
+    _rockTex: THREE.Texture,
+    _bumpTex: THREE.Texture,
     benthicUniforms: BenthicCausticUniforms
   ): void {
     this.shipwreckGroup = new THREE.Group();
     this.shipwreckGroup.name = 'MONUMENT_SHIPWRECK_01';
 
+    const oakMaps = createWoodGrainTextures('weathered_oak', 256);
+    const verdigrisMaps = createBrushedMetalTextures(256);
+    if (oakMaps.map) this.ownedTextures.push(oakMaps.map);
+    this.ownedTextures.push(oakMaps.normalMap);
+    if (oakMaps.roughnessMap) this.ownedTextures.push(oakMaps.roughnessMap);
+    if (oakMaps.bumpMap) this.ownedTextures.push(oakMaps.bumpMap);
+    this.ownedTextures.push(verdigrisMaps.normalMap);
+    if (verdigrisMaps.roughnessMap) this.ownedTextures.push(verdigrisMaps.roughnessMap);
+
     const oakHullMat = this.trackMat(
       new THREE.MeshStandardMaterial({
-        color: 0x6b5340,
-        map: rockTex,
-        bumpMap: bumpTex,
-        bumpScale: 0.16,
-        roughness: 0.82,
-        metalness: 0.06,
+        color: 0x9b8068,
+        map: oakMaps.map,
+        normalMap: oakMaps.normalMap,
+        normalScale: new THREE.Vector2(1.15, 1.15),
+        roughnessMap: oakMaps.roughnessMap,
+        roughness: 0.88,
+        metalness: 0.05,
         emissive: 0x1b140e,
         emissiveIntensity: 0.25,
       })
@@ -2067,11 +2101,12 @@ export class GeologicalFormationManager {
 
     const driftwoodMat = this.trackMat(
       new THREE.MeshStandardMaterial({
-        color: 0x877a66,
-        map: rockTex,
-        bumpMap: bumpTex,
-        bumpScale: 0.12,
-        roughness: 0.76,
+        color: 0xb0a490,
+        map: oakMaps.map,
+        normalMap: oakMaps.normalMap,
+        normalScale: new THREE.Vector2(0.95, 0.95),
+        roughnessMap: oakMaps.roughnessMap,
+        roughness: 0.84,
         metalness: 0.04,
         emissive: 0x1a1914,
         emissiveIntensity: 0.24,
@@ -2082,7 +2117,10 @@ export class GeologicalFormationManager {
     const verdigrisMetalMat = this.trackMat(
       new THREE.MeshStandardMaterial({
         color: 0x4b706a,
-        roughness: 0.42,
+        normalMap: verdigrisMaps.normalMap,
+        normalScale: new THREE.Vector2(0.75, 0.75),
+        roughnessMap: verdigrisMaps.roughnessMap,
+        roughness: 0.48,
         metalness: 0.65,
         emissive: 0x0c1b18,
         emissiveIntensity: 0.25,
@@ -2930,6 +2968,9 @@ export class GeologicalFormationManager {
     }
     for (let i = 0; i < this.materials.length; i++) {
       this.materials[i].dispose();
+    }
+    for (let i = 0; i < this.ownedTextures.length; i++) {
+      this.ownedTextures[i].dispose();
     }
   }
 }

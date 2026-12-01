@@ -4,6 +4,10 @@
  */
 
 import * as THREE from 'three';
+import {
+  heightFieldToNormalTexture,
+  scalarFieldToDataTexture,
+} from './surfaceMaps';
 
 /**
  * Procedural Multi-Frequency Rock & Mineral Texture Generator.
@@ -15,6 +19,8 @@ import * as THREE from 'three';
 export function createProceduralRockTextures(): {
   rockTexture: THREE.CanvasTexture;
   rockBumpTexture: THREE.CanvasTexture;
+  rockNormalTexture: THREE.DataTexture;
+  rockRoughnessTexture: THREE.DataTexture;
 } {
   const size = 512;
   const colorCanvas = document.createElement('canvas');
@@ -31,6 +37,8 @@ export function createProceduralRockTextures(): {
   const bumpData = bCtx.createImageData(size, size);
   const cBuf = imgData.data;
   const bBuf = bumpData.data;
+  const heightField = new Float32Array(size * size);
+  const roughField = new Float32Array(size * size);
 
   // Pseudo-random permutation table for 2D noise
   const p = new Uint8Array(512);
@@ -128,12 +136,22 @@ export function createProceduralRockTextures(): {
       cBuf[idx + 2] = Math.max(0, Math.min(255, Math.round(b)));
       cBuf[idx + 3] = 255;
 
-      // Bump map
-      const bVal = Math.max(0, Math.min(255, Math.round(bumpHeight * 255)));
+      // Bump map & normalized height/roughness buffers
+      const normH = Math.max(0, Math.min(1, bumpHeight));
+      const bVal = Math.round(normH * 255);
       bBuf[idx] = bVal;
       bBuf[idx + 1] = bVal;
       bBuf[idx + 2] = bVal;
       bBuf[idx + 3] = 255;
+
+      const pixIdx = y * size + x;
+      heightField[pixIdx] = normH;
+      // Quartz veins & mica flecks are smoother and catch crisp specular light; weathered slate is matte
+      roughField[pixIdx] = isVein > 0.15
+        ? 0.36
+        : fleck > 0.96
+          ? 0.25
+          : Math.max(0.55, Math.min(0.95, 0.84 - normH * 0.20));
     }
   }
 
@@ -141,16 +159,21 @@ export function createProceduralRockTextures(): {
   bCtx.putImageData(bumpData, 0, 0);
 
   const rockTexture = new THREE.CanvasTexture(colorCanvas);
+  rockTexture.colorSpace = THREE.SRGBColorSpace;
   rockTexture.wrapS = THREE.RepeatWrapping;
   rockTexture.wrapT = THREE.RepeatWrapping;
   rockTexture.repeat.set(1.8, 1.8);
 
   const rockBumpTexture = new THREE.CanvasTexture(bumpCanvas);
+  rockBumpTexture.colorSpace = THREE.NoColorSpace;
   rockBumpTexture.wrapS = THREE.RepeatWrapping;
   rockBumpTexture.wrapT = THREE.RepeatWrapping;
   rockBumpTexture.repeat.set(1.8, 1.8);
 
-  return { rockTexture, rockBumpTexture };
+  const rockNormalTexture = heightFieldToNormalTexture(heightField, size, 5.4, 1.8, 1.8);
+  const rockRoughnessTexture = scalarFieldToDataTexture(roughField, size, 1.8, 1.8);
+
+  return { rockTexture, rockBumpTexture, rockNormalTexture, rockRoughnessTexture };
 }
 
 /**

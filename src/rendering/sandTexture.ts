@@ -4,6 +4,10 @@
  */
 
 import * as THREE from 'three';
+import {
+  heightFieldToNormalTexture,
+  scalarFieldToDataTexture,
+} from './surfaceMaps';
 
 /**
  * Procedural Multi-Frequency Sand Texture Generator.
@@ -16,6 +20,8 @@ import * as THREE from 'three';
 export function createProceduralSandTextures(): {
   sandTexture: THREE.CanvasTexture;
   sandBumpTexture: THREE.CanvasTexture;
+  sandNormalTexture: THREE.DataTexture;
+  sandRoughnessTexture: THREE.DataTexture;
 } {
   const size = 512;
   const colorCanvas = document.createElement('canvas');
@@ -32,6 +38,8 @@ export function createProceduralSandTextures(): {
   const bumpData = bCtx.createImageData(size, size);
   const cBuf = imgData.data;
   const bBuf = bumpData.data;
+  const heightField = new Float32Array(size * size);
+  const roughField = new Float32Array(size * size);
 
   // Simple pseudo-random permutation table for fast noise
   const p = new Uint8Array(512);
@@ -125,12 +133,20 @@ export function createProceduralSandTextures(): {
       cBuf[idx + 2] = Math.max(0, Math.min(255, b));
       cBuf[idx + 3] = 255;
 
-      // Bump/Height map value (0-255)
-      const bumpVal = Math.max(0, Math.min(255, height * 255));
+      // Bump/Height map value (0-255) & normalized linear height/roughness buffers
+      const normH = Math.max(0, Math.min(1, height));
+      const bumpVal = Math.round(normH * 255);
       bBuf[idx] = bumpVal;
       bBuf[idx + 1] = bumpVal;
       bBuf[idx + 2] = bumpVal;
       bBuf[idx + 3] = 255;
+
+      const pixIdx = y * size + x;
+      heightField[pixIdx] = normH;
+      // Wet furrow troughs & crushed shell flecks are slightly glossier than matte silica crests
+      roughField[pixIdx] = speck < -0.96
+        ? 0.34
+        : Math.max(0.55, Math.min(0.96, 0.78 + (normH - 0.5) * 0.24));
     }
   }
 
@@ -138,16 +154,21 @@ export function createProceduralSandTextures(): {
   bCtx.putImageData(bumpData, 0, 0);
 
   const sandTexture = new THREE.CanvasTexture(colorCanvas);
+  sandTexture.colorSpace = THREE.SRGBColorSpace;
   sandTexture.wrapS = THREE.RepeatWrapping;
   sandTexture.wrapT = THREE.RepeatWrapping;
   sandTexture.repeat.set(4, 2);
 
   const sandBumpTexture = new THREE.CanvasTexture(bumpCanvas);
+  sandBumpTexture.colorSpace = THREE.NoColorSpace;
   sandBumpTexture.wrapS = THREE.RepeatWrapping;
   sandBumpTexture.wrapT = THREE.RepeatWrapping;
   sandBumpTexture.repeat.set(4, 2);
 
-  return { sandTexture, sandBumpTexture };
+  const sandNormalTexture = heightFieldToNormalTexture(heightField, size, 4.6, 4, 2);
+  const sandRoughnessTexture = scalarFieldToDataTexture(roughField, size, 4, 2);
+
+  return { sandTexture, sandBumpTexture, sandNormalTexture, sandRoughnessTexture };
 }
 
 export interface BenthicCausticUniforms {
@@ -195,13 +216,14 @@ export function createSandMesh(uniforms?: BenthicCausticUniforms): THREE.Mesh {
   }
   sandGeo.computeVertexNormals();
 
-  const { sandTexture, sandBumpTexture } = createProceduralSandTextures();
+  const { sandTexture, sandNormalTexture, sandRoughnessTexture } = createProceduralSandTextures();
 
   const sandMat = new THREE.MeshStandardMaterial({
     map: sandTexture,
-    bumpMap: sandBumpTexture,
-    bumpScale: 0.08,
-    roughness: 0.82,
+    normalMap: sandNormalTexture,
+    normalScale: new THREE.Vector2(0.95, 0.95),
+    roughnessMap: sandRoughnessTexture,
+    roughness: 0.92,
     metalness: 0.02,
     emissive: 0x221a12, // Soft warm ambient baseline ensuring natural, diffuse shading in substrate folds
     emissiveIntensity: 0.35,

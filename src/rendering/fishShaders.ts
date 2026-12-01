@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { SPECIES_CONFIGS } from '../simulation/species';
 import { MorphologicalGrammar } from '../morphology/MorphologicalGrammar';
+import { GLSL_PERTURB_NORMAL } from './surfaceMaps';
 
 /**
  * Organismic Base Spindle Geometry (Task 005 + Option 3).
@@ -105,11 +106,13 @@ export function createFishGeometry(): THREE.BufferGeometry {
 export function createFishShaderMaterial(): THREE.ShaderMaterial {
   const speciesBodyColors: THREE.Vector3[] = [];
   const speciesStripeColors: THREE.Vector3[] = [];
+  const speciesFinColors: THREE.Vector3[] = [];
   const speciesBiolumColors: THREE.Vector3[] = [];
 
   SPECIES_CONFIGS.forEach((s) => {
     speciesBodyColors.push(new THREE.Vector3(s.bodyColor[0], s.bodyColor[1], s.bodyColor[2]));
     speciesStripeColors.push(new THREE.Vector3(s.stripeColor[0], s.stripeColor[1], s.stripeColor[2]));
+    speciesFinColors.push(new THREE.Vector3(s.finColor[0], s.finColor[1], s.finColor[2]));
     speciesBiolumColors.push(new THREE.Vector3(s.bioluminescentColor[0], s.bioluminescentColor[1], s.bioluminescentColor[2]));
   });
 
@@ -126,6 +129,7 @@ export function createFishShaderMaterial(): THREE.ShaderMaterial {
       uSchoolCenter: { value: new THREE.Vector3(0, 0, 0) },
       uSpeciesBodyColors: { value: speciesBodyColors },
       uSpeciesStripeColors: { value: speciesStripeColors },
+      uSpeciesFinColors: { value: speciesFinColors },
       uSpeciesBiolumColors: { value: speciesBiolumColors },
     },
     vertexShader: `
@@ -228,7 +232,18 @@ export function createFishShaderMaterial(): THREE.ShaderMaterial {
 
       uniform vec3 uSpeciesBodyColors[6];
       uniform vec3 uSpeciesStripeColors[6];
+      uniform vec3 uSpeciesFinColors[6];
       uniform vec3 uSpeciesBiolumColors[6];
+
+      ${GLSL_PERTURB_NORMAL}
+
+      // Smooth hue rotation for natural intra-species genetic pigment diversity
+      vec3 shiftMorphHue(vec3 col, float angleRad) {
+        float c = cos(angleRad);
+        float s = sin(angleRad);
+        vec3 k = vec3(0.577350269);
+        return col * c + cross(k, col) * s + k * dot(k, col) * (1.0 - c);
+      }
 
       void main() {
         if (vTemporalAlpha < 0.01) {
@@ -238,19 +253,19 @@ export function createFishShaderMaterial(): THREE.ShaderMaterial {
         int spIdx = int(clamp(vSpeciesIndex + 0.5, 0.0, 5.0));
         vec3 baseColor = uSpeciesBodyColors[spIdx];
         vec3 stripeColor = uSpeciesStripeColors[spIdx];
+        vec3 finColor = uSpeciesFinColors[spIdx];
         vec3 biolumColor = uSpeciesBiolumColors[spIdx];
 
         vec3 normal = normalize(vNormal);
         vec3 viewDir = normalize(vViewPosition);
-        float NdotV = max(dot(normal, viewDir), 0.0);
-        float fresnel = pow(1.0 - NdotV, 2.2);
 
-        // Decode packed Eidonomy state
-        int patternIdx = int(floor(vEidonomy.x + 0.001));
+        // Decode packed Eidonomy state (pattern + turingFreq, colorVariant + iridescenceBase)
         float turingFreq = max(4.0, fract(vEidonomy.x) * 100.0);
-        float iridStrength = vEidonomy.y;
+        float colorVariant = clamp(floor(vEidonomy.y + 0.0005) / 100.0, 0.0, 1.0);
+        float iridStrength = clamp(fract(vEidonomy.y) / 0.98, 0.15, 1.0);
         float chromaFlush = vEidonomy.z;
         float photophoreDensity = vEidonomy.w;
+        float centeredVar = colorVariant - 0.5;
 
         // Smooth anatomical fin-membrane masks derived from manifold coordinates
         float rCrossRaw = length(vRawPos.yz);
@@ -265,62 +280,110 @@ export function createFishShaderMaterial(): THREE.ShaderMaterial {
         float finMembrane = clamp(max(max(tailFinMask, dorsalFinMask), max(analFinMask, pecFinMask)), 0.0, 1.0);
 
         // ---------------------------------------------------------------------
-        // ORGANISMIC EIDONOMY: TURING FIELDS, IRIDESCENCE & PHOTOPHORES
-        // (Zero eyes, zero scales, continuous differential surface fields)
+        // ORGANISMIC EIDONOMY: SPECIES-AUTHENTIC LIVERY & MORPH VARIATION
         // ---------------------------------------------------------------------
-        float dorsal = smoothstep(-0.12, 0.24, vLocalPos.y);
-        float ventral = smoothstep(0.12, -0.24, vLocalPos.y);
+        float dorsal = smoothstep(-0.10, 0.22, vLocalPos.y);
+        float ventral = smoothstep(0.10, -0.22, vLocalPos.y);
         float lateralCanal = smoothstep(0.11, 0.015, abs(vLocalPos.y));
         float radialMargin = smoothstep(0.10, 0.23, abs(vRawPos.z));
 
-        // Base counter-shaded canvas
-        vec3 organismColor = mix(baseColor, baseColor * 0.44, dorsal * 0.52);
-        organismColor = mix(organismColor, baseColor * 1.28 + vec3(0.06), ventral * 0.34);
-
+        vec3 organismColor = baseColor;
         float photophoreGlow = 0.0;
 
-        if (patternIdx == 0) {
-          // Pattern 0: Pelagic Counter-Shaded + Ventral Photophore Chain
-          organismColor = mix(organismColor, stripeColor, lateralCanal * 0.65);
-          float ventralTrack = smoothstep(0.06, -0.14, vLocalPos.y) * smoothstep(0.08, 0.92, vSpineT);
+        if (spIdx == 0) {
+          // 0. Titan Leviathan: slate-indigo dorsum, silver-pewter flanks, burnished gold keel & photophore chain
+          vec3 dorsalIndigo = shiftMorphHue(baseColor * 0.72, centeredVar * 0.26);
+          vec3 silverFlank = mix(vec3(0.62, 0.69, 0.78), baseColor * 1.45, 0.32 + colorVariant * 0.25);
+          vec3 bellyPewter = vec3(0.76, 0.82, 0.88);
+          organismColor = mix(silverFlank, dorsalIndigo, dorsal * 0.82);
+          organismColor = mix(organismColor, bellyPewter, ventral * 0.68);
+          organismColor = mix(organismColor, stripeColor, lateralCanal * 0.72 + dorsalFinMask * 0.65);
+
+          float ventralTrack = smoothstep(0.05, -0.14, vLocalPos.y) * smoothstep(0.08, 0.92, vSpineT);
           float chainWave = pow(max(0.0, sin(vSpineT * turingFreq * 2.2)), 6.0);
-          photophoreGlow = ventralTrack * chainWave * 1.35 + lateralCanal * 0.45;
-        } else if (patternIdx == 1) {
-          // Pattern 1: Hexagonal Turing Ocellated Constellation + Luminous Wing Rim
-          vec2 uvField = vec2(vSpineT * turingFreq, vRawPos.z * turingFreq * 2.1);
+          photophoreGlow = ventralTrack * chainWave * 1.35 + lateralCanal * 0.42;
+        } else if (spIdx == 1) {
+          // 1. Celestial Ray: deep midnight-teal dorsal cape vs pearl-ivory belly + aqua constellation ocelli
+          vec3 dorsalCape = shiftMorphHue(baseColor, centeredVar * 0.28);
+          vec3 ventralBelly = mix(finColor, vec3(0.92, 0.95, 0.98), 0.35);
+          float dorsalMask = smoothstep(-0.04, 0.07, vRawPos.y);
+          organismColor = mix(ventralBelly, dorsalCape, dorsalMask);
+
+          vec2 uvField = vec2(vSpineT * (turingFreq + colorVariant * 2.5), vRawPos.z * turingFreq * 2.1);
           float hex = cos(uvField.x) +
                       cos(0.5 * uvField.x + 0.866 * uvField.y) +
                       cos(-0.5 * uvField.x + 0.866 * uvField.y);
-          float ocelli = smoothstep(1.35, 2.35, hex) * dorsal;
-          float ocelliCore = smoothstep(2.05, 2.65, hex) * dorsal;
-          organismColor = mix(organismColor, stripeColor, ocelli * 0.82);
-          organismColor = mix(organismColor, stripeColor * 0.35, radialMargin * 0.35);
-          photophoreGlow = (ocelliCore * 1.2 + radialMargin * 0.85);
-        } else if (patternIdx == 2) {
-          // Pattern 2: Thin-Film Interference Band + Reticulated Posterior Transition
-          float filmShift = 0.5 + 0.5 * cos(NdotV * 6.2831 + vSpineT * 4.0);
-          vec3 iridHue = mix(stripeColor, biolumColor, filmShift);
-          float band = lateralCanal * smoothstep(0.06, 0.94, vSpineT);
-          float posteriorRetic = (1.0 - smoothstep(0.10, 0.52, vSpineT)) *
-            smoothstep(0.3, 0.85, sin(vSpineT * turingFreq * 1.8) * cos(vLocalPos.y * turingFreq * 2.4));
-          organismColor = mix(organismColor, iridHue, band * (0.65 + 0.30 * iridStrength));
-          organismColor = mix(organismColor, stripeColor * 1.15, posteriorRetic * 0.65);
-          photophoreGlow = band * 0.65 + posteriorRetic * 0.45;
+          float ocelli = smoothstep(1.35, 2.35, hex) * dorsalMask;
+          float ocelliCore = smoothstep(2.05, 2.65, hex) * dorsalMask;
+          organismColor = mix(organismColor, stripeColor, ocelli * 0.88);
+          organismColor = mix(organismColor, stripeColor * 0.82, radialMargin * dorsalMask * 0.55);
+          photophoreGlow = (ocelliCore * 1.25 + radialMargin * 0.78);
+        } else if (spIdx == 2) {
+          // 2. Neon Tetra (Paracheirodon): silvery anterior belly, electric neon-cyan dorsal stripe, scarlet rear blaze
+          vec3 neonCyan = shiftMorphHue(baseColor, centeredVar * 0.24);
+          vec3 crimsonRear = shiftMorphHue(stripeColor, centeredVar * 0.14);
+          vec3 silverBelly = vec3(0.84, 0.89, 0.94);
+          vec3 oliveBack = vec3(0.14, 0.28, 0.34);
+
+          organismColor = mix(silverBelly, oliveBack, smoothstep(0.04, 0.20, vLocalPos.y));
+          float neonBand = smoothstep(-0.03, 0.08, vLocalPos.y) * smoothstep(0.14, -0.02, vLocalPos.y - 0.07) * smoothstep(0.28, 0.52, vSpineT);
+          float crimsonZone = (1.0 - smoothstep(0.42, 0.64, vSpineT)) * smoothstep(0.10, -0.04, vLocalPos.y);
+          organismColor = mix(organismColor, neonCyan, clamp(neonBand * 1.25, 0.0, 1.0));
+          organismColor = mix(organismColor, crimsonRear, clamp(crimsonZone * 1.15, 0.0, 1.0));
+          photophoreGlow = neonBand * 0.85 + crimsonZone * 0.35;
+        } else if (spIdx == 3) {
+          // 3. Golden Guppy (Fancy Cobra/Flame): sunlit gold anterior, emerald/opal cobra speckles, fiery orange-crimson tail fan
+          vec3 goldBody = shiftMorphHue(baseColor, centeredVar * 0.34);
+          vec3 flameTail = shiftMorphHue(stripeColor, centeredVar * 0.42);
+          vec3 cobraSpotCol = mix(vec3(0.16, 0.78, 0.58), vec3(0.12, 0.14, 0.18), step(0.55, colorVariant));
+
+          float tailTransition = 1.0 - smoothstep(0.20, 0.56, vSpineT);
+          organismColor = mix(goldBody * 1.05, goldBody * 0.76, dorsal * 0.35);
+          organismColor = mix(organismColor, vec3(0.99, 0.90, 0.66), ventral * 0.42 * (1.0 - tailTransition));
+          organismColor = mix(organismColor, flameTail, tailTransition * 0.92);
+
+          float cobraCells = smoothstep(0.52, 0.88, sin(vSpineT * turingFreq * 2.2 + colorVariant * 6.28) * cos(vLocalPos.y * turingFreq * 2.6));
+          float midMask = smoothstep(0.15, 0.45, vSpineT) * (1.0 - smoothstep(0.65, 0.85, vSpineT));
+          organismColor = mix(organismColor, cobraSpotCol, cobraCells * midMask * 0.55);
+          photophoreGlow = tailTransition * 0.42 + cobraCells * 0.25;
+        } else if (spIdx == 4) {
+          // 4. Azure Discus (Symphysodon): warm cinnamon-ochre base, 7 dark vertical bars, electric turquoise labyrinth striations, ruby rim
+          vec3 discusBase = shiftMorphHue(baseColor, centeredVar * 0.32);
+          vec3 turqStripe = shiftMorphHue(stripeColor, centeredVar * 0.26);
+          float vertBars = smoothstep(0.35, 0.85, sin(vSpineT * 24.0 + 0.6));
+          organismColor = mix(discusBase, discusBase * 0.45, vertBars * 0.42);
+
+          float warp = sin(vLocalPos.y * 9.0 + vSpineT * 3.4 + colorVariant * 3.14) * 0.42;
+          float labyrinth = sin((vLocalPos.y * turingFreq * 1.35 + vSpineT * 6.0 + warp) * 1.5);
+          float turqBand = smoothstep(0.10, 0.68, labyrinth);
+          organismColor = mix(organismColor, turqStripe, turqBand * 0.84);
+
+          float rimBand = max(dorsalFinMask, analFinMask);
+          organismColor = mix(organismColor, finColor, rimBand * 0.75);
+          photophoreGlow = turqBand * 0.55 + rimBand * 0.28;
         } else {
-          // Pattern 3: Domain-Warped Turing Labyrinth Striations + Nocturnal Bars
+          // 5. Bioluminescent Tang: royal ultraviolet-plum body, neon magenta reef bars & unmistakable canary-gold tail wedge
+          vec3 tangBody = shiftMorphHue(baseColor, centeredVar * 0.35);
+          vec3 tangBar = shiftMorphHue(stripeColor, centeredVar * 0.30);
           float warp = sin(vLocalPos.y * 8.5 + vSpineT * 3.0) * 0.42;
           float labyrinth = sin((vSpineT * turingFreq + warp) * 1.6);
-          float stripeBand = smoothstep(0.15, 0.72, labyrinth);
+          float stripeBand = smoothstep(0.18, 0.74, labyrinth);
           float barPulse = smoothstep(0.45, 0.92, -labyrinth) * (1.0 - radialMargin * 0.4);
-          organismColor = mix(organismColor, stripeColor, stripeBand * 0.78);
-          photophoreGlow = barPulse * 1.15 + lateralCanal * 0.55;
+
+          organismColor = mix(tangBody * 0.88, tangBody * 1.24, ventral * 0.32);
+          organismColor = mix(organismColor, tangBar, stripeBand * 0.80);
+
+          // Vivid canary-gold caudal blade & peduncle scalpel accent
+          float caudalGold = smoothstep(0.32, 0.14, vSpineT);
+          organismColor = mix(organismColor, finColor, caudalGold * 0.94);
+          photophoreGlow = barPulse * 1.05 + lateralCanal * 0.50 + caudalGold * 0.35;
         }
 
-        // Translucent sculpted fin membrane tint & subtle ray striation
+        // Translucent sculpted fin membrane tint using species-specific finColor & ray striation
         if (finMembrane > 0.01) {
-          float finRay = 0.90 + 0.10 * sin(vLocalPos.y * 36.0 + vSpineT * 28.0);
-          vec3 finTint = mix(stripeColor, vec3(0.84, 0.95, 1.0), 0.36) * finRay;
-          organismColor = mix(organismColor, finTint, finMembrane * 0.46);
+          float finRay = 0.88 + 0.12 * sin(vLocalPos.y * 36.0 + vSpineT * 28.0);
+          vec3 finTint = mix(finColor, shiftMorphHue(finColor, centeredVar * 0.22), 0.5) * finRay;
+          organismColor = mix(organismColor, finTint, finMembrane * 0.56);
         }
 
         // Subtle cranial operculum shadow contour separating anterior head capsule from trunk
@@ -328,32 +391,42 @@ export function createFishShaderMaterial(): THREE.ShaderMaterial {
         float operculumShadow = exp(-pow(operculumArch / 0.022, 2.0)) * (1.0 - smoothstep(0.18, 0.32, abs(vLocalPos.y)));
         organismColor *= (1.0 - operculumShadow * 0.16);
 
+        // Screen-space derivative bump mapping: fin-ray ridges, gill operculum lip, lateral canal & silky dermal micro-relief
+        float finRayRelief = sin(vLocalPos.y * 36.0 + vSpineT * 28.0) * finMembrane * 0.58;
+        float lateralGroove = -lateralCanal * (1.0 - finMembrane) * 0.18 * smoothstep(0.15, 0.72, vSpineT);
+        float dermalWave = sin(vSpineT * turingFreq * 1.4 + vLocalPos.y * 12.0) * 0.055 * (1.0 - finMembrane);
+        float morphBumpH = finRayRelief + operculumShadow * 0.34 + lateralGroove + dermalWave;
+        float bumpWeight = 0.028 * smoothstep(0.55, 0.98, vTemporalAlpha);
+        normal = chronosPerturbNormal(vWorldPosition, normal, morphBumpH, bumpWeight);
+        float NdotV = max(dot(normal, viewDir), 0.0);
+        float fresnel = pow(1.0 - NdotV, 2.2);
+
         // Chromatophore Physiological Response: cryptic dulling vs sympathetic/forage flush
         float flushMix = clamp(chromaFlush, -0.45, 1.0);
         if (flushMix < 0.0) {
           float luma = dot(organismColor, vec3(0.299, 0.587, 0.114));
           organismColor = mix(organismColor, vec3(luma) * 0.78, -flushMix * 0.95);
         } else {
-          organismColor = mix(organismColor, mix(stripeColor, biolumColor, 0.45), flushMix * 0.45);
+          organismColor = mix(organismColor, mix(stripeColor, biolumColor, 0.35), flushMix * 0.40);
           photophoreGlow *= (1.0 + flushMix * 0.75);
         }
 
-        // Structural iridescence shimmer along oblique angles
+        // Structural iridescence shimmer along oblique angles (scaled gently so warm hues stay rich)
         float filmCos = cos(NdotV * 5.2 + vSpineT * 3.5);
-        vec3 iridTint = mix(baseColor, biolumColor, 0.5 + 0.5 * filmCos);
-        organismColor = mix(organismColor, iridTint, fresnel * iridStrength * 0.42);
+        vec3 iridTint = mix(organismColor, biolumColor, 0.35 + 0.35 * filmCos);
+        organismColor = mix(organismColor, iridTint, fresnel * iridStrength * 0.34);
 
-        // Ambient aquatic lighting
-        vec3 ambient = uWaterColor * 0.85 + vec3(0.08, 0.12, 0.16);
+        // Balanced aquatic lighting preserving true species pigment saturation
+        vec3 ambient = uWaterColor * 0.50 + vec3(0.26, 0.28, 0.31);
 
-        // Directional overhead sun rays
+        // Directional overhead sun rays (warm-neutral shallow spectrum so reds/golds pop naturally)
         vec3 sunDir = normalize(vec3(0.25, 1.0, 0.25));
         float NdotL = max(dot(normal, sunDir), 0.0);
-        vec3 diffuse = NdotL * vec3(0.65, 0.85, 0.95);
+        vec3 diffuse = NdotL * vec3(0.84, 0.90, 0.94);
 
         // Subsurface translucent backlighting through thin caudal, dorsal & pectoral membranes
         float sunForwardScatter = pow(max(dot(-sunDir, viewDir), 0.0) * 0.5 + 0.5, 2.0);
-        vec3 finSSS = finMembrane * (0.28 + 0.45 * sunForwardScatter) * mix(stripeColor, vec3(0.45, 0.88, 1.0), 0.5);
+        vec3 finSSS = finMembrane * (0.26 + 0.42 * sunForwardScatter) * mix(finColor, stripeColor, 0.32);
 
         // Dynamic surface caustic ripples
         float caustic = sin(vWorldPosition.x * 2.1 + uTime * 2.4) *
@@ -367,21 +440,21 @@ export function createFishShaderMaterial(): THREE.ShaderMaterial {
         float lampDist = length(uDeskLampPos - vWorldPosition);
         float lampAtten = 1.0 / (1.0 + lampDist * 0.05);
         float lampWrap = max((dot(normal, lampDir) + 0.4) / 1.4, 0.0);
-        vec3 lampDiffuse = pow(lampWrap, 1.3) * uDeskLampColor * uDeskLampIntensity * lampAtten * 0.6;
+        vec3 lampDiffuse = pow(lampWrap, 1.3) * uDeskLampColor * uDeskLampIntensity * lampAtten * 0.65;
 
         // Wet-mucus Blinn-Phong specular sheen on trunk musculature
         vec3 halfSun = normalize(sunDir + viewDir);
         float sunSpec = pow(max(dot(normal, halfSun), 0.0), 42.0) * (0.34 + iridStrength * 0.18);
         vec3 halfLamp = normalize(lampDir + viewDir);
         float lampSpec = pow(max(dot(normal, halfLamp), 0.0), 28.0) * uDeskLampIntensity * lampAtten * 0.42;
-        vec3 wetSpecular = (sunSpec * vec3(0.75, 0.93, 1.0) + lampSpec * uDeskLampColor) * (1.0 - finMembrane * 0.55);
+        vec3 wetSpecular = (sunSpec * vec3(0.82, 0.95, 1.0) + lampSpec * uDeskLampColor) * (1.0 - finMembrane * 0.55);
 
-        // Organic translucent edge / Fresnel rim glow
-        vec3 rim = fresnel * (baseColor * 0.85 + vec3(0.2, 0.45, 0.65));
+        // Organic translucent edge / Fresnel rim glow keyed to species palette
+        vec3 rim = fresnel * (organismColor * 0.65 + finColor * 0.25);
 
         // Photophore & lateral bioluminescence (modulated by tension, time & density)
         float biolumPulse = vBioluminescence * photophoreDensity * (0.50 + 0.50 * sin(uTime * 3.2 + vWorldPosition.x * 0.9));
-        vec3 emission = biolumColor * biolumPulse * (photophoreGlow + fresnel * 0.45);
+        vec3 emission = biolumColor * biolumPulse * (photophoreGlow + fresnel * 0.42);
 
         // Final lit color
         vec3 finalColor = organismColor * (ambient + diffuse + lampDiffuse) + finSSS + wetSpecular + rim + emission;

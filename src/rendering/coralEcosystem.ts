@@ -10,6 +10,7 @@ import { LandscapeProjection } from '../landscape/LandscapeProjection';
 import { BoidSimulation4D, Obstacle3D } from '../simulation/boids4D';
 import { InspectedOrganism } from '../types';
 import { BenthicCausticUniforms } from './sandTexture';
+import { createCoralSkeletonMaps } from './surfaceMaps';
 
 export type CoralGrowthForm =
   | 'staghorn_cluster'
@@ -625,20 +626,24 @@ export class CoralEcosystem {
   constructor(
     parentGroup: THREE.Group,
     rockTexture: THREE.Texture,
-    rockBumpTexture: THREE.Texture,
-    benthicUniforms: BenthicCausticUniforms
+    _rockBumpTexture: THREE.Texture,
+    benthicUniforms: BenthicCausticUniforms,
+    coralMaps?: { normalMap: THREE.Texture; roughnessMap?: THREE.Texture }
   ) {
     this.group = new THREE.Group();
     this.group.name = 'coralEcosystem';
+
+    const resolvedMaps = coralMaps ?? createCoralSkeletonMaps(256);
 
     this.sharedSkeletonFrontMat = this.trackMat(
       new THREE.MeshStandardMaterial({
         color: 0xffffff,
         vertexColors: true,
         map: rockTexture,
-        bumpMap: rockBumpTexture,
-        bumpScale: 0.14,
-        roughness: 0.78,
+        normalMap: resolvedMaps.normalMap,
+        normalScale: new THREE.Vector2(1.05, 1.05),
+        roughnessMap: resolvedMaps.roughnessMap,
+        roughness: 0.84,
         metalness: 0.05,
         emissive: 0x000000,
         emissiveIntensity: 1.0,
@@ -652,9 +657,10 @@ export class CoralEcosystem {
         color: 0xffffff,
         vertexColors: true,
         map: rockTexture,
-        bumpMap: rockBumpTexture,
-        bumpScale: 0.14,
-        roughness: 0.78,
+        normalMap: resolvedMaps.normalMap,
+        normalScale: new THREE.Vector2(1.05, 1.05),
+        roughnessMap: resolvedMaps.roughnessMap,
+        roughness: 0.84,
         metalness: 0.05,
         emissive: 0x000000,
         emissiveIntensity: 1.0,
@@ -667,7 +673,9 @@ export class CoralEcosystem {
       new THREE.MeshStandardMaterial({
         color: 0xffffff,
         vertexColors: true,
-        roughness: 0.38,
+        normalMap: resolvedMaps.normalMap,
+        normalScale: new THREE.Vector2(0.42, 0.42),
+        roughness: 0.36,
         metalness: 0.06,
         emissive: 0x000000,
         emissiveIntensity: 1.0,

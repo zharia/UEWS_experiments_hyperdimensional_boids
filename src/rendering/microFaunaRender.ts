@@ -19,6 +19,7 @@ import {
   createShrimpUropodGeometry,
   createShrimpPereiopodGeometry,
 } from './proceduralMorphology';
+import { createMicroFaunaMaps } from './surfaceMaps';
 
 interface CrabRigLeg {
   coxaGroup: THREE.Group;
@@ -408,17 +409,29 @@ export class MicroFaunaRenderer {
     };
   }
 
+  private ownedSurfaceTextures: THREE.Texture[] = [];
+
   private initMaterials() {
+    const faunaMaps = createMicroFaunaMaps(256);
+    this.ownedSurfaceTextures.push(faunaMaps.crab.normalMap, faunaMaps.snail.normalMap);
+    if (faunaMaps.crab.roughnessMap) this.ownedSurfaceTextures.push(faunaMaps.crab.roughnessMap);
+    if (faunaMaps.snail.roughnessMap) this.ownedSurfaceTextures.push(faunaMaps.snail.roughnessMap);
+
     this.materials = {
       shoreCrabCarapace: new THREE.MeshStandardMaterial({
         color: 0xa83c26, // Deep rich carcinus terracotta rust
-        roughness: 0.36,
+        normalMap: faunaMaps.crab.normalMap,
+        normalScale: new THREE.Vector2(0.85, 0.85),
+        roughnessMap: faunaMaps.crab.roughnessMap,
+        roughness: 0.42,
         metalness: 0.14,
         side: THREE.DoubleSide,
       }),
       crabLeg: new THREE.MeshStandardMaterial({
         color: 0xc25e36,
-        roughness: 0.42,
+        normalMap: faunaMaps.crab.normalMap,
+        normalScale: new THREE.Vector2(0.55, 0.55),
+        roughness: 0.44,
         metalness: 0.08,
         side: THREE.DoubleSide,
       }),
@@ -429,7 +442,9 @@ export class MicroFaunaRenderer {
       }),
       crabClawTip: new THREE.MeshStandardMaterial({
         color: 0x2e120c,
-        roughness: 0.25,
+        normalMap: faunaMaps.crab.normalMap,
+        normalScale: new THREE.Vector2(0.45, 0.45),
+        roughness: 0.28,
         metalness: 0.3,
         side: THREE.DoubleSide,
       }),
@@ -440,13 +455,19 @@ export class MicroFaunaRenderer {
       }),
       neriteShell: new THREE.MeshStandardMaterial({
         color: 0x3e3830,
-        roughness: 0.28,
+        normalMap: faunaMaps.snail.normalMap,
+        normalScale: new THREE.Vector2(0.90, 0.90),
+        roughnessMap: faunaMaps.snail.roughnessMap,
+        roughness: 0.32,
         metalness: 0.18,
         side: THREE.DoubleSide,
       }),
       mysteryShell: new THREE.MeshStandardMaterial({
         color: 0xd99a22,
-        roughness: 0.22,
+        normalMap: faunaMaps.snail.normalMap,
+        normalScale: new THREE.Vector2(0.75, 0.75),
+        roughnessMap: faunaMaps.snail.roughnessMap,
+        roughness: 0.26,
         metalness: 0.12,
         side: THREE.DoubleSide,
       }),
@@ -1780,5 +1801,9 @@ export class MicroFaunaRenderer {
     for (const mat of Object.values(this.materials)) {
       mat.dispose();
     }
+    for (const tex of this.ownedSurfaceTextures) {
+      tex.dispose();
+    }
+    this.ownedSurfaceTextures = [];
   }
 }

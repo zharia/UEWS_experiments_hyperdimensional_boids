@@ -9,11 +9,11 @@ export const SPECIES_CONFIGS: BoidSpeciesConfig[] = [
   {
     name: 'Titan Leviathan',
     regime: 'macro_pelagic',
-    // Majestic apex solitary grazer: Imperial midnight indigo with burnished gold crest
-    bodyColor: [0.12, 0.1, 0.28],
-    stripeColor: [1.0, 0.78, 0.2],
-    finColor: [0.28, 0.22, 0.52],
-    bioluminescentColor: [1.0, 0.85, 0.25],
+    // Imperial pelagic slate-indigo dorsum with burnished gold crest & amber photophores
+    bodyColor: [0.13, 0.16, 0.34],
+    stripeColor: [1.0, 0.78, 0.22],
+    finColor: [0.32, 0.38, 0.66],
+    bioluminescentColor: [1.0, 0.88, 0.32],
     baseScale: 2.7,
     maxSpeed: 2.2,
     tailWagFrequency: 2.4,
@@ -22,11 +22,11 @@ export const SPECIES_CONFIGS: BoidSpeciesConfig[] = [
   {
     name: 'Celestial Ray',
     regime: 'macro_pelagic',
-    // Luminous ethereal deep abyssal cyan with constellations of cyan/white photophores
-    bodyColor: [0.06, 0.28, 0.42],
-    stripeColor: [0.35, 0.95, 0.95],
-    finColor: [0.15, 0.55, 0.68],
-    bioluminescentColor: [0.2, 1.0, 0.9],
+    // Velvety abyssal teal-navy dorsal disc, pearl-ivory ventral belly, aqua constellations
+    bodyColor: [0.06, 0.24, 0.38],
+    stripeColor: [0.38, 0.96, 0.94],
+    finColor: [0.84, 0.92, 0.96],
+    bioluminescentColor: [0.25, 1.0, 0.92],
     baseScale: 3.1,
     maxSpeed: 1.9,
     tailWagFrequency: 1.8,
@@ -35,11 +35,11 @@ export const SPECIES_CONFIGS: BoidSpeciesConfig[] = [
   {
     name: 'Neon Tetra',
     regime: 'meso_schooling',
-    // Vivid electric blue dorsal stripe, red belly, translucent fins
-    bodyColor: [0.08, 0.52, 0.95],
-    stripeColor: [0.98, 0.15, 0.28],
-    finColor: [0.4, 0.8, 1.0],
-    bioluminescentColor: [0.2, 0.8, 1.0],
+    // Authentic Paracheirodon: hyper-vivid electric neon-cyan upper stripe, scarlet-crimson rear belly, hyaline fins
+    bodyColor: [0.06, 0.72, 1.0],
+    stripeColor: [0.98, 0.12, 0.24],
+    finColor: [0.78, 0.93, 1.0],
+    bioluminescentColor: [0.15, 0.92, 1.0],
     baseScale: 0.85,
     maxSpeed: 4.8,
     tailWagFrequency: 7.0,
@@ -48,11 +48,11 @@ export const SPECIES_CONFIGS: BoidSpeciesConfig[] = [
   {
     name: 'Golden Guppy',
     regime: 'meso_schooling',
-    // Warm golden amber iridescent scales, warm orange-gold fins
-    bodyColor: [0.95, 0.72, 0.18],
-    stripeColor: [1.0, 0.42, 0.12],
-    finColor: [1.0, 0.85, 0.4],
-    bioluminescentColor: [1.0, 0.7, 0.2],
+    // Sunlit marigold-gold body transitioning into fiery tangerine-vermilion cobra caudal fan
+    bodyColor: [0.98, 0.76, 0.2],
+    stripeColor: [1.0, 0.34, 0.08],
+    finColor: [1.0, 0.64, 0.18],
+    bioluminescentColor: [1.0, 0.78, 0.24],
     baseScale: 1.0,
     maxSpeed: 4.2,
     tailWagFrequency: 6.0,
@@ -61,11 +61,11 @@ export const SPECIES_CONFIGS: BoidSpeciesConfig[] = [
   {
     name: 'Azure Discus',
     regime: 'meso_schooling',
-    // Royal deep sea cyan and indigo with glowing stripes
-    bodyColor: [0.12, 0.82, 0.76],
-    stripeColor: [0.18, 0.25, 0.88],
-    finColor: [0.35, 0.92, 0.85],
-    bioluminescentColor: [0.3, 1.0, 0.9],
+    // Warm cinnamon-terracotta disc overlaid with electric turquoise striations and ruby fin rims
+    bodyColor: [0.72, 0.38, 0.2],
+    stripeColor: [0.08, 0.88, 0.86],
+    finColor: [0.92, 0.26, 0.36],
+    bioluminescentColor: [0.24, 0.96, 0.92],
     baseScale: 1.25,
     maxSpeed: 3.5,
     tailWagFrequency: 4.5,
@@ -74,11 +74,11 @@ export const SPECIES_CONFIGS: BoidSpeciesConfig[] = [
   {
     name: 'Bioluminescent Tang',
     regime: 'meso_schooling',
-    // Deep twilight violet with intense neon magenta & cyan bioluminescent photophores
-    bodyColor: [0.22, 0.08, 0.42],
-    stripeColor: [0.95, 0.22, 0.85],
-    finColor: [0.65, 0.2, 0.9],
-    bioluminescentColor: [1.0, 0.3, 0.9],
+    // Royal ultraviolet-plum body with neon orchid-magenta bars and canary-gold caudal tail blade
+    bodyColor: [0.3, 0.1, 0.56],
+    stripeColor: [0.98, 0.26, 0.86],
+    finColor: [1.0, 0.86, 0.14],
+    bioluminescentColor: [0.98, 0.35, 0.96],
     baseScale: 1.1,
     maxSpeed: 4.0,
     tailWagFrequency: 5.5,

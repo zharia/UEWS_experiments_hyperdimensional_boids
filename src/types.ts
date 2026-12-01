@@ -303,7 +303,7 @@ export interface SimulationStats {
 
 export interface InspectedOrganism {
   id: string;
-  type: 'boid' | 'microfauna' | 'anemone' | 'coral' | 'seaweed';
+  type: 'boid' | 'microfauna' | 'anemone' | 'coral' | 'seaweed' | 'order';
   name: string;
   scientificName: string;
   category: string;

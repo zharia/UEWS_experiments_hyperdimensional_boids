@@ -23,6 +23,8 @@ import {
   createHighDetailCrabCarapaceGeometry,
   createHighDetailClawGeometries,
 } from '../src/rendering/proceduralMorphology';
+import { SPECIES_CONFIGS } from '../src/simulation/species';
+import { createFishShaderMaterial } from '../src/rendering/fishShaders';
 import * as THREE from 'three';
 
 describe('Task 005 — Morphological Expression & Individual Boid Identity', () => {
@@ -584,6 +586,61 @@ describe('Task 005 — Morphological Expression & Individual Boid Identity', () 
         expect(b.glideEfficiency).toBeGreaterThanOrEqual(0.65);
         expect(Number.isFinite(b.x) && Number.isFinite(b.y) && Number.isFinite(b.z)).toBe(true);
       }
+    });
+
+    it('provides distinct species-authentic palettes, deterministic individual colorVariant, and per-species shader branches', () => {
+      // Every species pair must remain well-separated in RGB body+stripe+fin palette space
+      expect(SPECIES_CONFIGS.length).toBe(6);
+      for (let i = 0; i < SPECIES_CONFIGS.length; i++) {
+        for (let j = i + 1; j < SPECIES_CONFIGS.length; j++) {
+          const a = SPECIES_CONFIGS[i];
+          const b = SPECIES_CONFIGS[j];
+          const dist = Math.hypot(
+            a.bodyColor[0] - b.bodyColor[0],
+            a.bodyColor[1] - b.bodyColor[1],
+            a.bodyColor[2] - b.bodyColor[2],
+            a.finColor[0] - b.finColor[0],
+            a.finColor[1] - b.finColor[1],
+            a.finColor[2] - b.finColor[2]
+          );
+          expect(dist).toBeGreaterThan(0.35);
+        }
+      }
+
+      // Deterministic individual colorVariant packs cleanly without overflowing fractional iridescence
+      const manager = new BoidMorphologyManager(6, 5005);
+      const boids: Boid4D[] = [0, 1, 2, 3, 4, 5].map((sp) => ({
+        id: `color_sp_${sp}`,
+        x: 0, y: 0, z: 0, w: 0,
+        vx: 1, vy: 0, vz: 0, vw: 0,
+        speed: 1, scale: 1, speciesIndex: sp,
+        regime: sp < 2 ? 'macro_pelagic' : 'meso_schooling',
+        swimPhase: 0, temporalAlpha: 1, bioluminescence: 0.4, mass: 1,
+      }));
+      manager.update(boids, 0.016);
+
+      const variants = boids.map((b) => manager.getSignature(b.id!, b.speciesIndex).colorVariant);
+      for (let i = 0; i < variants.length; i++) {
+        expect(variants[i]).toBeGreaterThanOrEqual(0);
+        expect(variants[i]).toBeLessThan(1);
+        const packed = manager.attrEidonomy[i * 4 + 1];
+        expect(Number.isFinite(packed)).toBe(true);
+        const unpackedVariant = Math.floor(packed + 0.0005) / 100;
+        const unpackedIrid = (packed - Math.floor(packed)) / 0.98;
+        expect(unpackedVariant).toBeCloseTo(Math.floor(variants[i] * 100) / 100, 3);
+        expect(unpackedIrid).toBeGreaterThanOrEqual(0.19);
+        expect(unpackedIrid).toBeLessThanOrEqual(1.01);
+      }
+
+      // Verify fish shader uploads uSpeciesFinColors and implements species-authentic branches
+      const mat = createFishShaderMaterial();
+      expect(mat.uniforms.uSpeciesFinColors).toBeDefined();
+      expect((mat.uniforms.uSpeciesFinColors.value as THREE.Vector3[]).length).toBe(6);
+      expect(mat.fragmentShader).toContain('shiftMorphHue');
+      expect(mat.fragmentShader).toContain('spIdx == 2');
+      expect(mat.fragmentShader).toContain('spIdx == 3');
+      expect(mat.fragmentShader).toContain('spIdx == 4');
+      mat.dispose();
     });
   });
 });

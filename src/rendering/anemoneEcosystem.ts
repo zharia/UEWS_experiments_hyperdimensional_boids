@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { BoidSimulation4D } from '../simulation/boids4D';
 import { LandscapeProjection } from '../landscape/LandscapeProjection';
 import { InspectedOrganism } from '../types';
+import { GLSL_PERTURB_NORMAL } from './surfaceMaps';
 
 export type AnemoneMorphology =
   | 'bubble_tip'
@@ -1676,6 +1677,8 @@ export class AnemoneEcosystem {
         varying vec4 vColState;
         varying float vSpeciesMode;
 
+        ${GLSL_PERTURB_NORMAL}
+
         void main() {
           float angle = vProfile.x * 6.2831853;
           float t = vProfile.y;
@@ -1700,8 +1703,10 @@ export class AnemoneEcosystem {
           // Darkened oral throat inside tube anemone
           col = mix(col, vec3(0.05, 0.04, 0.06), mouthMask * isTube * 0.85);
 
-          // Diffuse + underwater wrap + soft rim lighting
-          vec3 N = normalize(vNormalWorld);
+          // Fleshy mesentery pleat, verrucae papillae & tube-ring bump mapping
+          float mesenteryPleats = sin(angle * 16.0) * (1.0 - smoothstep(0.55, 0.82, t)) * (1.0 - isTube);
+          float colBumpH = mix(discStripes * 0.5 + mesenteryPleats * 0.4, tubeRings, isTube) + mottle * isCarpet * 0.45;
+          vec3 N = chronosPerturbNormal(vWorldPos, normalize(vNormalWorld), colBumpH, 0.036);
           vec3 V = normalize(cameraPosition - vWorldPos);
           float NdotL = dot(N, uLightDir);
           float wrapDiff = max(0.0, (NdotL + 0.45) / 1.45);
@@ -1877,6 +1882,8 @@ export class AnemoneEcosystem {
         varying vec4 vStyle;
         varying float vPhase;
 
+        ${GLSL_PERTURB_NORMAL}
+
         void main() {
           float patternMode = vStyle.x;
           float biolum = vStyle.y;
@@ -1904,8 +1911,11 @@ export class AnemoneEcosystem {
             col = mix(col, vTipCol, stripe * 0.35 * (1.0 - vH * 0.5));
           }
 
-          // Diffuse + translucent subsurface scattering + Fresnel rim iridescence
-          vec3 N = normalize(vNormalWorld);
+          // Nematocyst spiral rings & muscular tentacle striations bump relief
+          float nemRingBump = sin(vH * 36.0 + vPhase * 0.4) * 0.5 + 0.5;
+          float tentStriation = sin(vPhase * 6.0 + vH * 14.0) * 0.25;
+          float tentBumpH = nemRingBump * 0.65 + tentStriation;
+          vec3 N = chronosPerturbNormal(vWorldPos, normalize(vNormalWorld), tentBumpH, 0.022);
           vec3 V = normalize(cameraPosition - vWorldPos);
           float NdotL = dot(N, uLightDir);
           float wrapDiff = max(0.0, (NdotL + 0.52) / 1.52);

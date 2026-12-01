@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { BoidSimulation4D } from '../simulation/boids4D';
 import { LandscapeProjection } from '../landscape/LandscapeProjection';
 import { BiomeSample, createEmptyBiomeSample, sampleBiomeAt } from '../biome/BiomeField4D';
+import { GLSL_PERTURB_NORMAL } from './surfaceMaps';
 
 interface BenthicAnchor {
   x: number;
@@ -146,6 +147,8 @@ export class BenthicAndPelagicNoveltiesManager {
         varying float vH;
         varying float vSeed;
         varying float vRetract;
+        varying vec3 vWorldPos;
+        varying vec3 vNormalWorld;
 
         void main() {
           vH = clamp(position.y / 0.78, 0.0, 1.0);
@@ -167,6 +170,8 @@ export class BenthicAndPelagicNoveltiesManager {
           pos.z += cos(uTime * 1.4 + aPhase * 1.3) * 0.045 * vH * vH;
 
           vec4 worldPos = modelMatrix * instanceMatrix * vec4(pos, 1.0);
+          vWorldPos = worldPos.xyz;
+          vNormalWorld = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * normal);
           gl_Position = projectionMatrix * viewMatrix * worldPos;
         }
       `,
@@ -175,10 +180,15 @@ export class BenthicAndPelagicNoveltiesManager {
         varying float vH;
         varying float vSeed;
         varying float vRetract;
+        varying vec3 vWorldPos;
+        varying vec3 vNormalWorld;
+
+        ${GLSL_PERTURB_NORMAL}
 
         void main() {
           // Chitinous pale parchment stalk with banded rings
-          float band = 0.88 + 0.12 * sin(vH * 28.0);
+          float bandWave = sin(vH * 28.0);
+          float band = 0.88 + 0.12 * bandWave;
           vec3 tubeCol = vec3(0.78, 0.74, 0.66) * band;
 
           // Vivid hydrothermal crimson / cyan-magenta gill crown
@@ -189,9 +199,17 @@ export class BenthicAndPelagicNoveltiesManager {
           float isCrown = smoothstep(0.75, 0.84, vH) * (1.0 - vRetract * 0.9);
           vec3 col = mix(tubeCol, crownCol, isCrown);
 
+          // Bump-mapped chitinous ring ridges & gill plume filaments
+          vec3 N = chronosPerturbNormal(vWorldPos, normalize(vNormalWorld), bandWave * (1.0 - isCrown * 0.5), 0.024);
+          vec3 L = normalize(vec3(0.25, 0.94, 0.22));
+          vec3 V = normalize(cameraPosition - vWorldPos);
+          float wrapDiff = max(0.0, (dot(N, L) + 0.45) / 1.45);
+          float spec = pow(max(0.0, dot(N, normalize(L + V))), 24.0) * 0.18;
+
+          vec3 lit = col * (0.42 + 0.68 * wrapDiff) + vec3(spec * (1.0 - isCrown));
           // Subtle nocturnal bioluminescent rim on extended gill plumes
-          col += crownCol * isCrown * (0.35 + uNightGlow * 0.75);
-          gl_FragColor = vec4(col, 1.0);
+          lit += crownCol * isCrown * (0.35 + uNightGlow * 0.75);
+          gl_FragColor = vec4(lit, 1.0);
         }
       `,
     });
@@ -271,6 +289,8 @@ export class BenthicAndPelagicNoveltiesManager {
         uniform float uTime;
         varying float vH;
         varying float vSeed;
+        varying vec3 vWorldPos;
+        varying vec3 vNormalWorld;
 
         void main() {
           vH = clamp(position.y / 0.88, 0.0, 1.0);
@@ -288,24 +308,40 @@ export class BenthicAndPelagicNoveltiesManager {
           pos.z += cos(uTime * 1.9 + aPhase * 1.2 - vH * 3.8) * 0.045 * vH * emerge;
 
           vec4 worldPos = modelMatrix * instanceMatrix * vec4(pos, 1.0);
+          vWorldPos = worldPos.xyz;
+          vNormalWorld = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * normal);
           gl_Position = projectionMatrix * viewMatrix * worldPos;
         }
       `,
       fragmentShader: `
         varying float vH;
         varying float vSeed;
+        varying vec3 vWorldPos;
+        varying vec3 vNormalWorld;
+
+        ${GLSL_PERTURB_NORMAL}
 
         void main() {
           // Spotted heteroconcger / garden eel patterning (ivory-cream with speckled bands)
           vec3 ivory = vec3(0.92, 0.87, 0.72);
           vec3 darkSpot = vec3(0.24, 0.21, 0.18);
-          float spots = step(0.38, sin(vH * 34.0 + vSeed * 20.0) * cos(vH * 14.0));
+          float spotField = sin(vH * 34.0 + vSeed * 20.0) * cos(vH * 14.0);
+          float spots = step(0.38, spotField);
           vec3 col = mix(ivory, darkSpot, spots * 0.65);
 
           // Tiny dark eye near snout tip
           float snoutMask = smoothstep(0.90, 0.97, vH);
           col = mix(col, vec3(0.10, 0.12, 0.16), snoutMask * 0.45);
-          gl_FragColor = vec4(col, 1.0);
+
+          // Subtle dermal ring bump & wet underwater shading
+          float eelBump = sin(vH * 52.0) * 0.35 + spotField * 0.25;
+          vec3 N = chronosPerturbNormal(vWorldPos, normalize(vNormalWorld), eelBump, 0.015);
+          vec3 L = normalize(vec3(0.25, 0.94, 0.22));
+          vec3 V = normalize(cameraPosition - vWorldPos);
+          float wrapDiff = max(0.0, (dot(N, L) + 0.50) / 1.50);
+          float spec = pow(max(0.0, dot(N, normalize(L + V))), 32.0) * 0.24;
+
+          gl_FragColor = vec4(col * (0.45 + 0.65 * wrapDiff) + vec3(spec), 1.0);
         }
       `,
     });

@@ -233,6 +233,8 @@ export interface MorphologicalSignature {
   dragCoefficient: number;
   turnAuthority: number;
   glideEfficiency: number;
+  /** Deterministic individual genetic pigment morph seed in [0, 1) */
+  colorVariant: number;
 }
 
 /**
@@ -325,6 +327,7 @@ export function generateMorphologicalSignature(
   const rTrans = hashToFloat(hash, 9);
   const rWing = hashToFloat(hash, 10);
   const rFilament = hashToFloat(hash, 11);
+  const rColorVariant = hashToFloat(hash, 12);
 
   // Aspect anchored by species prior, bounded strictly in [0.75, 1.45]
   const aspect = clamp(prior.aspectCenter + (rAspect - 0.5) * prior.aspectSpread, 0.75, 1.45);
@@ -410,5 +413,6 @@ export function generateMorphologicalSignature(
     dragCoefficient: hydro.dragCoefficient,
     turnAuthority: hydro.turnAuthority,
     glideEfficiency: hydro.glideEfficiency,
+    colorVariant: parseFloat(rColorVariant.toFixed(3)),
   };
 }

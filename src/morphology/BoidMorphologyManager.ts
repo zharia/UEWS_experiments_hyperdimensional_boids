@@ -232,9 +232,9 @@ export class BoidMorphologyManager {
       this.attrGielis[i4 + 2] = sig.gielisN2;
       this.attrGielis[i4 + 3] = sig.gielisN3;
 
-      // vec4 aEidonomy: eidonomyPattern + turingFrequency*0.01, iridescenceBase, chromatophoreFlush, photophoreBase
+      // vec4 aEidonomy: eidonomyPattern + turingFrequency*0.01, floor(colorVariant*100) + iridescenceBase*0.98, chromatophoreFlush, photophoreBase
       this.attrEidonomy[i4 + 0] = sig.eidonomyPattern + sig.turingFrequency * 0.01;
-      this.attrEidonomy[i4 + 1] = sig.iridescenceBase;
+      this.attrEidonomy[i4 + 1] = Math.floor(sig.colorVariant * 100) + sig.iridescenceBase * 0.98;
       this.attrEidonomy[i4 + 2] = currentPosture.chromatophoreFlush;
       this.attrEidonomy[i4 + 3] = sig.photophoreBase + currentPosture.ecoPlasticity * 0.25;
     }

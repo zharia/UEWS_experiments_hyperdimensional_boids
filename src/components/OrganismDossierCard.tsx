@@ -41,7 +41,15 @@ export const OrganismDossierCard: React.FC<OrganismDossierCardProps> = ({
 
   const handleFeedNearby = () => {
     if (!sceneManager) return;
-    if (organism.type === 'boid' || organism.type === 'anemone' || organism.type === 'coral') {
+    if (
+      organism.type === 'boid' ||
+      organism.type === 'anemone' ||
+      organism.type === 'coral' ||
+      (organism.type === 'order' &&
+        (organism.category.includes('Sepiida') ||
+          organism.category.includes('Syngnathiformes') ||
+          organism.category.includes('Salpida')))
+    ) {
       sceneManager.boidSim.addFood(organism.x, organism.y + 0.8, organism.z);
     } else {
       sceneManager.microFaunaSim.dropSubstrateWafer(organism.x, organism.z);
@@ -78,6 +86,8 @@ export const OrganismDossierCard: React.FC<OrganismDossierCardProps> = ({
               <Layers className="w-4 h-4 text-amber-400" />
             ) : organism.type === 'seaweed' ? (
               <Leaf className="w-4 h-4 text-emerald-400" />
+            ) : organism.type === 'order' ? (
+              <Compass className="w-4 h-4 text-violet-400" />
             ) : (
               <span className="text-base leading-none">🦀</span>
             )}

@@ -4,6 +4,9 @@
 
 Chronos Aquarium is not a static 3D fishbowl or a scripted screensaver. It is a **multi-scalar, real-time artificial ecology** built with TypeScript, React, Three.js, and custom GLSL shaders—engineered to run smoothly at **60 FPS** while simulating autonomous cognitive fish, soft-body hydrozoans, reef corals, swaying macroalgae, evolving 4D geology, underwater weather, volumetric biogeochemistry, and a zero-asset procedural soundscape.
 
+![Chronos Aquarium twilight tank view with Titan Leviathans, Celestial Ray, translucent Temporal Echoes, bioluminescent jellyfish, volumetric god rays, and thermal vent caldera](public/assets/images/chronos-aquarium-2026-12-01T17-45-12.png)
+*Live tank view showing sculpted pelagic **Titan Leviathans**, a wing-flared **Celestial Ray**, translucent **Temporal Echoes** from adjacent $w$-slices, soft-body **Hydromedusae** with trailing Verlet tentacles, volumetric god rays, rising bubble rings, and a glowing hydrothermal caldera behind the central reef.*
+
 ---
 
 ## Quick Orientation: What Are You Looking At?
@@ -63,6 +66,9 @@ Chronos Aquarium adheres to a strict biological design principle: **"Fishiness w
   - Real-time shader synthesis generates pelagic counter-shading, hexagonal ocellated ray constellations, iridescent interference bands, and domain-warped labyrinth stripes.
   - **Mood-Responsive Chromatophores** pale during benthic rest, shimmer during foraging, and flush brightly when fleeing; **4D Eco-Plasticity** elongates caudal ribbons and amplifies photophores in deep abyssal $w$-zones.
 
+![Mixed-species reef school of Bioluminescent Tangs, Neon Tetras, and Golden Guppies alongside a Mobuliform Celestial Ray, Titan Leviathan, comb jellies, and hydromedusae](public/assets/images/chronos-aquarium-2026-12-01T17-45-46.png)
+*Continuous single-manifold bauplans in motion: an agile school of **Bioluminescent Tangs**, **Neon Tetras**, and **Golden Guppies** swimming past a broad-winged **Celestial Ray** (Mobuliform oscillation), an overhead **Titan Leviathan** (Thunniform thrust), shimmering comb jellies, and four pulsing hydromedusae.*
+
 ---
 
 ### 3. Reef Corals, Seaweed & Multi-Phenotype Sea Anemones
@@ -96,6 +102,14 @@ The seabed hosts rich sessile ecosystems that react to $w$-biomes, circadian day
   - **Zebra Nerite & Mystery Snails** glide smoothly over both sand and the front glass via muscular peristaltic waves.
   - **Ghost Shrimp** hover via metachronal pleopod ripples and dart backward with tail-flip escapes.
   - **44 Hydrothermal Rift Tube Worms** cluster near thermal vents, **22 Sand Garden Eels** sway from burrows (ducking underground when startled), and **toroidal bubble rings** rise lazily from volcanic seeps.
+- **Eight Non-Boid Taxonomic Marine Orders (`taxonomicOrders.ts` — 59 Organisms Across 8 GPU Draw Calls)**:
+  - **Nudibranchia** (*6 Sea Slugs*): Creep along seabed slopes with undulating aposematic mantle skirts, rhinophores, and gill rosettes.
+  - **Valvatida** (*6 Reef Sea Stars*) & **Ophiurida** (*4 Crevice Brittle Stars*): Pentaradial sea stars traverse terrain normals while banded brittle stars sweep five whip-like arms and curl defensively when startled.
+  - **Cardiida** (*4 Giant Fluted Tridacna Clams*): Hinged limestone valves open iridescent zooxanthellae mantles toward daylight and snap shut on shockwaves or passing leviathans.
+  - **Syngnathiformes** (*6 Pygmy Seahorses*): S-curved armored bodies hover near kelp holdfasts with ~24 Hz dorsal fin flutter.
+  - **Sepiida** (*3 Dwarf Reef Cuttlefish*): Patrol above the reef via rippling lateral fin skirts, animated chromatophore bands, and startle jet-recoil bursts.
+  - **Comatulida** (*6 Feather Stars*): Extend ten pinnate crinoid arms into prevailing currents and curl tightly when disturbed.
+  - **Salpida** (*3 Pelagic Salp Chains*): Translucent tunicate barrels with glowing visceral nuclei glide along 4D $w$-phase waves via peristaltic contractions.
 
 ---
 
@@ -110,6 +124,9 @@ The seabed hosts rich sessile ecosystems that react to $w$-biomes, circadian day
   - Sand elevation is evaluated from continuous 4D harmonic waves plus localized mounds and basins, with subtle hydraulic silt erosion/deposition.
   - **16 Evolving Landmarks** emerge and submerge smoothly across $w$: **Black & White Smoker Thermal Vents**, **Limestone Cleaning-Station Arch** (where meso fish gather to clean passing leviathans), **Cavern Shelter** (refuge during disturbances), **Basalt Columns**, **Brine Pool Trench**, **Crystal Rift**, **Travertine Terrace**, **Sea Stack**, **Karst Hoodoo**, **Obsidian Fissure**, **Methane Hydrate Spire**, **Sunken Temple Ruins**, **Moai Statue**, **Shipwreck Hull**, and **Pagoda Shrine**.
   - **Zero-Shudder 60 FPS Keyframe Caching**: `LandscapeProjection` caches adjacent $w$-keyframes with exact vertex heights and analytical normals and smoothly interpolates every frame with zero per-frame allocations, eliminating terrain shimmer or snapping.
+
+![Sunlit benthic reef ecosystem featuring table and staghorn corals, swaying seaweeds, sea anemones, foraging crabs, garden eels, Travertine Terrace, Limestone Arch, Basalt Columns, and Pagoda Shrine](public/assets/images/chronos-aquarium-2026-12-01T17-48-20.png)
+*Sunlit benthic ecosystem and 4D geology: multi-morphology **reef corals**, swaying **seaweeds** and **anemones**, foraging **shore crabs**, swaying **sand garden eels**, and soft-body **hydromedusae** distributed across the **Travertine Terrace** (left), **Basalt Columns** (far left), **Limestone Cleaning-Station Arch** (center), and **Pagoda Shrine** (right).*
 
 ---
 
@@ -185,7 +202,7 @@ npm run dev
 - **`src/ecology/` & `src/space/`** — Underwater weather regimes (`UnderwaterWeatherSystem.ts`), 3D `VolumetricEcologyField`, habitats, and spatial resource grids.
 - **`src/agents/`, `src/antics/`, `src/phases/`** — Cognitive agent drives, bounded perception, episodic antic scheduling, and ecological succession epochs.
 - **`src/biome/`** — Continuous 4D biome transitions along the $w$-axis (`BiomeField4D.ts`) driving optical palettes, currents, firefly blooms, and abyssal eco-plasticity.
-- **`src/rendering/`** — Three.js scene orchestration (`aquariumScene.ts`), closed-manifold evo-devo fish shaders (`fishShaders.ts`), reef corals (`coralEcosystem.ts`), swaying seaweeds (`seaweedEcosystem.ts`), 30 anemones (`anemoneEcosystem.ts`), 16 geological formations (`geologicalFormations.ts`), soft-body micro-fauna & Verlet jellyfish renderer (`microFaunaRender.ts`), benthic/pelagic novelties (`benthicNovelties.ts`), weather particle system (`suspendedParticles.ts`), and GLSL screen-space displacement (`screenSpaceDisplacement.ts`).
+- **`src/rendering/`** — Three.js scene orchestration (`aquariumScene.ts`), closed-manifold evo-devo fish shaders (`fishShaders.ts`), reef corals (`coralEcosystem.ts`), swaying seaweeds (`seaweedEcosystem.ts`), 30 anemones (`anemoneEcosystem.ts`), 16 geological formations (`geologicalFormations.ts`), soft-body micro-fauna & Verlet jellyfish renderer (`microFaunaRender.ts`), benthic/pelagic novelties (`benthicNovelties.ts`), 8 low-cost marine taxonomic orders (`taxonomicOrders.ts`), procedural bump/normal mapping (`surfaceMaps.ts`), weather particle system (`suspendedParticles.ts`), and GLSL screen-space displacement (`screenSpaceDisplacement.ts`).
 - **`src/audio/`** — Real-time procedural Web Audio soundscape (`AcousticSoundscapeEngine.ts`, `aquariumAudio.ts`).
 - **`src/components/`** — Interactive React HUDs, controls, dossiers, field guides, and diagnostic inspectors.
 

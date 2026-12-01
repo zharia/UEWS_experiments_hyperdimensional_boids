@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { createSandMesh, BenthicCausticUniforms, getNeutralColumnTexture } from './sandTexture';
 import { createProceduralRockTextures, createSculptedRockGeometry } from './rockTexture';
+import { createCoralSkeletonMaps } from './surfaceMaps';
 import {
   createAcroporaTreeGeometry,
   createGiantKelpGeometry,
@@ -53,6 +54,9 @@ export interface CoralSceneObjects {
   benthicCausticUniforms: BenthicCausticUniforms;
   rockTexture: THREE.Texture;
   rockBumpTexture: THREE.Texture;
+  rockNormalTexture: THREE.Texture;
+  rockRoughnessTexture: THREE.Texture;
+  coralNormalTexture: THREE.Texture;
 }
 
 /**
@@ -84,14 +88,16 @@ export function createCoralReef(scene: THREE.Scene): CoralSceneObjects {
   coralGroup.add(sandMesh);
 
   // 2. High-Fidelity Natural Reef Rocks (Sculpted organic stone with procedural strata & mineral veining)
-  const { rockTexture, rockBumpTexture } = createProceduralRockTextures();
+  const { rockTexture, rockBumpTexture, rockNormalTexture, rockRoughnessTexture } = createProceduralRockTextures();
+  const coralMaps = createCoralSkeletonMaps(256);
   const rockGeo = createSculptedRockGeometry(0.72, 2);
   const rockMat = new THREE.MeshStandardMaterial({
     color: 0xc8c2ba, // Crisp, natural, clearly visible stone grey/buff
     map: rockTexture,
-    bumpMap: rockBumpTexture,
-    bumpScale: 0.14,
-    roughness: 0.68,
+    normalMap: rockNormalTexture,
+    normalScale: new THREE.Vector2(1.15, 1.15),
+    roughnessMap: rockRoughnessTexture,
+    roughness: 0.78,
     metalness: 0.05,
     emissive: 0x2e2924, // Warm ambient baseline so rocks never collapse into pitch-black shadow
     emissiveIntensity: 0.42,
@@ -217,8 +223,11 @@ export function createCoralReef(scene: THREE.Scene): CoralSceneObjects {
   const reefMap = new Map<string, THREE.Mesh>();
   const brainMat1 = new THREE.MeshStandardMaterial({
     color: 0x4fb89a,
-    roughness: 0.65,
-    metalness: 0.08,
+    normalMap: coralMaps.normalMap,
+    normalScale: new THREE.Vector2(0.95, 0.95),
+    roughnessMap: coralMaps.roughnessMap,
+    roughness: 0.78,
+    metalness: 0.06,
     emissive: 0x0f2d24,
     emissiveIntensity: 0.32,
   });
@@ -232,8 +241,11 @@ export function createCoralReef(scene: THREE.Scene): CoralSceneObjects {
 
   const brainMat2 = new THREE.MeshStandardMaterial({
     color: 0xd95a72,
-    roughness: 0.62,
-    metalness: 0.08,
+    normalMap: coralMaps.normalMap,
+    normalScale: new THREE.Vector2(0.95, 0.95),
+    roughnessMap: coralMaps.roughnessMap,
+    roughness: 0.74,
+    metalness: 0.06,
     emissive: 0x2b1318,
     emissiveIntensity: 0.32,
   });
@@ -261,7 +273,11 @@ export function createCoralReef(scene: THREE.Scene): CoralSceneObjects {
 
   const moundMat = new THREE.MeshStandardMaterial({
     color: 0x827088, // Calcified reef carbonate / coralline algae rose-grey
-    roughness: 0.72,
+    map: rockTexture,
+    normalMap: rockNormalTexture,
+    normalScale: new THREE.Vector2(1.0, 1.0),
+    roughnessMap: rockRoughnessTexture,
+    roughness: 0.80,
     metalness: 0.06,
     emissive: 0x1f1422,
     emissiveIntensity: 0.35,
@@ -1069,8 +1085,11 @@ export function createCoralReef(scene: THREE.Scene): CoralSceneObjects {
   // 7. Tube Sponges with open osculum rims (anchored dynamically onto live seabed)
   const spongeMat = new THREE.MeshStandardMaterial({
     color: 0xfa8231,
-    roughness: 0.75,
-    metalness: 0.08,
+    normalMap: coralMaps.normalMap,
+    normalScale: new THREE.Vector2(1.1, 1.1),
+    roughnessMap: coralMaps.roughnessMap,
+    roughness: 0.84,
+    metalness: 0.06,
   });
   const spongePositions = [
     { x: -4.0, y: -6.7, z: -1.8, h: 2.4, r: 0.38 },
@@ -1103,7 +1122,8 @@ export function createCoralReef(scene: THREE.Scene): CoralSceneObjects {
     coralGroup,
     rockTexture,
     rockBumpTexture,
-    benthicCausticUniforms
+    benthicCausticUniforms,
+    coralMaps
   );
 
   // 8c. Multi-Morphology Seaweed & Seagrass Ecosystem (6 Growth Forms, 20 Clumps)
@@ -1179,6 +1199,9 @@ export function createCoralReef(scene: THREE.Scene): CoralSceneObjects {
     benthicCausticUniforms,
     rockTexture,
     rockBumpTexture,
+    rockNormalTexture,
+    rockRoughnessTexture,
+    coralNormalTexture: coralMaps.normalMap,
   };
 }
 

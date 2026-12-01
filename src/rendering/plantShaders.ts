@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { GLSL_SMOOTH_MATH } from './smoothMath';
 import { getNeutralColumnTexture } from './sandTexture';
+import { GLSL_PERTURB_NORMAL } from './surfaceMaps';
 
 export interface PlantShaderParams {
   baseColor: THREE.Color;
@@ -167,6 +168,7 @@ export function createPlantShaderMaterial(params: PlantShaderParams): THREE.Shad
       uniform vec4 uTankBoundsXZ;
 
       ${GLSL_SMOOTH_MATH}
+      ${GLSL_PERTURB_NORMAL}
 
       // 3D Multi-frequency hash and noise functions
       float hash(vec3 p) {
@@ -241,6 +243,10 @@ export function createPlantShaderMaterial(params: PlantShaderParams): THREE.Shad
         vec3 necroticBrown = vec3(0.28, 0.18, 0.09);
         vec3 senescentCol = mix(uSenescentColor, necroticBrown, smoothstep(0.5, 1.0, senescentSpread));
         col = mix(col, senescentCol, smoothstep(0.12, 0.9, senescentSpread));
+
+        // 3b. Bump-map vascular ribs, macro tissue folds & cellular micro-pores onto surface normal
+        float plantBumpH = nVascular * 0.58 + nMacro * 0.28 + nCellular * 0.14;
+        norm = chronosPerturbNormal(vWorldPos, norm, plantBumpH, 0.048);
 
         // 4. Lighting & Subsurface Translucency (modulated by overhead bloom & silt attenuation)
         vec2 plantColUv = clamp((vWorldPos.xz - uTankBoundsXZ.xy) * uTankBoundsXZ.zw, 0.001, 0.999);
