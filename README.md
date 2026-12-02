@@ -192,6 +192,21 @@ npm run dev
 | `npm run lint` | Runs TypeScript type-checking (`tsc --noEmit`) |
 | `npm test` | Executes the full Vitest test suite (`vitest run`) |
 
+### GitHub Pages Deployment
+
+The repository includes an automated GitHub Actions workflow (`.github/workflows/deploy-pages.yml`) that type-checks, runs the test suite, builds the static Vite bundle with the repository's Pages base path, and publishes `dist/` to **GitHub Pages** on every push to `main` (or `master`), as well as via manual **Run workflow** dispatch.
+
+1. In your GitHub repository, open **Settings → Pages**.
+2. Under **Build and deployment**, set **Source** to **GitHub Actions**.
+3. Push to `main` (or trigger **Build and Deploy to GitHub Pages** from the **Actions** tab) to publish your live Chronos Aquarium page.
+
+To test a subpath build locally before pushing:
+
+```bash
+VITE_BASE_PATH=/chronos-aquarium/ npm run build
+npm run preview
+```
+
 ---
 
 ## Architecture Highlights

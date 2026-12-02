@@ -88,7 +88,7 @@ export class BoidSimulation4D {
   public timeFlowDirection: number = 1.0; // 1 = forward, -1 = reverse, 0 = paused
   public timeSpeed: number = 0.45; // W units per second (~55s per biome at 1x)
   public temporalWindow: number = 18.0; // Visibility window around currentTimeW
-  public showTemporalEchoes: boolean = true; // Show faint ghosts of past/future boids
+  public showTemporalEchoes: boolean = false; // Show faint ghosts of past/future boids (user toggle)
   public biomeFireflyMultiplier: number = 1.0; // Modulated by 4D BiomeField
 
   // Flocking weights

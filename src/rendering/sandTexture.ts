@@ -228,6 +228,7 @@ export function createSandMesh(uniforms?: BenthicCausticUniforms): THREE.Mesh {
     emissive: 0x221a12, // Soft warm ambient baseline ensuring natural, diffuse shading in substrate folds
     emissiveIntensity: 0.35,
   });
+  sandMat.customProgramCacheKey = () => 'benthic-sand-surface-v1';
 
   if (uniforms) {
     if (!uniforms.uBiomeSandTint) uniforms.uBiomeSandTint = { value: new THREE.Color(1, 1, 1) };
@@ -341,5 +342,310 @@ export function createSandMesh(uniforms?: BenthicCausticUniforms): THREE.Mesh {
   sandMesh.position.z = 0;
   sandMesh.receiveShadow = false;
 
+  // Closed vertical cross-section perimeter walls + bottom seal so viewer never sees under the terrain
+  const sandSkirtMesh = createSandSkirtMesh(
+    sandGeo,
+    sandTexture,
+    sandNormalTexture,
+    sandRoughnessTexture,
+    uniforms
+  );
+  sandMesh.add(sandSkirtMesh);
+  sandMesh.userData.skirtMesh = sandSkirtMesh;
+  sandMesh.userData.syncSkirt = () => syncSandSkirtGeometry(sandGeo, sandSkirtMesh.geometry);
+  sandMesh.userData.syncSkirt();
+
   return sandMesh;
 }
+
+const SKIRT_BOTTOM_LOCAL_Z = -1.38; // World Y = -6.8 - 1.38 = -8.18 (seated inside underTankBase)
+
+interface SandSkirtBinding {
+  edgeTopIndices: Uint16Array;
+  edgeCount: number;
+  halfWidth: number;
+  halfDepth: number;
+}
+
+export function createSandSkirtMesh(
+  sandGeo: THREE.PlaneGeometry,
+  sandTexture?: THREE.Texture,
+  sandNormalTexture?: THREE.Texture,
+  sandRoughnessTexture?: THREE.Texture,
+  uniforms?: BenthicCausticUniforms
+): THREE.Mesh {
+  const cols = sandGeo.parameters.widthSegments;
+  const rows = sandGeo.parameters.heightSegments;
+  const halfWidth = sandGeo.parameters.width * 0.5;
+  const halfDepth = sandGeo.parameters.height * 0.5;
+  const stride = cols + 1;
+
+  // Perimeter edges ordered with outward-facing CCW winding:
+  // 1) Front wall (world Z = +6.18, iy = rows, ix = 0..cols) -> local normal (0, -1, 0)
+  // 2) Right wall (world X = +14.18, ix = cols, iy = rows..0) -> local normal (+1, 0, 0)
+  // 3) Back wall (world Z = -6.18, iy = 0, ix = cols..0) -> local normal (0, +1, 0)
+  // 4) Left wall (world X = -14.18, ix = 0, iy = 0..rows) -> local normal (-1, 0, 0)
+  const edgeCount = (cols + 1) + (rows + 1) + (cols + 1) + (rows + 1);
+  const edgeTopIndices = new Uint16Array(edgeCount);
+  const wallVertCount = edgeCount * 2;
+  const totalVerts = wallVertCount + 4; // +4 vertices for solid bottom cap
+
+  const positions = new Float32Array(totalVerts * 3);
+  const normals = new Float32Array(totalVerts * 3);
+  const uvs = new Float32Array(totalVerts * 2);
+  const depthAttr = new Float32Array(totalVerts);
+  const indices: number[] = [];
+
+  let cursor = 0;
+
+  const pushWallEdge = (
+    topVertIdx: number,
+    nx: number,
+    ny: number,
+    nz: number,
+    uCoord: number
+  ) => {
+    edgeTopIndices[cursor] = topVertIdx;
+    const vTop = cursor * 2;
+    const vBot = vTop + 1;
+
+    normals[vTop * 3] = nx;
+    normals[vTop * 3 + 1] = ny;
+    normals[vTop * 3 + 2] = nz;
+    normals[vBot * 3] = nx;
+    normals[vBot * 3 + 1] = ny;
+    normals[vBot * 3 + 2] = nz;
+
+    uvs[vTop * 2] = uCoord;
+    uvs[vTop * 2 + 1] = 1.0;
+    uvs[vBot * 2] = uCoord;
+    uvs[vBot * 2 + 1] = 0.88;
+
+    depthAttr[vTop] = 0.0;
+    depthAttr[vBot] = 1.0;
+
+    cursor++;
+  };
+
+  // 1. Front Wall (iy = rows, ix = 0..cols)
+  const frontStart = cursor;
+  for (let ix = 0; ix <= cols; ix++) {
+    pushWallEdge(rows * stride + ix, 0, -1, 0, ix / cols);
+  }
+  for (let s = 0; s < cols; s++) {
+    const t0 = (frontStart + s) * 2;
+    const b0 = t0 + 1;
+    const t1 = (frontStart + s + 1) * 2;
+    const b1 = t1 + 1;
+    indices.push(t0, b0, b1, t0, b1, t1);
+  }
+
+  // 2. Right Wall (ix = cols, iy = rows..0)
+  const rightStart = cursor;
+  const sideUScale = sandGeo.parameters.height / sandGeo.parameters.width;
+  for (let iy = rows; iy >= 0; iy--) {
+    const progress = (rows - iy) / rows;
+    pushWallEdge(iy * stride + cols, 1, 0, 0, progress * sideUScale);
+  }
+  for (let s = 0; s < rows; s++) {
+    const t0 = (rightStart + s) * 2;
+    const b0 = t0 + 1;
+    const t1 = (rightStart + s + 1) * 2;
+    const b1 = t1 + 1;
+    indices.push(t0, b0, b1, t0, b1, t1);
+  }
+
+  // 3. Back Wall (iy = 0, ix = cols..0)
+  const backStart = cursor;
+  for (let ix = cols; ix >= 0; ix--) {
+    pushWallEdge(ix, 0, 1, 0, (cols - ix) / cols);
+  }
+  for (let s = 0; s < cols; s++) {
+    const t0 = (backStart + s) * 2;
+    const b0 = t0 + 1;
+    const t1 = (backStart + s + 1) * 2;
+    const b1 = t1 + 1;
+    indices.push(t0, b0, b1, t0, b1, t1);
+  }
+
+  // 4. Left Wall (ix = 0, iy = 0..rows)
+  const leftStart = cursor;
+  for (let iy = 0; iy <= rows; iy++) {
+    pushWallEdge(iy * stride, -1, 0, 0, (iy / rows) * sideUScale);
+  }
+  for (let s = 0; s < rows; s++) {
+    const t0 = (leftStart + s) * 2;
+    const b0 = t0 + 1;
+    const t1 = (leftStart + s + 1) * 2;
+    const b1 = t1 + 1;
+    indices.push(t0, b0, b1, t0, b1, t1);
+  }
+
+  // 5. Bottom Cap (downward-facing normal (0, 0, -1) in local space -> world -Y)
+  const capBase = wallVertCount;
+  const capCorners: [number, number, number, number][] = [
+    [-halfWidth, -halfDepth, 0, 0],
+    [halfWidth, -halfDepth, 1, 0],
+    [halfWidth, halfDepth, 1, 1],
+    [-halfWidth, halfDepth, 0, 1],
+  ];
+  for (let c = 0; c < 4; c++) {
+    const vi = capBase + c;
+    positions[vi * 3] = capCorners[c][0];
+    positions[vi * 3 + 1] = capCorners[c][1];
+    positions[vi * 3 + 2] = SKIRT_BOTTOM_LOCAL_Z;
+    normals[vi * 3] = 0;
+    normals[vi * 3 + 1] = 0;
+    normals[vi * 3 + 2] = -1;
+    uvs[vi * 2] = capCorners[c][2];
+    uvs[vi * 2 + 1] = capCorners[c][3];
+    depthAttr[vi] = 1.0;
+  }
+  indices.push(capBase, capBase + 3, capBase + 2, capBase, capBase + 2, capBase + 1);
+
+  const skirtGeo = new THREE.BufferGeometry();
+  skirtGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  skirtGeo.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+  skirtGeo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  skirtGeo.setAttribute('aSkirtDepth', new THREE.BufferAttribute(depthAttr, 1));
+  skirtGeo.setIndex(indices);
+  skirtGeo.userData.skirtBinding = {
+    edgeTopIndices,
+    edgeCount,
+    halfWidth,
+    halfDepth,
+  } satisfies SandSkirtBinding;
+
+  const skirtMat = new THREE.MeshStandardMaterial({
+    color: sandTexture ? 0xffffff : 0xdccbb0,
+    map: sandTexture ?? null,
+    normalMap: sandNormalTexture ?? null,
+    normalScale: new THREE.Vector2(0.85, 0.85),
+    roughnessMap: sandRoughnessTexture ?? null,
+    roughness: 0.94,
+    metalness: 0.02,
+    emissive: 0x1d160f,
+    emissiveIntensity: 0.34,
+  });
+  skirtMat.customProgramCacheKey = () => 'benthic-sand-skirt-v1';
+
+  skirtMat.onBeforeCompile = (shader) => {
+    shader.uniforms.uBiomeSandTint = uniforms?.uBiomeSandTint ?? { value: new THREE.Color(1, 1, 1) };
+    shader.uniforms.uDetritus = uniforms?.uDetritus ?? { value: 0.0 };
+    shader.uniforms.uColumnFieldTex = uniforms?.uColumnFieldTex ?? { value: getNeutralColumnTexture() };
+    shader.uniforms.uTankBoundsXZ =
+      uniforms?.uTankBoundsXZ ?? { value: new THREE.Vector4(-14.1, -6.1, 1.0 / 28.2, 1.0 / 12.2) };
+
+    shader.vertexShader = `
+      attribute float aSkirtDepth;
+      varying float vSkirtDepth;
+      varying vec3 vSkirtWorldPos;
+      ${shader.vertexShader}
+    `.replace(
+      '#include <worldpos_vertex>',
+      `
+      #include <worldpos_vertex>
+      vSkirtDepth = aSkirtDepth;
+      vSkirtWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+      `
+    );
+
+    shader.fragmentShader = `
+      varying float vSkirtDepth;
+      varying vec3 vSkirtWorldPos;
+      uniform vec3 uBiomeSandTint;
+      uniform float uDetritus;
+      uniform sampler2D uColumnFieldTex;
+      uniform vec4 uTankBoundsXZ;
+      ${shader.fragmentShader}
+    `.replace(
+      '#include <dithering_fragment>',
+      `
+      vec2 rimUv = clamp((vSkirtWorldPos.xz - uTankBoundsXZ.xy) * uTankBoundsXZ.zw, 0.001, 0.999);
+      vec4 rimCol = texture2D(uColumnFieldTex, rimUv);
+      float rimBloom = rimCol.r;
+      float rimSilt = rimCol.g;
+
+      // Match biome sand hue smoothly down from the seafloor surface
+      gl_FragColor.rgb *= uBiomeSandTint;
+
+      // Blend top surface bloom/detritus tinting seamlessly over upper rim
+      float rimInfluence = 1.0 - smoothstep(0.0, 0.35, vSkirtDepth);
+      gl_FragColor.rgb *= mix(vec3(1.0), vec3(0.72, 0.88, 0.76), clamp(rimBloom * 0.75, 0.0, 0.68) * rimInfluence);
+      vec3 rimDetritusTint = vec3(0.62, 0.52, 0.40);
+      gl_FragColor.rgb = mix(gl_FragColor.rgb, gl_FragColor.rgb * rimDetritusTint, clamp(uDetritus * 0.75 + rimSilt * 0.18, 0.0, 0.68) * rimInfluence);
+
+      // Subtle geological sub-sand sedimentary stratification and compacted moisture gradient
+      float strataWave = sin(vSkirtWorldPos.y * 14.0 + sin(vSkirtWorldPos.x * 0.85 + vSkirtWorldPos.z * 0.65) * 1.4);
+      float strataTint = 1.0 + strataWave * 0.045 * smoothstep(0.06, 0.45, vSkirtDepth);
+      float depthCompaction = mix(1.0, 0.62, smoothstep(0.04, 0.88, vSkirtDepth));
+      gl_FragColor.rgb *= strataTint * depthCompaction;
+
+      #include <dithering_fragment>
+      `
+    );
+  };
+
+  const skirtMesh = new THREE.Mesh(skirtGeo, skirtMat);
+  skirtMesh.name = 'sandTerrainSkirt';
+  skirtMesh.frustumCulled = false;
+  skirtMesh.receiveShadow = false;
+  return skirtMesh;
+}
+
+/**
+ * Synchronizes the closed perimeter cross-section skirt with the current sand terrain mesh vertices.
+ * Executes with zero allocations for 60 FPS evolution.
+ */
+export function syncSandSkirtGeometry(
+  topGeo: THREE.BufferGeometry,
+  skirtGeo: THREE.BufferGeometry
+): void {
+  const binding = skirtGeo.userData?.skirtBinding as SandSkirtBinding | undefined;
+  const topPosAttr = topGeo.attributes?.position as THREE.BufferAttribute | undefined;
+  const skirtPosAttr = skirtGeo.attributes?.position as THREE.BufferAttribute | undefined;
+  const skirtUvAttr = skirtGeo.attributes?.uv as THREE.BufferAttribute | undefined;
+  if (!binding || !topPosAttr || !skirtPosAttr) return;
+
+  const topArr = topPosAttr.array as Float32Array;
+  const skirtArr = skirtPosAttr.array as Float32Array;
+  const uvArr = skirtUvAttr ? (skirtUvAttr.array as Float32Array) : null;
+  const { edgeTopIndices, edgeCount } = binding;
+
+  let minZBot = SKIRT_BOTTOM_LOCAL_Z;
+
+  for (let k = 0; k < edgeCount; k++) {
+    const src3 = edgeTopIndices[k] * 3;
+    const x = topArr[src3];
+    const y = topArr[src3 + 1];
+    const zTop = topArr[src3 + 2];
+    const zBot = zTop - 0.12 < SKIRT_BOTTOM_LOCAL_Z ? zTop - 0.12 : SKIRT_BOTTOM_LOCAL_Z;
+    if (zBot < minZBot) minZBot = zBot;
+
+    const dstTop = k * 6;
+    const dstBot = dstTop + 3;
+    skirtArr[dstTop] = x;
+    skirtArr[dstTop + 1] = y;
+    skirtArr[dstTop + 2] = zTop;
+
+    skirtArr[dstBot] = x;
+    skirtArr[dstBot + 1] = y;
+    skirtArr[dstBot + 2] = zBot;
+
+    if (uvArr) {
+      const vSpan = Math.max(0.02, (zTop - zBot) / 12.36);
+      uvArr[k * 4 + 3] = 1.0 - vSpan;
+    }
+  }
+
+  // Update the 4 bottom cap corners to match minimum floor depth
+  const capBase3 = edgeCount * 6;
+  skirtArr[capBase3 + 2] = minZBot;
+  skirtArr[capBase3 + 5] = minZBot;
+  skirtArr[capBase3 + 8] = minZBot;
+  skirtArr[capBase3 + 11] = minZBot;
+
+  skirtPosAttr.needsUpdate = true;
+  if (skirtUvAttr) skirtUvAttr.needsUpdate = true;
+}
+

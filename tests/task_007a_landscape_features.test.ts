@@ -15,6 +15,7 @@ import {
   GeologicalFormation4DFeature,
   LandscapeTopologyManager,
 } from '../src/landscape';
+import { createSandSkirtMesh, syncSandSkirtGeometry } from '../src/rendering/sandTexture';
 
 describe('Task 007A — 4D Landscape Feature Integration', () => {
   // --------------------------------------------------------------------------
@@ -918,6 +919,66 @@ describe('Task 007A — 4D Landscape Feature Integration', () => {
         expect(posAttr.getY(i)).toBeCloseTo(by - surf.flowDelta.z, 4);
         expect(posAttr.getZ(i)).toBeCloseTo(surf.elevation - (-6.8), 4);
       }
+    });
+
+    it('keeps tank sand perimeter flush against glass walls and closes front/side/back/bottom cross-section skirt', () => {
+      const sys = new LandscapeEvolutionSystem(1337);
+      const proj = new LandscapeProjection(sys);
+
+      const sandGeo = new THREE.PlaneGeometry(28.36, 12.36, 64, 32);
+      const sandMesh = new THREE.Mesh(sandGeo);
+      sandMesh.rotation.x = -Math.PI / 2;
+      sandMesh.position.y = -6.8;
+
+      const skirtMesh = createSandSkirtMesh(sandGeo);
+      sandMesh.add(skirtMesh);
+      sandMesh.userData.skirtMesh = skirtMesh;
+      sandMesh.userData.syncSkirt = () => syncSandSkirtGeometry(sandGeo, skirtMesh.geometry);
+
+      const cols = 64;
+      const rows = 32;
+      const stride = cols + 1;
+      const topPos = sandGeo.attributes.position as THREE.BufferAttribute;
+      const skirtPos = skirtMesh.geometry.attributes.position as THREE.BufferAttribute;
+      const skirtNorm = skirtMesh.geometry.attributes.normal as THREE.BufferAttribute;
+
+      for (const w of [0, 25, 50, 75]) {
+        sys.setTime4D(w);
+        proj.projectOntoMesh(sandMesh, true);
+
+        // Front edge (iy = rows -> localY = -6.18, worldZ = +6.18) must stay pinned flush against front glass
+        for (let ix = 0; ix <= cols; ix++) {
+          const topIdx = rows * stride + ix;
+          expect(topPos.getY(topIdx)).toBeCloseTo(-6.18, 5);
+
+          // Skirt front wall top vertex matches top edge 1:1 and drops to bottom <= -1.38
+          const skirtTopIdx = ix * 2;
+          const skirtBotIdx = skirtTopIdx + 1;
+          expect(skirtPos.getX(skirtTopIdx)).toBeCloseTo(topPos.getX(topIdx), 5);
+          expect(skirtPos.getY(skirtTopIdx)).toBeCloseTo(topPos.getY(topIdx), 5);
+          expect(skirtPos.getZ(skirtTopIdx)).toBeCloseTo(topPos.getZ(topIdx), 5);
+          expect(skirtPos.getZ(skirtBotIdx)).toBeLessThanOrEqual(-1.379);
+          expect(skirtPos.getZ(skirtBotIdx)).toBeLessThan(skirtPos.getZ(skirtTopIdx));
+
+          // Front wall normal points local -Y (world +Z toward viewer)
+          expect(skirtNorm.getX(skirtTopIdx)).toBe(0);
+          expect(skirtNorm.getY(skirtTopIdx)).toBe(-1);
+          expect(skirtNorm.getZ(skirtTopIdx)).toBe(0);
+        }
+
+        // Left/Right/Back perimeter pins
+        for (let iy = 0; iy <= rows; iy++) {
+          expect(topPos.getX(iy * stride)).toBeCloseTo(-14.18, 5);
+          expect(topPos.getX(iy * stride + cols)).toBeCloseTo(14.18, 5);
+        }
+        for (let ix = 0; ix <= cols; ix++) {
+          expect(topPos.getY(ix)).toBeCloseTo(6.18, 5);
+        }
+      }
+
+      skirtMesh.geometry.dispose();
+      (skirtMesh.material as THREE.Material).dispose();
+      sandGeo.dispose();
     });
   });
 });

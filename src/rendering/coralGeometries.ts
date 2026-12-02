@@ -59,6 +59,78 @@ export interface CoralSceneObjects {
   coralNormalTexture: THREE.Texture;
 }
 
+export function createRefractiveBubbleMaterial(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 },
+      uPixelRatio: { value: 1.0 },
+      uTopLightColor: { value: new THREE.Color(0xd4f6ff) },
+      uDeepColor: { value: new THREE.Color(0x062033) },
+    },
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.NormalBlending,
+    vertexShader: /* glsl */ `
+      attribute float aSeed;
+      uniform float uTime;
+      uniform float uPixelRatio;
+      varying float vSeed;
+      varying float vRise;
+
+      void main() {
+        vSeed = aSeed;
+        float rise = clamp((position.y + 6.8) / 13.6, 0.0, 1.0);
+        vRise = rise;
+
+        vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+        float pulse = 1.0 + sin(uTime * 6.5 + aSeed * 19.0) * 0.04;
+        float baseSize = 0.24 * aSeed * mix(0.84, 1.32, rise) * pulse;
+        float dist = max(1.0, -mvPosition.z);
+        gl_PointSize = clamp((baseSize * 460.0 * uPixelRatio) / dist, 3.0, 38.0);
+        gl_Position = projectionMatrix * mvPosition;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uTopLightColor;
+      uniform vec3 uDeepColor;
+      varying float vSeed;
+      varying float vRise;
+
+      void main() {
+        vec2 uv = gl_PointCoord * 2.0 - 1.0;
+        // Subtle buoyancy oblate squash (wider than tall)
+        vec2 ellip = vec2(uv.x, uv.y * 1.12);
+        float r2 = dot(ellip, ellip);
+        if (r2 > 1.0) discard;
+
+        float z = sqrt(max(0.0, 1.0 - r2));
+        vec3 N = normalize(vec3(ellip.x, ellip.y, z));
+
+        // Fresnel meniscus edge: bright total internal reflection rim, transparent dark-aqua core
+        float fresnel = pow(1.0 - N.z, 2.35);
+        float rimBand = smoothstep(0.55, 0.96, sqrt(r2));
+
+        // Primary upper-left overhead catchlight + subtle internal caustic bounce lower-right
+        vec3 specDir1 = normalize(vec3(-0.34, 0.68, 0.65));
+        vec3 specDir2 = normalize(vec3(0.36, -0.58, 0.72));
+        float catchlight = pow(max(0.0, dot(N, specDir1)), 42.0);
+        float innerBounce = pow(max(0.0, dot(N, specDir2)), 18.0) * 0.36;
+
+        vec3 coreCol = mix(uDeepColor * 0.65, vec3(0.09, 0.28, 0.40), 0.55);
+        vec3 rimCol = mix(vec3(0.76, 0.96, 1.0), uTopLightColor * 1.18, 0.45);
+        vec3 col = mix(coreCol, rimCol, clamp(fresnel * 0.92 + rimBand * 0.35, 0.0, 1.0));
+        col += mix(uTopLightColor, vec3(1.0), 0.65) * (catchlight * 1.25 + innerBounce);
+
+        // Smooth edge antialiasing
+        float edgeAA = 1.0 - smoothstep(0.88, 1.0, sqrt(r2));
+        float alpha = clamp(0.14 + fresnel * 0.66 + catchlight * 0.85 + innerBounce * 0.25, 0.12, 0.92) * edgeAA;
+
+        gl_FragColor = vec4(col, alpha);
+      }
+    `,
+  });
+}
+
 /**
  * Creates the coral reef ecosystem, procedural sand bed, upgraded botanical flora, and airstone.
  */
@@ -1132,11 +1204,12 @@ export function createCoralReef(scene: THREE.Scene): CoralSceneObjects {
     benthicCausticUniforms
   );
 
-  // 9. Airstone & Micro-Bubbles System
+  // 9. Airstone & Micro-Bubbles System (Physical Refractive Meniscus Shader)
   const bubbleCount = 180;
   const bubbleGeo = new THREE.BufferGeometry();
   const bubblePositions = new Float32Array(bubbleCount * 3);
   const bubbleVelocities = new Float32Array(bubbleCount * 3);
+  const bubbleSeeds = new Float32Array(bubbleCount);
 
   for (let i = 0; i < bubbleCount; i++) {
     bubblePositions[i * 3] = -8.0 + (Math.random() - 0.5) * 0.7;
@@ -1146,35 +1219,16 @@ export function createCoralReef(scene: THREE.Scene): CoralSceneObjects {
     bubbleVelocities[i * 3] = (Math.random() - 0.5) * 0.3;
     bubbleVelocities[i * 3 + 1] = 2.0 + Math.random() * 2.5;
     bubbleVelocities[i * 3 + 2] = (Math.random() - 0.5) * 0.3;
+    bubbleSeeds[i] = 0.72 + Math.random() * 0.68;
   }
 
   bubbleGeo.setAttribute('position', new THREE.BufferAttribute(bubblePositions, 3));
+  bubbleGeo.setAttribute('aSeed', new THREE.BufferAttribute(bubbleSeeds, 1));
 
-  const bubbleCanvas = document.createElement('canvas');
-  bubbleCanvas.width = 64;
-  bubbleCanvas.height = 64;
-  const bCtx = bubbleCanvas.getContext('2d')!;
-  const grad = bCtx.createRadialGradient(28, 28, 4, 32, 32, 28);
-  grad.addColorStop(0, 'rgba(255, 255, 255, 0.9)');
-  grad.addColorStop(0.5, 'rgba(180, 240, 255, 0.6)');
-  grad.addColorStop(0.9, 'rgba(100, 200, 255, 0.25)');
-  grad.addColorStop(1, 'rgba(100, 200, 255, 0)');
-  bCtx.fillStyle = grad;
-  bCtx.beginPath();
-  bCtx.arc(32, 32, 28, 0, Math.PI * 2);
-  bCtx.fill();
-
-  const bubbleTexture = new THREE.CanvasTexture(bubbleCanvas);
-  const bubbleMat = new THREE.PointsMaterial({
-    map: bubbleTexture,
-    size: 0.35,
-    transparent: true,
-    opacity: 0.8,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-  });
+  const bubbleMat = createRefractiveBubbleMaterial();
 
   const bubbleSystem = new THREE.Points(bubbleGeo, bubbleMat);
+  bubbleSystem.renderOrder = 3;
   coralGroup.add(bubbleSystem);
 
   scene.add(coralGroup);

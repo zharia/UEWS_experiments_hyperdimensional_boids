@@ -37,7 +37,7 @@ export default function App() {
   const [currentTimeW, setCurrentTimeW] = useState<number>(50.0);
   const [timeDirection, setTimeDirection] = useState<number>(1);
   const [timeSpeed, setTimeSpeed] = useState<number>(0.45);
-  const [showEchoes, setShowEchoes] = useState<boolean>(true);
+  const [showEchoes, setShowEchoes] = useState<boolean>(false);
   const [showBenchmark, setShowBenchmark] = useState<boolean>(false);
   const [showBotanical, setShowBotanical] = useState<boolean>(false);
   const [showEcology, setShowEcology] = useState<boolean>(false);

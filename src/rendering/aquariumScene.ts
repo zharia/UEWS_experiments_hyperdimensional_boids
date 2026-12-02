@@ -51,6 +51,11 @@ import {
   createBrushedMetalTextures,
   createWoodGrainTextures,
 } from './surfaceMaps';
+import {
+  createWaterSurfaceShaderMaterial,
+  MAX_WATER_RIPPLES,
+} from './waterSurfaceShader';
+import { ContactShadowManager } from './contactShadows';
 
 interface CircadianKeyframe {
   phase: number;
@@ -317,7 +322,9 @@ export class AquariumSceneManager {
 
   // Interactive Water Surface Ripples
   private activeSurfaceRipples: WaterSurfaceRipple[] = [];
-  private surfaceBasePositions?: Float32Array;
+  private waterSurfaceMat?: ReturnType<typeof createWaterSurfaceShaderMaterial>;
+  private bubbleRippleCooldown: number = 0.25;
+  private fishBreachRippleCooldown: number = 0.5;
 
   // Scene elements
   public coralObjects!: CoralSceneObjects;
@@ -326,8 +333,15 @@ export class AquariumSceneManager {
   private fishMaterial!: THREE.ShaderMaterial;
   private floraTexture!: THREE.CanvasTexture;
   private frontGlassMesh!: THREE.Mesh;
+  private frontGlassUniforms?: {
+    uGlassTime: { value: number };
+    uDeskLampGlow: { value: number };
+    uGlassLightColor: { value: THREE.Color };
+  };
   private waterSurfaceMesh!: THREE.Mesh;
   private foodMeshGroup: THREE.Group = new THREE.Group();
+  private ownedGlassGeos: THREE.BufferGeometry[] = [];
+  private ownedGlassMats: THREE.Material[] = [];
 
   // Dynamic Lighting System & Volumetric Light Scattering
   private ambientLight!: THREE.AmbientLight;
@@ -470,6 +484,7 @@ export class AquariumSceneManager {
   // Low-cost biodiversity & optical novelties (tube worms, garden eels, comb jellies, Chrono-Lens, bubble rings)
   public noveltiesManager!: BenthicAndPelagicNoveltiesManager;
   public ordersManager!: TaxonomicOrdersManager;
+  public contactShadowManager!: ContactShadowManager;
   private raindropCooldown: number = 1.8;
   private vortexAudioCooldown: number = 0;
   private readonly interactionRaycaster: THREE.Raycaster = new THREE.Raycaster();
@@ -710,6 +725,7 @@ export class AquariumSceneManager {
       this.landscapeProjection,
       seahorseAnchors
     );
+    this.contactShadowManager = new ContactShadowManager(this.scene);
 
     // Initialize food mesh pool
     for (let i = 0; i < this.maxFoodPellets; i++) {
@@ -959,31 +975,85 @@ export class AquariumSceneManager {
       normalScale: new THREE.Vector2(0.38, 0.38),
       metalness: 0.8,
     });
+    this.ownedGlassMats.push(rimMat);
 
     const bottomRimGroup = new THREE.Group();
     // Four outer perimeter rails: front, back, left, right (hollow inside so sand substrate never clips)
-    const frontRail = new THREE.Mesh(new THREE.BoxGeometry(tankWidth + 0.6, 0.4, 0.35), rimMat);
+    const frontRailGeo = new THREE.BoxGeometry(tankWidth + 0.6, 0.4, 0.35);
+    const backRailGeo = new THREE.BoxGeometry(tankWidth + 0.6, 0.4, 0.35);
+    const sideRailGeo = new THREE.BoxGeometry(0.35, 0.4, tankDepth);
+    this.ownedGlassGeos.push(frontRailGeo, backRailGeo, sideRailGeo);
+
+    const frontRail = new THREE.Mesh(frontRailGeo, rimMat);
     frontRail.position.set(0, -7.0, (tankDepth + 0.35) * 0.5);
     bottomRimGroup.add(frontRail);
 
-    const backRail = new THREE.Mesh(new THREE.BoxGeometry(tankWidth + 0.6, 0.4, 0.35), rimMat);
+    const backRail = new THREE.Mesh(backRailGeo, rimMat);
     backRail.position.set(0, -7.0, -(tankDepth + 0.35) * 0.5);
     bottomRimGroup.add(backRail);
 
-    const leftRail = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.4, tankDepth), rimMat);
+    const leftRail = new THREE.Mesh(sideRailGeo, rimMat);
     leftRail.position.set(-(tankWidth + 0.35) * 0.5, -7.0, 0);
     bottomRimGroup.add(leftRail);
 
-    const rightRail = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.4, tankDepth), rimMat);
+    const rightRail = new THREE.Mesh(sideRailGeo, rimMat);
     rightRail.position.set((tankWidth + 0.35) * 0.5, -7.0, 0);
     bottomRimGroup.add(rightRail);
 
     this.scene.add(bottomRimGroup);
 
     const topCanopyGeo = new THREE.BoxGeometry(tankWidth + 0.6, 0.5, tankDepth + 0.6);
+    this.ownedGlassGeos.push(topCanopyGeo);
     const topCanopy = new THREE.Mesh(topCanopyGeo, rimMat);
     topCanopy.position.y = 7.2;
     this.scene.add(topCanopy);
+
+    // 1b. Vertical Corner Silicone Seams & Chamfered Green-Glass Edge Bevels (2 InstancedMeshes total)
+    const seamHeight = tankHeight - 0.5;
+    const cornerOffsets: [number, number][] = [
+      [-tankWidth * 0.5, tankDepth * 0.5],
+      [tankWidth * 0.5, tankDepth * 0.5],
+      [-tankWidth * 0.5, -tankDepth * 0.5],
+      [tankWidth * 0.5, -tankDepth * 0.5],
+    ];
+
+    const siliconeGeo = new THREE.BoxGeometry(0.055, seamHeight, 0.055);
+    const siliconeMat = new THREE.MeshStandardMaterial({
+      color: 0x0b1218,
+      roughness: 0.58,
+      metalness: 0.08,
+    });
+    const siliconeMesh = new THREE.InstancedMesh(siliconeGeo, siliconeMat, 4);
+    siliconeMesh.name = 'tank_corner_silicone';
+
+    const bevelGeo = new THREE.BoxGeometry(0.11, seamHeight, 0.11);
+    const bevelMat = new THREE.MeshStandardMaterial({
+      color: 0x6ce2d6,
+      emissive: 0x0c2e33,
+      emissiveIntensity: 0.35,
+      transparent: true,
+      opacity: 0.24,
+      roughness: 0.1,
+      metalness: 0.18,
+      depthWrite: false,
+    });
+    const bevelMesh = new THREE.InstancedMesh(bevelGeo, bevelMat, 4);
+    bevelMesh.name = 'tank_corner_glass_bevel';
+    bevelMesh.renderOrder = 2;
+
+    const seamMat4 = new THREE.Matrix4();
+    for (let c = 0; c < cornerOffsets.length; c++) {
+      const [cx, cz] = cornerOffsets[c];
+      seamMat4.makeTranslation(cx, -0.05, cz);
+      siliconeMesh.setMatrixAt(c, seamMat4);
+      bevelMesh.setMatrixAt(c, seamMat4);
+    }
+    siliconeMesh.instanceMatrix.needsUpdate = true;
+    bevelMesh.instanceMatrix.needsUpdate = true;
+    this.ownedGlassGeos.push(siliconeGeo, bevelGeo);
+    this.ownedGlassMats.push(siliconeMat, bevelMat);
+    this.scene.add(siliconeMesh);
+    this.scene.add(bevelMesh);
 
     // 2. Volumetric Water Atmosphere Backing applied to all three non-camera sides of the tank:
     // (Rear back wall, Left side wall, and Right side wall)
@@ -992,6 +1062,7 @@ export class AquariumSceneManager {
     // A. Rear Backing Wall (Translucent volumetric water atmosphere, extending below deepest sand troughs)
     const backdropHeight = tankHeight + 0.8;
     const backGeo = new THREE.PlaneGeometry(tankWidth, backdropHeight);
+    this.ownedGlassGeos.push(backGeo);
     const backMesh = new THREE.Mesh(backGeo, this.waterAtmosphereMat);
     backMesh.position.y = -0.4;
     backMesh.position.z = -tankDepth * 0.5;
@@ -1000,6 +1071,7 @@ export class AquariumSceneManager {
 
     // B. Left and Right Side Walls (Enclosing the water volume with matching translucency)
     const sideGeo = new THREE.PlaneGeometry(tankDepth, backdropHeight);
+    this.ownedGlassGeos.push(sideGeo);
 
     const leftSide = new THREE.Mesh(sideGeo, this.waterAtmosphereMat);
     leftSide.rotation.y = Math.PI / 2;
@@ -1015,38 +1087,87 @@ export class AquariumSceneManager {
     rightSide.renderOrder = -1;
     this.scene.add(rightSide);
 
-    // 4. Front Glass Pane (Hosts the procedural micro-flora canvas texture!)
+    // 4. Front Glass Pane (Hosts the procedural micro-flora canvas texture + subtle glass edge bevel & Fresnel glint)
     this.floraTexture = new THREE.CanvasTexture(this.floraSim.canvas);
     this.floraTexture.minFilter = THREE.LinearFilter;
     this.floraTexture.magFilter = THREE.LinearFilter;
+
+    this.frontGlassUniforms = {
+      uGlassTime: { value: 0 },
+      uDeskLampGlow: { value: this.deskLampEnabled ? 1.0 : 0.0 },
+      uGlassLightColor: { value: new THREE.Color(0xd4f6ff) },
+    };
 
     const frontGeo = new THREE.PlaneGeometry(tankWidth, tankHeight);
     const frontMat = new THREE.MeshStandardMaterial({
       map: this.floraTexture,
       transparent: true,
       opacity: 0.95,
-      roughness: 0.15,
-      metalness: 0.05,
+      roughness: 0.14,
+      metalness: 0.06,
       depthWrite: false,
     });
+    const glassUniforms = this.frontGlassUniforms;
+    frontMat.customProgramCacheKey = () => 'chronos-front-glass-bevel-v1';
+    frontMat.onBeforeCompile = (shader) => {
+      shader.uniforms.uGlassTime = glassUniforms.uGlassTime;
+      shader.uniforms.uDeskLampGlow = glassUniforms.uDeskLampGlow;
+      shader.uniforms.uGlassLightColor = glassUniforms.uGlassLightColor;
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+varying vec2 vGlassUv;`
+        )
+        .replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+vGlassUv = uv;`
+        );
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+uniform float uGlassTime;
+uniform float uDeskLampGlow;
+uniform vec3 uGlassLightColor;
+varying vec2 vGlassUv;`
+        )
+        .replace(
+          '#include <dithering_fragment>',
+          `
+// Subtle green-glass perimeter bevel refraction & grazing Fresnel reflection
+float edgeDist = min(min(vGlassUv.x, 1.0 - vGlassUv.x), min(vGlassUv.y, 1.0 - vGlassUv.y));
+float edgeBevel = smoothstep(0.022, 0.0, edgeDist);
+float viewGrazing = pow(1.0 - clamp(abs(normal.z), 0.0, 1.0), 3.0);
+// Off-axis diagonal warm desk-lamp reflection sweep across left glass quadrant
+float lampCoord = (vGlassUv.x * 1.15 - vGlassUv.y * 0.55);
+float lampStreak = smoothstep(0.32, 0.02, abs(lampCoord + 0.18)) * smoothstep(0.95, 0.25, vGlassUv.x);
+float glassGlintAlpha = edgeBevel * 0.14 + viewGrazing * 0.055 + lampStreak * 0.032 * uDeskLampGlow;
+vec3 glassEdgeTint = mix(vec3(0.26, 0.78, 0.72), uGlassLightColor, 0.35);
+vec3 lampTint = vec3(1.0, 0.91, 0.76) * (lampStreak * 0.26 * uDeskLampGlow);
+gl_FragColor.rgb += glassEdgeTint * (edgeBevel * 0.34) + uGlassLightColor * (viewGrazing * 0.22) + lampTint;
+gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
+#include <dithering_fragment>`
+        );
+    };
+    this.ownedGlassGeos.push(frontGeo);
+    this.ownedGlassMats.push(frontMat);
+
     this.frontGlassMesh = new THREE.Mesh(frontGeo, frontMat);
     this.frontGlassMesh.position.z = tankDepth * 0.5 + 0.05;
+    this.frontGlassMesh.renderOrder = 4;
     this.scene.add(this.frontGlassMesh);
 
-    // 5. Water Surface Meniscus with interactive wave displacement
+    // 5. GPU Water Surface Meniscus with Snell's Window, TIR & Analytical Wave Ripples
     const waterGeo = new THREE.PlaneGeometry(tankWidth, tankDepth, 64, 32);
-    this.surfaceBasePositions = new Float32Array(waterGeo.attributes.position.array);
-    const waterMat = new THREE.MeshStandardMaterial({
-      color: 0x3ac5ea,
-      transparent: true,
-      opacity: 0.52,
-      roughness: 0.12,
-      metalness: 0.22,
-      depthWrite: false,
-    });
-    this.waterSurfaceMesh = new THREE.Mesh(waterGeo, waterMat);
+    this.waterSurfaceMat = createWaterSurfaceShaderMaterial();
+    this.ownedGlassGeos.push(waterGeo);
+    this.ownedGlassMats.push(this.waterSurfaceMat);
+    this.waterSurfaceMesh = new THREE.Mesh(waterGeo, this.waterSurfaceMat);
     this.waterSurfaceMesh.rotation.x = -Math.PI / 2;
     this.waterSurfaceMesh.position.y = 6.8;
+    this.waterSurfaceMesh.renderOrder = 3;
     this.scene.add(this.waterSurfaceMesh);
   }
 
@@ -1338,6 +1459,9 @@ export class AquariumSceneManager {
     }
     if (this.deskLampBeamMesh) {
       this.deskLampBeamMesh.visible = this.deskLampEnabled;
+    }
+    if (this.frontGlassUniforms) {
+      this.frontGlassUniforms.uDeskLampGlow.value = this.deskLampEnabled ? 1.0 : 0.0;
     }
     this.renderer.shadowMap.needsUpdate = true;
     if (this.deskLampEnabled) {
@@ -1945,7 +2069,10 @@ export class AquariumSceneManager {
       );
     }
 
-    // 7. Update Rising Micro-Bubbles (Airstone + Benthic Gas Seep + White-Smoker Seep)
+    // 7. Update Rising Micro-Bubbles (Airstone + Benthic Gas Seep + White-Smoker Seep) & Surface Pop Ripples
+    this.bubbleRippleCooldown = Math.max(0, this.bubbleRippleCooldown - dt);
+    this.fishBreachRippleCooldown = Math.max(0, this.fishBreachRippleCooldown - dt);
+
     if (this.coralObjects && this.coralObjects.bubblePositions) {
       const pos = this.coralObjects.bubblePositions;
       const vel = this.coralObjects.bubbleVelocities;
@@ -1957,6 +2084,11 @@ export class AquariumSceneManager {
 
         // Bubble pops at water surface
         if (pos[i * 3 + 1] > 6.7) {
+          if (this.bubbleRippleCooldown <= 0) {
+            this.bubbleRippleCooldown = 0.28;
+            this.addWaterRipple(pos[i * 3], pos[i * 3 + 2], 0.20);
+          }
+
           if (i >= count - 28 && i < count - 12) {
             // BUBBLE_FIELD_NEXUS_01 benthic gas seep
             pos[i * 3 + 1] = -6.4;
@@ -1976,14 +2108,36 @@ export class AquariumSceneManager {
         }
       }
       this.coralObjects.bubbleSystem.geometry.attributes.position.needsUpdate = true;
+
+      const bMat = this.coralObjects.bubbleSystem.material;
+      if (bMat instanceof THREE.ShaderMaterial && bMat.uniforms) {
+        bMat.uniforms.uTime.value = elapsedTime;
+        bMat.uniforms.uPixelRatio.value = this.renderer.getPixelRatio();
+        if (this.topAquariumLight) {
+          bMat.uniforms.uTopLightColor.value.copy(this.topAquariumLight.color);
+        }
+        bMat.uniforms.uDeepColor.value.setRGB(
+          biome.deepWaterColor[0],
+          biome.deepWaterColor[1],
+          biome.deepWaterColor[2]
+        );
+      }
     }
 
-    // 7b. Update Water Surface Meniscus, Storm Chop & Raindrop Ripples
-    if (this.waterSurfaceMesh && this.surfaceBasePositions) {
-      const posAttr = this.waterSurfaceMesh.geometry.attributes.position;
-      const count = posAttr.count;
-      const basePos = this.surfaceBasePositions;
+    // Subtle near-surface fish wake capillary ripples
+    if (this.fishBreachRippleCooldown <= 0) {
+      for (let i = 0; i < boidCount; i++) {
+        const b = boids[i];
+        if (b.temporalAlpha > 0.35 && b.y > 5.85 && b.speed > 0.7) {
+          this.fishBreachRippleCooldown = 0.65;
+          this.addWaterRipple(b.x, b.z, 0.26);
+          break;
+        }
+      }
+    }
 
+    // 7b. Update GPU Water Surface Meniscus, Snell's Window & Active Ripples
+    if (this.waterSurfaceMesh && this.waterSurfaceMat) {
       // Spawn overhead raindrop ripples during Surface Squall
       if (weather.rainRippleRate > 0.05) {
         this.rainRippleAccumulator += dt * weather.rainRippleRate;
@@ -2013,42 +2167,34 @@ export class AquariumSceneManager {
         }
       }
 
-      const chop = weather.surfaceChop;
-      const waveAmp1 = 0.035 + chop * 0.085;
-      const waveAmp2 = 0.025 + chop * 0.065;
-      const waveSpeedMul = 1.0 + chop * 1.15;
+      const wu = this.waterSurfaceMat.uniforms;
+      wu.uTime.value = elapsedTime;
+      wu.uChop.value = weather.surfaceChop;
 
-      const rippleCount = this.activeSurfaceRipples.length;
-      for (let i = 0; i < count; i++) {
-        const x = basePos[i * 3];
-        const y = basePos[i * 3 + 1];
-        const baseZ = basePos[i * 3 + 2];
-
-        // Ambient harmonic wave + storm chop
-        let disp =
-          Math.sin(x * 0.75 + elapsedTime * 2.2 * waveSpeedMul) * waveAmp1 +
-          Math.cos(y * 1.1 - elapsedTime * 1.8 * waveSpeedMul) * waveAmp2;
-        if (chop > 0.15) {
-          disp += Math.sin((x + y) * 1.8 + elapsedTime * 4.1) * (chop * 0.035);
-        }
-
-        // Interactive & raindrop radial ripples
-        for (let rIdx = 0; rIdx < rippleCount; rIdx++) {
-          const r = this.activeSurfaceRipples[rIdx];
-          const dx = x - r.x;
-          const dy = -y - r.z;
-          const dist = Math.sqrt(dx * dx + dy * dy);
-          if (dist < r.radius + 2.2 && dist > r.radius - 2.2) {
-            const phase = (dist - r.radius) * 4.5;
-            disp += Math.sin(phase) * r.amplitude * Math.exp(-dist * 0.08);
-          }
-        }
-
-        posAttr.setZ(i, baseZ + disp);
+      const gpuRippleCount = Math.min(this.activeSurfaceRipples.length, MAX_WATER_RIPPLES);
+      wu.uRippleCount.value = gpuRippleCount;
+      const startOffset = this.activeSurfaceRipples.length - gpuRippleCount;
+      for (let k = 0; k < gpuRippleCount; k++) {
+        const r = this.activeSurfaceRipples[startOffset + k];
+        wu.uRipples.value[k].set(r.x, r.z, r.radius, r.amplitude);
       }
-      posAttr.needsUpdate = true;
-      if ((rippleCount > 0 && this.frameCount % 2 === 0) || (chop > 0.25 && this.frameCount % 3 === 0) || this.frameCount % 6 === 0) {
-        this.waterSurfaceMesh.geometry.computeVertexNormals();
+
+      if (this.waterAtmosphereMat?.uniforms) {
+        wu.uTopColor.value.copy(this.waterAtmosphereMat.uniforms.uTopColor.value);
+        wu.uDeepColor.value.copy(this.waterAtmosphereMat.uniforms.uDeepColor.value);
+        wu.uClarity.value = this.waterAtmosphereMat.uniforms.uClarity.value;
+        wu.uSunIntensity.value = this.waterAtmosphereMat.uniforms.uSunIntensity.value;
+      }
+      if (this.topAquariumLight) {
+        wu.uTopLightColor.value.copy(this.topAquariumLight.color);
+      }
+      wu.uNightGlow.value = Math.max(circadianNight, biome.abyssalGlow);
+    }
+
+    if (this.frontGlassUniforms) {
+      this.frontGlassUniforms.uGlassTime.value = elapsedTime;
+      if (this.topAquariumLight) {
+        this.frontGlassUniforms.uGlassLightColor.value.copy(this.topAquariumLight.color);
       }
     }
 
@@ -2103,6 +2249,17 @@ export class AquariumSceneManager {
         effectiveNightGlow
       );
     }
+
+    // 9a2. Update Instanced Soft Contact Shadows on Sand Bed
+    this.contactShadowManager?.update({
+      rockMap: this.coralObjects?.rockMap,
+      reefMap: this.coralObjects?.reefMap,
+      microFaunaEntities: this.microFaunaSim?.entities,
+      ordersManager: this.ordersManager,
+      boids,
+      daylightStrength: envDaylight * weather.cloudFlicker + weather.thunderFlash * 0.4,
+      sandTint: biome.sandTint,
+    });
 
     // Periodic gentle surface raindrop ripples
     this.raindropCooldown -= dt;
@@ -2261,6 +2418,9 @@ export class AquariumSceneManager {
     }
     if (modified) {
       posAttr.needsUpdate = true;
+      if (typeof sandMesh.userData?.syncSkirt === 'function') {
+        sandMesh.userData.syncSkirt();
+      }
     }
   }
 
@@ -3012,9 +3172,32 @@ export class AquariumSceneManager {
     this.geologicalFormations?.dispose();
     this.noveltiesManager?.dispose();
     this.ordersManager?.dispose();
+    this.contactShadowManager?.dispose();
     this.coralObjects?.anemoneEcosystem?.dispose();
     this.coralObjects?.coralEcosystem?.dispose();
     this.coralObjects?.seaweedEcosystem?.dispose();
+    if (this.coralObjects?.bubbleSystem) {
+      this.coralObjects.bubbleSystem.geometry.dispose();
+      (this.coralObjects.bubbleSystem.material as THREE.Material).dispose();
+    }
+    this.floraTexture?.dispose();
+    for (const geo of this.ownedGlassGeos) {
+      geo.dispose();
+    }
+    this.ownedGlassGeos.length = 0;
+    for (const mat of this.ownedGlassMats) {
+      mat.dispose();
+    }
+    this.ownedGlassMats.length = 0;
+    if (this.coralObjects?.sandMesh) {
+      const skirtMesh = this.coralObjects.sandMesh.userData?.skirtMesh as THREE.Mesh | undefined;
+      if (skirtMesh) {
+        skirtMesh.geometry.dispose();
+        (skirtMesh.material as THREE.Material).dispose();
+      }
+      this.coralObjects.sandMesh.geometry.dispose();
+      (this.coralObjects.sandMesh.material as THREE.Material).dispose();
+    }
     if (this.deskLampBeamMesh) {
       this.deskLampBeamMesh.geometry.dispose();
       (this.deskLampBeamMesh.material as THREE.Material).dispose();

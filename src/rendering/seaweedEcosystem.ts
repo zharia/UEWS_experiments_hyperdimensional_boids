@@ -18,7 +18,8 @@ export type SeaweedGrowthForm =
   | 'bladderwrack'
   | 'feather_caulerpa'
   | 'ribbon_eelgrass'
-  | 'crimson_dulse';
+  | 'crimson_dulse'
+  | 'sea_moss';
 
 export interface SeaweedClumpSpec {
   id: string;
@@ -118,6 +119,9 @@ function bindSharedSeaweedShader(
       float swSwayAmp = aSeaweedParams.y;
       float swWaveFreq = aSeaweedParams.z;
       float swPhase = aSeaweedParams.w;
+      #ifdef USE_INSTANCING
+        swPhase += dot(instanceMatrix[3].xz, vec2(1.73, 2.41));
+      #endif
 
       float hNormSw = clamp(transformed.y / swCanopyH, 0.0, 1.0);
       vHeightNormSeaweed = hNormSw;
@@ -134,7 +138,11 @@ function bindSharedSeaweedShader(
       transformed.z += wave2 * (swSwayAmp * 0.72) * bendW + uFlowVec.z * bendW * 0.45;
       transformed.y -= min(0.18 * swCanopyH, abs(wave1) * swSwayAmp * 0.14 * bendW);
 
-      float swScalePresence = clamp(length(modelMatrix[1].xyz) * 1.05, 0.40, 1.0);
+      #ifdef USE_INSTANCING
+        float swScalePresence = clamp(length(modelMatrix[1].xyz) * length(instanceMatrix[1].xyz) * 1.05, 0.40, 1.0);
+      #else
+        float swScalePresence = clamp(length(modelMatrix[1].xyz) * 1.05, 0.40, 1.0);
+      #endif
       float swPulse = 0.86 + 0.14 * sin(uTime * 1.35 + swPhase * 0.89);
       vBioGlowSeaweed = aSeaweedBio * (0.16 + 0.84 * uNightGlow) * swScalePresence * swPulse;
       `
@@ -143,7 +151,11 @@ function bindSharedSeaweedShader(
       `
       #include <worldpos_vertex>
       vLocalPosSeaweed = transformed;
-      vWorldPosSeaweed = (modelMatrix * vec4(transformed, 1.0)).xyz;
+      #ifdef USE_INSTANCING
+        vWorldPosSeaweed = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
+      #else
+        vWorldPosSeaweed = (modelMatrix * vec4(transformed, 1.0)).xyz;
+      #endif
       `
     );
 
@@ -228,7 +240,7 @@ function bindSharedSeaweedShader(
 }
 
 /**
- * Returns 20 curated seaweed, macroalgae, and seagrass clumps across 6 distinct growth forms
+ * Returns 32 curated seaweed, macroalgae, sea-grass, and sea-moss clumps across 7 distinct growth forms
  * placed in verified open seabed pockets with zero overlap against rocks, reefs, monuments,
  * anemones, corals, and existing botanical flora.
  */
@@ -693,7 +705,7 @@ export function buildSeaweedCatalog(): SeaweedClumpSpec[] {
     {
       id: 'SEAWEED_DULSE_IRIDESCENT',
       commonName: 'Iridescent Twilight Nori',
-      scientificName: 'Chondrus crispus',
+      scientificName: 'Pyropia umbilicalis',
       growthForm: 'crimson_dulse',
       morphologyLabel: 'Curled Plum-Violet Blades / Neon Magenta Margins',
       substrate: 'eastern_rear_shelf',
@@ -714,21 +726,343 @@ export function buildSeaweedCatalog(): SeaweedClumpSpec[] {
       tipColorHex: '#f472b6',
       seed: 2020,
     },
+    // --- Expanded Sea-Grass Meadow Guild (6 Additional Seagrass Clumps) ---
+    {
+      id: 'SEAWEED_EELGRASS_EAST_FRONT',
+      commonName: 'Shoal Meadow Sea-Grass',
+      scientificName: 'Halodule wrightii',
+      growthForm: 'ribbon_eelgrass',
+      morphologyLabel: 'Dense Fine-Bladed Coastal Meadow Cluster',
+      substrate: 'southeast_foreground_sand',
+      anchorX: 12.0,
+      anchorZ: 4.6,
+      preferredW: 14,
+      wBandwidth: 56,
+      minPresence: 0.72,
+      canopyHeight: 1.55,
+      footprintRadius: 0.40,
+      bladeCount: 18,
+      buoyancyBladders: false,
+      swayAmp: 0.21,
+      waveFreq: 1.72,
+      bioluminescence: 0.14,
+      baseColorHex: '#133818',
+      bladeColorHex: '#1ea84c',
+      tipColorHex: '#a3e635',
+      seed: 2121,
+    },
+    {
+      id: 'SEAWEED_EELGRASS_MIDWEST_LAGOON',
+      commonName: 'Sickle Turtle Sea-Grass',
+      scientificName: 'Thalassia hemprichii',
+      growthForm: 'ribbon_eelgrass',
+      morphologyLabel: 'Broad Sweeping Emerald Meadow Blades',
+      substrate: 'western_lagoon_flat',
+      anchorX: -11.0,
+      anchorZ: 1.8,
+      preferredW: 32,
+      wBandwidth: 54,
+      minPresence: 0.70,
+      canopyHeight: 1.78,
+      footprintRadius: 0.40,
+      bladeCount: 17,
+      buoyancyBladders: false,
+      swayAmp: 0.23,
+      waveFreq: 1.58,
+      bioluminescence: 0.16,
+      baseColorHex: '#143820',
+      bladeColorHex: '#16a34a',
+      tipColorHex: '#bef264',
+      seed: 2222,
+    },
+    {
+      id: 'SEAWEED_EELGRASS_EAST_GARDEN',
+      commonName: 'Neptune Posidonia Sea-Grass',
+      scientificName: 'Posidonia oceanica',
+      growthForm: 'ribbon_eelgrass',
+      morphologyLabel: 'Tall Ribbon Meadow / Silky Leaf Sheaths',
+      substrate: 'eastern_mid_sand',
+      anchorX: 4.2,
+      anchorZ: 0.5,
+      preferredW: 22,
+      wBandwidth: 52,
+      minPresence: 0.68,
+      canopyHeight: 1.68,
+      footprintRadius: 0.38,
+      bladeCount: 16,
+      buoyancyBladders: false,
+      swayAmp: 0.20,
+      waveFreq: 1.64,
+      bioluminescence: 0.18,
+      baseColorHex: '#103524',
+      bladeColorHex: '#15803d',
+      tipColorHex: '#86efac',
+      seed: 2323,
+    },
+    {
+      id: 'SEAWEED_EELGRASS_SOUTH_SAND',
+      commonName: 'Dwarf Foreground Sea-Grass',
+      scientificName: 'Zostera japonica',
+      growthForm: 'ribbon_eelgrass',
+      morphologyLabel: 'Low Graceful Lawn / Narrow Jade Blades',
+      substrate: 'foreground_west_sand',
+      anchorX: -6.0,
+      anchorZ: 4.4,
+      preferredW: 46,
+      wBandwidth: 54,
+      minPresence: 0.70,
+      canopyHeight: 1.12,
+      footprintRadius: 0.38,
+      bladeCount: 18,
+      buoyancyBladders: false,
+      swayAmp: 0.16,
+      waveFreq: 1.88,
+      bioluminescence: 0.15,
+      baseColorHex: '#153a1d',
+      bladeColorHex: '#22c55e',
+      tipColorHex: '#bbf7d0',
+      seed: 2424,
+    },
+    {
+      id: 'SEAWEED_EELGRASS_NE_BASIN',
+      commonName: 'Cylindrical Manatee Sea-Grass',
+      scientificName: 'Syringodium filiforme',
+      growthForm: 'ribbon_eelgrass',
+      morphologyLabel: 'Slender Whip-Like Shoots / Teal-Jade Tips',
+      substrate: 'northeast_basin_sand',
+      anchorX: 11.4,
+      anchorZ: -3.5,
+      preferredW: 62,
+      wBandwidth: 48,
+      minPresence: 0.60,
+      canopyHeight: 2.05,
+      footprintRadius: 0.40,
+      bladeCount: 18,
+      buoyancyBladders: false,
+      swayAmp: 0.25,
+      waveFreq: 1.54,
+      bioluminescence: 0.32,
+      baseColorHex: '#0d3428',
+      bladeColorHex: '#0d9488',
+      tipColorHex: '#5eead4',
+      seed: 2525,
+    },
+    {
+      id: 'SEAWEED_EELGRASS_CENTRAL_NORTH',
+      commonName: 'Widgeon Basin Sea-Grass',
+      scientificName: 'Ruppia maritima',
+      growthForm: 'ribbon_eelgrass',
+      morphologyLabel: 'Fine Branching Meadow Ribbon Tuft',
+      substrate: 'northern_basin_sand',
+      anchorX: -5.6,
+      anchorZ: -4.4,
+      preferredW: 72,
+      wBandwidth: 46,
+      minPresence: 0.56,
+      canopyHeight: 1.92,
+      footprintRadius: 0.38,
+      bladeCount: 16,
+      buoyancyBladders: false,
+      swayAmp: 0.22,
+      waveFreq: 1.62,
+      bioluminescence: 0.38,
+      baseColorHex: '#0c302e',
+      bladeColorHex: '#14b8a6',
+      tipColorHex: '#99f6e4',
+      seed: 2626,
+    },
+    // --- Dedicated Velvet & Tufted Sea-Moss Guild (6 Sea-Moss Cushions) ---
+    {
+      id: 'SEAWEED_MOSS_FORE_EAST',
+      commonName: 'Velvet Marimo Sea-Moss',
+      scientificName: 'Aegagropila linnaei',
+      growthForm: 'sea_moss',
+      morphologyLabel: 'Spongy Emerald Velvet Cushion / Fine Filaments',
+      substrate: 'foreground_east_sand',
+      anchorX: 3.2,
+      anchorZ: 4.6,
+      preferredW: 16,
+      wBandwidth: 58,
+      minPresence: 0.74,
+      canopyHeight: 0.68,
+      footprintRadius: 0.36,
+      bladeCount: 28,
+      buoyancyBladders: false,
+      swayAmp: 0.09,
+      waveFreq: 2.15,
+      bioluminescence: 0.14,
+      baseColorHex: '#113018',
+      bladeColorHex: '#1f8a3e',
+      tipColorHex: '#84cc16',
+      seed: 2727,
+    },
+    {
+      id: 'SEAWEED_MOSS_MID_BASIN',
+      commonName: 'Velvet Finger Sea-Moss',
+      scientificName: 'Codium fragile',
+      growthForm: 'sea_moss',
+      morphologyLabel: 'Dichotomous Spongy Moss Cushion / Velvet Bristles',
+      substrate: 'central_basin_pocket',
+      anchorX: 2.6,
+      anchorZ: -1.2,
+      preferredW: 34,
+      wBandwidth: 56,
+      minPresence: 0.72,
+      canopyHeight: 0.84,
+      footprintRadius: 0.36,
+      bladeCount: 26,
+      buoyancyBladders: false,
+      swayAmp: 0.10,
+      waveFreq: 1.92,
+      bioluminescence: 0.18,
+      baseColorHex: '#0f2d19',
+      bladeColorHex: '#1e7844',
+      tipColorHex: '#65d675',
+      seed: 2828,
+    },
+    {
+      id: 'SEAWEED_MOSS_WEST_RIDGE',
+      commonName: 'Crimson Irish Sea-Moss',
+      scientificName: 'Chondrus crispus',
+      growthForm: 'sea_moss',
+      morphologyLabel: 'Dense Crisped Ruby-Plum Turf Cushion',
+      substrate: 'western_basalt_apron',
+      anchorX: -4.0,
+      anchorZ: -2.0,
+      preferredW: 48,
+      wBandwidth: 52,
+      minPresence: 0.68,
+      canopyHeight: 0.76,
+      footprintRadius: 0.36,
+      bladeCount: 28,
+      buoyancyBladders: false,
+      swayAmp: 0.11,
+      waveFreq: 2.02,
+      bioluminescence: 0.28,
+      baseColorHex: '#340d20',
+      bladeColorHex: '#9d174d',
+      tipColorHex: '#f472b6',
+      seed: 2929,
+    },
+    {
+      id: 'SEAWEED_MOSS_NW_CARPET',
+      commonName: 'Chartreuse Turf Sea-Moss',
+      scientificName: 'Cladophora prolifera',
+      growthForm: 'sea_moss',
+      morphologyLabel: 'Sunlit Lime-Emerald Tufted Filament Mat',
+      substrate: 'southwest_shelf_sand',
+      anchorX: -10.2,
+      anchorZ: 3.0,
+      preferredW: 20,
+      wBandwidth: 58,
+      minPresence: 0.72,
+      canopyHeight: 0.72,
+      footprintRadius: 0.36,
+      bladeCount: 30,
+      buoyancyBladders: false,
+      swayAmp: 0.10,
+      waveFreq: 2.25,
+      bioluminescence: 0.16,
+      baseColorHex: '#183611',
+      bladeColorHex: '#4d9e2a',
+      tipColorHex: '#bef264',
+      seed: 3030,
+    },
+    {
+      id: 'SEAWEED_MOSS_NORTH_TRENCH',
+      commonName: 'Abyssal Twilight Sea-Moss',
+      scientificName: 'Hypnea musciformis',
+      growthForm: 'sea_moss',
+      morphologyLabel: 'Bioluminescent Cushion Tufts / Cyan-Violet Tips',
+      substrate: 'deep_central_trench',
+      anchorX: 0.8,
+      anchorZ: -5.0,
+      preferredW: 80,
+      wBandwidth: 44,
+      minPresence: 0.48,
+      canopyHeight: 0.86,
+      footprintRadius: 0.36,
+      bladeCount: 28,
+      buoyancyBladders: false,
+      swayAmp: 0.12,
+      waveFreq: 1.88,
+      bioluminescence: 0.74,
+      baseColorHex: '#131d3a',
+      bladeColorHex: '#1d6f8a',
+      tipColorHex: '#67e8f9',
+      seed: 3131,
+    },
+    {
+      id: 'SEAWEED_MOSS_EAST_SHELF',
+      commonName: 'Golden Branching Sea-Moss',
+      scientificName: 'Eucheuma cottonii',
+      growthForm: 'sea_moss',
+      morphologyLabel: 'Crisp Amber-Olive Cartilaginous Moss Tuft',
+      substrate: 'eastern_shelf_pocket',
+      anchorX: 8.8,
+      anchorZ: -3.5,
+      preferredW: 58,
+      wBandwidth: 50,
+      minPresence: 0.62,
+      canopyHeight: 0.78,
+      footprintRadius: 0.36,
+      bladeCount: 26,
+      buoyancyBladders: false,
+      swayAmp: 0.10,
+      waveFreq: 1.96,
+      bioluminescence: 0.24,
+      baseColorHex: '#2e240e',
+      bladeColorHex: '#7d8a22',
+      tipColorHex: '#fde047',
+      seed: 3232,
+    },
   ];
 }
 
+interface MeadowTuftPlacement {
+  x: number;
+  z: number;
+  yaw: number;
+  scaleXZ: number;
+  scaleY: number;
+  preferredW: number;
+}
+
+const MEADOW_STATIC_EXCLUSIONS: ReadonlyArray<{ x: number; z: number; r: number }> = [
+  { x: -9.5, z: -2.0, r: 1.3 },
+  { x: -7.0, z: 1.5, r: 1.0 },
+  { x: 7.5, z: -1.5, r: 1.4 },
+  { x: 9.8, z: 1.2, r: 1.1 },
+  { x: -0.5, z: -2.8, r: 1.4 },
+  { x: -6.5, z: 0.5, r: 0.85 },
+  { x: 6.2, z: -1.0, r: 0.72 },
+  { x: 0.0, z: -1.0, r: 1.45 },
+  { x: -8.0, z: -2.5, r: 0.85 },
+  { x: 4.8, z: -2.6, r: 1.45 },
+  { x: -5.8, z: -4.0, r: 0.95 },
+  { x: 0.8, z: 3.4, r: 1.5 },
+  { x: -11.4, z: -4.1, r: 0.9 },
+  { x: 5.8, z: 3.2, r: 1.55 },
+  { x: -8.6, z: 4.2, r: 1.1 },
+];
+
 /**
- * Procedurally constructs and animates 20 grounded multi-part seaweed, kelp, and seagrass clumps
+ * Procedurally constructs and animates 32 grounded multi-part seaweed, kelp, sea-grass, and sea-moss
+ * clumps across 7 distinct growth forms plus a 270-tuft instanced sea-grass & sea-moss seabed carpet,
  * with GPU hydrodynamic wave motion, benthic caustics, 4D Tau presence & Chrono-Lens response,
  * and click-to-inspect biological dossiers.
  */
 export class SeaweedEcosystem {
   public readonly group: THREE.Group;
   public readonly clumps: SeaweedClumpState[] = [];
+  public meadowGrassMesh!: THREE.InstancedMesh;
+  public meadowMossMesh!: THREE.InstancedMesh;
 
   private readonly geometries: THREE.BufferGeometry[] = [];
   private readonly materials: THREE.Material[] = [];
   private readonly exclusionZones: SeaweedExclusionZone[] = [];
+  private readonly grassPlacements: MeadowTuftPlacement[] = [];
+  private readonly mossPlacements: MeadowTuftPlacement[] = [];
 
   private readonly sharedFlowUniform = { value: new THREE.Vector3(0.08, 0, 0) };
   private readonly sharedNightGlowUniform = { value: 0.2 };
@@ -743,6 +1077,10 @@ export class SeaweedEcosystem {
   private readonly tmpNormal = new THREE.Vector3(0, 1, 0);
   private readonly tmpUp = new THREE.Vector3(0, 1, 0);
   private readonly tmpQuat = new THREE.Quaternion();
+  private readonly tmpYawQuat = new THREE.Quaternion();
+  private readonly tmpPos = new THREE.Vector3();
+  private readonly tmpScale = new THREE.Vector3();
+  private readonly tmpMatrix = new THREE.Matrix4();
 
   constructor(
     parentGroup: THREE.Group,
@@ -817,6 +1155,8 @@ export class SeaweedEcosystem {
         radius: spec.footprintRadius + 0.15,
       });
     }
+
+    this.initMeadowCarpet(catalog);
 
     parentGroup.add(this.group);
   }
@@ -1053,6 +1393,9 @@ export class SeaweedEcosystem {
         break;
       case 'crimson_dulse':
         this.buildCrimsonDulse(tempGroup, spec, stipeMat, bladeMat);
+        break;
+      case 'sea_moss':
+        this.buildSeaMoss(tempGroup, spec, stipeMat, bladeMat);
         break;
     }
 
@@ -1382,6 +1725,347 @@ export class SeaweedEcosystem {
     }
   }
 
+  private buildSeaMoss(
+    group: THREE.Group,
+    spec: SeaweedClumpSpec,
+    stipeMat: THREE.MeshStandardMaterial,
+    bladeMat: THREE.MeshStandardMaterial
+  ): void {
+    this.addHoldfastClaw(group, spec, stipeMat, 0.25, 0.10);
+
+    // Low velvety cushion pillow hugging the substrate
+    const pillowGeo = this.trackGeo(new THREE.SphereGeometry(0.28, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.62));
+    pillowGeo.scale(1.15, 0.44, 1.15);
+    pillowGeo.translate(0, -0.02, 0);
+    this.applyGradientColors(pillowGeo, spec.baseColorHex, spec.baseColorHex, spec.bladeColorHex, -0.08, 0.14);
+    group.add(new THREE.Mesh(pillowGeo, stipeMat));
+
+    // Dense velvety radial moss tufts & forked filaments
+    const tuftCount = Math.max(18, spec.bladeCount);
+    for (let i = 0; i < tuftCount; i++) {
+      const ringFrac = (i % 3) / 2;
+      const radial = 0.04 + ringFrac * 0.22 + seededRand(spec.seed + i * 3) * 0.05;
+      const ang = (i / tuftCount) * Math.PI * 2.0 * 2.3 + seededRand(spec.seed + i * 5) * 0.45;
+      const ox = Math.cos(ang) * radial;
+      const oz = Math.sin(ang) * radial;
+
+      // Keep central filaments taller to form an organic mossy dome silhouette
+      const domeWeight = 1.0 - ringFrac * 0.34;
+      const len = spec.canopyHeight * domeWeight * (0.76 + seededRand(spec.seed + i * 7) * 0.28);
+      const width = 0.085 + seededRand(spec.seed + i * 11) * 0.05;
+
+      const geo = this.createSculptedBladeGeo(
+        spec,
+        len,
+        width,
+        ox,
+        0.02,
+        oz,
+        ang + (i % 2 === 0 ? 0.35 : -0.35),
+        0.10 + ringFrac * 0.18,
+        0.032,
+        7.5,
+        0.35,
+        (t) => {
+          const branchLobe = 0.72 + 0.28 * Math.abs(Math.sin(t * Math.PI * 5.0));
+          return Math.max(0.14, Math.sin(Math.pow(t, 0.55) * Math.PI * 0.9) * branchLobe);
+        },
+        8,
+        2
+      );
+      group.add(new THREE.Mesh(geo, bladeMat));
+    }
+  }
+
+  private buildMeadowTuftGeometry(isGrass: boolean): THREE.BufferGeometry {
+    const parts: THREE.BufferGeometry[] = [];
+    const cBase = new THREE.Color(0x6d9174);
+    const cMid = new THREE.Color(0xc2e6c8);
+    const cTip = new THREE.Color(0xffffff);
+    const cTmp = new THREE.Color();
+
+    if (isGrass) {
+      const bladeCount = 5;
+      for (let i = 0; i < bladeCount; i++) {
+        const ang = (i / bladeCount) * Math.PI * 2 + i * 0.42;
+        const len = 0.54 + (i % 3) * 0.14;
+        const width = 0.055;
+        const g = new THREE.PlaneGeometry(1.0, len, 2, 7);
+        const pos = g.attributes.position;
+        const colors = new Float32Array(pos.count * 3);
+        const cosY = Math.cos(ang);
+        const sinY = Math.sin(ang);
+        const ox = cosY * (i === 0 ? 0.01 : 0.06);
+        const oz = sinY * (i === 0 ? 0.01 : 0.06);
+        const lean = 0.12 + (i % 3) * 0.06;
+
+        for (let v = 0; v < pos.count; v++) {
+          const ux = pos.getX(v);
+          const uy = pos.getY(v) + len * 0.5 - 0.10; // rooted below sand
+          const t = Math.max(0, Math.min(1, (uy + 0.10) / len));
+          const wScale = Math.max(0.08, 1.0 - Math.pow(t, 1.7) * 0.9) * width;
+          const rx = ux * wScale;
+          const rz = Math.pow(t, 1.4) * lean;
+          const wx = ox + rx * cosY + rz * sinY;
+          const wz = oz - rx * sinY + rz * cosY;
+          pos.setXYZ(v, wx, uy, wz);
+
+          if (t < 0.45) {
+            cTmp.copy(cBase).lerp(cMid, t / 0.45);
+          } else {
+            cTmp.copy(cMid).lerp(cTip, (t - 0.45) / 0.55);
+          }
+          colors[v * 3 + 0] = cTmp.r;
+          colors[v * 3 + 1] = cTmp.g;
+          colors[v * 3 + 2] = cTmp.b;
+        }
+        g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+        g.computeVertexNormals();
+        parts.push(g);
+      }
+    } else {
+      // Plush sea-moss cushion base + radial velvet micro-tufts
+      const dome = new THREE.SphereGeometry(0.18, 9, 6, 0, Math.PI * 2, 0, Math.PI * 0.65);
+      dome.scale(1.2, 0.48, 1.2);
+      dome.translate(0, -0.02, 0);
+      const nonIdxDome = dome.toNonIndexed();
+      dome.dispose();
+      const dPos = nonIdxDome.attributes.position;
+      const dCol = new Float32Array(dPos.count * 3);
+      for (let v = 0; v < dPos.count; v++) {
+        const t = Math.max(0, Math.min(1, (dPos.getY(v) + 0.08) / 0.20));
+        cTmp.copy(cBase).lerp(cMid, t);
+        dCol[v * 3 + 0] = cTmp.r;
+        dCol[v * 3 + 1] = cTmp.g;
+        dCol[v * 3 + 2] = cTmp.b;
+      }
+      nonIdxDome.setAttribute('color', new THREE.BufferAttribute(dCol, 3));
+      parts.push(nonIdxDome);
+
+      const tuftCount = 9;
+      for (let i = 0; i < tuftCount; i++) {
+        const ang = (i / tuftCount) * Math.PI * 2 + 0.25;
+        const ring = i < 3 ? 0.03 : 0.11;
+        const len = i < 3 ? 0.30 : 0.22;
+        const g = new THREE.PlaneGeometry(1.0, len, 2, 4);
+        const pos = g.attributes.position;
+        const colors = new Float32Array(pos.count * 3);
+        const cosY = Math.cos(ang);
+        const sinY = Math.sin(ang);
+        const ox = cosY * ring;
+        const oz = sinY * ring;
+
+        for (let v = 0; v < pos.count; v++) {
+          const ux = pos.getX(v);
+          const uy = pos.getY(v) + len * 0.5 - 0.04;
+          const t = Math.max(0, Math.min(1, (uy + 0.04) / len));
+          const lobe = Math.max(0.18, Math.sin(Math.pow(t, 0.55) * Math.PI * 0.9) * 0.075);
+          const rx = ux * lobe;
+          const rz = Math.pow(t, 1.3) * (i < 3 ? 0.04 : 0.10);
+          pos.setXYZ(v, ox + rx * cosY + rz * sinY, uy, oz - rx * sinY + rz * cosY);
+          cTmp.copy(cMid).lerp(cTip, t);
+          colors[v * 3 + 0] = cTmp.r;
+          colors[v * 3 + 1] = cTmp.g;
+          colors[v * 3 + 2] = cTmp.b;
+        }
+        g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+        g.computeVertexNormals();
+        parts.push(g);
+      }
+    }
+
+    const baked = parts.map((p) => {
+      const g = p.index ? p.toNonIndexed() : p;
+      if (g !== p) p.dispose();
+      if (!g.attributes.uv) {
+        g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
+      }
+      return g;
+    });
+
+    const merged = mergeGeometries(baked, false)!;
+    for (let i = 0; i < baked.length; i++) baked[i].dispose();
+
+    const count = merged.attributes.position.count;
+    const paramsArr = new Float32Array(count * 4);
+    const bioArr = new Float32Array(count);
+    for (let i = 0; i < count; i++) {
+      paramsArr[i * 4 + 0] = isGrass ? 0.78 : 0.34;
+      paramsArr[i * 4 + 1] = isGrass ? 0.17 : 0.065;
+      paramsArr[i * 4 + 2] = isGrass ? 1.72 : 2.15;
+      paramsArr[i * 4 + 3] = isGrass ? 0.4 : 1.1;
+      bioArr[i] = isGrass ? 0.14 : 0.18;
+    }
+    merged.setAttribute('aSeaweedParams', new THREE.BufferAttribute(paramsArr, 4));
+    merged.setAttribute('aSeaweedBio', new THREE.BufferAttribute(bioArr, 1));
+    return this.trackGeo(merged);
+  }
+
+  private isMeadowSpotClear(x: number, z: number, pad: number): boolean {
+    if (x < -13.4 || x > 13.4 || z < -5.3 || z > 5.2) return false;
+    for (let i = 0; i < MEADOW_STATIC_EXCLUSIONS.length; i++) {
+      const o = MEADOW_STATIC_EXCLUSIONS[i];
+      if (Math.hypot(x - o.x, z - o.z) < o.r + pad) return false;
+    }
+    return true;
+  }
+
+  private initMeadowCarpet(catalog: SeaweedClumpSpec[]): void {
+    // 1. Sea-grass shoot carpet clustered around seagrass clumps + open sandy pockets (160 tufts)
+    const grassHubs = catalog.filter((c) => c.growthForm === 'ribbon_eelgrass');
+    const grassTarget = 160;
+    let seedIdx = 1;
+    while (this.grassPlacements.length < grassTarget && seedIdx < 1600) {
+      seedIdx++;
+      const useHub = seedIdx % 4 !== 0 && grassHubs.length > 0;
+      let gx = 0;
+      let gz = 0;
+      let prefW = 28;
+      if (useHub) {
+        const hub = grassHubs[seedIdx % grassHubs.length];
+        const ang = seededRand(seedIdx * 17.3) * Math.PI * 2;
+        const rad = 0.52 + seededRand(seedIdx * 31.7) * 1.45;
+        gx = hub.anchorX + Math.cos(ang) * rad;
+        gz = hub.anchorZ + Math.sin(ang) * rad;
+        prefW = hub.preferredW;
+      } else {
+        gx = (seededRand(seedIdx * 13.7) - 0.5) * 26.2;
+        gz = (seededRand(seedIdx * 29.1) - 0.5) * 10.2;
+        prefW = seededRand(seedIdx * 41.3) * 85;
+      }
+      if (!this.isMeadowSpotClear(gx, gz, 0.30)) continue;
+      // Avoid sitting directly on top of hero clump center
+      let clearOfClumps = true;
+      for (let c = 0; c < catalog.length; c++) {
+        if (Math.hypot(gx - catalog[c].anchorX, gz - catalog[c].anchorZ) < catalog[c].footprintRadius + 0.14) {
+          clearOfClumps = false;
+          break;
+        }
+      }
+      if (!clearOfClumps) continue;
+
+      this.grassPlacements.push({
+        x: gx,
+        z: gz,
+        yaw: seededRand(seedIdx * 7.1) * Math.PI * 2,
+        scaleXZ: 0.78 + seededRand(seedIdx * 11.3) * 0.58,
+        scaleY: 0.68 + seededRand(seedIdx * 19.7) * 0.76,
+        preferredW: prefW,
+      });
+    }
+
+    // 2. Velvety sea-moss cushions hugging rock/reef skirts & mossy floor pockets (110 cushions)
+    const mossHubs = catalog.filter((c) => c.growthForm === 'sea_moss');
+    const mossTarget = 110;
+    let mossSeed = 5000;
+    while (this.mossPlacements.length < mossTarget && mossSeed < 7200) {
+      mossSeed++;
+      let mx = 0;
+      let mz = 0;
+      let prefW = 36;
+      const mode = mossSeed % 5;
+      if (mode < 2 && mossHubs.length > 0) {
+        // Cluster around sea-moss hero cushions
+        const hub = mossHubs[mossSeed % mossHubs.length];
+        const ang = seededRand(mossSeed * 19.1) * Math.PI * 2;
+        const rad = 0.45 + seededRand(mossSeed * 23.9) * 1.15;
+        mx = hub.anchorX + Math.cos(ang) * rad;
+        mz = hub.anchorZ + Math.sin(ang) * rad;
+        prefW = hub.preferredW;
+      } else if (mode === 2) {
+        // Snuggle tightly along rock aprons (first 5 static obstacles are boulders)
+        const rock = MEADOW_STATIC_EXCLUSIONS[mossSeed % 5];
+        const ang = seededRand(mossSeed * 37.3) * Math.PI * 2;
+        const rad = rock.r + 0.20 + seededRand(mossSeed * 43.1) * 0.45;
+        mx = rock.x + Math.cos(ang) * rad;
+        mz = rock.z + Math.sin(ang) * rad;
+      } else {
+        mx = (seededRand(mossSeed * 11.9) - 0.5) * 26.2;
+        mz = (seededRand(mossSeed * 31.3) - 0.5) * 10.2;
+        prefW = seededRand(mossSeed * 53.7) * 90;
+      }
+      if (!this.isMeadowSpotClear(mx, mz, 0.14)) continue;
+      let clearOfClumps = true;
+      for (let c = 0; c < catalog.length; c++) {
+        if (Math.hypot(mx - catalog[c].anchorX, mz - catalog[c].anchorZ) < catalog[c].footprintRadius + 0.10) {
+          clearOfClumps = false;
+          break;
+        }
+      }
+      if (!clearOfClumps) continue;
+
+      this.mossPlacements.push({
+        x: mx,
+        z: mz,
+        yaw: seededRand(mossSeed * 13.1) * Math.PI * 2,
+        scaleXZ: 0.78 + seededRand(mossSeed * 29.3) * 0.62,
+        scaleY: 0.70 + seededRand(mossSeed * 37.9) * 0.60,
+        preferredW: prefW,
+      });
+    }
+
+    const grassGeo = this.buildMeadowTuftGeometry(true);
+    this.meadowGrassMesh = new THREE.InstancedMesh(
+      grassGeo,
+      this.sharedBladeMat,
+      Math.max(1, this.grassPlacements.length)
+    );
+    this.meadowGrassMesh.name = 'seabed_seagrass_carpet';
+    this.meadowGrassMesh.count = this.grassPlacements.length;
+    this.meadowGrassMesh.frustumCulled = false;
+
+    const grassPalette = [
+      new THREE.Color('#22c55e'),
+      new THREE.Color('#16a34a'),
+      new THREE.Color('#4ade80'),
+      new THREE.Color('#14b8a6'),
+      new THREE.Color('#84cc16'),
+    ];
+    for (let i = 0; i < this.grassPlacements.length; i++) {
+      const p = this.grassPlacements[i];
+      this.tmpYawQuat.setFromAxisAngle(this.tmpUp, p.yaw);
+      this.tmpPos.set(p.x, -6.65, p.z);
+      this.tmpScale.set(p.scaleXZ, p.scaleY, p.scaleXZ);
+      this.tmpMatrix.compose(this.tmpPos, this.tmpYawQuat, this.tmpScale);
+      this.meadowGrassMesh.setMatrixAt(i, this.tmpMatrix);
+      this.meadowGrassMesh.setColorAt(i, grassPalette[i % grassPalette.length]);
+    }
+    this.meadowGrassMesh.instanceMatrix.needsUpdate = true;
+    if (this.meadowGrassMesh.instanceColor) this.meadowGrassMesh.instanceColor.needsUpdate = true;
+    this.group.add(this.meadowGrassMesh);
+
+    const mossGeo = this.buildMeadowTuftGeometry(false);
+    this.meadowMossMesh = new THREE.InstancedMesh(
+      mossGeo,
+      this.sharedBladeMat,
+      Math.max(1, this.mossPlacements.length)
+    );
+    this.meadowMossMesh.name = 'seabed_seamoss_carpet';
+    this.meadowMossMesh.count = this.mossPlacements.length;
+    this.meadowMossMesh.frustumCulled = false;
+
+    const mossPalette = [
+      new THREE.Color('#1f8a3e'),
+      new THREE.Color('#4d9e2a'),
+      new THREE.Color('#166534'),
+      new THREE.Color('#65a30d'),
+      new THREE.Color('#9d174d'),
+      new THREE.Color('#0f766e'),
+    ];
+    for (let i = 0; i < this.mossPlacements.length; i++) {
+      const p = this.mossPlacements[i];
+      this.tmpYawQuat.setFromAxisAngle(this.tmpUp, p.yaw);
+      this.tmpPos.set(p.x, -6.65, p.z);
+      this.tmpScale.set(p.scaleXZ, p.scaleY, p.scaleXZ);
+      this.tmpMatrix.compose(this.tmpPos, this.tmpYawQuat, this.tmpScale);
+      this.meadowMossMesh.setMatrixAt(i, this.tmpMatrix);
+      this.meadowMossMesh.setColorAt(i, mossPalette[i % mossPalette.length]);
+    }
+    this.meadowMossMesh.instanceMatrix.needsUpdate = true;
+    if (this.meadowMossMesh.instanceColor) this.meadowMossMesh.instanceColor.needsUpdate = true;
+    this.group.add(this.meadowMossMesh);
+  }
+
   /**
    * Anchors every seaweed clump onto live 4D terrain, applies current vector lean,
    * updates cyclical 4D Tau presence (including Chrono-Lens), and adjusts bioluminescence.
@@ -1480,10 +2164,41 @@ export class SeaweedEcosystem {
         spec.bioluminescence * (0.16 + 0.84 * nightGlow) * (0.45 + 0.55 * c.presence) * pulse;
     }
 
+    if (refreshAnchors && landscapeProjection) {
+      this.syncMeadowCarpetInstances(this.meadowGrassMesh, this.grassPlacements, landscapeProjection, currentW);
+      this.syncMeadowCarpetInstances(this.meadowMossMesh, this.mossPlacements, landscapeProjection, currentW);
+    }
+
     if (refreshAnchors) {
       this.lastAnchorW = currentW;
       this.anchorsInitialized = true;
     }
+  }
+
+  private syncMeadowCarpetInstances(
+    mesh: THREE.InstancedMesh,
+    placements: MeadowTuftPlacement[],
+    landscapeProjection: LandscapeProjection,
+    currentW: number
+  ): void {
+    if (!mesh || placements.length === 0) return;
+    for (let i = 0; i < placements.length; i++) {
+      const p = placements[i];
+      landscapeProjection.resolveBenthicAnchorPoint(p.x, p.z, undefined, this.tmpAnchor);
+      landscapeProjection.estimateBenthicNormal(p.x, p.z, undefined, this.tmpNormal);
+      this.tmpNormal.lerp(this.tmpUp, 0.88).normalize();
+      this.tmpQuat.setFromUnitVectors(this.tmpUp, this.tmpNormal);
+      this.tmpYawQuat.setFromAxisAngle(this.tmpUp, p.yaw);
+      this.tmpQuat.multiply(this.tmpYawQuat);
+
+      const presence = computeWPresence(currentW, p.preferredW, 56, 0.68);
+      const scaleMod = 0.72 + 0.28 * presence;
+      this.tmpPos.set(this.tmpAnchor.x, this.tmpAnchor.y - 0.03, this.tmpAnchor.z);
+      this.tmpScale.set(p.scaleXZ * scaleMod, p.scaleY * scaleMod, p.scaleXZ * scaleMod);
+      this.tmpMatrix.compose(this.tmpPos, this.tmpQuat, this.tmpScale);
+      mesh.setMatrixAt(i, this.tmpMatrix);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
   }
 
   public getExclusionZones(): readonly SeaweedExclusionZone[] {
@@ -1527,12 +2242,19 @@ export class SeaweedEcosystem {
     const substrateLabel = spec.substrate.replace(/_/g, ' ');
     const effHeight = parseFloat((spec.canopyHeight * clump.scaleY).toFixed(2));
 
+    const category =
+      spec.growthForm === 'ribbon_eelgrass'
+        ? 'Marine Angiosperm · Sea-Grass Meadow'
+        : spec.growthForm === 'sea_moss'
+        ? 'Velvet Turf · Benthic Sea-Moss'
+        : 'Macroalgae · Benthic Flora';
+
     return {
       id: spec.id,
       type: 'seaweed',
       name: spec.commonName,
       scientificName: spec.scientificName,
-      category: 'Macroalgae · Benthic Flora',
+      category,
       description: `${spec.morphologyLabel} (${formLabel}) rooted in ${substrateLabel}, flourishing near τ = ${spec.preferredW}.`,
       x: clump.worldX,
       y: clump.worldY + effHeight * 0.45,

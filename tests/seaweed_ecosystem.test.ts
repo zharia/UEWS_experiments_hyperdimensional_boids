@@ -34,8 +34,8 @@ function makeTestUniforms(tex: THREE.DataTexture): BenthicCausticUniforms {
   };
 }
 
-describe('Multi-Species Seaweed, Kelp & Seagrass Ecosystem', () => {
-  it('constructs 20 seaweed clumps spanning all 6 growth forms with grounded holdfasts, finite geometry, zero overlaps, and clean disposal', () => {
+describe('Multi-Species Seaweed, Kelp, Sea-Grass & Sea-Moss Ecosystem', () => {
+  it('constructs 32 seaweed clumps spanning all 7 growth forms plus instanced sea-grass & sea-moss carpets with grounded holdfasts, finite geometry, zero overlaps, and clean disposal', () => {
     const parentGroup = new THREE.Group();
     const dummyTex = new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1);
     dummyTex.needsUpdate = true;
@@ -43,10 +43,18 @@ describe('Multi-Species Seaweed, Kelp & Seagrass Ecosystem', () => {
 
     const ecosystem = new SeaweedEcosystem(parentGroup, uniforms);
 
-    expect(ecosystem.clumps.length).toBe(20);
-    expect(ecosystem.getExclusionZones().length).toBe(20);
+    expect(ecosystem.clumps.length).toBe(32);
+    expect(ecosystem.getExclusionZones().length).toBe(32);
 
-    // Verify all 6 distinct growth forms are represented
+    // Verify expanded sea-grass and sea-moss guild counts + instanced seabed carpets
+    const grassCount = ecosystem.clumps.filter((c) => c.spec.growthForm === 'ribbon_eelgrass').length;
+    const mossCount = ecosystem.clumps.filter((c) => c.spec.growthForm === 'sea_moss').length;
+    expect(grassCount).toBe(10);
+    expect(mossCount).toBe(6);
+    expect(ecosystem.meadowGrassMesh.count).toBeGreaterThanOrEqual(120);
+    expect(ecosystem.meadowMossMesh.count).toBeGreaterThanOrEqual(80);
+
+    // Verify all 7 distinct growth forms are represented
     const expectedForms: SeaweedGrowthForm[] = [
       'bull_kelp',
       'sea_lettuce',
@@ -54,6 +62,7 @@ describe('Multi-Species Seaweed, Kelp & Seagrass Ecosystem', () => {
       'feather_caulerpa',
       'ribbon_eelgrass',
       'crimson_dulse',
+      'sea_moss',
     ];
     const presentForms = new Set(ecosystem.clumps.map((c) => c.spec.growthForm));
     for (const form of expectedForms) {
@@ -234,6 +243,26 @@ describe('Multi-Species Seaweed, Kelp & Seagrass Ecosystem', () => {
     expect(inspected.seaweedBiology!.baseColorHex).toMatch(/^#[0-9a-f]{6}$/i);
     expect(inspected.seaweedBiology!.bladeColorHex).toMatch(/^#[0-9a-f]{6}$/i);
     expect(inspected.seaweedBiology!.tipColorHex).toMatch(/^#[0-9a-f]{6}$/i);
+
+    // Verify sea-moss clump dossier and instanced seabed carpets stay grounded on terrain
+    const mossClump = ecosystem.clumps.find((c) => c.spec.id === 'SEAWEED_MOSS_MID_BASIN')!;
+    const mossInspected = ecosystem.toInspectedOrganism(mossClump);
+    expect(mossInspected.category).toContain('Sea-Moss');
+    expect(mossInspected.seaweedBiology!.growthForm).toBe('sea_moss');
+
+    const tmpMat = new THREE.Matrix4();
+    const tmpPos = new THREE.Vector3();
+    for (let i = 0; i < 10; i++) {
+      ecosystem.meadowGrassMesh.getMatrixAt(i, tmpMat);
+      tmpPos.setFromMatrixPosition(tmpMat);
+      expect(Number.isFinite(tmpPos.x) && Number.isFinite(tmpPos.y) && Number.isFinite(tmpPos.z)).toBe(true);
+      expect(tmpPos.y).toBeLessThan(-4.5);
+
+      ecosystem.meadowMossMesh.getMatrixAt(i, tmpMat);
+      tmpPos.setFromMatrixPosition(tmpMat);
+      expect(Number.isFinite(tmpPos.x) && Number.isFinite(tmpPos.y) && Number.isFinite(tmpPos.z)).toBe(true);
+      expect(tmpPos.y).toBeLessThan(-4.5);
+    }
 
     ecosystem.dispose();
     dummyTex.dispose();

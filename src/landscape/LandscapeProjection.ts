@@ -101,20 +101,33 @@ export class LandscapeProjection {
       outHeights
     );
 
-    // Clamp tank bed mesh edges cleanly inside glass interior before computing normals
-    // so edges never pop outside the walls and shading normals match the clamped rim.
-    if (this.meshWidth > 20.0 && this.meshWidth < 29.0) {
+    // Clamp interior vertices and pin outer perimeter rim flush to tank glass interior
+    // so horizontal flow never pulls edges inward away from the glass walls.
+    if (
+      this.meshWidth > 20.0 &&
+      this.meshWidth < 29.0 &&
+      vertexCount === (this.meshGridCols + 1) * (this.meshGridRows + 1)
+    ) {
       const maxHalfX = 14.18;
       const maxHalfZ = 6.18;
+      const cols = this.meshGridCols;
+      const rows = this.meshGridRows;
+      const stride = cols + 1;
       const arr = posAttr.array as Float32Array;
       for (let i = 0; i < vertexCount; i++) {
         const i3 = i * 3;
-        const lx = arr[i3];
-        const ly = arr[i3 + 1];
-        if (lx < -maxHalfX) arr[i3] = -maxHalfX;
-        else if (lx > maxHalfX) arr[i3] = maxHalfX;
-        if (ly < -maxHalfZ) arr[i3 + 1] = -maxHalfZ;
-        else if (ly > maxHalfZ) arr[i3 + 1] = maxHalfZ;
+        const ix = i % stride;
+        const iy = Math.floor(i / stride);
+
+        if (ix === 0) arr[i3] = -maxHalfX;
+        else if (ix === cols) arr[i3] = maxHalfX;
+        else if (arr[i3] < -maxHalfX) arr[i3] = -maxHalfX;
+        else if (arr[i3] > maxHalfX) arr[i3] = maxHalfX;
+
+        if (iy === 0) arr[i3 + 1] = maxHalfZ;
+        else if (iy === rows) arr[i3 + 1] = -maxHalfZ;
+        else if (arr[i3 + 1] < -maxHalfZ) arr[i3 + 1] = -maxHalfZ;
+        else if (arr[i3 + 1] > maxHalfZ) arr[i3 + 1] = maxHalfZ;
       }
     }
 
@@ -389,6 +402,10 @@ export class LandscapeProjection {
     this.lastProjectedW = currentW;
     posAttr.needsUpdate = true;
     normalAttr.needsUpdate = true;
+
+    if (typeof mesh.userData?.syncSkirt === 'function') {
+      mesh.userData.syncSkirt();
+    }
 
     // Record displacement metrics for diagnostics
     this.evolutionSystem.recordDisplacement(this.cachedHeightGrid);

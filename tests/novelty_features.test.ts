@@ -9,8 +9,36 @@ import { BoidSimulation4D } from '../src/simulation/boids4D';
 import { VolumetricEcologyField } from '../src/space/fields/VolumetricEcologyField';
 import { BenthicAndPelagicNoveltiesManager } from '../src/rendering/benthicNovelties';
 import { LandscapeEvolutionSystem, LandscapeProjection } from '../src/landscape';
+import { DEFAULT_SSD_CONFIG } from '../src/rendering/screenSpaceDisplacement';
 
 describe('Low-Cost High-Reward Biodiversity & 4D Interaction Features', () => {
+  it('Defaults 4D temporal echoes to off and sets SSD displacement to 0.2 and spectral dispersion to 0', () => {
+    const sim = new BoidSimulation4D(1, 20, 24, 303);
+    expect(sim.showTemporalEchoes).toBe(false);
+
+    sim.currentTimeW = 20;
+    sim.timeFlowDirection = 0;
+    const farBoid = sim.boids[0];
+    farBoid.w = 60;
+    const farFirefly = sim.fireflies[0];
+    farFirefly.w = 60;
+
+    sim.update(0.016);
+    expect(farBoid.temporalAlpha).toBe(0);
+    expect(farFirefly.temporalAlpha).toBe(0);
+
+    // Switching 4D echoes on reveals faint ghost silhouettes
+    sim.showTemporalEchoes = true;
+    farBoid.w = 60;
+    farFirefly.w = 60;
+    sim.update(0.016);
+    expect(farBoid.temporalAlpha).toBeGreaterThan(0);
+    expect(farFirefly.temporalAlpha).toBeGreaterThan(0);
+
+    expect(DEFAULT_SSD_CONFIG.displacementStrength).toBe(0.2);
+    expect(DEFAULT_SSD_CONFIG.chromaticAberration).toBe(0);
+  });
+
   it('Chrono-Lens warps local w coordinate to solidify future/past organisms inside radius only', () => {
     const sim = new BoidSimulation4D(1, 20, 24, 909);
     sim.currentTimeW = 20;

@@ -19,8 +19,8 @@ export interface ScreenSpaceDisplacementConfig {
 
 export const DEFAULT_SSD_CONFIG: ScreenSpaceDisplacementConfig = {
   enabled: true,
-  displacementStrength: 0.85,
-  chromaticAberration: 0.65,
+  displacementStrength: 0.2,
+  chromaticAberration: 0.0,
   waveFrequency: 1.0,
   waveSpeed: 1.0,
   wakeInfluence: true,
