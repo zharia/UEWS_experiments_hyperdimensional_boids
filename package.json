@@ -1,14 +1,16 @@
 {
-  "name": "react-example",
+  "name": "chronos-aquarium",
   "private": true,
   "version": "0.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite --port=3000 --host=0.0.0.0",
-    "build": "vite build",
+    "build": "node scripts/build-site.mjs",
+    "build:simulation": "vite build --outDir dist/simulation",
+    "build:site": "astro build",
     "preview": "vite preview",
     "test": "vitest run",
-    "clean": "rm -rf dist server.js",
+    "clean": "rm -rf dist site-dist server.js",
     "lint": "tsc --noEmit"
   },
   "dependencies": {
@@ -33,7 +35,7 @@
     "tailwindcss": "^4.1.14",
     "tsx": "^4.21.0",
     "typescript": "~5.8.2",
-    "vite": "^6.2.3",
-    "vitest": "^5.0.1"
+    "vitest": "^5.0.1",
+    "astro": "^5.13.5"
   }
 }

@@ -1,72 +1,50 @@
 name: Build and Deploy to GitHub Pages
-
 on:
   push:
-    branches:
-      - main
-      - master
+    branches: [main, master]
   workflow_dispatch:
-
 permissions:
   contents: read
   pages: write
   id-token: write
-
 concurrency:
   group: pages
   cancel-in-progress: false
-
 jobs:
   build:
-    name: Build & Verify
+    name: Build, Test & Generate Site
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
+      - uses: actions/checkout@v4
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: '22'
-
-      - name: Set up Bun
-        uses: oven-sh/setup-bun@v2
-
       - name: Install dependencies
-        run: |
-          if [ -f package-lock.json ]; then
-            npm ci
-          elif [ -f bun.lock ] || [ -f bun.lockb ]; then
-            bun install --frozen-lockfile
-          else
-            npm install
-          fi
-
-      - name: Typecheck
+        run: npm install --no-package-lock
+      - name: Typecheck simulation
         run: npm run lint
-
-      - name: Run unit tests
+      - name: Run simulation tests
         run: npm test
-
       - name: Configure GitHub Pages
         id: pages
         uses: actions/configure-pages@v5
-
-      - name: Build production bundle
+      - name: Build simulation and Astro site
         run: npm run build
         env:
-          VITE_BASE_PATH: ${{ steps.pages.outputs.base_path || '/' }}
-
-      - name: Ensure SPA fallback & disable Jekyll
+          VITE_BASE_PATH: ${{ steps.pages.outputs.base_path }}simulation/
+          ASTRO_BASE_PATH: ${{ steps.pages.outputs.base_path }}
+      - name: Verify generated site and simulation
         run: |
-          cp dist/index.html dist/404.html
+          test -s dist/index.html
+          test -s dist/simulation/index.html
+          test -s dist/research/index.html
+          test -s dist/architecture/index.html
           touch dist/.nojekyll
-
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
           path: ./dist
-
   deploy:
     name: Deploy to GitHub Pages
     needs: build

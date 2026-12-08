@@ -1,0 +1,7 @@
+---
+import {getCollection,render} from 'astro:content';
+import SiteLayout from '../../layouts/SiteLayout.astro';
+export async function getStaticPaths(){const entries=await getCollection('research');return entries.filter(e=>e.id!=='README').map(entry=>({params:{slug:entry.id},props:{entry}}));}
+const {entry}=Astro.props;const {Content}=await render(entry);const title=entry.id.replace(/^\d+-/,'').replace(/-/g,' ').replace(/\b\w/g,c=>c.toUpperCase());
+---
+<SiteLayout title={title}><article class="page-wrap"><div class="breadcrumb"><a href={import.meta.env.BASE_URL}>SIMULATION</a> / <a href={import.meta.env.BASE_URL+'research/'}>RESEARCH</a> / {entry.id.toUpperCase()}</div><h1 class="article-title">{title}</h1><div class="prose"><Content/></div><p style="margin-top:48px"><a class="button secondary" href={import.meta.env.BASE_URL+'research/'}>← All monographs</a></p></article></SiteLayout>

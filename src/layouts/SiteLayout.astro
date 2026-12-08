@@ -1,0 +1,21 @@
+---
+import '../styles/site.css';
+const { title, description = 'Chronos Aquarium — a living 4D artificial aquatic ecology.' } = Astro.props;
+const base = import.meta.env.BASE_URL;
+const current = Astro.url.pathname;
+---
+<!doctype html><html lang="en"><head>
+<meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><meta name="theme-color" content="#06131f"/><meta name="description" content={description}/>
+<title>{title} · Chronos Aquarium</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"/><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/><link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet"/>
+</head><body><header class="site-header">
+<a class="brand" href={base}><span class="brand-mark">◉</span><span>CHRONOS<span class="brand-muted"> / AQUARIUM</span></span></a>
+<nav class="primary-nav" aria-label="Main navigation">
+<a class:list={[{active:current===base},'nav-link']} href={base}>Simulation</a>
+<a class:list={[{active:current.startsWith(base+'research')},'nav-link']} href={base+'research/'}>Research</a>
+<a class:list={[{active:current===base+'architecture/'},'nav-link']} href={base+'architecture/'}>Architecture</a>
+<a class:list={[{active:current===base+'about/'},'nav-link']} href={base+'about/'}>About</a>
+<a class="nav-github" href="https://github.com/zharia/UEWS_experiments_hyperdimensional_boids" target="_blank" rel="noreferrer">GitHub ↗</a>
+</nav></header><main><slot/></main>
+<footer class="site-footer"><span>CHRONOS AQUARIUM</span><span>4D spacetime · artificial ecology · procedural worlds</span><a href="https://github.com/zharia/UEWS_experiments_hyperdimensional_boids">Source repository ↗</a></footer>
+</body></html>

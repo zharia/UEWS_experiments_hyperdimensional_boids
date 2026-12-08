@@ -1,0 +1,8 @@
+---
+import SiteLayout from '../layouts/SiteLayout.astro';
+const base=import.meta.env.BASE_URL;
+---
+<SiteLayout title="Live 4D Aquarium" description="Explore Chronos Aquarium: a real-time artificial ecology where 4D time, autonomous organisms and procedural underwater worlds converge.">
+<section class="sim-page"><div class="sim-topline"><div><div class="eyebrow">Interactive environment / running in real time</div><h1 class="sim-title">A living window into 4D aquatic ecology</h1></div><div class="sim-actions"><a class="button" href={base+'simulation/'} target="_blank" rel="noreferrer">Open simulation ↗</a><a class="button secondary" href={base+'research/'}>Explore research</a></div></div>
+<div class="sim-frame-wrap"><iframe class="sim-frame" src={base+'simulation/'} title="Chronos Aquarium live simulation" allow="fullscreen; autoplay" loading="eager"></iframe><div class="sim-caption">LIVE SIMULATION · WEBGL · PROCEDURAL ECOSYSTEM</div></div></section>
+</SiteLayout>
