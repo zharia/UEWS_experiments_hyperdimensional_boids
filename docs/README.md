@@ -1,0 +1,19 @@
+# Chronos Aquarium — Technical & Research Documentation
+
+This directory provides deep technical documentation of the mathematical models, physical solvers, biological grammars, and rendering architecture powering **Chronos Aquarium**, written for simulation researchers, artificial-life engineers, and WebGL graphics developers.
+
+## Monograph Index
+
+| Document | Scope | Primary Source Modules |
+| :--- | :--- | :--- |
+| **[01. 4D Spacetime Continuum, Biomes & Differential Terrain](01-4d-spacetime-and-terrain.md)** | Toroidal $w \in [0, 100)$ metric, Hermite biome blending, $C^\infty$ analytical 4D harmonics, Hessian curvature classification, zero-GC keyframe projection, and 16 evolving landmarks | `BiomeField4D.ts`, `Landscape4DField.ts`, `LandscapeGeometry.ts`, `LandscapeProjection.ts`, `geologicalFormations.ts` |
+| **[02. Mode-1 Internal Waves, Volumetric Biogeochemistry & Weather](02-hydrodynamics-and-internal-waves.md)** | Garwood et al. (2020) divergence-free Mode-1 linear/WNL/soliton internal waves, Ewing surface slicks, passive vs. depth-keeping plankton guilds, 3D advection–reaction–erosion grid, and 6 weather regimes | `InternalWaveField.ts`, `VolumetricEcologyField.ts`, `UnderwaterWeatherSystem.ts`, `waterSurfaceShader.ts` |
+| **[03. Single-Manifold Evo-Devo Morphology & Fish Locomotion](03-evo-devo-morphology-and-locomotion.md)** | 1:1 CPU/GPU Gielis superformula & D'Arcy Thompson deformation on one closed fusiform manifold, Bergmann-Iollo Eq. 24 turning curvature, burst-and-coast pacing, wake-vortex drafting, Lighthill/Strouhal gaits, Kuramoto fireflies, and Verlet jellyfish | `MorphologicalGrammar.ts`, `PostureState.ts`, `fishShaders.ts`, `boids4D.ts`, `microFauna.ts` |
+| **[04. GPU Bingham Lava Solver, HDR Post-Processing & Rendering](04-gpu-lava-and-rendering-pipeline.md)** | 4-pass `GPUComputationRenderer` shallow-water Bingham plastic lava & crust solidification, FP16-safe Kelvin encoding, dual-phase bounded flowmaps, tank-bounded Beer-Lambert raymarching, NaN-safe HDR bloom, and away-mode auto zoom-focus vignette | `gpuLavaSimulation.ts`, `screenSpaceDisplacement.ts`, `tankTourDirector.ts`, `surfaceMaps.ts`, `aquariumScene.ts` |
+| **[05. Domain Ontology, Cognitive Ecology, Phases & Web Audio](05-cognitive-ecology-ontology-and-audio.md)** | Acyclic taxonomic/trophic knowledge graph, bounded-perception cognitive agents, strict 1:1 identity bridge, emergent antic detection, succession epochs, observer presence model, and 6-layer procedural Web Audio synthesis | `AquariumOntology.ts`, `src/agents/`, `src/antics/`, `src/phases/`, `ObserverModel.ts`, `AcousticSoundscapeEngine.ts` |
+
+## Scientific & Literature References
+
+- **Garwood, J. C., Musgrave, R. C., & Lucas, A. J. (2020)** — *Life in Internal Waves*, Oceanography 33(3):38–49 ([`reference/33-3_garwood-Life in Internal Waves.pdf`](../reference/33-3_garwood-Life%20in%20Internal%20Waves.pdf))
+- **Bergmann, M., & Iollo, A. (2010)** — *Modeling and Numerical Simulations of Fish-Like Swimming* ([`reference/Bergmann-Modeling and numerical simulations of fish likeswimming.pdf`](../reference/Bergmann-Modeling%20and%20numerical%20simulations%20of%20fish%20likeswimming.pdf))
+- **Submarine Basaltic Lava & Bingham Levee Model** — [`reference/lava_model.md`](../reference/lava_model.md)

@@ -65,6 +65,8 @@ describe('Immersive Startup & Passive Close-Up Tank Tour', () => {
     );
     expect(headerHtml).toContain('Chronos Aquarium');
     expect(headerHtml).toContain('btn-toggle-header-hud');
+    expect(headerHtml).toContain('https://github.com/zharia/UEWS_experiments_hyperdimensional_boids');
+    expect(headerHtml).toContain('rel="noopener noreferrer"');
     // Expanded telemetry badges stay tucked away until expanded
     expect(headerHtml).not.toContain('SSD Refraction');
     expect(headerHtml).not.toContain('btn-header-ecology');

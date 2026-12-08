@@ -1,11 +1,87 @@
 # Chronos Aquarium
 
-**A living, breathing 4D aquatic ecosystem on your desk—where time is a spatial dimension you can swim through, organisms sculpt themselves from pure math, weather sweeps beneath the surface, and every creature thinks and moves in real time.**
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![React](https://img.shields.io/badge/React-19-149ECA?style=for-the-badge&logo=react&logoColor=white)](https://react.dev/)
+[![Three.js](https://img.shields.io/badge/Three.js-WebGL2%20%2F%20GLSL3-000000?style=for-the-badge&logo=threedotjs&logoColor=white)](https://threejs.org/)
+[![Vitest](https://img.shields.io/badge/Vitest-40%20Test%20Suites-6E9F18?style=for-the-badge&logo=vitest&logoColor=white)](https://vitest.dev/)
+[![Zero Assets](https://img.shields.io/badge/Procedural-100%25%20Zero%20External%20Assets-0891B2?style=for-the-badge)](#what-makes-this-simulation-novel--innovative)
+[![License](https://img.shields.io/badge/License-Apache_2.0-475569?style=for-the-badge)](package.json)
 
-Chronos Aquarium is not a static 3D fishbowl or a scripted screensaver. It is a **multi-scalar, real-time artificial ecology** built with TypeScript, React, Three.js, and custom GLSL shaders—engineered to run smoothly at **60 FPS** while simulating autonomous cognitive fish, soft-body hydrozoans, reef corals, swaying macroalgae, evolving 4D geology, underwater weather, volumetric biogeochemistry, and a zero-asset procedural soundscape.
+**A living, breathing 4D aquatic ecosystem on your desk—where time is a spatial dimension you can swim through, organisms sculpt themselves from pure math, internal waves and lava reshape the sea, and every creature thinks and moves in real time.**
+
+Chronos Aquarium is not a static 3D fishbowl or a scripted screensaver. It is a **multi-scalar, real-time artificial ecology** built with TypeScript, React, Three.js, and custom GLSL shaders—engineered to run smoothly at **60 FPS** while simulating autonomous cognitive fish, soft-body hydrozoans, reef corals, swaying macroalgae, evolving 4D geology, GPU submarine lava, Mode-1 internal waves, underwater weather, volumetric biogeochemistry, and a zero-asset procedural soundscape.
 
 ![Chronos Aquarium twilight tank view with Titan Leviathans, Celestial Ray, translucent Temporal Echoes, bioluminescent jellyfish, volumetric god rays, and thermal vent caldera](public/assets/images/chronos-aquarium-2026-12-01T17-45-12.png)
 *Live tank view showing sculpted pelagic **Titan Leviathans**, a wing-flared **Celestial Ray**, translucent **Temporal Echoes** from adjacent $w$-slices, soft-body **Hydromedusae** with trailing Verlet tentacles, volumetric god rays, rising bubble rings, and a glowing hydrothermal caldera behind the central reef.*
+
+> [!NOTE]
+> **Built for Researchers & Simulation Engineers:** Beyond the runnable app, this repository includes five in-depth technical monographs in [`docs/`](docs/README.md) documenting the exact equations, solver architectures, and zero-allocation 60 FPS invariants used across physics, morphology, GPU compute, ontology, and procedural audio.
+
+---
+
+## Documentation Index
+
+<details open>
+<summary><strong>Quick Navigation — README Sections & Deep Technical Monographs</strong></summary>
+
+### Project Overview (This Page)
+- [What Makes This Simulation Novel & Innovative](#what-makes-this-simulation-novel--innovative)
+- [Quick Orientation: What Are You Looking At?](#quick-orientation-what-are-you-looking-at)
+- [Core Simulation Systems & Visual Architecture](#core-simulation-systems--visual-architecture)
+  - [1. The 4D $w$-Axis, Biomes & Chrono-Lens](#1-the-4d-w-axis-biomes--chrono-lens-biomefield4dts-boids4dts)
+  - [2. Upgraded Boid Morphology & Hydrodynamic Locomotion](#2-upgraded-boid-morphology--hydrodynamic-locomotion-srcmorphology-fishshadersts-boids4dts)
+  - [3. Reef Corals, Seaweed & Multi-Phenotype Sea Anemones](#3-reef-corals-seaweed--multi-phenotype-sea-anemones)
+  - [4. Soft-Body Jellyfish & Multi-Scalar Micro-Fauna](#4-soft-body-jellyfish--multi-scalar-micro-fauna-microfaunats-microfaunarenderts-benthicnoveltiests)
+  - [5. Mode-1 Internal Waves, Underwater Weather, GPU Lava & 4D Geology](#5-mode-1-internal-waves-underwater-weather-gpu-lava--4d-geology)
+  - [6. Domain Ontology, Cognitive Ecology, Camera Immersion & Performance](#6-domain-ontology-cognitive-ecology-camera-immersion--performance)
+- [Interactive Controls & Keyboard Shortcuts](#interactive-controls--keyboard-shortcuts)
+- [Getting Started & GitHub Pages Deployment](#getting-started)
+- [Architecture Highlights](#architecture-highlights)
+
+### Researcher Monographs (`docs/`)
+| Monograph | Topics Covered |
+| :--- | :--- |
+| **[01. 4D Spacetime Continuum, Biomes & Differential Terrain](docs/01-4d-spacetime-and-terrain.md)** | Toroidal $w \in [0, 100)$ distance metric, Hermite biome blending, $C^\infty$ 4D terrain harmonics, analytical Hessian curvature classification, zero-GC keyframe caching, 16 landmarks |
+| **[02. Mode-1 Internal Waves, Volumetric Biogeochemistry & Weather](docs/02-hydrodynamics-and-internal-waves.md)** | Garwood et al. (2020) divergence-free Mode-1 linear/WNL/soliton equations, stationary irradiance vs. isopycnal advection, Ewing slicks, plankton guild bifurcation, 3D advection–reaction–erosion voxel grid |
+| **[03. Single-Manifold Evo-Devo Morphology & Fish Locomotion](docs/03-evo-devo-morphology-and-locomotion.md)** | 1:1 CPU/GPU Gielis superformula & D'Arcy Thompson deformation on one closed fusiform spindle, Bergmann-Iollo Eq. 24 curvature, burst-and-coast pacing, wake-vortex drafting, Strouhal/Lighthill gaits, Kuramoto oscillators, Verlet tentacles |
+| **[04. GPU Bingham Lava Solver, HDR Post-Processing & Rendering](docs/04-gpu-lava-and-rendering-pipeline.md)** | 4-pass `GPUComputationRenderer` shallow-water Bingham lava & basalt crust accretion, FP16-safe Kelvin encoding, dual-phase bounded flowmaps, tank-bounded Beer-Lambert raymarching, NaN-safe HDR bloom, away-mode auto zoom-focus vignette |
+| **[05. Domain Ontology, Cognitive Ecology, Phases & Web Audio](docs/05-cognitive-ecology-ontology-and-audio.md)** | Acyclic taxonomic/trophic knowledge graph, bounded-perception cognitive agents, strict 1:1 identity bridge, emergent antic salience, succession epochs, observer presence abstraction, 6-layer procedural Web Audio |
+
+</details>
+
+---
+
+## What Makes This Simulation Novel & Innovative
+
+Most real-time ecosystem demos rely on pre-rigged `.glb` meshes, decoupled particle emitters, and scripted waypoint loops. **Chronos Aquarium** explores a unified, first-principles alternative across six fronts:
+
+```mermaid
+flowchart LR
+  W["4D Spacetime w ∈ [0,100)<br/>Biomes + Analytical Terrain"] --> ENV["Coupled Environment<br/>Mode-1 Internal Waves + Weather<br/>+ 3D Volumetric Grid"]
+  ONT["Domain Ontology<br/>Taxonomic & Trophic Graph"] --> COG["Cognitive Agents & Antics<br/>Bounded Perception + 1:1 ID Bridge"]
+  ENV --> COG
+  COG --> LOC["Hydrodynamic Locomotion<br/>Bergmann-Iollo + Kuramoto + Verlet"]
+  LOC --> GPU["Procedural GPU Synthesis<br/>1:1 Evo-Devo Manifold + Bingham Lava<br/>+ Volumetric HDR & Away Vignette"]
+  COG --> AUD["6-Layer Web Audio<br/>Zero-Asset Synthesis"]
+```
+
+1. **Time as a Continuous, Scrubbable Fourth Spatial Dimension ($w \in [0, 100)$)**:
+   - Rather than advancing one-way wall-clock state alone, ecosystems, landforms, plant lineages, and flocking schools occupy a $C^\infty$-periodic 4D torus. Users can scrub backward/forward across $w$, reveal out-of-slice **Temporal Echoes**, or project a spatial **4D Chrono-Lens (`D`)** portal to inspect adjacent epochs side by side.
+2. **One Closed Parametric Manifold, All Pelagic & Reef Bauplans (1:1 CPU/GPU Parity)**:
+   - Every swimming fish—from *Neon Tetra* to *Celestial Ray* and *Titan Leviathan*—deforms in a single instanced draw call from the exact same closed $48 \times 28$ spindle using Gielis superformula cross-sections, D'Arcy Thompson warps, and Lighthill/Bergmann travelling waves, with identical CPU (`MorphologicalGrammar`) and GLSL evaluations.
+3. **Literature-Grounded Fluid-Biological Coupling (Bergmann-Iollo & Garwood et al.)**:
+   - Schooling kinematics implement Bergmann & Iollo (2010) vision-angle turning curvature (Eq. 24), serene velocity-threshold burst-and-coast pacing, and inverted von Kármán wake-vortex drafting (up to 16% thrust relief).
+   - Pelagic stratification implements Garwood, Musgrave & Lucas (2020) divergence-free Mode-1 internal waves—separating fixed depth irradiance from isopycnal nutrient/temperature transport, forming Ewing surface slicks, and bifurcating plankton into passive drifters vs. depth-keeping trough aggregators.
+4. **FP16-Safe GPU Non-Newtonian Bingham Lava & Crust Solidification**:
+   - A 4-pass `GPUComputationRenderer` shallow-water solver erupts molten basalt down the caldera spillway, encodes Kelvin safely in `[0, 1]` to prevent FP16 $T^4$ overflow, stalls cooling flow margins into self-channeling Bingham levees, accretes basaltic crust, and feeds thermal plumes directly into 3D water volumetrics.
+5. **Strict Authoritative Simulation vs. Renderer Projection (`1:1` Identity & Zero-GC 60 FPS)**:
+   - Cognitive `EcologicalAgent` minds perceive locally and bridge strictly by unique string ID (`bridgeEcologicalStateToBoids`) rather than array indices.
+   - Analytical 4D terrain evaluates exact Hessian curvatures and caches adjacent $w$-keyframes in pre-allocated typed arrays (`LandscapeProjection`), eliminating frame hitches and GC churn.
+6. **100% Procedural Sight & Sound (Zero External Files)**:
+   - Every mesh, normal map, Turing skin pattern, volumetric light shaft, lava blackbody glow, and 6-layer Web Audio soundscape is synthesized live in TypeScript, GLSL3, and Web Audio API—zero `.glb`, `.png`, or `.mp3` dependencies.
+
+> [!TIP]
+> **Interested in reproducing an algorithm?** Every monograph in [`docs/`](docs/README.md) maps directly to deterministic Vitest test suites in [`tests/`](tests/)—run `npm test` to inspect and verify the physical invariants locally.
 
 ---
 
@@ -52,12 +128,13 @@ Chronos Aquarium adheres to a strict biological design principle: **"Fishiness w
   - **Gielis Superformula & D'Arcy Thompson Warps**: Shapes cross-sections from rounded high-speed fusiform torpedoes (*Neon Tetra*, *Golden Guppy*) into wide manta wing-discs (*Celestial Ray*), tall laterally compressed reef discs (*Azure Discus*), and deep-keeled pelagic hulls (*Titan Leviathan*, *Bioluminescent Tang*).
   - **Sculpted Single-Manifold Fins**: Smoothly carves a muscular **caudal peduncle waist**, **forked/lunate tail lobes**, **dorsal & anal fin crests**, and **swept pectoral stabilizer hydrofoils** that feather during tight turns and braking.
   - **Subsurface Fin Membranes & Wet-Mucus Shading**: Analytical fragment shader masks render semi-translucent, sunlit forward-scattered fin membranes with subtle ray striations, a contoured **cranial operculum arch** separating head from trunk, and wet-mucus Blinn-Phong specular highlights from overhead sun caustics and the desk lamp.
-- **Four Lighthill Gaits & Strouhal Propulsion (`PostureState.ts`)**:
+- **Four Lighthill Gaits, Strouhal Propulsion & Bergmann-Iollo Hydrodynamics (`PostureState.ts`, `boids4D.ts`)**:
   1. **Thunniform / Carangiform Thrust** (*Titan Leviathan*, *Bioluminescent Tang*): Stiff anterior keel with high-torque, phase-lagged peduncle and lunate tail strokes.
   2. **Mobuliform Wing Oscillation** (*Celestial Ray*): Broad travelling waves sweeping spanwise across pectoral wing margins.
-  3. **Sub-Carangiform Burst-Flutter** (*Neon Tetra*, *Golden Guppy*): Agile body waves driven by continuous raised-cosine **burst-and-coast** muscle pulses.
+  3. **Sub-Carangiform Burst-Flutter** (*Neon Tetra*, *Golden Guppy*): Agile body waves driven by serene, raised-cosine **burst-and-coast** muscle pulses.
   4. **Amiiform Disc-Ripple** (*Azure Discus*): Poised central disc propelled by undulating dorsal and ventral fin rims.
   - Tail-beat angular frequency adapts physically via the **Strouhal Number** ($St = f \cdot A / U$) and propulsion tension, smoothly slowing during passive coasting glides.
+  - **Bergmann-Iollo Schooling & Wake Drafting**: Vision-angle turning curvature, velocity-threshold burst-and-coast pacing, horizontal schooling strata damping, and wake-vortex drafting keep schools flowing smoothly and energy-efficiently.
 - **Smooth 3D Orientation, Banking & Boundary Behavior**:
   - **Up-Stabilized Gram-Schmidt Orientation**: Exponentially damped heading vectors build a singularity-free orthonormal basis (`+X` forward, `+Y` dorsal upright), eliminating gimbal flips when fish swim vertically or reverse across the `-X` axis.
   - **Centripetal Banking & Horizontal Strata**: Curvature-driven roll banking leans fish naturally into turns (smoothed with low-speed curvature clamping so hovering fish never twitch), while gentle vertical pitch damping organizes schools into cohesive swimming ribbons.
@@ -113,16 +190,22 @@ The seabed hosts rich sessile ecosystems that react to $w$-biomes, circadian day
 
 ---
 
-### 5. Underwater Weather, Volumetric Biogeochemistry & 4D Geology
+### 5. Mode-1 Internal Waves, Underwater Weather, GPU Lava & 4D Geology
 
+- **Mode-1 Internal Wave Physics (`InternalWaveField.ts`)**:
+  - Based on Garwood, Musgrave & Lucas (2020), divergence-free Mode-1 **linear**, **weakly nonlinear depression**, and **solitary (soliton)** internal waves propagate across the thermocline, modulated dynamically by underwater weather.
+  - Displaces along-isopycnal temperature, dissolved oxygen, and nutrients beneath stationary depth-attenuated solar irradiance, generates **Ewing surface convergence slicks** above wave troughs, bifurcates firefly plankton into **passive drifters** vs. **depth-keeping swimmers** that aggregate in convergence zones, and draws foraging fish into thermocline troughs.
 - **Underwater Weather Engine (`UnderwaterWeatherSystem.ts` — 6 Regimes)**:
   - Cycles smoothly (or locks manually in the Control Panel) through **Clear Calm**, **Tidal Surge**, **Surface Squall** (raindrops dimpling the meniscus, overcast cloud flicker, and distant thunder), **Marine Snowfall**, **Benthic Silt Squall** (high bottom shear lifting golden sand saltation plumes off dune crests), and **Bioluminescent Current**.
   - Rendered via a single-draw-call `SuspendedParticleSystem` and coupled directly into water current velocities, kelp/coral sway, turbidity, and benthic erosion.
+- **GPU Submarine Caldera Lava Simulation (`gpuLavaSimulation.ts`)**:
+  - Multi-pass `GPUComputationRenderer` ping-pong solver (with FP16-safe Kelvin encoding and headless CPU fallback) erupts molten basalt down the breached front spillway of `VOLCANO_CALDERA_01`.
+  - Temperature-dependent **Bingham plastic yield strength** stalls cooler margins into self-channeling levees and growing dark basaltic crust, while bounded dual-phase flowmap advection, natural blackbody glow, and gentle magma bloom couple thermal heat into nearby vents and water volumetrics.
 - **Volumetric Ecology Field (`VolumetricEcologyField.ts`)**:
   - A 3D fluid-biogeochemical grid tracks dissolved **nutrients**, **dissolved oxygen**, **phytoplankton blooms** (casting subtle vertical canopy shadows onto the seabed), **suspended silt**, **bioluminescence**, and **benthic bed shear** around rocks and thermal plumes.
 - **Dynamic 4D Terrain & 16 Geological Formations (`Landscape4DField.ts`, `LandscapeProjection.ts`, `geologicalFormations.ts`)**:
   - Sand elevation is evaluated from continuous 4D harmonic waves plus localized mounds and basins, with subtle hydraulic silt erosion/deposition.
-  - **16 Evolving Landmarks** emerge and submerge smoothly across $w$: **Black & White Smoker Thermal Vents**, **Limestone Cleaning-Station Arch** (where meso fish gather to clean passing leviathans), **Cavern Shelter** (refuge during disturbances), **Basalt Columns**, **Brine Pool Trench**, **Crystal Rift**, **Travertine Terrace**, **Sea Stack**, **Karst Hoodoo**, **Obsidian Fissure**, **Methane Hydrate Spire**, **Sunken Temple Ruins**, **Moai Statue**, **Shipwreck Hull**, and **Pagoda Shrine**.
+  - **16 Evolving Landmarks** emerge and submerge smoothly across $w$: **Volcanic Caldera**, **Black & White Smoker Thermal Vents**, **Limestone Cleaning-Station Arch** (where meso fish gather to clean passing leviathans), **Cavern Shelter** (refuge during disturbances), **Basalt Columns**, **Brine Pool Trench**, **Crystal Rift**, **Travertine Terrace**, **Sea Stack**, **Karst Hoodoo**, **Obsidian Fissure**, **Methane Hydrate Spire**, **Sunken Temple Ruins**, **Moai Statue**, **Shipwreck Hull**, and **Pagoda Shrine**.
   - **Zero-Shudder 60 FPS Keyframe Caching**: `LandscapeProjection` caches adjacent $w$-keyframes with exact vertex heights and analytical normals and smoothly interpolates every frame with zero per-frame allocations, eliminating terrain shimmer or snapping.
 
 ![Sunlit benthic reef ecosystem featuring table and staghorn corals, swaying seaweeds, sea anemones, foraging crabs, garden eels, Travertine Terrace, Limestone Arch, Basalt Columns, and Pagoda Shrine](public/assets/images/chronos-aquarium-2026-12-01T17-48-20.png)
@@ -130,14 +213,19 @@ The seabed hosts rich sessile ecosystems that react to $w$-biomes, circadian day
 
 ---
 
-### 6. Cognitive Ecology, Soundscape & Performance Engineering
+### 6. Domain Ontology, Cognitive Ecology, Camera Immersion & Performance
 
+- **Domain Ontology & Taxonomic Knowledge Graph (`src/ontology/AquariumOntology.ts`)**:
+  - An acyclic, runtime-validated taxonomic and ecological graph linking every fish species, marine order, coral, seaweed, anemone, micro-fauna, biofilm, and abiotic geosphere domain across trophic guilds, locomotion regimes, habitat zones, and ecological relations (`grazes-on`, `preys-on`, `cleans`, `hosts-symbiont`, `chemosynthesizes-from`, `couples-to-landscape`).
+  - Inspectable live inside any clicked **Organism Dossier** and the **Ecosystem Inspector (`E`) → Domain Ontology** tab.
 - **Non-Omniscient Cognitive Agents (`src/agents/`, `src/antics/`, `src/phases/`)**:
   - Fish identities bridge 1:1 to `EcologicalAgent` minds possessing bounded sensory radii, metabolic energy, hunger/fear/curiosity drives, social trust, and episodic memory. Emergent **antics** (predator-prey chases, cleaning mutualism, bait-ball swarms, curious exploration) and ecosystem epochs (*Genesis → Colonisation → Establishment → Diversification → Equilibrium*) are logged in an inspectable **Causal Event Ledger (`E`)**.
+- **Immersive Away-Mode Tour & Auto Zoom-Focus Vignette (`tankTourDirector.ts`, `screenSpaceDisplacement.ts`)**:
+  - After 10 seconds of inactivity, the HUD softly tucks away; after 18 seconds (or manually via **`Z`**), the **Close-Up Tank Tour** glides through curated reef vistas and live macro/medusa tracking shots while a subtle optical edge-vignette gently fades in and breathes with zoom depth and focus—smoothly fading back out as soon as you interact again.
 - **6-Layer Procedural Web Audio (`AcousticSoundscapeEngine.ts`)**:
   - Synthesizes flowing currents, bubble effervescence, distant storm thunder, volcanic vent rumbles, soft chime blooms, and listener-focused marine acoustics in pure Web Audio API—zero audio files required.
-- **Screen-Space Fluid Displacement (`screenSpaceDisplacement.ts`)**:
-  - Custom GLSL post-processing adds subtle refractive water waves, school wake ripples, airstone shimmer, and chromatic dispersion.
+- **Screen-Space Fluid Displacement & HDR Pipeline (`screenSpaceDisplacement.ts`, `aquariumScene.ts`)**:
+  - Custom GLSL3 post-processing combines subtle refractive water waves, school wake ripples, tank-bounded volumetric raymarching, hue-preserving HDR highlight roll-off, and NaN-sanitized magma bloom.
 - **Engineered for 60 FPS**:
   - Spatial-grid neighbor partitioning for $O(N)$ flocking, cached 4D terrain keyframes, precomputed biome/bathymetry fields, shared compiled shader programs across coral/seaweed colonies, packed WebGL instanced attributes ($\le 15$ slots), and zero-allocation render loops—monitored live in the **Benchmarking HUD (`B`)**.
 
@@ -154,11 +242,12 @@ Click directly inside the tank to use your active mouse tool, click any organism
 | **I** / **F** / **W** | Tool: **Inspect Organism** / **Feed Flakes** / **Drop Bottom Wafer** |
 | **C** / **S** / **D** | Tool: **Clean Glass Algae** / **Stir Water Vortex & Tap Glass** / **4D Chrono-Lens Portal** |
 | **V** | Cycle camera perspective (*Frontal*, *Benthic*, *Corner*, *Canopy*) |
-| **Z** | Toggle **Ambient Zen Cinematic Tour** |
+| **Z** | Toggle **Ambient Zen Cinematic Tour** (auto zoom-focus with subtle optical vignette) |
+| **H** | Hide / Show HUD overlay (**Cinema Mode**) |
 | **P** | Capture high-resolution PNG snapshot |
 | **L** | Toggle the wooden desk reading lamp |
 | **1** – **4** | Lighting presets (*Daylight*, *Sunset*, *Bioluminescent Twilight*, *Midnight Abyssal*) |
-| **E** | Open **Ecosystem Intelligence & Causal Ledger** |
+| **E** | Open **Ecosystem Intelligence, Domain Ontology & Causal Ledger** |
 | **G** | Open **4D Landscape Evolution, Geometry & Topology HUD** |
 | **B** | Open **Performance Benchmarking HUD** |
 | **?** or **/** | Open **In-App Visual Guide & Keyboard Controls** |
@@ -211,15 +300,18 @@ npm run preview
 
 ## Architecture Highlights
 
-- **`src/simulation/`** — 4D Boids & Kuramoto fireflies (`boids4D.ts`), multi-species soft-body & benthic micro-fauna (`microFauna.ts`), procedural glass biofilm (`flora.ts`), botanical lifecycles (`plantLifecycle.ts`), and `EcologySimulation` coordinator.
+- **`docs/`** — Five researcher monographs detailing all core algorithms, differential equations, GPU shaders, and ecological models ([Documentation Index](docs/README.md)).
+- **`src/ontology/`** — Acyclic taxonomic & ecological knowledge graph (`AquariumOntology.ts`) linking all species, orders, flora, habitats, and abiotic domains.
+- **`src/simulation/`** — 4D Boids with Bergmann-Iollo burst-and-coast & Kuramoto fireflies (`boids4D.ts`), multi-species soft-body & benthic micro-fauna (`microFauna.ts`), procedural glass biofilm (`flora.ts`), botanical lifecycles (`plantLifecycle.ts`), and `EcologySimulation` coordinator.
 - **`src/morphology/`** — Species bauplans (`MorphologicalSignature.ts`), 1:1 CPU/GPU Gielis & D'Arcy Thompson deformation grammar (`MorphologicalGrammar.ts`), Strouhal & chromatophore hysteresis (`PostureState.ts`), and zero-allocation instanced buffer management (`BoidMorphologyManager.ts`).
 - **`src/landscape/`** — Analytical 4D height/gradient/Hessian fields (`Landscape4DField.ts`), differential geometry (`LandscapeGeometry.ts`), feature registry & topology, and cached 60 FPS keyframe projection (`LandscapeProjection.ts`).
-- **`src/ecology/` & `src/space/`** — Underwater weather regimes (`UnderwaterWeatherSystem.ts`), 3D `VolumetricEcologyField`, habitats, and spatial resource grids.
+- **`src/ecology/` & `src/space/`** — Underwater weather regimes (`UnderwaterWeatherSystem.ts`), Garwood Mode-1 internal wave physics (`InternalWaveField.ts`), 3D `VolumetricEcologyField`, habitats, and spatial resource grids.
 - **`src/agents/`, `src/antics/`, `src/phases/`** — Cognitive agent drives, bounded perception, episodic antic scheduling, and ecological succession epochs.
 - **`src/biome/`** — Continuous 4D biome transitions along the $w$-axis (`BiomeField4D.ts`) driving optical palettes, currents, firefly blooms, and abyssal eco-plasticity.
-- **`src/rendering/`** — Three.js scene orchestration (`aquariumScene.ts`), closed-manifold evo-devo fish shaders (`fishShaders.ts`), reef corals (`coralEcosystem.ts`), swaying seaweeds (`seaweedEcosystem.ts`), 30 anemones (`anemoneEcosystem.ts`), 16 geological formations (`geologicalFormations.ts`), soft-body micro-fauna & Verlet jellyfish renderer (`microFaunaRender.ts`), benthic/pelagic novelties (`benthicNovelties.ts`), 8 low-cost marine taxonomic orders (`taxonomicOrders.ts`), procedural bump/normal mapping (`surfaceMaps.ts`), weather particle system (`suspendedParticles.ts`), and GLSL screen-space displacement (`screenSpaceDisplacement.ts`).
+- **`src/rendering/`** — Three.js scene orchestration (`aquariumScene.ts`), closed-manifold evo-devo fish shaders (`fishShaders.ts`), GPU Bingham submarine lava simulation (`gpuLavaSimulation.ts`), reef corals (`coralEcosystem.ts`), swaying seaweeds (`seaweedEcosystem.ts`), 30 anemones (`anemoneEcosystem.ts`), 16 geological formations (`geologicalFormations.ts`), soft-body micro-fauna & Verlet jellyfish renderer (`microFaunaRender.ts`), benthic/pelagic novelties (`benthicNovelties.ts`), 8 low-cost marine taxonomic orders (`taxonomicOrders.ts`), procedural bump/normal mapping (`surfaceMaps.ts`), weather particle system (`suspendedParticles.ts`), auto zoom-focus camera director (`tankTourDirector.ts`), and GLSL3 screen-space displacement, volumetrics, HDR highlight roll-off & away-mode vignette (`screenSpaceDisplacement.ts`).
 - **`src/audio/`** — Real-time procedural Web Audio soundscape (`AcousticSoundscapeEngine.ts`, `aquariumAudio.ts`).
 - **`src/components/`** — Interactive React HUDs, controls, dossiers, field guides, and diagnostic inspectors.
+- **`tests/`** — 40 Vitest verification suites covering kinematics, differential terrain, internal waves, GPU lava physics, ontology consistency, and zero-allocation invariants.
 
 ---
 

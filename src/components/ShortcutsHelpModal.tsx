@@ -8,6 +8,7 @@ import {
   BookOpen,
   CloudRain,
   Compass,
+  ExternalLink,
   Fish,
   Keyboard,
   Layers,
@@ -17,6 +18,7 @@ import {
   Waves,
   X,
 } from 'lucide-react';
+import { GITHUB_REPO_URL } from './DeskHeader';
 
 interface ShortcutsHelpModalProps {
   isOpen: boolean;
@@ -76,7 +78,7 @@ const GUIDE_SECTIONS = [
       'Every fish is sculpted live from a single closed fusiform manifold using continuous Gielis & D’Arcy Thompson math—zero pasted-on eyes or separate fin meshes.',
     points: [
       'Sculpted Anatomy & Shading: Narrow caudal peduncles, forked tail lobes, dorsal/anal crests, and swept pectoral foils render with sunlit translucent fin membranes, operculum contours, and wet specular highlights.',
-      'Lighthill Gaits & Burst-and-Coast: Four biological swimming modes (Thunniform, Mobuliform wing-waves, Sub-Carangiform bursts, and Amiiform disc-ripples) adjust tail cadence by Strouhal efficiency.',
+      'Lighthill Gaits & Bergmann-Iollo Burst-and-Coast: Four swimming modes (Thunniform, Mobuliform wing-waves, serene Sub-Carangiform burst-and-coast, and Amiiform disc-ripples) adjust tail cadence by Strouhal efficiency while vision-angle turning and wake-vortex drafting keep schools flowing gracefully.',
       'Natural Posture & Steering: Up-stabilized 3D heading smoothing prevents flips, centripetal banking leans fish into turns, curious explorers circle reefs or glass, and fish slide tangentially along tank walls.',
       'Mood Chromatophores: Skin pigments pale during rest, shimmer while foraging, flash brightly when startled, and grow trailing filaments in deep abyssal w-zones.',
     ],
@@ -98,15 +100,16 @@ const GUIDE_SECTIONS = [
   },
   {
     id: 'weather-geo',
-    title: '4. Underwater Weather, Volumetric Fields & 4D Geology',
+    title: '4. Internal Waves, Underwater Weather, GPU Lava & 4D Geology',
     icon: CloudRain,
     accent: 'text-indigo-300 border-indigo-800/60 bg-indigo-950/40',
     summary:
-      'Hydrodynamics, weather, biogeochemistry, and 4D seabed topography are coupled into one live physical world.',
+      'Mode-1 internal waves, weather, submarine caldera lava, biogeochemistry, and 4D seabed topography are coupled into one live physical world.',
     points: [
-      '6 Weather Regimes: Clear Calm, Tidal Surge, Surface Squall (raindrops, storm clouds, distant thunder), Marine Snowfall, Benthic Silt Squall (dune-crest sand plumes), and Bioluminescent Current.',
-      '16 Evolving Landmarks: Thermal black/white smokers, a limestone cleaning-station arch, cavern shelters, basalt columns, brine trenches, crystal rifts, and sunken monuments shift cleanly at 60 FPS via cached keyframe interpolation.',
-      'Volumetric Ecology Field: Tracks 3D nutrients, oxygen, bloom canopy shadows, resuspended silt, and bed shear—plus screen-space fluid refraction and 6-layer Web Audio synthesis.',
+      'Mode-1 Internal Waves: Divergence-free linear, weakly nonlinear, and soliton thermocline waves displace temperature, nutrients, and oxygen beneath stationary sunlight, form surface convergence slicks, and guide plankton guilds and foraging fish into wave troughs.',
+      '6 Weather Regimes & GPU Lava Flow: Weather cycles from Clear Calm through Surface Squalls and Silt Squalls, while a real-time GPU Bingham-plastic solver erupts glowing basaltic lava from the volcanic caldera spillway into cooling solidified levees.',
+      '16 Evolving Landmarks & Volumetric Optics: Thermal smokers, limestone cleaning arches, caverns, basalt columns, and sunken monuments shift smoothly at 60 FPS alongside volumetric blooms, HDR highlight roll-off, and 6-layer Web Audio synthesis.',
+      'Domain Ontology & Away-Mode Immersion: Explore the unified taxonomic/ecological graph inside Organism Dossiers or the Ecosystem HUD (E), or step away (18s idle / Zen Z) for a close-up tour framed by a subtle auto zoom-focus vignette.',
     ],
   },
 ];
@@ -225,7 +228,7 @@ export const ShortcutsHelpModal: React.FC<ShortcutsHelpModalProps> = ({ isOpen, 
                   <Layers className="w-3.5 h-3.5 text-teal-400" />
                   Deep Telemetry HUDs:
                 </span>
-                <span><kbd className="px-1.5 py-0.5 rounded bg-slate-800 text-cyan-300 font-mono text-[10px]">E</kbd> Cognitive Ecology &amp; Causal Ledger</span>
+                <span><kbd className="px-1.5 py-0.5 rounded bg-slate-800 text-cyan-300 font-mono text-[10px]">E</kbd> Cognitive Ecology, Domain Ontology &amp; Causal Ledger</span>
                 <span><kbd className="px-1.5 py-0.5 rounded bg-slate-800 text-amber-300 font-mono text-[10px]">G</kbd> 4D Terrain &amp; Topology</span>
                 <span><kbd className="px-1.5 py-0.5 rounded bg-slate-800 text-emerald-300 font-mono text-[10px]">B</kbd> 60 FPS Benchmarks</span>
               </div>
@@ -255,17 +258,28 @@ export const ShortcutsHelpModal: React.FC<ShortcutsHelpModalProps> = ({ isOpen, 
         </div>
 
         {/* Footer */}
-        <div className="px-5 py-3 border-t border-slate-800 bg-slate-950/70 flex items-center justify-between text-xs text-slate-400">
+        <div className="px-5 py-3 border-t border-slate-800 bg-slate-950/70 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
           <span className="flex items-center gap-1.5">
             <Waves className="w-3.5 h-3.5 text-cyan-400" />
             <span>Press <kbd className="px-1.5 py-0.5 rounded bg-slate-800 text-cyan-300 font-mono text-[10px]">?</kbd> anytime to reopen this guide</span>
           </span>
-          <button
-            onClick={onClose}
-            className="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 transition-all cursor-pointer font-medium"
-          >
-            Got it
-          </button>
+          <div className="flex items-center gap-2">
+            <a
+              href={GITHUB_REPO_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700/80 text-slate-200 hover:text-cyan-300 transition-all font-mono text-[11px]"
+            >
+              <span>GitHub Docs &amp; Repo</span>
+              <ExternalLink className="w-3 h-3" />
+            </a>
+            <button
+              onClick={onClose}
+              className="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 transition-all cursor-pointer font-medium"
+            >
+              Got it
+            </button>
+          </div>
         </div>
       </div>
     </div>

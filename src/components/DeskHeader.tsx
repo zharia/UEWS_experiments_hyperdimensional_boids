@@ -34,6 +34,14 @@ import {
 import { SimulationStats } from '../types';
 import { aquariumAudio } from '../audio/aquariumAudio';
 
+export const GITHUB_REPO_URL = 'https://github.com/zharia/UEWS_experiments_hyperdimensional_boids';
+
+const GitHubMark: React.FC<{ className?: string }> = ({ className = 'w-3.5 h-3.5' }) => (
+  <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className={className}>
+    <path d="M12 1.27a11 11 0 00-3.48 21.46c.55.09.73-.24.73-.53v-1.85c-3.03.66-3.67-1.45-3.67-1.45-.5-1.29-1.21-1.63-1.21-1.63-.99-.68.07-.67.07-.67 1.09.08 1.67 1.13 1.67 1.13.97 1.66 2.54 1.18 3.16.9.1-.7.38-1.18.69-1.45-2.42-.27-4.96-1.21-4.96-5.4 0-1.19.42-2.17 1.12-2.93-.11-.28-.49-1.39.11-2.89 0 0 .92-.3 3 1.12a10.4 10.4 0 015.46 0c2.08-1.42 3-1.12 3-1.12.6 1.5.22 2.61.11 2.89.7.76 1.12 1.74 1.12 2.93 0 4.2-2.55 5.12-4.98 5.39.39.34.74 1.01.74 2.04v3.02c0 .29.19.63.74.52A11 11 0 0012 1.27z" />
+  </svg>
+);
+
 interface DeskHeaderProps {
   stats: SimulationStats;
   currentPhase?: string;
@@ -252,6 +260,18 @@ export const DeskHeader: React.FC<DeskHeaderProps> = ({
               </div>
             )}
           </div>
+
+          <a
+            href={GITHUB_REPO_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="Open GitHub repository"
+            title="View Source & Research Documentation on GitHub"
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-900/85 hover:bg-slate-800 text-slate-300 hover:text-white border border-slate-700/70 hover:border-slate-500 text-xs font-mono transition-all cursor-pointer shadow-sm"
+          >
+            <GitHubMark className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">GitHub</span>
+          </a>
 
           {onOpenShortcuts && (
             <button
@@ -543,6 +563,19 @@ export const DeskHeader: React.FC<DeskHeaderProps> = ({
             </div>
           )}
         </div>
+
+        {/* GitHub Repository & Research Documentation Link */}
+        <a
+          href={GITHUB_REPO_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Open GitHub repository"
+          title="View Source & Research Documentation on GitHub"
+          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-900/80 hover:bg-slate-800/90 text-slate-300 hover:text-white border border-slate-800 hover:border-slate-600 text-xs font-mono transition-all cursor-pointer shadow-sm"
+        >
+          <GitHubMark className="w-3.5 h-3.5" />
+          <span className="hidden sm:inline">GitHub</span>
+        </a>
 
         {/* Simulation Guide & Keyboard Controls */}
         {onOpenShortcuts && (
