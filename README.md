@@ -281,20 +281,28 @@ npm run dev
 | `npm run lint` | Runs TypeScript type-checking (`tsc --noEmit`) |
 | `npm test` | Executes the full Vitest test suite (`vitest run`) |
 
-### GitHub Pages Deployment
+### Website & GitHub Pages
 
-The repository includes an automated GitHub Actions workflow (`.github/workflows/deploy-pages.yml`) that type-checks, runs the test suite, builds the static Vite bundle with the repository's Pages base path, and publishes `dist/` to **GitHub Pages** on every push to `main` (or `master`), as well as via manual **Run workflow** dispatch.
+The repository includes an Astro-powered static website alongside the original Vite simulation. The homepage keeps the live simulation running in an embedded application; the standalone simulation is published at `/simulation/`. Astro generates the project overview, architecture page, and research pages from the technical Markdown monographs in `docs/`.
 
-1. In your GitHub repository, open **Settings → Pages**.
-2. Under **Build and deployment**, set **Source** to **GitHub Actions**.
-3. Push to `main` (or trigger **Build and Deploy to GitHub Pages** from the **Actions** tab) to publish your live Chronos Aquarium page.
+The GitHub Actions workflow (`.github/workflows/deploy-pages.yml`) installs dependencies, type-checks the simulation, runs Vitest, builds both the simulation and Astro site with the correct repository base paths, verifies the generated output, and deploys `dist/` to **GitHub Pages** on pushes to `main` or `master` and via manual workflow dispatch.
 
-To test a subpath build locally before pushing:
+1. Open **Settings → Pages** in the repository.
+2. Set **Build and deployment → Source** to **GitHub Actions**.
+3. Push to `main` or run **Build and Deploy to GitHub Pages** from the **Actions** tab.
+
+### Build & Preview
 
 ```bash
-VITE_BASE_PATH=/chronos-aquarium/ npm run build
-npm run preview
+npm install
+npm run dev          # Vite simulation, localhost:3000
+npm run build        # Vite simulation + Astro static website
+npm run build:site   # Astro site only
+npm run test
+npm run lint
 ```
+
+The combined build writes the website to `dist/` and the original simulation to `dist/simulation/`. GitHub Actions supplies `ASTRO_BASE_PATH` and `VITE_BASE_PATH` so project Pages URLs resolve correctly.
 
 ---
 
