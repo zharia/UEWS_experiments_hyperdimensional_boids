@@ -292,7 +292,9 @@ describe('Jellyfish Soft-Body Physics & Hydrodynamic Locomotion', () => {
   });
 
   it('drives distinct species-appropriate locomotion cadences, yaw spin, and oblique gliding', () => {
-    const { sim } = createHeadlessMicroFauna();
+    const { sim, boidSim } = createHeadlessMicroFauna();
+    // Isolate intrinsic species cadence from fish-triggered escape pulses.
+    boidSim.boids.length = 0;
     const moon = sim.entities[1];
     const nettle = sim.entities[2];
     const crown = sim.entities[3];
