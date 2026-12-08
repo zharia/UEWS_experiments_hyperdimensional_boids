@@ -12,11 +12,14 @@ import {
   Clock,
   CloudRain,
   Cpu,
+  ChevronDown,
+  ChevronUp,
   Eye,
   Fish,
   HelpCircle,
   Moon,
   Mountain,
+  SlidersHorizontal,
   Snowflake,
   Sparkles,
   Sprout,
@@ -36,6 +39,8 @@ interface DeskHeaderProps {
   currentPhase?: string;
   isZenTour?: boolean;
   cameraPresetName?: string;
+  isExpanded?: boolean;
+  onToggleExpanded?: (expanded: boolean) => void;
   onCycleCameraPreset?: () => void;
   onToggleZenTour?: () => void;
   onCaptureSnapshot?: () => void;
@@ -51,6 +56,8 @@ export const DeskHeader: React.FC<DeskHeaderProps> = ({
   currentPhase = 'COLONISATION',
   isZenTour = false,
   cameraPresetName,
+  isExpanded: controlledExpanded,
+  onToggleExpanded,
   onCycleCameraPreset,
   onToggleZenTour,
   onCaptureSnapshot,
@@ -60,6 +67,13 @@ export const DeskHeader: React.FC<DeskHeaderProps> = ({
   onOpenEcology,
   onOpenLandscape,
 }) => {
+  const [internalExpanded, setInternalExpanded] = useState(false);
+  const isExpanded = controlledExpanded !== undefined ? controlledExpanded : internalExpanded;
+  const setIsExpanded = (next: boolean) => {
+    onToggleExpanded?.(next);
+    setInternalExpanded(next);
+  };
+
   const [isMuted, setIsMuted] = useState(aquariumAudio.getIsMuted());
   const [volume, setVolumeState] = useState(aquariumAudio.getVolume());
   const [showVolumeSlider, setShowVolumeSlider] = useState(false);
@@ -146,10 +160,117 @@ export const DeskHeader: React.FC<DeskHeaderProps> = ({
     weatherBadgeClass = 'text-teal-200 border-teal-700/60 bg-teal-950/60';
   }
 
+  if (!isExpanded) {
+    return (
+      <header className="absolute top-3 left-4 right-4 z-20 flex items-center justify-between gap-2 pointer-events-none">
+        {/* Compact Brand + Expand HUD button */}
+        <div className="flex items-center gap-2 bg-slate-900/85 px-2.5 py-1.5 rounded-xl border border-slate-700/60 shadow-lg pointer-events-auto">
+          <div className="w-6 h-6 rounded-lg bg-gradient-to-tr from-cyan-600 to-teal-400 flex items-center justify-center shadow-inner">
+            <Fish className="w-3.5 h-3.5 text-slate-950 stroke-[2.2]" />
+          </div>
+          <span className="text-xs font-semibold tracking-wide text-slate-100 font-['Space_Grotesk']">
+            Chronos Aquarium
+          </span>
+          <span className="hidden sm:inline-flex items-center gap-1 text-[10px] font-mono text-slate-400 pl-1.5 border-l border-slate-700/70">
+            <CircadianIcon className="w-3 h-3 text-amber-300" />
+            <span>{timeStr}</span>
+          </span>
+          <button
+            id="btn-toggle-header-hud"
+            onClick={() => setIsExpanded(true)}
+            title="Expand Telemetry & Inspectors"
+            className="flex items-center gap-1 ml-1 px-1.5 py-0.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-slate-300 hover:text-cyan-300 border border-slate-700/70 text-[10px] font-mono transition-colors cursor-pointer"
+          >
+            <SlidersHorizontal className="w-3 h-3" />
+            <span className="hidden sm:inline">HUD</span>
+            <ChevronDown className="w-3 h-3" />
+          </button>
+        </div>
+
+        {/* Minimal Quick Actions */}
+        <div className="flex items-center gap-1.5 pointer-events-auto">
+          {onToggleZenTour && (
+            <button
+              onClick={onToggleZenTour}
+              title={isZenTour ? 'Exit Zen Camera Tour (Hotkey: Z)' : 'Engage Ambient Zen Camera Tour (Hotkey: Z)'}
+              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-mono transition-all cursor-pointer shadow-sm ${
+                isZenTour
+                  ? 'bg-purple-950/90 text-purple-200 border-purple-400 shadow-[0_0_12px_rgba(168,85,247,0.3)]'
+                  : 'bg-slate-900/85 text-slate-300 border-slate-700/70 hover:text-white hover:border-slate-600'
+              }`}
+            >
+              <Video className="w-3.5 h-3.5 text-purple-400" />
+              <span className="hidden sm:inline">{isZenTour ? 'Zen Tour' : 'Tour'}</span>
+            </button>
+          )}
+
+          {/* Audio Toggle & Volume Slider Popover */}
+          <div className="relative flex items-center">
+            <button
+              onClick={handleToggleSound}
+              onMouseEnter={() => setShowVolumeSlider(true)}
+              title={isMuted ? 'Turn on relaxing aquarium ambient audio' : 'Mute aquarium audio'}
+              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-mono transition-all cursor-pointer ${
+                !isMuted
+                  ? 'bg-cyan-950/90 text-cyan-300 border-cyan-700 shadow-sm hover:bg-cyan-900'
+                  : 'bg-slate-900/85 text-slate-400 border-slate-700/70 hover:text-slate-200 hover:border-slate-600'
+              }`}
+            >
+              {!isMuted ? (
+                <Volume2 className="w-3.5 h-3.5 text-cyan-400" />
+              ) : (
+                <VolumeX className="w-3.5 h-3.5 text-slate-400" />
+              )}
+            </button>
+
+            {showVolumeSlider && (
+              <div
+                onMouseLeave={() => setShowVolumeSlider(false)}
+                className="absolute top-full right-0 mt-1.5 p-2.5 bg-slate-900/95 border border-slate-700 rounded-xl shadow-2xl flex items-center gap-2 z-30"
+              >
+                <VolumeX
+                  className="w-3.5 h-3.5 text-slate-400 cursor-pointer hover:text-white"
+                  onClick={() => {
+                    if (!isMuted) handleToggleSound();
+                  }}
+                />
+                <input
+                  type="range"
+                  min="0"
+                  max="1"
+                  step="0.02"
+                  value={isMuted ? 0 : volume}
+                  onChange={handleVolumeChange}
+                  className="w-24 accent-cyan-400 cursor-pointer"
+                />
+                <Volume2
+                  className="w-3.5 h-3.5 text-cyan-400 cursor-pointer hover:scale-110"
+                  onClick={() => {
+                    if (isMuted) handleToggleSound();
+                  }}
+                />
+              </div>
+            )}
+          </div>
+
+          {onOpenShortcuts && (
+            <button
+              onClick={onOpenShortcuts}
+              title="Simulation Visual Guide & Keyboard Controls (Hotkey: ?)"
+              className="flex items-center justify-center w-8 h-8 rounded-lg bg-slate-900/85 hover:bg-slate-800 text-slate-300 hover:text-white border border-slate-700/70 transition-all cursor-pointer shadow-sm"
+            >
+              <HelpCircle className="w-4 h-4" />
+            </button>
+          )}
+        </div>
+      </header>
+    );
+  }
+
   return (
     <header className="absolute top-3 left-4 right-4 z-20 flex flex-wrap items-center justify-between gap-3 pointer-events-none">
       {/* Brand & Concept */}
-      <div className="flex items-center gap-3 bg-slate-900/80 backdrop-blur-md px-4 py-2 rounded-xl border border-slate-700/60 shadow-lg pointer-events-auto">
+      <div className="flex items-center gap-3 bg-slate-900/90 px-4 py-2 rounded-xl border border-slate-700/60 shadow-lg pointer-events-auto">
         <div className="w-8 h-8 rounded-lg bg-gradient-to-tr from-cyan-600 to-teal-400 flex items-center justify-center shadow-inner">
           <Fish className="w-5 h-5 text-slate-950 stroke-[2.2]" />
         </div>
@@ -166,6 +287,14 @@ export const DeskHeader: React.FC<DeskHeaderProps> = ({
             2.5D Desk Environment &bull; GPU Light Scattering &bull; Glass Flora
           </p>
         </div>
+        <button
+          id="btn-toggle-header-hud"
+          onClick={() => setIsExpanded(false)}
+          title="Collapse Top HUD"
+          className="ml-1 p-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700/70 transition-colors cursor-pointer"
+        >
+          <ChevronUp className="w-4 h-4" />
+        </button>
       </div>
 
       {/* Telemetry HUD Badges */}
@@ -174,7 +303,7 @@ export const DeskHeader: React.FC<DeskHeaderProps> = ({
         <button
           onClick={onOpenBenchmark}
           title="Open Performance Benchmarking & Hitch Diagnostics (Hotkey: B)"
-          className="flex items-center gap-1.5 bg-slate-900/80 hover:bg-slate-800/90 backdrop-blur-md px-2.5 py-1.5 rounded-lg border border-slate-800 hover:border-cyan-500/50 text-xs font-mono text-emerald-400 transition-all cursor-pointer group shadow-sm"
+          className="flex items-center gap-1.5 bg-slate-900/90 hover:bg-slate-800/95 px-2.5 py-1.5 rounded-lg border border-slate-800 hover:border-cyan-500/50 text-xs font-mono text-emerald-400 transition-all cursor-pointer group shadow-sm"
         >
           <Activity className="w-3.5 h-3.5 text-emerald-400 group-hover:scale-110 transition-transform" />
           <span>{stats.fps} FPS</span>
@@ -183,7 +312,7 @@ export const DeskHeader: React.FC<DeskHeaderProps> = ({
 
         {/* Circadian Day/Night Diurnal Clock */}
         <div
-          className={`flex items-center gap-1.5 backdrop-blur-md px-2.5 py-1.5 rounded-lg border text-xs font-mono shadow-sm ${circadianBadgeColor}`}
+          className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-mono shadow-sm ${circadianBadgeColor}`}
           title={`Circadian Diurnal Phase: ${((stats.dayNightPhase ?? 0.25) * 100).toFixed(0)}% (Cycle period: ${stats.dayNightPeriod ?? 60}s, ${stats.dayNightEnabled ? 'Auto-cycling' : 'Manual'})`}
         >
           <CircadianIcon className="w-3.5 h-3.5" />
@@ -193,7 +322,7 @@ export const DeskHeader: React.FC<DeskHeaderProps> = ({
 
         {/* Underwater Weather Telemetry Badge */}
         <div
-          className={`flex items-center gap-1.5 backdrop-blur-md px-2.5 py-1.5 rounded-lg border text-xs font-mono shadow-sm ${weatherBadgeClass}`}
+          className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-mono shadow-sm ${weatherBadgeClass}`}
           title={`Underwater Weather: ${stats.weatherLabel} • Intensity: ${Math.round(stats.weatherIntensity * 100)}% • ${stats.weatherAutoCycle ? 'Auto-Cycling' : 'Locked Regime'}`}
         >
           <WeatherIcon className="w-3.5 h-3.5" />
@@ -204,15 +333,15 @@ export const DeskHeader: React.FC<DeskHeaderProps> = ({
         </div>
 
         {/* 4D Temporal Coordinate */}
-        <div className="flex items-center gap-1.5 bg-slate-900/80 backdrop-blur-md px-3 py-1.5 rounded-lg border border-cyan-800/60 text-xs font-mono text-cyan-300 shadow-sm">
-          <Clock className="w-3.5 h-3.5 text-cyan-400 animate-pulse" />
+        <div className="flex items-center gap-1.5 bg-slate-900/90 px-3 py-1.5 rounded-lg border border-cyan-800/60 text-xs font-mono text-cyan-300 shadow-sm">
+          <Clock className="w-3.5 h-3.5 text-cyan-400" />
           <span>T = {stats.currentTimeW.toFixed(1)} &tau;</span>
         </div>
 
         {/* Firefly Swarm Tide */}
         {stats.microCount > 0 && (
           <div
-            className="flex items-center gap-1.5 bg-slate-900/80 backdrop-blur-md px-2.5 py-1.5 rounded-lg border border-lime-800/60 text-xs font-mono text-lime-300 shadow-sm"
+            className="flex items-center gap-1.5 bg-slate-900/90 px-2.5 py-1.5 rounded-lg border border-lime-800/60 text-xs font-mono text-lime-300 shadow-sm"
             title={`Separate Firefly Population Cycle: ${stats.microCount} fireflies (Range: ${stats.fireflyMinCount}-${stats.fireflyMaxCount}, Period: ${stats.fireflyCyclePeriod}s)`}
           >
             <Sparkles className="w-3.5 h-3.5 text-lime-400" />
@@ -224,7 +353,7 @@ export const DeskHeader: React.FC<DeskHeaderProps> = ({
         {/* Benthic Micro-Fauna Badge */}
         {stats.totalMicroFauna > 0 && (
           <div
-            className="flex items-center gap-1.5 bg-slate-900/80 backdrop-blur-md px-2.5 py-1.5 rounded-lg border border-teal-800/60 text-xs font-mono text-teal-300 shadow-sm"
+            className="flex items-center gap-1.5 bg-slate-900/90 px-2.5 py-1.5 rounded-lg border border-teal-800/60 text-xs font-mono text-teal-300 shadow-sm"
             title={`Micro-Fauna: ${stats.crabCount} Crabs, ${stats.snailCount} Snails, ${stats.shrimpCount} Ghost Shrimp, ${stats.medusaCount} Hydromedusae`}
           >
             <span className="text-sm leading-none">🦀</span>
@@ -234,7 +363,7 @@ export const DeskHeader: React.FC<DeskHeaderProps> = ({
         )}
 
         {/* Population & Visibility */}
-        <div className="flex items-center gap-1.5 bg-slate-900/80 backdrop-blur-md px-3 py-1.5 rounded-lg border border-slate-800 text-xs font-mono text-slate-300">
+        <div className="flex items-center gap-1.5 bg-slate-900/90 px-3 py-1.5 rounded-lg border border-slate-800 text-xs font-mono text-slate-300">
           <Eye className="w-3.5 h-3.5 text-amber-400" />
           <span>
             {stats.visibleBoids} <span className="text-slate-500">/ {stats.totalBoids}</span>
@@ -243,7 +372,7 @@ export const DeskHeader: React.FC<DeskHeaderProps> = ({
         </div>
 
         {/* Multi-Scalar Breakdown */}
-        <div className="hidden md:flex items-center gap-2 bg-slate-900/80 backdrop-blur-md px-3 py-1.5 rounded-lg border border-slate-800 text-[11px] font-mono">
+        <div className="hidden md:flex items-center gap-2 bg-slate-900/90 px-3 py-1.5 rounded-lg border border-slate-800 text-[11px] font-mono">
           <span className="text-purple-300" title="Macro Pelagic Leviathans (Scale 2.7x-3.1x)">
             {stats.macroCount} Macro
           </span>
@@ -259,8 +388,8 @@ export const DeskHeader: React.FC<DeskHeaderProps> = ({
 
         {/* Kuramoto Flash Coherence */}
         {stats.microCount > 0 && (
-          <div className="hidden lg:flex items-center gap-1.5 bg-slate-900/80 backdrop-blur-md px-2.5 py-1.5 rounded-lg border border-lime-800/50 text-[11px] font-mono text-lime-300 shadow-sm" title="Kuramoto oscillator flash phase coherence parameter">
-            <span className="w-2 h-2 rounded-full bg-lime-400 animate-ping inline-block" />
+          <div className="hidden lg:flex items-center gap-1.5 bg-slate-900/90 px-2.5 py-1.5 rounded-lg border border-lime-800/50 text-[11px] font-mono text-lime-300 shadow-sm" title="Kuramoto oscillator flash phase coherence parameter">
+            <span className="w-2 h-2 rounded-full bg-lime-400 shadow-[0_0_6px_rgba(163,230,53,0.85)] inline-block" />
             <span>Sync: {Math.round(stats.kuramotoSync * 100)}%</span>
           </div>
         )}
@@ -271,7 +400,7 @@ export const DeskHeader: React.FC<DeskHeaderProps> = ({
             id="btn-header-ecology"
             onClick={onOpenEcology}
             title="Inspect Artificial Ecology, Drives, Memory, Antics, and Ecological Epochs"
-            className="flex items-center gap-1.5 bg-teal-950/80 hover:bg-teal-900/90 backdrop-blur-md px-2.5 py-1.5 rounded-lg border border-teal-700/60 text-xs font-mono text-teal-300 transition-all cursor-pointer shadow-sm group"
+            className="flex items-center gap-1.5 bg-teal-950/90 hover:bg-teal-900/95 px-2.5 py-1.5 rounded-lg border border-teal-700/60 text-xs font-mono text-teal-300 transition-all cursor-pointer shadow-sm group"
           >
             <Brain className="w-3.5 h-3.5 text-teal-400 group-hover:scale-110 transition-transform" />
             <span>Ecology: {currentPhase}</span>
@@ -284,7 +413,7 @@ export const DeskHeader: React.FC<DeskHeaderProps> = ({
             id="btn-header-botanical"
             onClick={onOpenBotanical}
             title="Inspect Botanical Morphology, Splats, and Lifecycle Growth/Senescence Simulation"
-            className="flex items-center gap-1.5 bg-emerald-950/80 hover:bg-emerald-900/90 backdrop-blur-md px-2.5 py-1.5 rounded-lg border border-emerald-700/60 text-xs font-mono text-emerald-300 transition-all cursor-pointer shadow-sm group"
+            className="flex items-center gap-1.5 bg-emerald-950/90 hover:bg-emerald-900/95 px-2.5 py-1.5 rounded-lg border border-emerald-700/60 text-xs font-mono text-emerald-300 transition-all cursor-pointer shadow-sm group"
           >
             <Sprout className="w-3.5 h-3.5 text-emerald-400 group-hover:scale-110 transition-transform" />
             <span>Botanical Flora</span>
@@ -297,7 +426,7 @@ export const DeskHeader: React.FC<DeskHeaderProps> = ({
             id="btn-header-landscape"
             onClick={onOpenLandscape}
             title="Inspect Dynamic 4D Landscape Evolution, Geometry & Topology (Hotkey: G)"
-            className="flex items-center gap-1.5 bg-amber-950/80 hover:bg-amber-900/90 backdrop-blur-md px-2.5 py-1.5 rounded-lg border border-amber-700/60 text-xs font-mono text-amber-300 transition-all cursor-pointer shadow-sm group"
+            className="flex items-center gap-1.5 bg-amber-950/90 hover:bg-amber-900/95 px-2.5 py-1.5 rounded-lg border border-amber-700/60 text-xs font-mono text-amber-300 transition-all cursor-pointer shadow-sm group"
           >
             <Mountain className="w-3.5 h-3.5 text-amber-400 group-hover:scale-110 transition-transform" />
             <span>4D Landscape</span>
@@ -305,14 +434,14 @@ export const DeskHeader: React.FC<DeskHeaderProps> = ({
         )}
 
         {/* GPU Acceleration Tag */}
-        <div className="hidden sm:flex items-center gap-1 bg-slate-900/80 backdrop-blur-md px-2.5 py-1.5 rounded-lg border border-slate-800 text-[11px] font-mono text-slate-400">
+        <div className="hidden sm:flex items-center gap-1 bg-slate-900/90 px-2.5 py-1.5 rounded-lg border border-slate-800 text-[11px] font-mono text-slate-400">
           <Cpu className="w-3 h-3 text-cyan-400" />
           <span>GPU Shaders</span>
         </div>
 
         {/* Screen Space Displacement (SSD) Refraction Badge */}
         <div
-          className="hidden md:flex items-center gap-1 bg-slate-900/80 backdrop-blur-md px-2.5 py-1.5 rounded-lg border border-teal-800/60 text-[11px] font-mono text-teal-300"
+          className="hidden md:flex items-center gap-1 bg-slate-900/90 px-2.5 py-1.5 rounded-lg border border-teal-800/60 text-[11px] font-mono text-teal-300"
           title="Screen Space Displacement: Real-time fluid refraction, boid school wakes, and chromatic dispersion optics active"
         >
           <Waves className="w-3 h-3 text-teal-400" />
@@ -338,8 +467,8 @@ export const DeskHeader: React.FC<DeskHeaderProps> = ({
             title={isZenTour ? 'Exit Zen Camera Tour (Hotkey: Z)' : 'Engage Ambient Zen Camera Tour (Hotkey: Z)'}
             className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-mono transition-all cursor-pointer shadow-sm ${
               isZenTour
-                ? 'bg-purple-950/90 text-purple-300 border-purple-500 shadow-[0_0_12px_rgba(168,85,247,0.3)] animate-pulse'
-                : 'bg-slate-900/80 text-slate-400 border-slate-800 hover:text-slate-200 hover:border-slate-700'
+                ? 'bg-purple-950/90 text-purple-200 border-purple-400 shadow-[0_0_12px_rgba(168,85,247,0.3)]'
+                : 'bg-slate-900/90 text-slate-400 border-slate-800 hover:text-slate-200 hover:border-slate-700'
             }`}
           >
             <Video className="w-3.5 h-3.5 text-purple-400" />
@@ -388,7 +517,7 @@ export const DeskHeader: React.FC<DeskHeaderProps> = ({
           {showVolumeSlider && (
             <div
               onMouseLeave={() => setShowVolumeSlider(false)}
-              className="absolute top-full right-0 mt-1.5 p-2.5 bg-slate-900/95 backdrop-blur-md border border-slate-700 rounded-xl shadow-2xl flex items-center gap-2 z-30 animate-in fade-in duration-150"
+              className="absolute top-full right-0 mt-1.5 p-2.5 bg-slate-900/95 border border-slate-700 rounded-xl shadow-2xl flex items-center gap-2 z-30 animate-in fade-in duration-150"
             >
               <VolumeX
                 className="w-3.5 h-3.5 text-slate-400 cursor-pointer hover:text-white"

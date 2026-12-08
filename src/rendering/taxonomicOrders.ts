@@ -10,6 +10,7 @@ import { LandscapeProjection } from '../landscape/LandscapeProjection';
 import { BoidSimulation4D } from '../simulation/boids4D';
 import { InspectedOrganism } from '../types';
 import { GLSL_PERTURB_NORMAL } from './surfaceMaps';
+import { AquariumOntology } from '../ontology';
 
 interface OrderAnchorHint {
   x: number;
@@ -1997,6 +1998,7 @@ export class TaxonomicOrdersManager {
     return {
       id,
       type: 'order',
+      ontologyTaxonId: AquariumOntology.resolveNode(category)?.id ?? AquariumOntology.resolveNode(scientificName)?.id,
       name,
       scientificName,
       category,

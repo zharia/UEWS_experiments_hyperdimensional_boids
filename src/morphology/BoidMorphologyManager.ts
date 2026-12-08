@@ -4,6 +4,7 @@
  */
 
 import { Boid4D } from '../types';
+import { SPECIES_CONFIGS } from '../simulation/species';
 import {
   MorphologicalSignature,
   generateMorphologicalSignature,
@@ -35,7 +36,7 @@ export interface BoidMorphologyTelemetry {
 export class BoidMorphologyManager {
   private signatures: Map<string | number, MorphologicalSignature> = new Map();
   private postures: Map<string | number, PostureState> = new Map();
-  private prevVelocities: Map<string | number, { vx: number; vy: number; vz: number }> = new Map();
+  private prevVelocities: Map<string | number, { vx: number; vy: number; vz: number; ax: number; ay: number; az: number }> = new Map();
   private indexToId: Map<number, string | number> = new Map();
 
   // Pre-allocated typed arrays for WebGL instanced buffer attributes (zero-allocation loop)
@@ -142,27 +143,37 @@ export class BoidMorphologyManager {
         b.glideEfficiency = sig.glideEfficiency;
       }
 
-      // Kinematic analysis from frame-to-frame velocity
+      // Kinematic analysis from frame-to-frame velocity with exponential smoothing against collision chatter
       let prevVel = this.prevVelocities.get(organismId);
       if (!prevVel) {
-        prevVel = { vx: b.vx, vy: b.vy, vz: b.vz };
+        prevVel = { vx: b.vx, vy: b.vy, vz: b.vz, ax: 0, ay: 0, az: 0 };
         this.prevVelocities.set(organismId, prevVel);
       }
-      const ax = (b.vx - prevVel.vx) / clampedDt;
-      const ay = (b.vy - prevVel.vy) / clampedDt;
-      const az = (b.vz - prevVel.vz) / clampedDt;
+      const rawAx = (b.vx - prevVel.vx) / clampedDt;
+      const rawAy = (b.vy - prevVel.vy) / clampedDt;
+      const rawAz = (b.vz - prevVel.vz) / clampedDt;
       prevVel.vx = b.vx;
       prevVel.vy = b.vy;
       prevVel.vz = b.vz;
+
+      const accelSmoothAlpha = 1.0 - Math.exp(-clampedDt / 0.055);
+      prevVel.ax += (rawAx - prevVel.ax) * accelSmoothAlpha;
+      prevVel.ay += (rawAy - prevVel.ay) * accelSmoothAlpha;
+      prevVel.az += (rawAz - prevVel.az) * accelSmoothAlpha;
+      const ax = prevVel.ax;
+      const ay = prevVel.ay;
+      const az = prevVel.az;
 
       const speedSq = Math.max(0.001, b.vx * b.vx + b.vy * b.vy + b.vz * b.vz);
       const speed = Math.sqrt(speedSq);
       const accelMag = Math.min(18.0, Math.sqrt(ax * ax + ay * ay + az * az));
 
-      // Lateral turn curvature with hydrodynamic floor so low-speed hovers do not spike curvature
-      const curvatureDenom = Math.max(0.45, speedSq);
+      // Lateral turn curvature normalized by speed^1.55 with hydrodynamic hover floor + Bergmann Eq. 24 curvature blend
+      const curvatureDenom = Math.max(0.55, Math.pow(speed, 1.55));
       const rawTurnCurvature = (b.vx * az - b.vz * ax) / curvatureDenom;
-      const turnCurvature = Math.max(-1.5, Math.min(1.5, rawTurnCurvature));
+      const eq24Curv = b.turnCurvature !== undefined ? b.turnCurvature * Math.min(1.0, speed / 0.85) : rawTurnCurvature;
+      const blendedCurvature = rawTurnCurvature * 0.55 + eq24Curv * 0.45;
+      const turnCurvature = Math.max(-1.6, Math.min(1.6, blendedCurvature));
 
       // Pitch angle (swimming upwards/downwards)
       const verticalPitch = Math.asin(Math.max(-1.0, Math.min(1.0, b.vy / speed)));
@@ -176,7 +187,7 @@ export class BoidMorphologyManager {
       // Compute demanded target posture from locomotion forces with zero allocations
       const pIn = this._tempInputs;
       pIn.speed = speed;
-      pIn.maxSpeed = 4.5;
+      pIn.maxSpeed = SPECIES_CONFIGS[b.speciesIndex]?.maxSpeed ?? 4.5;
       pIn.accelerationMagnitude = accelMag;
       pIn.turnCurvature = turnCurvature;
       pIn.verticalPitch = verticalPitch;
@@ -187,11 +198,21 @@ export class BoidMorphologyManager {
       pIn.fearDrive = b.fearDrive ?? 0;
       pIn.hungerDrive = b.hungerDrive ?? 0;
       pIn.abyssalGlow = biomeAbyssalGlow;
+      pIn.wakeDraftFactor = b.wakeDraftFactor ?? 0;
 
       const targetPosture = PostureManager.computeTargetPostureInto(pIn, sig, this._tempTarget);
 
       // Advance posture with multi-scalar temporal hysteresis & Strouhal wave coupling
       PostureManager.updatePostureHysteresis(currentPosture, targetPosture, clampedDt, sig, speed);
+
+      // Sync visual wavePhase softly with hydrodynamic wake phase-locking when drafting in a school
+      if (b.wakeDraftFactor && b.wakeDraftFactor > 0.05) {
+        currentPosture.wavePhase =
+          (currentPosture.wavePhase +
+            Math.sin(b.swimPhase - currentPosture.wavePhase) * b.wakeDraftFactor * 3.2 * clampedDt +
+            Math.PI * 2.0) %
+          (Math.PI * 2.0);
+      }
 
       // Expose smoothed hydrodynamic roll banking directly on boid for zero-allocation mesh orienting
       b.smoothBank = currentPosture.bankAngle;

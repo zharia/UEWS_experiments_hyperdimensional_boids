@@ -92,6 +92,11 @@ export class BenthicAndPelagicNoveltiesManager {
   private bubbleRingMat!: THREE.MeshPhysicalMaterial;
   private bubbleRings: BubbleRingState[] = [];
   private bubbleRingTimer: number = 1.4;
+  public readonly activeBubbleRingTargets: Array<{ x: number; y: number; z: number; radius: number }> = [];
+  private readonly bubbleRingTargetPool: Array<{ x: number; y: number; z: number; radius: number }> = Array.from(
+    { length: 6 },
+    () => ({ x: 0, y: 0, z: 0, radius: 0.4 })
+  );
 
   // Reusable math helpers (zero per-frame allocations)
   private readonly dummy: THREE.Object3D = new THREE.Object3D();
@@ -297,8 +302,8 @@ export class BenthicAndPelagicNoveltiesManager {
           vSeed = aColorSeed;
 
           vec3 pos = position;
-          // Duck cleanly down into sand burrow when startled
-          float emerge = 1.0 - aRetract * 0.88;
+          // Duck down into burrow when startled (>0), stretch higher curiously when negative (<0)
+          float emerge = clamp(1.0 - aRetract * 0.88, 0.12, 1.42);
           pos.y *= emerge;
 
           // Sinuous S-curve garden eel posture rising toward the current
@@ -615,6 +620,13 @@ export class BenthicAndPelagicNoveltiesManager {
     }
   }
 
+  public triggerRingPlayImpulse(index: number): void {
+    const ring = this.bubbleRings[index];
+    if (!ring || !ring.active) return;
+    ring.wobblePhase += 0.9;
+    ring.vy = Math.min(2.1, ring.vy + 0.25);
+  }
+
   public update(
     dt: number,
     elapsedTime: number,
@@ -705,8 +717,33 @@ export class BenthicAndPelagicNoveltiesManager {
         }
       }
 
-      const targetRetract = startled ? 1.0 : 0.0;
-      const rate = startled ? 8.5 : 0.95;
+      let targetRetract = startled ? 1.0 : 0.0;
+      if (!startled) {
+        let curious = false;
+        if (boidSim.chronoLens.active) {
+          const clx = eel.x - boidSim.chronoLens.x;
+          const clz = eel.z - boidSim.chronoLens.z;
+          if (clx * clx + clz * clz < 20.0) {
+            curious = true;
+          }
+        }
+        if (!curious && boidSim.foodPellets.length > 0) {
+          for (let f = 0; f < boidSim.foodPellets.length; f++) {
+            const fp = boidSim.foodPellets[f];
+            const fdx = eel.x - fp.x;
+            const fdy = eel.y - fp.y;
+            const fdz = eel.z - fp.z;
+            if (fdx * fdx + fdy * fdy + fdz * fdz < 11.0) {
+              curious = true;
+              break;
+            }
+          }
+        }
+        if (curious) {
+          targetRetract = -0.36;
+        }
+      }
+      const rate = startled ? 8.5 : targetRetract < 0 ? 2.4 : 0.95;
       eel.retract += (targetRetract - eel.retract) * Math.min(1.0, clampedDt * rate);
       eelRetractArr[i] = eel.retract;
 
@@ -754,10 +791,25 @@ export class BenthicAndPelagicNoveltiesManager {
         }
       }
 
-      // Smooth multi-harmonic ciliary propulsion + soft tank boundary turn-away steering
+      // Smooth multi-harmonic ciliary propulsion + desk-lamp phototaxis + soft tank boundary steering
       let steerX = Math.sin(elapsedTime * 0.32 + cj.phase) * 0.16;
       let steerY = Math.cos(elapsedTime * 0.41 + cj.phase * 1.3) * 0.12;
       let steerZ = Math.sin(elapsedTime * 0.27 - cj.phase) * 0.14;
+
+      let beamBoost = 0;
+      if (boidSim.deskLampState.active) {
+        const ldx = boidSim.deskLampState.x - cj.x;
+        const ldy = boidSim.deskLampState.y - cj.y;
+        const ldz = boidSim.deskLampState.z - cj.z;
+        const lDist = Math.hypot(ldx, ldy, ldz) || 1.0;
+        if (lDist > 1.8 && lDist < 18.0) {
+          // Gentle radial attraction + warm orbital swirl around the desk lamp cone
+          steerX += (ldx / lDist) * 0.14 - (ldz / lDist) * 0.09;
+          steerY += (ldy / lDist) * 0.10;
+          steerZ += (ldz / lDist) * 0.14 + (ldx / lDist) * 0.09;
+        }
+        beamBoost = Math.max(0, 1.0 - lDist / 7.5) * 0.35;
+      }
 
       if (cj.x < -10.5) steerX += (-10.5 - cj.x) * 0.35;
       if (cj.x > 10.5) steerX -= (cj.x - 10.5) * 0.35;
@@ -815,7 +867,7 @@ export class BenthicAndPelagicNoveltiesManager {
       jellyArr[i4 + 0] = cj.temporalAlpha;
       jellyArr[i4 + 1] = cj.phase;
       jellyArr[i4 + 2] = cj.hueOffset;
-      jellyArr[i4 + 3] = Math.min(1.5, 0.45 + spd * 0.9 + Math.abs(cj.squash) * 2.5);
+      jellyArr[i4 + 3] = Math.min(1.5, 0.45 + spd * 0.9 + Math.abs(cj.squash) * 2.5 + beamBoost);
     }
     this.combJellyMesh.instanceMatrix.needsUpdate = true;
     this.combJellyAttrState.needsUpdate = true;
@@ -881,6 +933,19 @@ export class BenthicAndPelagicNoveltiesManager {
         ring.mesh.visible = false;
         onSurfacePop?.(ring.x, ring.z, 0.32);
       }
+    }
+
+    // Sync zero-GC bubble ring targets for boid curiosity play
+    this.activeBubbleRingTargets.length = 0;
+    for (let i = 0; i < this.bubbleRings.length; i++) {
+      const ring = this.bubbleRings[i];
+      if (!ring.active || ring.y < -4.2 || ring.y > 5.8) continue;
+      const slot = this.bubbleRingTargetPool[i];
+      slot.x = ring.x;
+      slot.y = ring.y;
+      slot.z = ring.z;
+      slot.radius = 0.22 * (1.0 + ring.age * 0.28);
+      this.activeBubbleRingTargets.push(slot);
     }
   }
 

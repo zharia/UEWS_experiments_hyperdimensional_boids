@@ -171,6 +171,8 @@ export function createProceduralSandTextures(): {
   return { sandTexture, sandBumpTexture, sandNormalTexture, sandRoughnessTexture };
 }
 
+export const MAX_SAND_MEMORY_TRACES = 6;
+
 export interface BenthicCausticUniforms {
   uTime: { value: number };
   uCausticStrength: { value: number };
@@ -182,6 +184,73 @@ export interface BenthicCausticUniforms {
   uBiomeRockTint?: { value: THREE.Color };
   uColumnFieldTex?: { value: THREE.DataTexture };
   uTankBoundsXZ?: { value: THREE.Vector4 };
+  uMemoryTraces?: { value: THREE.Vector4[] };
+}
+
+/**
+ * Tracks ephemeral 4D memory traces in the seabed sand whenever the user scrubs the 4D timeline,
+ * sweeps the Chrono-Lens across the floor, or giant pelagic rays/leviathans glide low over dunes.
+ */
+export class SandMemoryTraceTracker {
+  private nextSlot = 0;
+  private emitCooldown = 0;
+  private lastTimeW = -999;
+
+  public update(
+    dt: number,
+    currentTimeW: number,
+    chronoLens: { active: boolean; x: number; y: number; z: number; offsetW: number },
+    macroBoids: ReadonlyArray<{ x: number; y: number; z: number; temporalAlpha: number; speciesIndex: number }>,
+    traces?: THREE.Vector4[]
+  ): void {
+    if (!traces || traces.length === 0) return;
+    const clampedDt = Math.min(0.05, Math.max(0, dt));
+
+    // Decay existing traces gracefully (~3.6s fade)
+    for (let i = 0; i < traces.length; i++) {
+      const tr = traces[i];
+      if (tr.z > 0.001) {
+        tr.z = Math.max(0, tr.z - clampedDt * 0.28);
+      }
+    }
+
+    this.emitCooldown = Math.max(0, this.emitCooldown - clampedDt);
+    const deltaW = this.lastTimeW < -500 ? 0 : Math.abs(currentTimeW - this.lastTimeW);
+    this.lastTimeW = currentTimeW;
+
+    if (this.emitCooldown > 0) return;
+
+    // 1. 4D Timeline scrub / high-speed temporal sweep leaves ghost reef echoes
+    if (deltaW > 0.14) {
+      this.emitCooldown = 0.32;
+      const sx = Math.sin(currentTimeW * 1.37) * 9.5;
+      const sz = Math.cos(currentTimeW * 0.91) * 3.8;
+      this.pushTrace(traces, sx, sz, 0.95, 1.0);
+      return;
+    }
+
+    // 2. Chrono-Lens hovering low illuminates past/future sand footprints
+    if (chronoLens.active && chronoLens.y < 1.8) {
+      this.emitCooldown = 0.42;
+      this.pushTrace(traces, chronoLens.x, chronoLens.z, 0.9, chronoLens.offsetW >= 0 ? 1.0 : 2.0);
+      return;
+    }
+
+    // 3. Macro pelagic Leviathan or Celestial Ray gliding low over the seabed leaves a quiet bioluminescent wake trace
+    for (let m = 0; m < macroBoids.length; m++) {
+      const mb = macroBoids[m];
+      if (mb.temporalAlpha > 0.35 && mb.y < -2.4) {
+        this.emitCooldown = 0.65;
+        this.pushTrace(traces, mb.x, mb.z, 0.78, mb.speciesIndex === 1 ? 0.0 : 1.0);
+        break;
+      }
+    }
+  }
+
+  private pushTrace(traces: THREE.Vector4[], x: number, z: number, intensity: number, kind: number): void {
+    traces[this.nextSlot].set(x, z, intensity, kind);
+    this.nextSlot = (this.nextSlot + 1) % traces.length;
+  }
 }
 
 let _fallbackColumnTex: THREE.DataTexture | null = null;
@@ -237,6 +306,11 @@ export function createSandMesh(uniforms?: BenthicCausticUniforms): THREE.Mesh {
     if (!uniforms.uTankBoundsXZ) {
       uniforms.uTankBoundsXZ = { value: new THREE.Vector4(-14.1, -6.1, 1.0 / 28.2, 1.0 / 12.2) };
     }
+    if (!uniforms.uMemoryTraces) {
+      uniforms.uMemoryTraces = {
+        value: Array.from({ length: MAX_SAND_MEMORY_TRACES }, () => new THREE.Vector4(0, 0, 0, 0)),
+      };
+    }
 
     sandMat.onBeforeCompile = (shader) => {
       shader.uniforms.uTime = uniforms.uTime;
@@ -248,6 +322,7 @@ export function createSandMesh(uniforms?: BenthicCausticUniforms): THREE.Mesh {
       shader.uniforms.uBiomeCausticTint = uniforms.uBiomeCausticTint!;
       shader.uniforms.uColumnFieldTex = uniforms.uColumnFieldTex!;
       shader.uniforms.uTankBoundsXZ = uniforms.uTankBoundsXZ!;
+      shader.uniforms.uMemoryTraces = uniforms.uMemoryTraces!;
 
       shader.vertexShader = `
         varying vec3 vWorldPos;
@@ -271,6 +346,7 @@ export function createSandMesh(uniforms?: BenthicCausticUniforms): THREE.Mesh {
         uniform vec3 uBiomeCausticTint;
         uniform sampler2D uColumnFieldTex;
         uniform vec4 uTankBoundsXZ;
+        uniform vec4 uMemoryTraces[${MAX_SAND_MEMORY_TRACES}];
 
         float hashBenthic(vec2 p) {
           return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
@@ -329,6 +405,28 @@ export function createSandMesh(uniforms?: BenthicCausticUniforms): THREE.Mesh {
         // Benthic detritus / organic sediment tinting
         vec3 detritusTint = vec3(0.62, 0.52, 0.40);
         gl_FragColor.rgb = mix(gl_FragColor.rgb, gl_FragColor.rgb * detritusTint, clamp(uDetritus * 0.75 + siltCloud * 0.18, 0.0, 0.68));
+
+        // 4D Memory Traces: subtle bioluminescent afterimages etched into sand dunes from temporal sweeps & giant ray glides
+        vec3 memoryAccum = vec3(0.0);
+        for (int m = 0; m < ${MAX_SAND_MEMORY_TRACES}; m++) {
+          vec4 tr = uMemoryTraces[m];
+          if (tr.z > 0.01) {
+            float mDist = length(vWorldPos.xz - tr.xy);
+            if (mDist < 3.4) {
+              float expandR = (1.0 - tr.z) * 2.4 + 0.35;
+              float ring = exp(-pow((mDist - expandR) * 2.4, 2.0));
+              float core = exp(-mDist * mDist * 0.75) * 0.45;
+              float rippleMod = 0.65 + 0.35 * sin(mDist * 6.5 - uTime * 3.2);
+              vec3 traceCol = tr.w > 1.5
+                ? vec3(0.88, 0.42, 1.0)
+                : tr.w > 0.5
+                  ? vec3(0.18, 0.94, 0.96)
+                  : vec3(0.28, 0.82, 1.0);
+              memoryAccum += traceCol * (ring + core) * rippleMod * tr.z * 0.42;
+            }
+          }
+        }
+        gl_FragColor.rgb += memoryAccum;
 
         #include <dithering_fragment>
         `

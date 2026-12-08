@@ -389,6 +389,41 @@ export function createPlantSplatMesh(options: PlantSplatSystemOptions): {
         return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
       }
 
+      float smoothNoiseLeaf(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        float a = hash(i);
+        float b = hash(i + vec2(1.0, 0.0));
+        float c = hash(i + vec2(0.0, 1.0));
+        float d = hash(i + vec2(1.0, 1.0));
+        return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+      }
+
+      // Smooth 2D Voronoi parenchyma cell dome for crisp close-up mesophyll texture
+      float voronoiLeafDome(vec2 p) {
+        vec2 n = floor(p);
+        vec2 f = fract(p);
+        float d1 = 8.0;
+        float d2 = 8.0;
+        for (int j = -1; j <= 1; j++) {
+          for (int i = -1; i <= 1; i++) {
+            vec2 g = vec2(float(i), float(j));
+            vec2 o = vec2(hash(n + g), hash(n + g + vec2(43.1, 19.7)));
+            vec2 r = g + (0.24 + 0.52 * o) - f;
+            float d = dot(r, r);
+            if (d < d1) {
+              d2 = d1;
+              d1 = d;
+            } else if (d < d2) {
+              d2 = d;
+            }
+          }
+        }
+        float edgeGap = max(0.0, sqrt(d2) - sqrt(d1));
+        return smoothstep(0.0, 0.28, edgeGap);
+      }
+
       // Spectral thin-film interference palette for xenobotanical iridescence
       vec3 thinFilmSpectrum(float phase) {
         return 0.5 + 0.5 * cos(6.28318 * (phase + vec3(0.0, 0.33, 0.67)));
@@ -511,25 +546,49 @@ export function createPlantSplatMesh(options: PlantSplatSystemOptions): {
         // Clip near-transparent pixels
         if (alpha < 0.02) discard;
 
-        // Cellular chloroplast grain
-        vec2 cellP = vUv * vec2(28.0, 36.0);
-        float cellularGrain = hash(floor(cellP)) * 0.14;
+        // Smooth band-limited Voronoi parenchyma cells & pinnate reticulate veinlets (zero flickering grain)
+        vec2 leafMicroUv = vec2(qU * 0.5 + 0.5, qV);
+        vec2 cellUv = leafMicroUv * vec2(10.0, 15.0) + phyllo * 0.37;
+        float cellFade = 1.0 - smoothstep(0.32, 0.90, max(fwidth(cellUv.x), fwidth(cellUv.y)));
+        float cellCenter = voronoiLeafDome(cellUv);
+        float cellHx = voronoiLeafDome(cellUv + vec2(0.05, 0.0));
+        float cellHy = voronoiLeafDome(cellUv + vec2(0.0, 0.05));
+        float cellWalls = mix(0.68, cellCenter, cellFade);
 
-        // 2. Analytical 3D Curved Normal Reconstruction
+        float veinPhase = (abs(qU) * 10.0 - qV * 8.0) * 3.14159;
+        float veinFade = 1.0 - smoothstep(1.2, 2.8, fwidth(veinPhase));
+        float reticulateVeins = pow(max(0.0, cos(veinPhase)), 6.0) * veinFade;
+        float softTint = smoothNoiseLeaf(leafMicroUv * 4.0 + phyllo * 0.19);
+        float cellularDetail = (cellWalls - 0.5) * 0.14 + reticulateVeins * 0.10 + (softTint - 0.5) * 0.06;
+
+        // 2. Analytical 3D Curved Normal Reconstruction + Tissue-Locked Tangent Micro-Relief
         float curveX = -qU * 1.1; // convex roll across width
         float curveY = -(qV - 0.5) * 0.5;
+        vec3 baseBitangent = normalize(vWorldBitangent);
+        vec3 baseTangent = normalize(vWorldTangent);
         vec3 analyticalNormal = normalize(
-          vWorldNormal + vWorldBitangent * curveX + vWorldTangent * curveY
+          vWorldNormal + baseBitangent * curveX + baseTangent * curveY
         );
-        analyticalNormal = normalize(analyticalNormal + vWorldNormal * (microRelief * 0.3));
+        // Smooth midrib ridge derivative + lateral vein slope + epidermal cell pillow slopes
+        float dMidribDu = -2.0 * (qU * 8.0) * exp(-pow(qU * 8.0, 2.0)) * 0.28;
+        float signU = qU >= 0.0 ? 1.0 : -1.0;
+        float dVeinPhase = -sin(veinPhase) * veinFade * 0.22;
+        float dLeafDu = dMidribDu + dVeinPhase * signU + (cellHx - cellCenter) * 4.2 * cellFade * 0.24;
+        float dLeafDv = -dVeinPhase * 0.8 + (cellHy - cellCenter) * 4.2 * cellFade * 0.24;
+        analyticalNormal = normalize(
+          analyticalNormal
+          + vWorldNormal * (microRelief * 0.24)
+          - baseBitangent * (dLeafDu * 0.28)
+          - baseTangent * (dLeafDv * 0.24)
+        );
 
         // 3. Color & Biological Lifecycle Blending
         vec3 leafColor = mix(uBaseColor, uMidColor, smoothstep(0.0, 0.5, qV));
         leafColor = mix(leafColor, uTipColor, smoothstep(0.5, 1.0, qV));
 
-        // Enhance venation
-        leafColor += vec3(venation * 0.22);
-        leafColor *= (0.9 + cellularGrain);
+        // Enhance venation & organic cellular texture
+        leafColor += vec3((venation * 0.20 + reticulateVeins * 0.08));
+        leafColor *= (0.94 + cellularDetail);
 
         // Senescence / Chlorosis (yellowing & browning)
         float senescentSpread = clamp(uChlorosis * 1.3 + (1.0 - vLeafMaturity) * 0.2 + abs(qU) * 0.4 * uChlorosis, 0.0, 1.0);
@@ -537,7 +596,7 @@ export function createPlantSplatMesh(options: PlantSplatSystemOptions): {
         leafColor = mix(leafColor, necroticCol, smoothstep(0.15, 0.85, senescentSpread));
 
         if (uChlorosis > 0.4) {
-          float decayNoise = hash(vUv * 12.0);
+          float decayNoise = smoothNoiseLeaf(vUv * 14.0);
           if (decayNoise < (uChlorosis - 0.3) * 0.4 && abs(qU) > 0.5) {
             alpha *= 0.3;
           }
@@ -565,7 +624,7 @@ export function createPlantSplatMesh(options: PlantSplatSystemOptions): {
         }
 
         vec3 halfVec = normalize(lightDir + viewDir);
-        float spec = pow(max(0.0, dot(analyticalNormal, halfVec)), 28.0) * 0.25;
+        float spec = pow(max(0.0, dot(analyticalNormal, halfVec)), 32.0) * (0.18 + 0.18 * venation + 0.08 * cellWalls);
 
         vec3 finalColor = uAmbientColor * leafColor + leafColor * diffuse + sss + rim + vec3(spec);
 

@@ -18,6 +18,7 @@ import { BoidMorphologyManager } from '../src/morphology/BoidMorphologyManager';
 import { BoidSimulation4D } from '../src/simulation/boids4D';
 import { Boid4D } from '../src/types';
 import {
+  createHighResolutionHermitShellGeometry,
   createSpiralSnailShellGeometry,
   createOrganicSnailFootGeometry,
   createHighDetailCrabCarapaceGeometry,
@@ -25,6 +26,9 @@ import {
 } from '../src/rendering/proceduralMorphology';
 import { SPECIES_CONFIGS } from '../src/simulation/species';
 import { createFishShaderMaterial } from '../src/rendering/fishShaders';
+import { MicroFaunaSimulation } from '../src/simulation/microFauna';
+import { MicroFaunaRenderer } from '../src/rendering/microFaunaRender';
+import type { ProceduralFloraSimulation } from '../src/simulation/flora';
 import * as THREE from 'three';
 
 describe('Task 005 — Morphological Expression & Individual Boid Identity', () => {
@@ -403,15 +407,201 @@ describe('Task 005 — Morphological Expression & Individual Boid Identity', () 
           const len = Math.sqrt(nx * nx + ny * ny + nz * nz);
           expect(len).toBeCloseTo(1.0, 2);
         }
+
+        // Verify shell triangle winding points normals outward away from spiral tube centerline
+        const sPos = geo.attributes.position;
+        const radSegs = 24;
+        const stride = radSegs + 1;
+        let outwardSum = 0;
+        let sampleCount = 0;
+        for (let it = 12; it <= 64; it += 10) {
+          const ringCenter = new THREE.Vector3();
+          for (let ir = 0; ir < radSegs; ir++) {
+            ringCenter.add(new THREE.Vector3().fromBufferAttribute(sPos, it * stride + ir));
+          }
+          ringCenter.divideScalar(radSegs);
+          for (let ir = 0; ir < radSegs; ir++) {
+            const p = new THREE.Vector3().fromBufferAttribute(sPos, it * stride + ir);
+            const n = new THREE.Vector3().fromBufferAttribute(norm, it * stride + ir);
+            outwardSum += n.dot(p.sub(ringCenter).normalize());
+            sampleCount++;
+          }
+        }
+        expect(outwardSum / sampleCount).toBeGreaterThan(0.9);
       }
     });
 
-    it('snail foot sole rests on substrate at y >= 0', () => {
+    it('snail foot sole rests on substrate at y >= 0 with outward dorsal and downward ventral normals', () => {
       const foot = createOrganicSnailFootGeometry();
       foot.computeBoundingBox();
       const bbox = foot.boundingBox!;
       expect(bbox.min.y).toBeGreaterThanOrEqual(0.0);
       expect(bbox.max.y).toBeGreaterThan(0.15);
+      expect(bbox.max.z).toBeGreaterThanOrEqual(0.45);
+      expect(bbox.min.z).toBeLessThanOrEqual(-0.4);
+
+      const pos = foot.getAttribute('position');
+      const norm = foot.getAttribute('normal');
+      let topSum = 0;
+      let topCount = 0;
+      let soleSum = 0;
+      let soleCount = 0;
+      for (let i = 0; i < pos.count; i++) {
+        if (pos.getY(i) > 0.1) {
+          topSum += norm.getY(i);
+          topCount++;
+        } else if (pos.getY(i) < 0.01) {
+          soleSum += norm.getY(i);
+          soleCount++;
+        }
+      }
+      expect(topCount).toBeGreaterThan(50);
+      expect(topSum / topCount).toBeGreaterThan(0.6);
+      expect(soleCount).toBeGreaterThan(50);
+      expect(soleSum / soleCount).toBeLessThan(-0.7);
+
+      // Verify lateral seam (ir = 0 and ir = 24) is watertight with identical positions & colors
+      const col = foot.getAttribute('color');
+      const stride = 25;
+      for (let iz = 0; iz <= 32; iz++) {
+        const i0 = iz * stride;
+        const iEnd = i0 + 24;
+        expect(pos.getX(i0)).toBeCloseTo(pos.getX(iEnd), 5);
+        expect(pos.getY(i0)).toBeCloseTo(pos.getY(iEnd), 5);
+        expect(pos.getZ(i0)).toBeCloseTo(pos.getZ(iEnd), 5);
+        expect(col.getX(i0)).toBeCloseTo(col.getX(iEnd), 5);
+      }
+    });
+
+    it('renders visible snail head, snout, eye, and foot meshes with flush glass and sand alignment', () => {
+      const boidSim = new BoidSimulation4D(42);
+      const floraStub = { width: 512, height: 256, cleanRadius: () => {} } as unknown as ProceduralFloraSimulation;
+      const sim = new MicroFaunaSimulation(boidSim, floraStub);
+      sim.setPopulationCounts({ crabs: 0, snails: 2, shrimp: 0, medusae: 0 });
+
+      const sandSnail = sim.entities.find((e) => e.attachedSurface === 'sand')!;
+      const glassSnail = sim.entities.find((e) => e.attachedSurface === 'front_glass')!;
+      expect(sandSnail).toBeDefined();
+      expect(glassSnail).toBeDefined();
+
+      // Advance simulation so glass and sand headings converge cleanly
+      glassSnail.targetX = glassSnail.x + 2.0;
+      glassSnail.targetY = glassSnail.y + 1.0;
+      sandSnail.targetX = sandSnail.x + 1.5;
+      sandSnail.targetZ = sandSnail.z + 2.0;
+      for (let i = 0; i < 60; i++) {
+        sim.update(1 / 60, 0.25);
+      }
+
+      // Check YXZ glass Euler keeps sole (-Y) pressed to +Z glass and head (+Z) aligned with (vx, vy)
+      const glassEuler = new THREE.Euler(glassSnail.pitch, glassSnail.rotationY, glassSnail.roll, 'YXZ');
+      const glassSole = new THREE.Vector3(0, -1, 0).applyEuler(glassEuler);
+      const glassHeadDir = new THREE.Vector3(0, 0, 1).applyEuler(glassEuler);
+      expect(glassSole.z).toBeGreaterThan(0.99);
+      const vLenGlass = Math.hypot(glassSnail.vx, glassSnail.vy) || 1;
+      expect(glassHeadDir.x * (glassSnail.vx / vLenGlass) + glassHeadDir.y * (glassSnail.vy / vLenGlass)).toBeGreaterThan(0.95);
+
+      // Check sand snail head (+Z) aligns with horizontal velocity (vx, vz)
+      const sandEuler = new THREE.Euler(sandSnail.pitch, sandSnail.rotationY, sandSnail.roll, 'YXZ');
+      const sandHeadDir = new THREE.Vector3(0, 0, 1).applyEuler(sandEuler);
+      const vLenSand = Math.hypot(sandSnail.vx, sandSnail.vz) || 1;
+      expect(sandHeadDir.x * (sandSnail.vx / vLenSand) + sandHeadDir.z * (sandSnail.vz / vLenSand)).toBeGreaterThan(0.9);
+
+      const scene = new THREE.Scene();
+      const renderer = new MicroFaunaRenderer(scene, sim);
+      renderer.update(1 / 60);
+
+      const nodes = (renderer as unknown as {
+        nodes: Map<string, {
+          group: THREE.Group;
+          foot?: THREE.Mesh;
+          snailHead?: THREE.Group;
+          shell?: THREE.Mesh;
+          leftTentacle?: THREE.Mesh;
+          rightTentacle?: THREE.Mesh;
+        }>;
+      }).nodes;
+      for (const s of [sandSnail, glassSnail]) {
+        const node = nodes.get(s.id)!;
+        expect(node.foot).toBeInstanceOf(THREE.Mesh);
+        expect(node.shell).toBeInstanceOf(THREE.Mesh);
+        const footMat = node.foot!.material as THREE.MeshStandardMaterial;
+        expect(footMat.side).toBe(THREE.DoubleSide);
+        expect(footMat.transparent).toBe(false);
+        expect(footMat.depthWrite).toBe(true);
+        expect(node.foot!.geometry.getAttribute('color')).toBeDefined();
+
+        expect(node.snailHead).toBeInstanceOf(THREE.Group);
+        expect(node.snailHead!.children.length).toBeGreaterThanOrEqual(6);
+        for (const child of node.snailHead!.children) {
+          if (child instanceof THREE.Mesh) {
+            const cMat = child.material as THREE.MeshStandardMaterial;
+            expect(cMat.transparent).toBe(false);
+            if (cMat.vertexColors) {
+              expect(child.geometry.getAttribute('color')).toBeDefined();
+            }
+          }
+        }
+
+        // Verify cephalic tentacles sweep symmetrically outward (-Y for -X left, +Y for +X right)
+        expect(node.leftTentacle!.rotation.y).toBeLessThan(-0.2);
+        expect(node.rightTentacle!.rotation.y).toBeGreaterThan(0.2);
+
+        // Verify authentic gastropod proportions: foot + head emerge clearly ahead & tail behind the shell
+        node.group.updateMatrixWorld(true);
+        const footBox = new THREE.Box3().setFromBufferAttribute(
+          node.foot!.geometry.getAttribute('position') as THREE.BufferAttribute
+        );
+        const shellGeoBox = new THREE.Box3().setFromBufferAttribute(
+          node.shell!.geometry.getAttribute('position') as THREE.BufferAttribute
+        );
+        const shellMinY = shellGeoBox.min.y * node.shell!.scale.y + node.shell!.position.y;
+        const shellMaxY = shellGeoBox.max.y * node.shell!.scale.y + node.shell!.position.y;
+        const shellMinZ = shellGeoBox.min.z * node.shell!.scale.z + node.shell!.position.z;
+        const shellMaxZ = shellGeoBox.max.z * node.shell!.scale.z + node.shell!.position.z;
+        expect(shellMinY).toBeGreaterThanOrEqual(0.03);
+        expect(shellMaxY).toBeGreaterThan(footBox.max.y + 0.15);
+        expect(footBox.min.z).toBeLessThan(shellMinZ - 0.04);
+        expect(footBox.max.z).toBeGreaterThan(shellMaxZ + 0.12);
+        expect(node.snailHead!.position.z).toBeGreaterThan(shellMaxZ + 0.02);
+      }
+
+      expect(glassSnail.z).toBeGreaterThanOrEqual(6.05);
+
+      renderer.destroy();
+    });
+
+    it('exposes top-side snail bodies across default foreground sand and side-glass snails', () => {
+      const boidSim = new BoidSimulation4D(42);
+      const floraStub = { width: 512, height: 256, cleanRadius: () => {} } as unknown as ProceduralFloraSimulation;
+      const sim = new MicroFaunaSimulation(boidSim, floraStub);
+      const snails = sim.entities.filter((e) => e.category === 'snail');
+      expect(snails.length).toBeGreaterThanOrEqual(4);
+
+      const leftGlass = snails.find((e) => e.attachedSurface === 'left_glass')!;
+      expect(leftGlass).toBeDefined();
+      leftGlass.targetY = leftGlass.y + 1.2;
+      leftGlass.targetZ = leftGlass.z - 1.5;
+
+      for (let i = 0; i < 60; i++) {
+        sim.update(1 / 60, 0.25);
+      }
+
+      const lgEuler = new THREE.Euler(leftGlass.pitch, leftGlass.rotationY, leftGlass.roll, 'YXZ');
+      const lgSole = new THREE.Vector3(0, -1, 0).applyEuler(lgEuler);
+      const lgTop = new THREE.Vector3(0, 1, 0).applyEuler(lgEuler);
+      expect(lgSole.x).toBeLessThan(-0.99);
+      expect(lgTop.x).toBeGreaterThan(0.99);
+
+      const frontCamPos = new THREE.Vector3(0, 1.8, 26.5);
+      let dorsalVisibleCount = 0;
+      for (const s of snails) {
+        const eul = new THREE.Euler(s.pitch, s.rotationY, s.roll, 'YXZ');
+        const topDir = new THREE.Vector3(0, 1, 0).applyEuler(eul);
+        const camDir = frontCamPos.clone().sub(new THREE.Vector3(s.x, s.y, s.z)).normalize();
+        if (topDir.dot(camDir) > 0.25) dorsalVisibleCount++;
+      }
+      expect(dorsalVisibleCount).toBeGreaterThanOrEqual(3);
     });
 
     it('crab carapace geometry has outward-facing dorsal and ventral normals', () => {
@@ -463,6 +653,119 @@ describe('Task 005 — Morphological Expression & Individual Boid Identity', () 
         const avgDot = outwardDotSum / p.count;
         expect(avgDot).toBeGreaterThan(0.5);
       }
+    });
+
+    it('builds a grounded conical marine hermit shell with finite outward normals and vertex colors', () => {
+      const hermitShell = createHighResolutionHermitShellGeometry();
+      const pos = hermitShell.getAttribute('position');
+      const norm = hermitShell.getAttribute('normal');
+      const col = hermitShell.getAttribute('color');
+
+      expect(col).toBeDefined();
+      expect(col.count).toBe(pos.count);
+
+      for (let i = 0; i < norm.count; i++) {
+        const nx = norm.getX(i);
+        const ny = norm.getY(i);
+        const nz = norm.getZ(i);
+        expect(Number.isFinite(nx)).toBe(true);
+        expect(Number.isFinite(ny)).toBe(true);
+        expect(Number.isFinite(nz)).toBe(true);
+        expect(Math.hypot(nx, ny, nz)).toBeGreaterThan(0.95);
+      }
+
+      const radialSegments = 26;
+      const steps = 108;
+      const stride = radialSegments + 1;
+      let dotSum = 0;
+      let count = 0;
+      for (let i = 1; i <= steps; i++) {
+        let cx = 0;
+        let cy = 0;
+        let cz = 0;
+        for (let j = 0; j < radialSegments; j++) {
+          const idx = i * stride + j;
+          cx += pos.getX(idx);
+          cy += pos.getY(idx);
+          cz += pos.getZ(idx);
+        }
+        cx /= radialSegments;
+        cy /= radialSegments;
+        cz /= radialSegments;
+        for (let j = 0; j < radialSegments; j++) {
+          const idx = i * stride + j;
+          const vx = pos.getX(idx) - cx;
+          const vy = pos.getY(idx) - cy;
+          const vz = pos.getZ(idx) - cz;
+          const len = Math.hypot(vx, vy, vz);
+          if (len > 1e-5) {
+            dotSum += (vx * norm.getX(idx) + vy * norm.getY(idx) + vz * norm.getZ(idx)) / len;
+            count++;
+          }
+        }
+      }
+      expect(dotSum / count).toBeGreaterThan(0.9);
+
+      hermitShell.computeBoundingBox();
+      const box = hermitShell.boundingBox!;
+      expect(box.min.y).toBeGreaterThanOrEqual(0.0);
+      expect(box.min.y).toBeLessThanOrEqual(0.05);
+      expect(box.max.z - box.min.z).toBeGreaterThan(0.5);
+    });
+
+    it('seats hermit crab conical shell snugly around the cephalic shield without floating', () => {
+      const boidSim = new BoidSimulation4D(42);
+      const floraStub = { width: 512, height: 256, cleanRadius: () => {} } as unknown as ProceduralFloraSimulation;
+      const sim = new MicroFaunaSimulation(boidSim, floraStub);
+      sim.setPopulationCounts({ crabs: 4, snails: 0, shrimp: 0, medusae: 0 });
+
+      const scene = new THREE.Scene();
+      const renderer = new MicroFaunaRenderer(scene, sim);
+
+      const hermit = sim.entities.find((e) => e.species === 'hermit_crab')!;
+      hermit.x = 0;
+      hermit.y = 0;
+      hermit.z = 0;
+      hermit.rotationY = 0;
+      hermit.pitch = 0;
+      hermit.roll = 0;
+      hermit.state = 'foraging';
+      renderer.update(1 / 60);
+
+      const nodes = (renderer as unknown as {
+        nodes: Map<
+          string,
+          {
+            group: THREE.Group;
+            shell?: THREE.Mesh;
+            hermitShell?: THREE.Mesh;
+            leftClaw?: THREE.Group;
+            rightClaw?: THREE.Group;
+          }
+        >;
+      }).nodes;
+      const node = nodes.get(hermit.id)!;
+      node.group.position.set(0, 0, 0);
+      node.group.rotation.set(0, 0, 0);
+      node.group.scale.set(1, 1, 1);
+      node.group.updateMatrixWorld(true);
+
+      const shellBox = new THREE.Box3().setFromObject(node.hermitShell!);
+      const carapaceBox = new THREE.Box3().setFromObject(node.shell!);
+      const leftClawBox = new THREE.Box3().setFromObject(node.leftClaw!);
+      const rightClawBox = new THREE.Box3().setFromObject(node.rightClaw!);
+
+      // Shell belly sits low alongside carapace with zero vertical air gap underneath
+      expect(shellBox.min.y).toBeLessThanOrEqual(carapaceBox.min.y + 0.04);
+      expect(shellBox.min.y).toBeLessThan(carapaceBox.max.y * 0.4);
+      // Conical spire trails cleanly behind the carapace while mouth overlaps anterior shield
+      expect(shellBox.min.z).toBeLessThan(carapaceBox.min.z - 0.25);
+      expect(shellBox.max.z).toBeGreaterThan(carapaceBox.min.z + 0.15);
+      // Asymmetric crusher right claw extends further and stands clear of deep floor clipping
+      expect(rightClawBox.max.z).toBeGreaterThan(leftClawBox.max.z);
+      expect(rightClawBox.min.y).toBeGreaterThan(-0.04);
+
+      renderer.destroy();
     });
   });
 

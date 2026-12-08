@@ -156,7 +156,13 @@ export type FeatureRelationshipType =
   | 'connects-to'
   | 'adjacent_to'
   | 'supports'
-  | 'rooted_on';
+  | 'rooted_on'
+  | 'hosts-symbiont'
+  | 'grazes-on'
+  | 'preys-on'
+  | 'shelters-in'
+  | 'anchors-on'
+  | 'inhabits-biome';
 
 export const VALID_DOMAINS: ReadonlySet<FeatureDomain> = new Set([
   'geology',
@@ -187,6 +193,12 @@ export const VALID_RELATIONSHIP_TYPES: ReadonlySet<FeatureRelationshipType> = ne
   'adjacent_to',
   'supports',
   'rooted_on',
+  'hosts-symbiont',
+  'grazes-on',
+  'preys-on',
+  'shelters-in',
+  'anchors-on',
+  'inhabits-biome',
 ]);
 
 export const PROHIBITED_CYCLE_RELATIONSHIPS: ReadonlySet<FeatureRelationshipType> = new Set([

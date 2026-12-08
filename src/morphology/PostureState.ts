@@ -52,6 +52,7 @@ export interface PostureInputs {
   fearDrive?: number;
   hungerDrive?: number;
   abyssalGlow?: number; // [0, 1] from BiomeField4D
+  wakeDraftFactor?: number; // [0, 1] upstream vortex-street drafting (Bergmann Slides 45-49)
 }
 
 export class PostureManager {
@@ -91,41 +92,48 @@ export class PostureManager {
       ? Math.max(0.0, Math.min(1.0, inputs.burstIntensity))
       : (inputs.isBursting ? 1.0 : 0.0);
 
-    // 1. Turning Curvature Target (scaled by lateral flexibility & wing added-mass)
-    const turnScale = signature.locomotionRegime === 1 ? 0.42 : 0.65;
+    // 1. Turning Curvature Target (supple C-bend scaled by lateral flexibility & bauplan compliance)
+    const turnScale =
+      signature.locomotionRegime === 1 ? 0.62 : signature.locomotionRegime === 3 ? 0.78 : 0.96;
     const rawCurvature = inputs.turnCurvature * turnScale * flex;
     out.curvature = Math.max(
-      -0.85,
-      Math.min(0.85, rawCurvature + signature.curvatureTendency + signature.asymmetryBias * 0.4)
+      -0.92,
+      Math.min(0.92, rawCurvature + signature.curvatureTendency + signature.asymmetryBias * 0.4)
     );
 
-    // 2. Axial Compression Target (smooth blend between cruise stretch and burst compression)
-    if (inputs.isBursting || inputs.accelerationMagnitude > 1.2 || burstEnv > 0.55) {
-      const accelTerm = Math.max(inputs.accelerationMagnitude * 0.12 * flex, burstEnv * 0.18 * flex);
-      out.compression = Math.min(0.45, accelTerm);
+    // 2. Axial Compression Target (smooth blend between cruise stretch and gentle burst compression)
+    if (inputs.behaviourType === 'flee' || inputs.accelerationMagnitude > 2.2) {
+      const accelTerm = Math.max(inputs.accelerationMagnitude * 0.11 * flex, burstEnv * 0.18 * flex);
+      out.compression = Math.min(0.40, accelTerm);
+    } else if (inputs.isBursting || inputs.accelerationMagnitude > 1.2 || burstEnv > 0.50) {
+      const accelTerm = Math.max(inputs.accelerationMagnitude * 0.09 * flex, burstEnv * 0.13 * flex);
+      out.compression = Math.min(0.28, accelTerm);
     } else if (normSpeed > 0.6) {
-      out.compression = -Math.min(0.25, (normSpeed - 0.5) * 0.25) * (1.0 - burstEnv * 0.6);
+      out.compression = -Math.min(0.22, (normSpeed - 0.5) * 0.22) * (1.0 - burstEnv * 0.6);
     } else if (inputs.behaviourType === 'rest') {
       out.compression = -0.15;
     } else {
       out.compression = 0.0;
     }
 
-    // 3. Torsional Twist / Banking (wings bank strongly into turns, discs stabilize upright)
-    const bankFactor = signature.locomotionRegime === 1 ? 0.58 : signature.locomotionRegime === 3 ? 0.28 : 0.45;
-    const targetBankAngle = -inputs.turnCurvature * normSpeed * bankFactor;
+    // 3. Torsional Twist / Banking (wings bank deeply into turns; twist aligns into turn instead of fighting roll)
+    const bankFactor =
+      signature.locomotionRegime === 1 ? 0.68 : signature.locomotionRegime === 3 ? 0.34 : 0.54;
+    const targetBankAngle = Math.max(-0.85, Math.min(0.85, -inputs.turnCurvature * normSpeed * bankFactor));
     out.bankAngle = targetBankAngle;
-    out.twist = Math.max(-0.55, Math.min(0.55, targetBankAngle * 0.8 + inputs.verticalPitch * 0.25));
+    out.twist = Math.max(-0.55, Math.min(0.55, -targetBankAngle * 0.55 + inputs.verticalPitch * 0.22));
 
-    // 4. Propulsion Tension (continuous burst-and-coast blend)
+    // 4. Propulsion Tension (Bergmann Slide 35 amplitude regulator + serene burst/coast + Slide 49 wake relief)
+    const wakeRelief = 1.0 - 0.16 * Math.max(0.0, Math.min(1.0, inputs.wakeDraftFactor ?? 0.0));
     if (inputs.behaviourType === 'flee') {
-      out.propulsionTension = 0.95;
+      out.propulsionTension = 0.92;
     } else if (inputs.behaviourType === 'rest') {
-      out.propulsionTension = 0.05;
+      out.propulsionTension = 0.06;
     } else {
-      const baseCruiseTension = Math.max(0.15, Math.min(0.68, normSpeed * 0.52));
-      const burstTargetTension = Math.max(baseCruiseTension, 0.85);
-      out.propulsionTension = baseCruiseTension + (burstTargetTension - baseCruiseTension) * burstEnv;
+      const baseCruiseTension = Math.max(0.10, Math.min(0.36, normSpeed * 0.26));
+      const burstTargetTension = Math.max(baseCruiseTension + 0.16, 0.64);
+      out.propulsionTension =
+        (baseCruiseTension + (burstTargetTension - baseCruiseTension) * burstEnv) * wakeRelief;
     }
 
     // 5. Turn Intensity
@@ -133,8 +141,8 @@ export class PostureManager {
     out.wavePhase = 0;
 
     // 6. Strouhal Target (optimal biological propulsion regime: St in [0.22, 0.39])
-    const baseSt = signature.locomotionRegime === 1 ? 0.25 : signature.locomotionRegime === 0 ? 0.27 : 0.31;
-    const burstStDelta = inputs.behaviourType === 'flee' ? 0.07 : 0.07 * burstEnv;
+    const baseSt = signature.locomotionRegime === 1 ? 0.25 : signature.locomotionRegime === 0 ? 0.28 : 0.32;
+    const burstStDelta = inputs.behaviourType === 'flee' ? 0.08 : 0.08 * burstEnv;
     const flowStDelta = Math.min(0.04, Math.abs(inputs.environmentalFlowVelocity ?? 0) * 0.02);
     out.strouhalNumber = Math.max(0.20, Math.min(0.42, baseSt + burstStDelta + flowStDelta));
 
@@ -200,11 +208,11 @@ export class PostureManager {
     if (dt <= 0) return;
 
     // Multi-scalar relaxation time constants
-    const tauTurn = 0.18 / Math.max(0.5, signature.flexibility);
-    const tauCompression = 0.28;
-    const tauTwist = 0.22;
-    const tauTension = 0.25;
-    const tauChromatophore = 0.42;
+    const tauTurn = 0.16 / Math.max(0.5, signature.flexibility);
+    const tauCompression = 0.32;
+    const tauTwist = 0.20;
+    const tauTension = 0.30;
+    const tauChromatophore = 0.48;
     const tauEco = 1.8;
 
     const alphaTurn = 1.0 - Math.exp(-dt / tauTurn);
@@ -224,16 +232,23 @@ export class PostureManager {
     current.chromatophoreFlush += (target.chromatophoreFlush - current.chromatophoreFlush) * alphaChroma;
     current.ecoPlasticity += (target.ecoPlasticity - current.ecoPlasticity) * alphaEco;
 
-    // Strouhal kinematics: f = St * U / A
-    // Larger, winged, or low-aspect bodies sweep with larger effective amplitude and lower frequency
+    // Strouhal kinematics: f = St * U / A coupled with Bergmann BCF wavelength ratio (L / lambda)
     const effectiveAmplitude = Math.max(
       0.16,
-      0.24 * signature.flexibility * (0.55 + current.propulsionTension * 0.6) * (1.0 + Math.max(0, signature.lateralWingFlare) * 0.45)
+      0.24 * signature.flexibility * (0.48 + current.propulsionTension * 0.68) * (1.0 + Math.max(0, signature.lateralWingFlare) * 0.45)
     );
-    const strouhalFreqHz = (current.strouhalNumber * Math.max(0.5, speed)) / effectiveAmplitude;
-    const regimeTempo = signature.locomotionRegime === 1 ? 0.58 : signature.locomotionRegime === 0 ? 0.72 : 1.15;
-    const strokeCadence = 0.62 + 0.58 * Math.min(1.0, Math.max(0.0, current.propulsionTension));
-    const angularVelocity = Math.max(1.1, Math.min(18.0, strouhalFreqHz * Math.PI * 2.0 * regimeTempo * strokeCadence));
+    const strouhalFreqHz = (current.strouhalNumber * Math.max(0.55, speed)) / effectiveAmplitude;
+    const waveFreqBias = Math.max(0.76, Math.min(1.26, 0.90 / Math.max(0.55, signature.bcfWavelength ?? 1.0)));
+    const regimeTempo =
+      signature.locomotionRegime === 1
+        ? 0.62
+        : signature.locomotionRegime === 0
+        ? 0.80 * waveFreqBias
+        : signature.locomotionRegime === 3
+        ? 0.90
+        : 1.08 * waveFreqBias;
+    const strokeCadence = 0.46 + 0.56 * Math.min(1.0, Math.max(0.0, current.propulsionTension));
+    const angularVelocity = Math.max(1.2, Math.min(15.5, strouhalFreqHz * Math.PI * 2.0 * regimeTempo * strokeCadence));
 
     current.wavePhase = (current.wavePhase + dt * angularVelocity) % (Math.PI * 2);
   }

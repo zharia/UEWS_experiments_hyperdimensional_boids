@@ -11,6 +11,11 @@ import { BoidSimulation4D, Obstacle3D } from '../simulation/boids4D';
 import { InspectedOrganism } from '../types';
 import { BenthicCausticUniforms } from './sandTexture';
 import { createCoralSkeletonMaps } from './surfaceMaps';
+import {
+  InternalWaveField,
+  InternalWaveSample,
+  createEmptyInternalWaveSample,
+} from '../space/fields/InternalWaveField';
 
 export type CoralGrowthForm =
   | 'staghorn_cluster'
@@ -622,6 +627,7 @@ export class CoralEcosystem {
   private lastAnchorW: number = -999999;
   private anchorsInitialized: boolean = false;
   private lastElapsedTime: number = 0;
+  private readonly iwSample: InternalWaveSample = createEmptyInternalWaveSample();
 
   constructor(
     parentGroup: THREE.Group,
@@ -1463,7 +1469,8 @@ export class CoralEcosystem {
     landscapeProjection?: LandscapeProjection,
     boidSim?: BoidSimulation4D,
     nightGlow: number = 0.2,
-    localWResolver?: (x: number, y: number, z: number) => number
+    localWResolver?: (x: number, y: number, z: number) => number,
+    internalWaveField?: InternalWaveField
   ): void {
     const currentW = boidSim ? boidSim.currentTimeW : w;
     this.sharedNightGlowUniform.value = nightGlow;
@@ -1532,9 +1539,20 @@ export class CoralEcosystem {
         }
       }
 
+      const iw = internalWaveField
+        ? internalWaveField.evaluateAt(
+            c.worldX,
+            c.worldY + 0.35,
+            c.worldZ,
+            boidSim ? boidSim.waveElapsedTime : elapsedTime,
+            this.iwSample
+          )
+        : null;
+
       if (c.isFan) {
         c.group.quaternion.copy(c.baseQuat);
-        const sway = Math.sin(elapsedTime * 1.45 + spec.seed) * 0.045;
+        const waveSway = iw ? iw.uProp * 0.11 : 0.0;
+        const sway = Math.sin(elapsedTime * 1.45 + spec.seed) * 0.045 + waveSway;
         c.group.rotateY(c.fanYaw);
         c.group.rotateX(sway);
       }
@@ -1549,10 +1567,17 @@ export class CoralEcosystem {
       c.baseScaleY = scaleY;
       c.group.scale.set(scaleXZ, scaleY, scaleXZ);
 
+      const iwPlanktonPulse = iw
+        ? Math.min(0.45, Math.abs(iw.uProp) * 0.55 + iw.troughConcentration * 0.2)
+        : 0.0;
       const polypPulse = 0.84 + 0.16 * Math.sin(elapsedTime * 1.6 + spec.seed * 0.13);
-      c.polypExtension = Math.min(1.0, (0.35 + 0.65 * c.presence) * polypPulse);
+      c.polypExtension = Math.min(1.0, (0.35 + 0.65 * c.presence) * polypPulse * (1.0 + iwPlanktonPulse * 0.22));
       c.polypGlowUniform.value =
-        spec.fluorescence * (0.18 + 0.82 * nightGlow) * (0.4 + 0.6 * c.presence) * polypPulse;
+        spec.fluorescence *
+        (0.18 + 0.82 * nightGlow) *
+        (0.4 + 0.6 * c.presence) *
+        polypPulse *
+        (1.0 + iwPlanktonPulse * 0.25);
 
       // Sync collision hull for fish avoidance
       const hull = this.obstacleHulls[i];

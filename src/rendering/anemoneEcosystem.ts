@@ -1851,18 +1851,22 @@ export class AnemoneEcosystem {
               localFlow
             );
 
-            vec3 T = normalize(c1 - c0);
+            vec3 dTan = c1 - c0;
+            vec3 T = dot(dTan, dTan) > 1e-8 ? normalize(dTan) : vec3(0.0, 1.0, 0.0);
             vec3 refUp = abs(T.z) < 0.92 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
-            vec3 binorm = normalize(cross(T, refUp));
+            vec3 rawBinorm = cross(T, refUp);
+            vec3 binorm = dot(rawBinorm, rawBinorm) > 1e-8 ? normalize(rawBinorm) : vec3(1.0, 0.0, 0.0);
             vec3 normAxis = cross(binorm, T);
 
             morphedLocal = c0 + (normAxis * position.x + binorm * position.z) * (effRad * rProf);
-            morphedNorm = normalize(normAxis * normal.x + binorm * normal.z + T * normal.y);
+            vec3 rawMNorm = normAxis * normal.x + binorm * normal.z + T * normal.y;
+            morphedNorm = dot(rawMNorm, rawMNorm) > 1e-8 ? normalize(rawMNorm) : vec3(0.0, 1.0, 0.0);
           }
 
           vec4 worldPos = modelMatrix * instanceMatrix * vec4(morphedLocal, 1.0);
           vWorldPos = worldPos.xyz;
-          vNormalWorld = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * morphedNorm);
+          vec3 rawWorldNorm = mat3(modelMatrix) * mat3(instanceMatrix) * morphedNorm;
+          vNormalWorld = dot(rawWorldNorm, rawWorldNorm) > 1e-8 ? normalize(rawWorldNorm) : vec3(0.0, 1.0, 0.0);
 
           gl_Position = projectionMatrix * viewMatrix * worldPos;
         }

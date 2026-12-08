@@ -12,17 +12,22 @@ import * as THREE from 'three';
  */
 export const GLSL_PERTURB_NORMAL = /* glsl */ `
 vec3 chronosPerturbNormal(vec3 surfPos, vec3 surfNorm, float height, float bumpScale) {
+  float normSq = dot(surfNorm, surfNorm);
+  vec3 baseN = (normSq > 1e-8 && normSq <= 1e12) ? surfNorm * inversesqrt(normSq) : vec3(0.0, 1.0, 0.0);
   vec3 dPosX = dFdx(surfPos);
   vec3 dPosY = dFdy(surfPos);
   float dHdx = dFdx(height);
   float dHdy = dFdy(height);
-  vec3 r1 = cross(dPosY, surfNorm);
-  vec3 r2 = cross(surfNorm, dPosX);
+  vec3 r1 = cross(dPosY, baseN);
+  vec3 r2 = cross(baseN, dPosX);
   float det = dot(dPosX, r1);
-  if (abs(det) < 1e-7) return normalize(surfNorm);
+  if (abs(det) < 1e-6 || !(det >= -1e12 && det <= 1e12)) return baseN;
   float signDet = det < 0.0 ? -1.0 : 1.0;
   vec3 surfGrad = signDet * (dHdx * r1 + dHdy * r2);
-  return normalize(abs(det) * surfNorm - bumpScale * surfGrad);
+  vec3 perturbed = abs(det) * baseN - bumpScale * surfGrad;
+  float pSq = dot(perturbed, perturbed);
+  if (pSq < 1e-12 || !(pSq >= 0.0 && pSq <= 1e12)) return baseN;
+  return perturbed * inversesqrt(pSq);
 }
 `;
 
@@ -366,6 +371,184 @@ export function createMicroFaunaMaps(size: number = 256): {
 }
 
 /**
+ * Seamless botanical & algal micro-textures for seaweed blades, grass meadows, moss domes,
+ * holdfasts, and woody stipes:
+ * - `foliage`: Clean elongated epidermal cell files + longitudinal vascular ribs + transverse cross-septa (zero high-freq grain noise)
+ * - `grass`: Silky longitudinal midrib + paired flanking veins for narrow grass blades (zero high-freq Voronoi cell noise)
+ * - `stipe`: Smooth braided fibrous holdfast/bark ridges + transverse nodal rings
+ */
+export function createFloraMicroTextures(size: number = 512): {
+  foliage: ProceduralSurfaceMapSet;
+  grass: ProceduralSurfaceMapSet;
+  stipe: ProceduralSurfaceMapSet;
+} {
+  const folH = new Float32Array(size * size);
+  const folR = new Float32Array(size * size);
+  const folColor = new Uint8Array(size * size * 4);
+
+  const grassH = new Float32Array(size * size);
+  const grassR = new Float32Array(size * size);
+  const grassColor = new Uint8Array(size * size * 4);
+
+  const stipeH = new Float32Array(size * size);
+  const stipeR = new Float32Array(size * size);
+  const stipeColor = new Uint8Array(size * size * 4);
+
+  const cellCols = 10;
+  const cellRows = 20;
+
+  for (let y = 0; y < size; y++) {
+    const v = y / size;
+    for (let x = 0; x < size; x++) {
+      const u = x / size;
+      const idx = y * size + x;
+      const cIdx = idx * 4;
+
+      // 1. Foliage: brick-aligned elongated epidermal cell rows + crisp parallel veins + delicate cross-septa
+      const gentleWarp = Math.sin(v * Math.PI * 2.0 * 2.0) * 0.015 + (periodicValueNoise(u, v, 4, 5.1) - 0.5) * 0.025;
+      const uWarped = u + gentleWarp;
+
+      const cx = uWarped * cellCols;
+      const cy = v * cellRows;
+      const ix = Math.floor(cx);
+      const iy = Math.floor(cy);
+      let d1 = 9.0;
+      let d2 = 9.0;
+      for (let oy = -1; oy <= 1; oy++) {
+        for (let ox = -1; ox <= 1; ox++) {
+          const rowIdx = ((iy + oy) % cellRows + cellRows) % cellRows;
+          const colIdx = ((ix + ox) % cellCols + cellCols) % cellCols;
+          // Staggered botanical brick-wall alignment with gentle organic jitter
+          const rowStagger = (rowIdx & 1) * 0.5;
+          const px = ix + ox + 0.5 + (hash2D(colIdx, rowIdx, 11.3) - 0.5) * 0.24;
+          const py = iy + oy + 0.5 + (hash2D(colIdx, rowIdx, 27.7) - 0.5) * 0.24;
+          const dx = cx - px - rowStagger;
+          const dy = cy - py;
+          const d = Math.hypot(dx * 0.92, dy);
+          if (d < d1) {
+            d2 = d1;
+            d1 = d;
+          } else if (d < d2) {
+            d2 = d;
+          }
+        }
+      }
+
+      // Smooth rounded cell pillows separated by crisp thin intercellular walls (no noisy per-cell brightness flicker)
+      const edgeGap = Math.max(0, d2 - d1);
+      const cellWall = Math.min(1.0, edgeGap * 4.2);
+      const cellDome = cellWall * cellWall * (3.0 - 2.0 * cellWall);
+
+      // 5 clean longitudinal vascular ribs + subtle transverse trabecular cross-septa
+      const ribPhase = Math.cos(uWarped * Math.PI * 2.0 * 5.0);
+      const vascRib = Math.pow(Math.max(0.0, ribPhase * 0.5 + 0.5), 3.2);
+      const crossSepta = Math.pow(Math.max(0.0, Math.cos(v * Math.PI * 2.0 * 10.0) * 0.5 + 0.5), 5.0);
+      const softChlorophyllWash = periodicValueNoise(u, v, 4, 63.2);
+
+      const fh = Math.max(
+        0,
+        Math.min(1, cellDome * 0.48 + vascRib * 0.38 + crossSepta * 0.14)
+      );
+      folH[idx] = fh;
+      // Waxy glossy cuticle along vascular ribs & cell domes, subtly softer at cell wall seams
+      folR[idx] = Math.max(0.22, Math.min(0.62, 0.52 - vascRib * 0.16 - cellDome * 0.14));
+
+      // Clean neutral botanical value map (no salt-and-pepper grain)
+      const val = 0.84 + cellDome * 0.10 + vascRib * 0.08 + crossSepta * 0.04 + (softChlorophyllWash - 0.5) * 0.05;
+      const lum = Math.max(196, Math.min(255, Math.round(val * 238)));
+      folColor[cIdx + 0] = lum;
+      folColor[cIdx + 1] = Math.min(255, Math.round(lum * 1.01));
+      folColor[cIdx + 2] = Math.max(190, Math.round(lum * 0.98));
+      folColor[cIdx + 3] = 255;
+
+      // 2. Grass: clean silky central midrib + single gentle flanking vein pair (zero high-frequency aliasing)
+      const uCentered = (u - 0.5) * 2.0; // [-1, 1] across blade width
+      const grassMidrib = Math.exp(-Math.pow(uCentered * 3.2, 2.0));
+      const grassFlankVeins = Math.pow(Math.max(0.0, Math.cos(u * Math.PI * 2.0) * 0.5 + 0.5), 1.8);
+      const grassLongWave = periodicValueNoise(u, v, 2, 71.4);
+      const gh = Math.max(0, Math.min(1, grassMidrib * 0.50 + grassFlankVeins * 0.35 + grassLongWave * 0.15));
+      grassH[idx] = gh;
+      grassR[idx] = Math.max(0.46, Math.min(0.68, 0.62 - grassMidrib * 0.10 - grassFlankVeins * 0.06));
+
+      const gVal = 0.90 + grassMidrib * 0.06 + grassFlankVeins * 0.04 + (grassLongWave - 0.5) * 0.025;
+      const gLum = Math.max(214, Math.min(255, Math.round(gVal * 240)));
+      grassColor[cIdx + 0] = gLum;
+      grassColor[cIdx + 1] = Math.min(255, Math.round(gLum * 1.01));
+      grassColor[cIdx + 2] = Math.max(206, Math.round(gLum * 0.98));
+      grassColor[cIdx + 3] = 255;
+
+      // 3. Stipe / Holdfast: smooth braided longitudinal fibrous bundles + transverse nodal rings
+      const stipeWarp = (periodicValueNoise(u, v, 4, 14.2) - 0.5) * 0.06;
+      const longFibers = Math.pow(Math.cos((u + stipeWarp) * Math.PI * 2.0 * 10.0) * 0.5 + 0.5, 1.5);
+      const fineFibers = Math.cos((u - stipeWarp * 0.5) * Math.PI * 2.0 * 20.0) * 0.5 + 0.5;
+      const nodalRings = Math.pow(Math.cos((v + stipeWarp * 0.3) * Math.PI * 2.0 * 4.0) * 0.5 + 0.5, 4.0);
+      const macroBark = periodicValueNoise(u, v, 6, 88.4);
+
+      const sh = Math.max(0, Math.min(1, longFibers * 0.52 + fineFibers * 0.18 + nodalRings * 0.16 + macroBark * 0.14));
+      stipeH[idx] = sh;
+      stipeR[idx] = Math.max(0.52, Math.min(0.92, 0.84 - sh * 0.24));
+
+      const stipeLum = Math.max(170, Math.min(255, Math.round((0.78 + sh * 0.26) * 236)));
+      stipeColor[cIdx + 0] = stipeLum;
+      stipeColor[cIdx + 1] = Math.max(164, Math.round(stipeLum * 0.98));
+      stipeColor[cIdx + 2] = Math.max(156, Math.round(stipeLum * 0.93));
+      stipeColor[cIdx + 3] = 255;
+    }
+  }
+
+  const folMap = new THREE.DataTexture(folColor, size, size, THREE.RGBAFormat);
+  folMap.colorSpace = THREE.SRGBColorSpace;
+  folMap.wrapS = THREE.RepeatWrapping;
+  folMap.wrapT = THREE.RepeatWrapping;
+  folMap.repeat.set(1.0, 2.5);
+  folMap.generateMipmaps = true;
+  folMap.minFilter = THREE.LinearMipmapLinearFilter;
+  folMap.magFilter = THREE.LinearFilter;
+  folMap.needsUpdate = true;
+
+  const grassMap = new THREE.DataTexture(grassColor, size, size, THREE.RGBAFormat);
+  grassMap.colorSpace = THREE.SRGBColorSpace;
+  grassMap.wrapS = THREE.RepeatWrapping;
+  grassMap.wrapT = THREE.RepeatWrapping;
+  grassMap.repeat.set(1.0, 1.5);
+  grassMap.generateMipmaps = true;
+  grassMap.minFilter = THREE.LinearMipmapLinearFilter;
+  grassMap.magFilter = THREE.LinearFilter;
+  grassMap.needsUpdate = true;
+
+  const stipeMap = new THREE.DataTexture(stipeColor, size, size, THREE.RGBAFormat);
+  stipeMap.colorSpace = THREE.SRGBColorSpace;
+  stipeMap.wrapS = THREE.RepeatWrapping;
+  stipeMap.wrapT = THREE.RepeatWrapping;
+  stipeMap.repeat.set(1.5, 2.5);
+  stipeMap.generateMipmaps = true;
+  stipeMap.minFilter = THREE.LinearMipmapLinearFilter;
+  stipeMap.magFilter = THREE.LinearFilter;
+  stipeMap.needsUpdate = true;
+
+  return {
+    foliage: {
+      map: folMap,
+      normalMap: heightFieldToNormalTexture(folH, size, 2.8, 1.0, 2.5),
+      roughnessMap: scalarFieldToDataTexture(folR, size, 1.0, 2.5),
+      bumpMap: scalarFieldToDataTexture(folH, size, 1.0, 2.5),
+    },
+    grass: {
+      map: grassMap,
+      normalMap: heightFieldToNormalTexture(grassH, size, 0.95, 1.0, 1.5),
+      roughnessMap: scalarFieldToDataTexture(grassR, size, 1.0, 1.5),
+      bumpMap: scalarFieldToDataTexture(grassH, size, 1.0, 1.5),
+    },
+    stipe: {
+      map: stipeMap,
+      normalMap: heightFieldToNormalTexture(stipeH, size, 3.4, 1.5, 2.5),
+      roughnessMap: scalarFieldToDataTexture(stipeR, size, 1.5, 2.5),
+      bumpMap: scalarFieldToDataTexture(stipeH, size, 1.5, 2.5),
+    },
+  };
+}
+
+/**
  * Applies hardware anisotropic filtering cleanly across a list of textures.
  */
 export function applyTextureAnisotropy(
@@ -381,3 +564,4 @@ export function applyTextureAnisotropy(
     }
   }
 }
+

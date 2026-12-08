@@ -19,11 +19,15 @@ export default defineConfig(() => {
     optimizeDeps: {
       include: [
         'react',
+        'react/jsx-runtime',
+        'react/jsx-dev-runtime',
         'react-dom',
         'react-dom/client',
         'lucide-react',
         'three',
         'three/examples/jsm/utils/BufferGeometryUtils.js',
+        'three/examples/jsm/misc/GPUComputationRenderer.js',
+        'three/examples/jsm/postprocessing/UnrealBloomPass.js',
         'three/addons/environments/RoomEnvironment.js',
       ],
     },

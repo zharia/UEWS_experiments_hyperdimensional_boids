@@ -73,7 +73,7 @@ export const TemporalTimeline: React.FC<TemporalTimelineProps> = ({
   // Collapsed compact capsule view
   if (!isExpanded) {
     return (
-      <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 group bg-slate-900/90 backdrop-blur-md rounded-full px-3.5 py-1.5 border border-slate-700/70 shadow-xl flex items-center gap-3 hover:border-cyan-500/50 hover:bg-slate-900/95 transition-all select-none">
+      <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 group bg-slate-900/95 rounded-full px-3.5 py-1.5 border border-slate-700/70 shadow-xl flex items-center gap-3 hover:border-cyan-500/50 hover:bg-slate-900 transition-all select-none">
         {/* Clickable pill trigger */}
         <button
           onClick={() => setExpanded(true)}
@@ -153,7 +153,7 @@ export const TemporalTimeline: React.FC<TemporalTimelineProps> = ({
 
   // Expanded full toolbar view
   return (
-    <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 w-[92%] max-w-2xl bg-slate-900/90 backdrop-blur-md rounded-2xl p-3 border border-slate-700/70 shadow-2xl flex flex-col gap-2 animate-in fade-in slide-in-from-bottom-2 duration-150">
+    <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 w-[92%] max-w-2xl bg-slate-900/95 rounded-2xl p-3 border border-slate-700/70 shadow-2xl flex flex-col gap-2 animate-in fade-in slide-in-from-bottom-2 duration-150">
       {/* Top row: Label, Time scrub slider, Value, Collapse button */}
       <div className="flex items-center gap-3">
         <div className="flex items-center gap-1.5">

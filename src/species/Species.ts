@@ -427,6 +427,210 @@ export class SpeciesRegistry {
         biomassPerIndividual: 1.2,
       },
     });
+
+    // 8. Azure Discus (Mid-column schooling discus)
+    this.register({
+      id: 'azure_discus',
+      name: 'Azure Discus',
+      description: 'Mid-column schooling discus weaving between coral colonies and gorgonian fans.',
+      traits: {
+        movement: { maxSpeed: 3.5, maxForce: 4.8, dragCoefficient: 0.92 },
+        habitatPreferences: {
+          VEGETATION: 0.75,
+          OPEN_WATER: 0.85,
+          CAVE_SHELTER: 0.35,
+          SURFACE: 0.1,
+          BENTHIC_SUBSTRATE: -0.2,
+        },
+        resourceRequirements: {
+          preferredFoodTypes: ['food_pellet', 'biofilm_patch'],
+          consumptionRate: 30.0,
+          metabolicRate: 0.1,
+          starvationThreshold: 18.0,
+        },
+        lifespan: {
+          juvenileDuration: 50.0,
+          matureDuration: 360.0,
+          senescentDuration: 150.0,
+          maxLifespan: 560.0,
+        },
+        reproduction: {
+          maturityThreshold: 50.0,
+          minEnergyToReproduce: 72.0,
+          energyCost: 30.0,
+          recoveryInterval: 40.0,
+          minPartnerAffinity: 0.2,
+          clutchSize: 1,
+          preferredBreedingHabitat: 'OPEN_WATER',
+        },
+        socialTendency: {
+          schoolingAffinity: 0.65,
+          territorialityTendency: 0.45,
+          curiosityTendency: 0.6,
+        },
+        acousticSensory: {
+          hearingAcuity: 1.15,
+          lateralLineSensitivity: 1.25,
+          startleThreshold: 0.55,
+          foragingAcousticAttraction: 0.70,
+        },
+        trophicLevel: 1.8,
+        biomassPerIndividual: 2.6,
+      },
+    });
+
+    // 9. Shore Crab (Territorial brachyuran scavenger)
+    this.register({
+      id: 'shore_crab',
+      name: 'Striped Shore Crab',
+      description: 'Territorial decapod scavenger with tripod gait, meral displays, and sand burrowing.',
+      traits: {
+        movement: { maxSpeed: 1.15, maxForce: 2.8, dragCoefficient: 0.88 },
+        habitatPreferences: {
+          BENTHIC_SUBSTRATE: 0.95,
+          CAVE_SHELTER: 0.75,
+          VEGETATION: 0.25,
+          OPEN_WATER: -0.95,
+          SURFACE: -1.0,
+        },
+        resourceRequirements: {
+          preferredFoodTypes: ['detritus', 'food_pellet', 'biofilm_patch'],
+          consumptionRate: 30.0,
+          metabolicRate: 0.055,
+          starvationThreshold: 15.0,
+        },
+        lifespan: {
+          juvenileDuration: 50.0,
+          matureDuration: 430.0,
+          senescentDuration: 150.0,
+          maxLifespan: 630.0,
+        },
+        reproduction: {
+          maturityThreshold: 50.0,
+          minEnergyToReproduce: 75.0,
+          energyCost: 28.0,
+          recoveryInterval: 40.0,
+          minPartnerAffinity: 0.2,
+          clutchSize: 1,
+          preferredBreedingHabitat: 'BENTHIC_SUBSTRATE',
+        },
+        socialTendency: {
+          schoolingAffinity: 0.1,
+          territorialityTendency: 0.75,
+          curiosityTendency: 0.7,
+        },
+        acousticSensory: {
+          hearingAcuity: 0.5,
+          lateralLineSensitivity: 1.8,
+          startleThreshold: 0.48,
+          foragingAcousticAttraction: 0.65,
+        },
+        trophicLevel: 1.2,
+        biomassPerIndividual: 2.1,
+      },
+    });
+
+    // 10. Mystery Snail (Benthic & glass algae grazer)
+    this.register({
+      id: 'mystery_snail',
+      name: 'Golden Mystery Snail',
+      description: 'Epibenthic and tank-glass gastropod rasping biofilm algae films.',
+      traits: {
+        movement: { maxSpeed: 0.5, maxForce: 1.6, dragCoefficient: 0.85 },
+        habitatPreferences: {
+          BENTHIC_SUBSTRATE: 0.9,
+          VEGETATION: 0.6,
+          CAVE_SHELTER: 0.35,
+          OPEN_WATER: -1.0,
+          SURFACE: -0.6,
+        },
+        resourceRequirements: {
+          preferredFoodTypes: ['biofilm_patch', 'detritus'],
+          consumptionRate: 22.0,
+          metabolicRate: 0.032,
+          starvationThreshold: 10.0,
+        },
+        lifespan: {
+          juvenileDuration: 45.0,
+          matureDuration: 480.0,
+          senescentDuration: 170.0,
+          maxLifespan: 695.0,
+        },
+        reproduction: {
+          maturityThreshold: 45.0,
+          minEnergyToReproduce: 65.0,
+          energyCost: 20.0,
+          recoveryInterval: 35.0,
+          minPartnerAffinity: 0.1,
+          clutchSize: 1,
+          preferredBreedingHabitat: 'BENTHIC_SUBSTRATE',
+        },
+        socialTendency: {
+          schoolingAffinity: 0.05,
+          territorialityTendency: 0.1,
+          curiosityTendency: 0.45,
+        },
+        acousticSensory: {
+          hearingAcuity: 0.32,
+          lateralLineSensitivity: 0.65,
+          startleThreshold: 0.82,
+          foragingAcousticAttraction: 0.22,
+        },
+        trophicLevel: 1.0,
+        biomassPerIndividual: 1.4,
+      },
+    });
+
+    // 11. Ghost Shrimp (Demersal cleaner & detritivore)
+    this.register({
+      id: 'ghost_shrimp',
+      name: 'Glass Ghost Shrimp',
+      description: 'Translucent demersal crustacean cleaning substrates and pelagic hosts.',
+      traits: {
+        movement: { maxSpeed: 1.6, maxForce: 3.4, dragCoefficient: 0.90 },
+        habitatPreferences: {
+          BENTHIC_SUBSTRATE: 0.85,
+          VEGETATION: 0.8,
+          CAVE_SHELTER: 0.5,
+          OPEN_WATER: -0.3,
+          SURFACE: -0.8,
+        },
+        resourceRequirements: {
+          preferredFoodTypes: ['detritus', 'biofilm_patch', 'food_pellet'],
+          consumptionRate: 24.0,
+          metabolicRate: 0.06,
+          starvationThreshold: 14.0,
+        },
+        lifespan: {
+          juvenileDuration: 35.0,
+          matureDuration: 300.0,
+          senescentDuration: 110.0,
+          maxLifespan: 445.0,
+        },
+        reproduction: {
+          maturityThreshold: 35.0,
+          minEnergyToReproduce: 68.0,
+          energyCost: 20.0,
+          recoveryInterval: 28.0,
+          minPartnerAffinity: 0.15,
+          clutchSize: 2,
+          preferredBreedingHabitat: 'VEGETATION',
+        },
+        socialTendency: {
+          schoolingAffinity: 0.5,
+          territorialityTendency: 0.2,
+          curiosityTendency: 0.75,
+        },
+        acousticSensory: {
+          hearingAcuity: 0.85,
+          lateralLineSensitivity: 1.65,
+          startleThreshold: 0.38,
+          foragingAcousticAttraction: 0.72,
+        },
+        trophicLevel: 1.1,
+        biomassPerIndividual: 0.9,
+      },
+    });
   }
 
   public static register(species: ISpecies): void {

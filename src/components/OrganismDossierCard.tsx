@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { InspectedOrganism } from '../types';
 import { AquariumSceneManager } from '../rendering/aquariumScene';
+import { AquariumOntology } from '../ontology';
 
 interface OrganismDossierCardProps {
   organism: InspectedOrganism | null;
@@ -65,7 +66,7 @@ export const OrganismDossierCard: React.FC<OrganismDossierCardProps> = ({
     <div
       role="region"
       aria-label="Inspected Organism Dossier"
-      className="absolute bottom-24 left-4 z-20 w-80 sm:w-88 bg-slate-900/90 backdrop-blur-md border border-slate-700/80 rounded-2xl p-4 shadow-2xl text-slate-200 pointer-events-auto transition-all animate-in fade-in slide-in-from-bottom-3 duration-200"
+      className="absolute bottom-24 left-4 z-20 w-80 sm:w-88 bg-slate-900/95 border border-slate-700/80 rounded-2xl p-4 shadow-2xl text-slate-200 pointer-events-auto transition-all animate-in fade-in slide-in-from-bottom-3 duration-200"
     >
       {/* Header bar */}
       <div className="flex items-start justify-between gap-2 pb-3 border-b border-slate-800">
@@ -128,6 +129,72 @@ export const OrganismDossierCard: React.FC<OrganismDossierCardProps> = ({
           {organism.description}
         </p>
       )}
+
+      {/* Canonical Domain Ontology Lineage & Ecological Guild */}
+      {(() => {
+        const candidateKeys = [
+          organism.ontologyTaxonId,
+          organism.scientificName,
+          organism.coralMorphology?.growthForm,
+          organism.seaweedBiology?.growthForm,
+          organism.anemonePhenotype?.morphology,
+          organism.name,
+          organism.category,
+        ];
+        const lineage = candidateKeys
+          .map((key) => (key ? AquariumOntology.getLineageSummary(key) : undefined))
+          .find((entry): entry is NonNullable<typeof entry> => Boolean(entry));
+        if (!lineage) return null;
+        const cladeParts = [
+          lineage.kingdom?.commonName,
+          lineage.phylum?.scientificName,
+          lineage.taxonomicClass?.scientificName,
+          lineage.order?.scientificName,
+        ].filter(Boolean);
+        const outgoing = AquariumOntology.getOutgoingRelations(lineage.node.id).filter(
+          (r) => r.type !== 'inhabits-biome'
+        );
+        const incoming = AquariumOntology.getIncomingRelations(lineage.node.id).filter(
+          (r) => r.type !== 'inhabits-biome'
+        );
+        return (
+          <div className="mt-2.5 px-2.5 py-2 rounded-xl bg-slate-950/50 border border-slate-800/70 text-[11px] space-y-1">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-slate-400">Taxonomic Lineage</span>
+              <span className="font-mono text-teal-300 truncate">
+                {AquariumOntology.getTrophicGuildLabel(lineage.node.trophicGuild)}
+              </span>
+            </div>
+            {cladeParts.length > 0 && (
+              <div className="text-slate-200 font-mono text-[10px] leading-snug">
+                {cladeParts.join(' · ')}
+              </div>
+            )}
+            {(outgoing.length > 0 || incoming.length > 0) && (
+              <div className="pt-1 border-t border-slate-800/70 text-[10px] text-slate-400 space-y-0.5">
+                {outgoing.slice(0, 2).map((rel, idx) => {
+                  const target = AquariumOntology.getNode(rel.targetId);
+                  return (
+                    <div key={`out-${idx}`} className="truncate">
+                      <span>{AquariumOntology.getRelationLabel(rel.type)}: </span>
+                      <span className="text-slate-200">{target?.commonName ?? rel.targetId}</span>
+                    </div>
+                  );
+                })}
+                {incoming.slice(0, 1).map((rel, idx) => {
+                  const source = AquariumOntology.getNode(rel.sourceId);
+                  return (
+                    <div key={`in-${idx}`} className="truncate">
+                      <span className="text-slate-200">{source?.commonName ?? rel.sourceId}</span>
+                      <span> · {AquariumOntology.getRelationLabel(rel.type)}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       {/* Real-time telemetry metrics */}
       <div className="grid grid-cols-2 gap-2 my-3 text-xs font-mono">

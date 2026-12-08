@@ -4,7 +4,7 @@
  */
 
 import * as THREE from 'three';
-import { BoidSimulation4D } from '../simulation/boids4D';
+import { BoidSimulation4D, Obstacle3D } from '../simulation/boids4D';
 import { ProceduralFloraSimulation } from '../simulation/flora';
 import {
   Boid4D,
@@ -40,12 +40,18 @@ import {
   VolumetricEcologyField,
 } from '../space/fields/VolumetricEcologyField';
 import {
+  InternalWaveSample,
+  createEmptyInternalWaveSample,
+} from '../space/fields/InternalWaveField';
+import {
   GeologicalFormationManager,
   ThermalVentTelemetry,
 } from './geologicalFormations';
 import { BenthicAndPelagicNoveltiesManager } from './benthicNovelties';
 import { TaxonomicOrdersManager } from './taxonomicOrders';
+import { AquariumOntology } from '../ontology';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import {
   applyTextureAnisotropy,
   createBrushedMetalTextures,
@@ -56,6 +62,14 @@ import {
   MAX_WATER_RIPPLES,
 } from './waterSurfaceShader';
 import { ContactShadowManager } from './contactShadows';
+import { SandMemoryTraceTracker } from './sandTexture';
+import { BioluminescentSparkWakeSystem } from './biolumSparkWakes';
+import {
+  createVolumetricSunbeams,
+  VolumetricSunbeamsHandle,
+} from './volumetricGodRays';
+import { PhaseShiftEffectsManager } from './phaseShiftEffects';
+import { TankCloseUpTourDirector, stepAutoFocusVignette } from './tankTourDirector';
 
 interface CircadianKeyframe {
   phase: number;
@@ -368,6 +382,13 @@ export class AquariumSceneManager {
 
   // Organism Inspection & Cinematic Camera Modes
   public isZenTour: boolean = false;
+  public isPassiveMode: boolean = false;
+  public autoFocusVignette: number = 0;
+  private passiveBlend: number = 0;
+  private tourDirector: TankCloseUpTourDirector = new TankCloseUpTourDirector();
+  private tourCamOut: THREE.Vector3 = new THREE.Vector3();
+  private tourLookOut: THREE.Vector3 = new THREE.Vector3();
+  private passiveEddyCooldown: number = 16.0;
   public trackedOrganism: InspectedOrganism | null = null;
   public isTrackingCamera: boolean = true;
   public onOrganismSelect?: (organism: InspectedOrganism | null) => void;
@@ -423,6 +444,10 @@ export class AquariumSceneManager {
   // Environmental World Systems (Program Increment v0.0.1 - Task 003)
   public particleSystem!: SuspendedParticleSystem;
   public sedimentSystem!: SedimentPlumeSystem;
+  private volumetricSunbeams?: VolumetricSunbeamsHandle;
+  private sparkWakeSystem?: BioluminescentSparkWakeSystem;
+  private phaseShiftEffects?: PhaseShiftEffectsManager;
+  private sandMemoryTracker: SandMemoryTraceTracker = new SandMemoryTraceTracker();
   private processedAcousticEventIds: Set<string> = new Set();
 
   // Dynamic 4D Landscape Evolution System (Program Increment v0.0.2 - Task 007)
@@ -451,8 +476,11 @@ export class AquariumSceneManager {
 
   // Geological formations & hydrothermal vents (Option 3)
   public geologicalFormations!: GeologicalFormationManager;
+  private magmaBloomPass: UnrealBloomPass | null = null;
   private environmentRenderTarget: THREE.WebGLRenderTarget | null = null;
   private ownedSurfaceTextures: THREE.Texture[] = [];
+  private ownedEnvironmentGeos: THREE.BufferGeometry[] = [];
+  private ownedEnvironmentMats: THREE.Material[] = [];
   private ventTelemetryPool: ThermalVentTelemetry[] = [
     {
       id: 'THERMAL_VENT_BLACK_01',
@@ -491,8 +519,13 @@ export class AquariumSceneManager {
   private readonly interactionPlane: THREE.Plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
   private readonly interactionTarget: THREE.Vector3 = new THREE.Vector3();
   private readonly interactionNdc: THREE.Vector2 = new THREE.Vector2();
+  private readonly raycastTmpPt: THREE.Vector3 = new THREE.Vector3();
   private readonly resolveLocalChronoW = (x: number, y: number, z: number): number =>
     this.boidSim.evaluateLocalTimeW(x, y, z, 100.0);
+  private readonly isSoftwareGl: boolean = false;
+  private readonly baseRoomBgColor: THREE.Color = new THREE.Color(0x070b12);
+  private readonly tmpBenthicFlow: THREE.Vector3 = new THREE.Vector3();
+  private readonly benthicIwSample: InternalWaveSample = createEmptyInternalWaveSample();
 
   constructor(
     container: HTMLElement,
@@ -518,21 +551,70 @@ export class AquariumSceneManager {
     this.camera.position.set(0, 1.8, 26.5);
     this.camera.lookAt(0, -0.2, 0);
 
+    let softwareGl = false;
+    if (typeof document !== 'undefined') {
+      try {
+        const probeCanvas = document.createElement('canvas');
+        const probeGl = probeCanvas.getContext('webgl2') || probeCanvas.getContext('webgl');
+        if (probeGl) {
+          const glRenderer = String(probeGl.getParameter(probeGl.RENDERER) || '');
+          softwareGl = /swiftshader|llvmpipe|software/i.test(glRenderer);
+        }
+      } catch {
+        softwareGl = false;
+      }
+    }
+    this.isSoftwareGl = softwareGl;
+
     this.renderer = new THREE.WebGLRenderer({
-      antialias: true,
+      antialias: !softwareGl,
       powerPreference: 'high-performance',
       alpha: false,
     });
     this.renderer.setSize(width, height);
-    const pixelRatio = Math.min(window.devicePixelRatio, 1.25);
+    const pixelRatio = softwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 1.25);
     this.renderer.setPixelRatio(pixelRatio);
     this.renderer.shadowMap.enabled = false;
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.15;
     container.appendChild(this.renderer.domElement);
 
     // Initialize Screen Space Displacement Pass
     this.ssdPass = new ScreenSpaceDisplacementPass(width, height, pixelRatio);
+
+    // Subtle high-threshold HDR bloom pass (0.96) so only hot magma fissures softly glow without blowing out fish
+    if (!softwareGl) {
+      this.magmaBloomPass = new UnrealBloomPass(
+        new THREE.Vector2(Math.max(1, Math.round(width * pixelRatio)), Math.max(1, Math.round(height * pixelRatio))),
+        0.26,
+        0.42,
+        0.96
+      );
+      this.magmaBloomPass.renderToScreen = false;
+      this.magmaBloomPass.materialHighPassFilter.fragmentShader = /* glsl */ `
+        uniform sampler2D tDiffuse;
+        uniform vec3 defaultColor;
+        uniform float defaultOpacity;
+        uniform float luminosityThreshold;
+        uniform float smoothWidth;
+        varying vec2 vUv;
+
+        void main() {
+          vec4 texel = texture2D(tDiffuse, vUv);
+          vec3 safeRgb = vec3(
+            (texel.r >= 0.0 && texel.r <= 32.0) ? texel.r : 0.0,
+            (texel.g >= 0.0 && texel.g <= 32.0) ? texel.g : 0.0,
+            (texel.b >= 0.0 && texel.b <= 32.0) ? texel.b : 0.0
+          );
+          float v = dot(safeRgb, vec3(0.299, 0.587, 0.114));
+          vec4 outputColor = vec4(defaultColor.rgb, defaultOpacity);
+          float alpha = smoothstep(luminosityThreshold, luminosityThreshold + smoothWidth, v);
+          gl_FragColor = mix(outputColor, vec4(safeRgb, texel.a), alpha);
+        }
+      `;
+      this.magmaBloomPass.materialHighPassFilter.needsUpdate = true;
+    }
 
     // Subtle physical IBL reflections via PMREM RoomEnvironment so tangent-space normal maps & metals catch grazing speculars
     const pmremGenerator = new THREE.PMREMGenerator(this.renderer);
@@ -562,6 +644,7 @@ export class AquariumSceneManager {
         sandMat?.normalMap,
         sandMat?.roughnessMap,
         this.floraTexture,
+        ...(this.coralObjects.seaweedEcosystem?.getMicroTextures() ?? []),
         ...this.ownedSurfaceTextures,
       ],
       maxAnisotropy
@@ -578,15 +661,16 @@ export class AquariumSceneManager {
       this.coralObjects.rockBumpTexture,
       this.coralObjects.benthicCausticUniforms,
       this.coralObjects.rockNormalTexture,
-      this.coralObjects.rockRoughnessTexture
+      this.coralObjects.rockRoughnessTexture,
+      this.renderer,
+      this.isSoftwareGl
     );
     this.geologicalFormations.getActiveVents(this.ventTelemetryPool);
-    const combinedExtraObstacles = this.coralObjects?.coralEcosystem
-      ? [
-          ...this.geologicalFormations.getObstacleHulls(),
-          ...this.coralObjects.coralEcosystem.getObstacleHulls(),
-        ]
-      : this.geologicalFormations.getObstacleHulls();
+    const combinedExtraObstacles = [
+      ...this.geologicalFormations.getObstacleHulls(),
+      ...(this.coralObjects?.coralEcosystem ? this.coralObjects.coralEcosystem.getObstacleHulls() : []),
+      this.centralReefObstacle,
+    ];
     this.boidSim.setGeologicalFeatures(
       combinedExtraObstacles,
       this.geologicalFormations.getArchPortals(),
@@ -707,6 +791,8 @@ export class AquariumSceneManager {
     // Initialize Environmental World Systems
     this.particleSystem = new SuspendedParticleSystem(this.scene, 520);
     this.sedimentSystem = new SedimentPlumeSystem(this.scene, 140);
+    this.sparkWakeSystem = new BioluminescentSparkWakeSystem(this.scene, 220);
+    this.phaseShiftEffects = new PhaseShiftEffectsManager(this.scene);
 
     // Initialize micro-fauna system (crabs, snails, ghost shrimp, hydromedusae)
     this.microFaunaSim = new MicroFaunaSimulation(this.boidSim, this.floraSim);
@@ -715,8 +801,21 @@ export class AquariumSceneManager {
     this.microFaunaSim.onSpawnBubble = (x, y, z) => {
       this.spawnMicroBubblesAt(x, y, z);
     };
+    this.microFaunaSim.onCleanerStationEvent = (x, y, z) => {
+      this.sparkWakeSystem?.emitBurst(x, y, z, 7, 2, 0.55);
+    };
+    this.microFaunaSim.onSedimentPuff = (x, z, strength = 0.35) => {
+      this.sedimentSystem?.spawnPuff(x, z, strength);
+    };
+    this.boidSim.deskLampState.active = this.deskLampEnabled;
+    this.microFaunaSim.deskLampState.active = this.deskLampEnabled;
     this.microFaunaRenderer = new MicroFaunaRenderer(this.scene, this.microFaunaSim);
     this.noveltiesManager = new BenthicAndPelagicNoveltiesManager(this.scene, this.landscapeProjection);
+    this.boidSim.onBubbleRingPlay = (x, y, z, idx) => {
+      this.noveltiesManager?.triggerRingPlayImpulse(idx);
+      this.sparkWakeSystem?.emitBurst(x, y, z, 8, 2, 0.85);
+      this.spawnMicroBubblesAt(x, y, z);
+    };
     const seahorseAnchors = this.coralObjects?.seaweedEcosystem?.clumps
       ?.slice(0, 6)
       .map((c) => ({ x: c.spec.anchorX, z: c.spec.anchorZ }));
@@ -776,37 +875,44 @@ export class AquariumSceneManager {
       emissiveIntensity: 0.35,
     });
     this.deskMesh = new THREE.Group() as unknown as THREE.Mesh;
+    this.ownedEnvironmentMats.push(deskMat);
 
     // Left desk wing (hosts the brass desk lamp)
-    const leftDesk = new THREE.Mesh(new THREE.BoxGeometry(9.8, 1.8, 28), deskMat);
+    const leftDeskGeo = new THREE.BoxGeometry(9.8, 1.8, 28);
+    const leftDesk = new THREE.Mesh(leftDeskGeo, deskMat);
     leftDesk.position.set(-19.1, -7.9, 0);
     leftDesk.receiveShadow = true;
     this.deskMesh.add(leftDesk);
 
     // Right desk wing (hosts the vintage marine biology books)
-    const rightDesk = new THREE.Mesh(new THREE.BoxGeometry(9.8, 1.8, 28), deskMat);
+    const rightDeskGeo = new THREE.BoxGeometry(9.8, 1.8, 28);
+    const rightDesk = new THREE.Mesh(rightDeskGeo, deskMat);
     rightDesk.position.set(19.1, -7.9, 0);
     rightDesk.receiveShadow = true;
     this.deskMesh.add(rightDesk);
 
     // Front desk ledge
-    const frontDesk = new THREE.Mesh(new THREE.BoxGeometry(28.4, 1.8, 7.8), deskMat);
+    const frontDeskGeo = new THREE.BoxGeometry(28.4, 1.8, 7.8);
+    const frontDesk = new THREE.Mesh(frontDeskGeo, deskMat);
     frontDesk.position.set(0, -7.9, 10.1);
     frontDesk.receiveShadow = true;
     this.deskMesh.add(frontDesk);
 
     // Rear desk ledge
-    const rearDesk = new THREE.Mesh(new THREE.BoxGeometry(28.4, 1.8, 7.8), deskMat);
+    const rearDeskGeo = new THREE.BoxGeometry(28.4, 1.8, 7.8);
+    const rearDesk = new THREE.Mesh(rearDeskGeo, deskMat);
     rearDesk.position.set(0, -7.9, -10.1);
     rearDesk.receiveShadow = true;
     this.deskMesh.add(rearDesk);
 
     // Recessed tank support base safely underneath the deepest seabed dunes (y = -8.10)
-    const underTankBase = new THREE.Mesh(new THREE.BoxGeometry(28.4, 1.0, 12.4), deskMat);
+    const underTankGeo = new THREE.BoxGeometry(28.4, 1.0, 12.4);
+    const underTankBase = new THREE.Mesh(underTankGeo, deskMat);
     underTankBase.position.set(0, -8.6, 0);
     underTankBase.receiveShadow = true;
     this.deskMesh.add(underTankBase);
 
+    this.ownedEnvironmentGeos.push(leftDeskGeo, rightDeskGeo, frontDeskGeo, rearDeskGeo, underTankGeo);
     this.scene.add(this.deskMesh);
 
     // 2. Desk Lamp structure positioned comfortably outside the tank on the left desk surface
@@ -957,6 +1063,20 @@ export class AquariumSceneManager {
     wallMesh.position.set(0, 5.0, -14.2);
     wallMesh.receiveShadow = true;
     this.scene.add(wallMesh);
+
+    this.ownedEnvironmentGeos.push(
+      baseGeo,
+      stemGeo,
+      jointGeo,
+      armGeo,
+      socketGeo,
+      shadeGeo,
+      diffuserGeo,
+      bulbGeo,
+      bookGeo,
+      wallGeo
+    );
+    this.ownedEnvironmentMats.push(brassMat, diffuserMat, this.deskLampBulbMat, bookMat, wallMat);
   }
 
   private initAquariumGlass() {
@@ -1002,14 +1122,34 @@ export class AquariumSceneManager {
 
     this.scene.add(bottomRimGroup);
 
-    const topCanopyGeo = new THREE.BoxGeometry(tankWidth + 0.6, 0.5, tankDepth + 0.6);
-    this.ownedGlassGeos.push(topCanopyGeo);
-    const topCanopy = new THREE.Mesh(topCanopyGeo, rimMat);
-    topCanopy.position.y = 7.2;
-    this.scene.add(topCanopy);
+    // Hollow outer top perimeter rim frame (open overhead so water surface & ripples never clip into a solid roof)
+    const topRimGroup = new THREE.Group();
+    topRimGroup.name = 'tank_top_rim';
+    const topFrontRailGeo = new THREE.BoxGeometry(tankWidth + 0.6, 0.42, 0.40);
+    const topBackRailGeo = new THREE.BoxGeometry(tankWidth + 0.6, 0.42, 0.40);
+    const topSideRailGeo = new THREE.BoxGeometry(0.40, 0.42, tankDepth + 0.12);
+    this.ownedGlassGeos.push(topFrontRailGeo, topBackRailGeo, topSideRailGeo);
+
+    const topFrontRail = new THREE.Mesh(topFrontRailGeo, rimMat);
+    topFrontRail.position.set(0, 7.22, tankDepth * 0.5 + 0.16);
+    topRimGroup.add(topFrontRail);
+
+    const topBackRail = new THREE.Mesh(topBackRailGeo, rimMat);
+    topBackRail.position.set(0, 7.22, -(tankDepth * 0.5 + 0.16));
+    topRimGroup.add(topBackRail);
+
+    const topLeftRail = new THREE.Mesh(topSideRailGeo, rimMat);
+    topLeftRail.position.set(-(tankWidth * 0.5 + 0.16), 7.22, 0);
+    topRimGroup.add(topLeftRail);
+
+    const topRightRail = new THREE.Mesh(topSideRailGeo, rimMat);
+    topRightRail.position.set(tankWidth * 0.5 + 0.16, 7.22, 0);
+    topRimGroup.add(topRightRail);
+
+    this.scene.add(topRimGroup);
 
     // 1b. Vertical Corner Silicone Seams & Chamfered Green-Glass Edge Bevels (2 InstancedMeshes total)
-    const seamHeight = tankHeight - 0.5;
+    const seamHeight = tankHeight - 0.36;
     const cornerOffsets: [number, number][] = [
       [-tankWidth * 0.5, tankDepth * 0.5],
       [tankWidth * 0.5, tankDepth * 0.5],
@@ -1044,7 +1184,7 @@ export class AquariumSceneManager {
     const seamMat4 = new THREE.Matrix4();
     for (let c = 0; c < cornerOffsets.length; c++) {
       const [cx, cz] = cornerOffsets[c];
-      seamMat4.makeTranslation(cx, -0.05, cz);
+      seamMat4.makeTranslation(cx, 0.0, cz);
       siliconeMesh.setMatrixAt(c, seamMat4);
       bevelMesh.setMatrixAt(c, seamMat4);
     }
@@ -1160,13 +1300,15 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
     this.scene.add(this.frontGlassMesh);
 
     // 5. GPU Water Surface Meniscus with Snell's Window, TIR & Analytical Wave Ripples
-    const waterGeo = new THREE.PlaneGeometry(tankWidth, tankDepth, 64, 32);
+    // Inset slightly inside tank wall planes to prevent perimeter Z-fighting, and leave clear headroom below top rim
+    const waterGeo = new THREE.PlaneGeometry(tankWidth - 0.12, tankDepth - 0.12, 64, 32);
     this.waterSurfaceMat = createWaterSurfaceShaderMaterial();
     this.ownedGlassGeos.push(waterGeo);
     this.ownedGlassMats.push(this.waterSurfaceMat);
     this.waterSurfaceMesh = new THREE.Mesh(waterGeo, this.waterSurfaceMat);
+    this.waterSurfaceMesh.name = 'water_surface';
     this.waterSurfaceMesh.rotation.x = -Math.PI / 2;
-    this.waterSurfaceMesh.position.y = 6.8;
+    this.waterSurfaceMesh.position.y = 6.68;
     this.waterSurfaceMesh.renderOrder = 3;
     this.scene.add(this.waterSurfaceMesh);
   }
@@ -1244,72 +1386,10 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
   }
 
   private initVolumetricScattering() {
-    // Volumetric God Rays Light Shafts inside the water column
-    // Multiple downward angled planes with procedural raymarching/scattering shader
-    const raysGeo = new THREE.ConeGeometry(13.0, 14.5, 24, 1, true);
-    raysGeo.translate(0, -7.25, 0); // apex at water surface
-
-    this.godRaysMaterial = new THREE.ShaderMaterial({
-      uniforms: {
-        uTime: { value: 0 },
-        uSchoolCenter: { value: new THREE.Vector3(0, 0, 0) },
-        uSchoolActivity: { value: 1.0 },
-        uRayIntensity: { value: 1.0 },
-        uWaterColor: { value: new THREE.Color(0x38bdf8) },
-      },
-      vertexShader: `
-        varying vec3 vWorldPos;
-        varying vec2 vUv;
-        void main() {
-          vUv = uv;
-          vec4 wp = modelMatrix * vec4(position, 1.0);
-          vWorldPos = wp.xyz;
-          gl_Position = projectionMatrix * viewMatrix * wp;
-        }
-      `,
-      fragmentShader: `
-        varying vec3 vWorldPos;
-        varying vec2 vUv;
-        uniform float uTime;
-        uniform vec3 uSchoolCenter;
-        uniform float uSchoolActivity;
-        uniform float uRayIntensity;
-        uniform vec3 uWaterColor;
-
-        void main() {
-          // Downward ray progression (apex at Y=7 to base at Y=-7)
-          float depth = clamp((7.0 - vWorldPos.y) / 14.0, 0.0, 1.0);
-
-          // Procedural animated light shafts
-          float angle = atan(vWorldPos.z, vWorldPos.x);
-          float rays = sin(angle * 7.0 + uTime * 0.6) *
-                       sin(angle * 13.0 - uTime * 0.4) *
-                       cos(angle * 19.0 + uTime * 0.8);
-          rays = pow(max(rays * 0.5 + 0.5, 0.0), 3.0);
-
-          // Dynamic light scattering response to boid school!
-          // When fish school is near this ray, scattering intensity surges due to particulate water agitation
-          float distToSchool = length(vWorldPos - uSchoolCenter);
-          float scatterBoost = 1.0 + clamp((10.0 - distToSchool) * 0.15 * uSchoolActivity, 0.0, 2.5);
-
-          // Top water entry is bright, fades near sand floor
-          float verticalFade = sin(depth * 3.14159) * (1.0 - depth * 0.4);
-
-          float alpha = rays * verticalFade * 0.28 * uRayIntensity * scatterBoost;
-          vec3 rayColor = mix(uWaterColor, vec3(0.9, 0.98, 1.0), rays * 0.4);
-
-          gl_FragColor = vec4(rayColor, alpha);
-        }
-      `,
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      side: THREE.DoubleSide,
-    });
-
-    this.volumetricGodRaysMesh = new THREE.Mesh(raysGeo, this.godRaysMaterial);
-    this.volumetricGodRaysMesh.position.set(1.0, 7.0, 0);
-    this.scene.add(this.volumetricGodRaysMesh);
+    this.volumetricSunbeams = createVolumetricSunbeams(this.scene);
+    this.volumetricGodRaysMesh = this.volumetricSunbeams.mesh;
+    this.godRaysMaterial = this.volumetricSunbeams.material;
+    this.godRaysMaterial.uniforms.uDeskLampGlow.value = this.deskLampEnabled ? 1.0 : 0.0;
   }
 
   public applyCircadianLighting(rawPhase: number) {
@@ -1463,6 +1543,13 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
     if (this.frontGlassUniforms) {
       this.frontGlassUniforms.uDeskLampGlow.value = this.deskLampEnabled ? 1.0 : 0.0;
     }
+    if (this.godRaysMaterial?.uniforms?.uDeskLampGlow) {
+      this.godRaysMaterial.uniforms.uDeskLampGlow.value = this.deskLampEnabled ? 1.0 : 0.0;
+    }
+    this.boidSim.deskLampState.active = this.deskLampEnabled;
+    if (this.microFaunaSim) {
+      this.microFaunaSim.deskLampState.active = this.deskLampEnabled;
+    }
     this.renderer.shadowMap.needsUpdate = true;
     if (this.deskLampEnabled) {
       this.boidSim.lightTarget = { x: -11.0, y: 1.5, z: 1.5, intensity: 1.1 };
@@ -1481,17 +1568,34 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
       const dt = Math.min(this.clock.getDelta(), 0.05);
       const elapsedTime = this.clock.getElapsedTime();
 
-      // 1. Camera Viewport Motion (Parallax, Zen Cinematic Tour, or Organism Tracking)
-      if (this.isZenTour) {
-        // Smooth continuous 3D Lissajous orbit across the desk aquarium
-        const angle = elapsedTime * 0.09;
-        const targetCamX = Math.sin(angle) * 7.5;
-        const targetCamY = 1.8 + Math.sin(elapsedTime * 0.14) * 2.2;
-        const targetCamZ = 26.5 + Math.cos(angle) * 3.8;
-        this.camera.position.x += (targetCamX - this.camera.position.x) * 0.035;
-        this.camera.position.y += (targetCamY - this.camera.position.y) * 0.035;
-        this.camera.position.z += (targetCamZ - this.camera.position.z) * 0.035;
-        this.targetLookAt.set(Math.sin(angle * 0.7) * 3.5, -0.5 + Math.sin(angle * 1.1) * 1.5, 0);
+      // 1. Camera Viewport Motion (Parallax, Zen/Passive Close-Up Tour, or Organism Tracking)
+      const targetPassive = this.isPassiveMode ? 1.0 : 0.0;
+      this.passiveBlend += (targetPassive - this.passiveBlend) * (1.0 - Math.exp(-1.5 * dt));
+
+      if (this.isPassiveMode) {
+        this.targetCameraOffset.multiplyScalar(Math.exp(-2.2 * dt));
+      }
+
+      const tourActive = this.isZenTour || (this.isPassiveMode && !this.trackedOrganism);
+      let targetFov = 42.0;
+      let shotFocusEnvelope = 1.0;
+
+      if (tourActive) {
+        const shot = this.tourDirector.step(
+          dt,
+          elapsedTime,
+          this.boidSim,
+          this.microFaunaSim,
+          this.deskLampEnabled,
+          this.ventTelemetryPool,
+          this.tourCamOut,
+          this.tourLookOut
+        );
+        const tourCamAlpha = 1.0 - Math.exp(-2.4 * dt);
+        this.camera.position.lerp(shot.position, tourCamAlpha);
+        this.targetLookAt.copy(shot.lookAt);
+        targetFov = shot.targetFov;
+        shotFocusEnvelope = shot.focusEnvelope;
       } else if (this.trackedOrganism && this.isTrackingCamera) {
         // Track live coordinates of inspected creature
         const live = this.getInspectedOrganismLiveData(this.trackedOrganism.id);
@@ -1500,9 +1604,10 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
           const targetCamX = THREE.MathUtils.clamp(live.x * 0.65, -9, 9) + this.targetCameraOffset.x;
           const targetCamY = THREE.MathUtils.clamp(live.y * 0.65 + 1.8, -2, 5) + this.targetCameraOffset.y;
           const targetCamZ = 24.5;
-          this.camera.position.x += (targetCamX - this.camera.position.x) * 0.05;
-          this.camera.position.y += (targetCamY - this.camera.position.y) * 0.05;
-          this.camera.position.z += (targetCamZ - this.camera.position.z) * 0.05;
+          const trackAlpha = 1.0 - Math.exp(-3.0 * dt);
+          this.camera.position.x += (targetCamX - this.camera.position.x) * trackAlpha;
+          this.camera.position.y += (targetCamY - this.camera.position.y) * trackAlpha;
+          this.camera.position.z += (targetCamZ - this.camera.position.z) * trackAlpha;
           this.targetLookAt.set(live.x, live.y, live.z);
         } else {
           this.targetLookAt.set(0, -0.2, 0);
@@ -1514,18 +1619,73 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
         const targetCamY = preset.position.y + this.targetCameraOffset.y;
         const targetCamZ = preset.position.z;
 
-        this.camera.position.x += (targetCamX - this.camera.position.x) * 0.045;
-        this.camera.position.y += (targetCamY - this.camera.position.y) * 0.045;
-        this.camera.position.z += (targetCamZ - this.camera.position.z) * 0.045;
+        const returnAlpha = 1.0 - Math.exp(-2.6 * dt);
+        this.camera.position.x += (targetCamX - this.camera.position.x) * returnAlpha;
+        this.camera.position.y += (targetCamY - this.camera.position.y) * returnAlpha;
+        this.camera.position.z += (targetCamZ - this.camera.position.z) * returnAlpha;
         this.targetLookAt.copy(preset.lookAt);
       }
-      this.currentLookAt.lerp(this.targetLookAt, 0.05);
+
+      const lookDamp = tourActive ? 1.0 - Math.exp(-2.8 * dt) : 1.0 - Math.exp(-3.2 * dt);
+      this.currentLookAt.lerp(this.targetLookAt, lookDamp);
       this.camera.lookAt(this.currentLookAt);
 
-      // 1b. Update Dynamic Underwater Weather Engine
+      const fovAlpha = 1.0 - Math.exp(-1.8 * dt);
+      const nextFov = this.camera.fov + (targetFov - this.camera.fov) * fovAlpha;
+      if (Math.abs(nextFov - this.camera.fov) > 0.01) {
+        this.camera.fov = nextFov;
+        this.camera.updateProjectionMatrix();
+      }
+
+      this.autoFocusVignette = stepAutoFocusVignette(
+        this.autoFocusVignette,
+        tourActive,
+        this.camera.fov,
+        this.camera.position.z,
+        shotFocusEnvelope,
+        dt
+      );
+
+      // Gentle passive-mode ambient vitality pulse so unattended tank stays dynamic & graceful
+      if (this.isPassiveMode) {
+        this.passiveEddyCooldown -= dt;
+        if (this.passiveEddyCooldown <= 0) {
+          this.passiveEddyCooldown = 22.0;
+          const ex = Math.sin(elapsedTime * 0.37) * 7.5;
+          const ey = -1.2 + Math.cos(elapsedTime * 0.29) * 2.2;
+          const ez = Math.sin(elapsedTime * 0.51) * 2.5;
+          this.boidSim.addFluidVortex(ex, ey, ez, 0.55, 0.25, -0.35, 0.95, 3.8, 3.2);
+          this.addWaterRipple(ex * 0.85, ez, 0.28);
+        }
+      }
+
+      // 1b. Update Dynamic Underwater Weather Engine & Modulate Mode-1 Internal Wave Climate
       const weather = this.weatherSystem.update(dt, elapsedTime);
       if (weather.thunderJustTriggered) {
         aquariumAudio.playDistantThunder(weather.intensityScale);
+      }
+
+      const iwField = this.boidSim.internalWaveField;
+      if (weather.activeWeather === 'tidal_surge') {
+        iwField.mode = 'weakly_nonlinear';
+        iwField.nonlinearity = 0.82;
+        iwField.amplitude = 1.65 * (0.7 + 0.3 * weather.intensityScale);
+        iwField.waveSpeed = 0.72;
+      } else if (weather.activeWeather === 'biolum_bloom') {
+        iwField.mode = 'soliton';
+        iwField.nonlinearity = 0.92;
+        iwField.amplitude = 1.45 * (0.7 + 0.3 * weather.intensityScale);
+        iwField.waveSpeed = 0.62;
+      } else if (weather.activeWeather === 'surface_storm' || weather.activeWeather === 'silt_squall') {
+        iwField.mode = 'linear';
+        iwField.nonlinearity = 0.15;
+        iwField.amplitude = 1.35 * (0.75 + 0.25 * weather.intensityScale);
+        iwField.waveSpeed = 0.68;
+      } else {
+        iwField.mode = 'weakly_nonlinear';
+        iwField.nonlinearity = 0.58;
+        iwField.amplitude = 1.05;
+        iwField.waveSpeed = 0.52;
       }
 
       // 2. Update 4D Boids simulation with Environmental & Weather Fluid Current (Task 006 Priority 4)
@@ -1608,8 +1768,8 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
 
     const stateArr = this.attrBoidState.array as Float32Array;
     const clampedOrientDt = Math.max(0.001, Math.min(0.05, dt));
-    const mesoHeadingAlpha = 1.0 - Math.exp(-10.5 * clampedOrientDt);
-    const macroHeadingAlpha = 1.0 - Math.exp(-5.5 * clampedOrientDt);
+    const mesoHeadingAlpha = 1.0 - Math.exp(-6.8 * clampedOrientDt);
+    const macroHeadingAlpha = 1.0 - Math.exp(-4.2 * clampedOrientDt);
 
     for (let i = 0; i < boidCount; i++) {
       const b = boids[i];
@@ -1652,7 +1812,7 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
           this.targetQuat.setFromRotationMatrix(this.tmpRotMat);
 
           // Centripetal hydrodynamic turn banking into the turn around local forward (+X) axis
-          const bank = Math.max(-0.55, Math.min(0.55, -(b.smoothBank ?? 0) * 0.65));
+          const bank = Math.max(-0.68, Math.min(0.68, -(b.smoothBank ?? 0) * 0.85));
           if (Math.abs(bank) > 0.0005) {
             this.tmpBankQuat.setFromAxisAngle(this.xAxis, bank);
             this.targetQuat.multiply(this.tmpBankQuat);
@@ -1772,25 +1932,39 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
         .copy(this.circadianRayColor)
         .lerp(this.tmpBiomeColor, 0.55);
       this.godRaysMaterial.uniforms.uRayIntensity.value =
-        this.circadianRayIntensity *
+        (this.circadianRayIntensity *
           (0.45 + 0.55 * biome.godRayIntensity) *
           weather.cloudFlicker *
           (0.45 + 0.55 * weather.causticModulation) +
-        weather.thunderFlash * 0.85;
+          weather.thunderFlash * 0.85) *
+        (1.0 + 0.14 * this.passiveBlend);
+      if (this.topAquariumLight && this.godRaysMaterial.uniforms.uTopLightColor) {
+        this.godRaysMaterial.uniforms.uTopLightColor.value.copy(this.topAquariumLight.color);
+      }
+      if (this.godRaysMaterial.uniforms.uChop) {
+        this.godRaysMaterial.uniforms.uChop.value = weather.surfaceChop;
+      }
     }
 
-    // Update Volumetric Water Atmosphere shader
+    // Harmonize room background subtly with diurnal lighting
+    if (this.scene.background instanceof THREE.Color) {
+      this.scene.background.copy(this.baseRoomBgColor).lerp(this.circadianBackColor, 0.28);
+    }
+
+    // Update Volumetric Water Atmosphere shader (blending BiomeField4D, Ecology projection & Circadian illumination)
     if (this.waterAtmosphereMat?.uniforms) {
       this.waterAtmosphereMat.uniforms.uTime.value = elapsedTime;
       const projWeight = proj ? 0.32 : 0.0;
       const biomeWeight = 1.0 - projWeight;
+      const circadianNightMix = 1.0 - envDaylight;
+
       if (proj) {
-        this.waterAtmosphereMat.uniforms.uTopColor.value.setRGB(
+        this.tmpWaterTopColor.setRGB(
           proj.waterVolume.topWaterColor[0] * projWeight + biome.topWaterColor[0] * biomeWeight,
           proj.waterVolume.topWaterColor[1] * projWeight + biome.topWaterColor[1] * biomeWeight,
           proj.waterVolume.topWaterColor[2] * projWeight + biome.topWaterColor[2] * biomeWeight
         );
-        this.waterAtmosphereMat.uniforms.uDeepColor.value.setRGB(
+        this.tmpWaterDeepColor.setRGB(
           proj.waterVolume.deepWaterColor[0] * projWeight + biome.deepWaterColor[0] * biomeWeight,
           proj.waterVolume.deepWaterColor[1] * projWeight + biome.deepWaterColor[1] * biomeWeight,
           proj.waterVolume.deepWaterColor[2] * projWeight + biome.deepWaterColor[2] * biomeWeight
@@ -1799,6 +1973,8 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
         const biomeTurb = biome.turbidity * 2.2;
         this.waterAtmosphereMat.uniforms.uTurbidity.value =
           projTurb * projWeight + biomeTurb * biomeWeight + weather.turbidityBoost * 1.8;
+        this.waterAtmosphereMat.uniforms.uExtinction.value =
+          proj.waterVolume.extinctionCoefficient * projWeight + biome.turbidity * biomeWeight + weather.turbidityBoost * 0.35;
         const projClarity = Math.max(0.05, 1.0 - proj.waterVolume.extinctionCoefficient * 3.0);
         const biomeClarity = Math.max(0.15, 1.0 - biome.turbidity * 2.1);
         this.waterAtmosphereMat.uniforms.uClarity.value = Math.max(
@@ -1812,17 +1988,18 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
           weather.causticModulation *
           weather.cloudFlicker;
       } else {
-        this.waterAtmosphereMat.uniforms.uTopColor.value.setRGB(
+        this.tmpWaterTopColor.setRGB(
           biome.topWaterColor[0],
           biome.topWaterColor[1],
           biome.topWaterColor[2]
         );
-        this.waterAtmosphereMat.uniforms.uDeepColor.value.setRGB(
+        this.tmpWaterDeepColor.setRGB(
           biome.deepWaterColor[0],
           biome.deepWaterColor[1],
           biome.deepWaterColor[2]
         );
         this.waterAtmosphereMat.uniforms.uTurbidity.value = biome.turbidity * 2.2 + weather.turbidityBoost * 1.8;
+        this.waterAtmosphereMat.uniforms.uExtinction.value = biome.turbidity + weather.turbidityBoost * 0.35;
         this.waterAtmosphereMat.uniforms.uClarity.value = Math.max(
           0.1,
           Math.max(0.15, 1.0 - biome.turbidity * 2.1) - weather.turbidityBoost * 0.65
@@ -1831,8 +2008,22 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
         this.waterAtmosphereMat.uniforms.uCausticStrength.value =
           biome.causticStrength * weather.causticModulation * weather.cloudFlicker;
       }
-      this.waterAtmosphereMat.uniforms.uSunIntensity.value =
-        Math.max(0.18, 0.85 * weather.cloudFlicker + weather.thunderFlash * 0.65);
+
+      // Couple surface & benthic water tint cleanly to circadian dawn/sunset/twilight/midnight mood
+      this.tmpColorB.copy(this.circadianTopColor).multiplyScalar(0.26 + 0.38 * envDaylight);
+      this.waterAtmosphereMat.uniforms.uTopColor.value
+        .copy(this.tmpWaterTopColor)
+        .lerp(this.tmpColorB, 0.25 + 0.42 * circadianNightMix);
+
+      this.tmpColorB.copy(this.circadianBackColor).multiplyScalar(0.55);
+      this.waterAtmosphereMat.uniforms.uDeepColor.value
+        .copy(this.tmpWaterDeepColor)
+        .lerp(this.tmpColorB, 0.20 + 0.48 * circadianNightMix);
+
+      this.waterAtmosphereMat.uniforms.uSunIntensity.value = Math.max(
+        0.12,
+        (0.28 + 0.62 * envDaylight) * weather.cloudFlicker + weather.thunderFlash * 0.65
+      );
     }
 
     // Blend hydrodynamic flow & turbulence across Ecology projection, Biome field, and Underwater Weather
@@ -1976,6 +2167,7 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
           weatherShearBoost: weather.benthicShearBoost,
           weatherBiolumBoost: weather.biolumBoost,
           weatherBloomBoost: weather.bloomBoost,
+          internalWaveField: iwField,
         });
 
         this.volumeTexture3D.needsUpdate = true;
@@ -2023,6 +2215,14 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
       }
     }
 
+    // Evaluate near-bed Mode-1 orbital wave surge for sessile corals, kelp, and sea anemones
+    const benthicIw = iwField.evaluateAt(0, -6.2, 0, this.boidSim.waveElapsedTime, this.benthicIwSample);
+    this.tmpBenthicFlow.set(
+      effectiveFlow.x + benthicIw.vx * 0.55,
+      effectiveFlow.y + benthicIw.vy * 0.35,
+      effectiveFlow.z + benthicIw.vz * 0.55
+    );
+
     // 6. Update multi-phenotype sea anemone ecosystem (benthic anchors, 4D Tau bloom, flow, startle)
     if (this.coralObjects?.anemoneEcosystem) {
       const effectiveNightGlow = Math.max(circadianNight, biome.abyssalGlow);
@@ -2038,11 +2238,11 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
         this.coralObjects.rockMap,
         this.boidSim,
         effectiveNightGlow,
-        effectiveFlow
+        this.tmpBenthicFlow
       );
     }
 
-    // 6b. Update multi-morphology reef coral colonies (benthic anchors, 4D Tau presence, Chrono-Lens, fluorescence)
+    // 6b. Update multi-morphology reef coral colonies (benthic anchors, 4D Tau presence, Chrono-Lens, internal wave plankton pulses)
     if (this.coralObjects?.coralEcosystem) {
       const effectiveNightGlow = Math.max(circadianNight, biome.abyssalGlow);
       this.coralObjects.coralEcosystem.update(
@@ -2051,11 +2251,12 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
         this.landscapeProjection,
         this.boidSim,
         effectiveNightGlow,
-        this.resolveLocalChronoW
+        this.resolveLocalChronoW,
+        iwField
       );
     }
 
-    // 6c. Update multi-morphology seaweed & seagrass meadows (benthic anchors, flow sway, 4D Tau, Chrono-Lens)
+    // 6c. Update multi-morphology seaweed & seagrass meadows (benthic anchors, internal wave sway, 4D Tau, Chrono-Lens)
     if (this.coralObjects?.seaweedEcosystem) {
       const effectiveNightGlow = Math.max(circadianNight, biome.abyssalGlow);
       this.coralObjects.seaweedEcosystem.update(
@@ -2065,7 +2266,7 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
         this.boidSim,
         effectiveNightGlow,
         this.resolveLocalChronoW,
-        effectiveFlow
+        this.tmpBenthicFlow
       );
     }
 
@@ -2189,6 +2390,25 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
         wu.uTopLightColor.value.copy(this.topAquariumLight.color);
       }
       wu.uNightGlow.value = Math.max(circadianNight, biome.abyssalGlow);
+
+      const iwK = iwField.getWavenumber();
+      wu.uInternalWavePhase.value = iwField.getAngularFrequency() * this.boidSim.waveElapsedTime;
+      wu.uInternalWaveKVec.value.set(iwK * iwField.propDirX, iwK * iwField.propDirZ);
+      wu.uInternalWaveNonlinearity.value =
+        iwField.mode === 'linear' ? 0.0 : iwField.mode === 'soliton' ? 1.0 : iwField.nonlinearity;
+      wu.uInternalWaveSlickStrength.value = Math.max(
+        0.0,
+        Math.min(1.0, (iwField.amplitude / 1.45) * (1.0 - weather.surfaceChop * 0.72))
+      );
+
+      // Sync live surface ripples into Volumetric Sunbeam Curtains so rays refract dynamically
+      if (this.godRaysMaterial?.uniforms?.uRipples) {
+        this.godRaysMaterial.uniforms.uRippleCount.value = gpuRippleCount;
+        const rayRipples = this.godRaysMaterial.uniforms.uRipples.value as THREE.Vector4[];
+        for (let k = 0; k < gpuRippleCount; k++) {
+          rayRipples[k].copy(wu.uRipples.value[k]);
+        }
+      }
     }
 
     if (this.frontGlassUniforms) {
@@ -2229,7 +2449,7 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
     this.microFaunaRenderer.update(dt);
     benchmarkEngine.markStage('microFaunaRender');
 
-    // 9a. Update Benthic/Pelagic Novelties & Taxonomic Marine Orders
+    // 9a. Update Benthic/Pelagic Novelties, Spark Wakes, Phase Rings, Sand 4D Memory Traces & Taxonomic Orders
     if (this.noveltiesManager || this.ordersManager) {
       const effectiveNightGlow = Math.max(circadianNight, biome.abyssalGlow);
       this.noveltiesManager?.update(
@@ -2240,6 +2460,9 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
         (rx, rz, rStrength) => this.addWaterRipple(rx, rz, rStrength),
         effectiveNightGlow
       );
+      if (this.noveltiesManager) {
+        this.boidSim.bubbleRingTargets = this.noveltiesManager.activeBubbleRingTargets;
+      }
       this.ordersManager?.update(
         dt,
         elapsedTime,
@@ -2247,6 +2470,23 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
         this.landscapeProjection,
         effectiveFlow,
         effectiveNightGlow
+      );
+      this.sparkWakeSystem?.update(
+        dt,
+        elapsedTime,
+        this.boidSim,
+        effectiveFlow,
+        effectiveNightGlow,
+        this.deskLampEnabled,
+        weather.biolumBoost
+      );
+      this.phaseShiftEffects?.update(dt, elapsedTime, this.boidSim, this.camera);
+      this.sandMemoryTracker.update(
+        dt,
+        this.boidSim.currentTimeW,
+        this.boidSim.chronoLens,
+        this.boidSim.macroBoidsCache,
+        this.coralObjects?.benthicCausticUniforms?.uMemoryTraces?.value
       );
     }
 
@@ -2374,6 +2614,10 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
         });
       }
 
+      if (this.magmaBloomPass && !this.isSoftwareGl) {
+        this.magmaBloomPass.render(this.renderer, null, this.ssdPass.renderTarget, dt, false);
+      }
+      this.ssdPass.setAutoFocusVignette(this.autoFocusVignette);
       this.renderer.setRenderTarget(null);
       this.ssdPass.render(this.renderer);
       benchmarkEngine.markStage('screenSpaceDisplacement');
@@ -2453,18 +2697,15 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
 
   public dropFoodAtScreen(screenX: number, screenY: number) {
     const rect = this.container.getBoundingClientRect();
-    const mouseX = ((screenX - rect.left) / rect.width) * 2 - 1;
-    const mouseY = -((screenY - rect.top) / rect.height) * 2 + 1;
-
-    const raycaster = new THREE.Raycaster();
-    raycaster.setFromCamera(new THREE.Vector2(mouseX, mouseY), this.camera);
+    this.interactionNdc.set(
+      ((screenX - rect.left) / Math.max(1, rect.width)) * 2 - 1,
+      -((screenY - rect.top) / Math.max(1, rect.height)) * 2 + 1
+    );
+    this.interactionRaycaster.setFromCamera(this.interactionNdc, this.camera);
 
     // Plane inside aquarium at middle depth (Z = 0)
-    const plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
-    const target = new THREE.Vector3();
-    raycaster.ray.intersectPlane(plane, target);
-
-    if (target) {
+    if (this.interactionRaycaster.ray.intersectPlane(this.interactionPlane, this.interactionTarget)) {
+      const target = this.interactionTarget;
       aquariumAudio.playFoodDrop();
 
       // Clamp inside tank bounds
@@ -2492,17 +2733,14 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
 
   public stirWaterAtScreen(screenX: number, screenY: number) {
     const rect = this.container.getBoundingClientRect();
-    const mouseX = ((screenX - rect.left) / rect.width) * 2 - 1;
-    const mouseY = -((screenY - rect.top) / rect.height) * 2 + 1;
+    this.interactionNdc.set(
+      ((screenX - rect.left) / Math.max(1, rect.width)) * 2 - 1,
+      -((screenY - rect.top) / Math.max(1, rect.height)) * 2 + 1
+    );
+    this.interactionRaycaster.setFromCamera(this.interactionNdc, this.camera);
 
-    const raycaster = new THREE.Raycaster();
-    raycaster.setFromCamera(new THREE.Vector2(mouseX, mouseY), this.camera);
-
-    const plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
-    const target = new THREE.Vector3();
-    raycaster.ray.intersectPlane(plane, target);
-
-    if (target) {
+    if (this.interactionRaycaster.ray.intersectPlane(this.interactionPlane, this.interactionTarget)) {
+      const target = this.interactionTarget;
       aquariumAudio.playGlassTap();
       this.boidSim.disturbance = {
         x: target.x,
@@ -2583,14 +2821,13 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
   public dropSubstrateWafer(screenX?: number, screenY?: number) {
     if (screenX !== undefined && screenY !== undefined) {
       const rect = this.container.getBoundingClientRect();
-      const mouseX = ((screenX - rect.left) / rect.width) * 2 - 1;
-      const mouseY = -((screenY - rect.top) / rect.height) * 2 + 1;
-      const raycaster = new THREE.Raycaster();
-      raycaster.setFromCamera(new THREE.Vector2(mouseX, mouseY), this.camera);
-      const plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
-      const target = new THREE.Vector3();
-      raycaster.ray.intersectPlane(plane, target);
-      if (target) {
+      this.interactionNdc.set(
+        ((screenX - rect.left) / Math.max(1, rect.width)) * 2 - 1,
+        -((screenY - rect.top) / Math.max(1, rect.height)) * 2 + 1
+      );
+      this.interactionRaycaster.setFromCamera(this.interactionNdc, this.camera);
+      if (this.interactionRaycaster.ray.intersectPlane(this.interactionPlane, this.interactionTarget)) {
+        const target = this.interactionTarget;
         this.microFaunaSim.dropSubstrateWafer(target.x, target.z);
         this.sedimentSystem.spawnPuff(target.x, target.z, 0.6);
         this.addWaterRipple(target.x, target.z, 0.55);
@@ -2633,16 +2870,17 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
    */
   public raycastOrganism(screenX: number, screenY: number): InspectedOrganism | null {
     const rect = this.container.getBoundingClientRect();
-    const mouseX = ((screenX - rect.left) / rect.width) * 2 - 1;
-    const mouseY = -((screenY - rect.top) / rect.height) * 2 + 1;
+    this.interactionNdc.set(
+      ((screenX - rect.left) / Math.max(1, rect.width)) * 2 - 1,
+      -((screenY - rect.top) / Math.max(1, rect.height)) * 2 + 1
+    );
 
-    const raycaster = new THREE.Raycaster();
-    raycaster.setFromCamera(new THREE.Vector2(mouseX, mouseY), this.camera);
-    const ray = raycaster.ray;
+    this.interactionRaycaster.setFromCamera(this.interactionNdc, this.camera);
+    const ray = this.interactionRaycaster.ray;
 
     let closestDist = Infinity;
     let selected: InspectedOrganism | null = null;
-    const tmpPt = new THREE.Vector3();
+    const tmpPt = this.raycastTmpPt;
 
     // 1. Check Boid School & Pelagic Leviathans
     const boids = this.boidSim.boids;
@@ -2668,6 +2906,7 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
             id: b.id || `boid_${i}`,
             type: 'boid',
             speciesIndex: b.speciesIndex,
+            ontologyTaxonId: AquariumOntology.resolveNode(cfg.name)?.id,
             name: cfg.name,
             scientificName: this.getScientificName(cfg.name),
             category: cfg.regime === 'macro_pelagic' ? 'Macro Pelagic Leviathan' : 'Meso Schooling Teleost',
@@ -2711,10 +2950,11 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
           selected = {
             id: e.id,
             type: 'microfauna',
+            ontologyTaxonId: AquariumOntology.resolveNode(e.species)?.id,
             name: e.name,
             scientificName: this.getScientificName(e.species),
-            category: this.getCategoryLabel(e.category),
-            description: `Benthic micro-fauna attached to ${e.attachedSurface.replace('_', ' ')}.`,
+            category: this.getCategoryLabel(e.category, e.species),
+            description: this.getMicroFaunaDescription(e),
             x: e.x,
             y: e.y,
             z: e.z,
@@ -2776,6 +3016,17 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
     return selected;
   }
 
+  private readonly centralReefObstacle: Obstacle3D = {
+    id: 'central_reef_mound',
+    x: 0.0,
+    y: -6.2,
+    z: -1.0,
+    rx: 2.35,
+    ry: 0.48,
+    rz: 1.88,
+    repelStrength: 1.25,
+  };
+
   /**
    * Synchronizes boid & food obstacle ellipsoids to live 4D-projected rock and brain coral meshes
    * with zero per-frame allocations.
@@ -2789,7 +3040,7 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
     for (let i = 0; i < obstacles.length; i++) {
       const obs = obstacles[i];
       let mesh: THREE.Mesh | undefined;
-      let factor = 0.75;
+      let factor = 0.88;
 
       switch (obs.id) {
         case 'rock_left_deep':
@@ -2809,11 +3060,11 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
           break;
         case 'brain_coral_left':
           mesh = reefMap?.get('REEF_001');
-          factor = 0.80;
+          factor = 0.82;
           break;
         case 'brain_coral_right':
           mesh = reefMap?.get('REEF_002');
-          factor = 0.80;
+          factor = 0.82;
           break;
         default:
           break;
@@ -2831,6 +3082,22 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
         obs.rx = Math.abs(mesh.scale.x) * factor;
         obs.ry = Math.abs(mesh.scale.y) * factor;
         obs.rz = Math.abs(mesh.scale.z) * factor;
+      }
+    }
+
+    const structureMesh = reefMap?.get('STRUCTURE_001');
+    if (structureMesh) {
+      if (!structureMesh.visible) {
+        this.centralReefObstacle.rx = 0;
+        this.centralReefObstacle.ry = 0;
+        this.centralReefObstacle.rz = 0;
+      } else {
+        this.centralReefObstacle.x = structureMesh.position.x;
+        this.centralReefObstacle.y = structureMesh.position.y;
+        this.centralReefObstacle.z = structureMesh.position.z;
+        this.centralReefObstacle.rx = Math.abs(structureMesh.scale.x) * 0.94;
+        this.centralReefObstacle.ry = Math.abs(structureMesh.scale.y) * 0.42;
+        this.centralReefObstacle.rz = Math.abs(structureMesh.scale.z) * 0.94;
       }
     }
   }
@@ -2876,6 +3143,7 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
         id,
         type: 'boid',
         speciesIndex: b.speciesIndex,
+        ontologyTaxonId: AquariumOntology.resolveNode(cfg.name)?.id,
         name: cfg.name,
         scientificName: this.getScientificName(cfg.name),
         category: cfg.regime === 'macro_pelagic' ? 'Macro Pelagic Leviathan' : 'Meso Schooling Teleost',
@@ -2957,10 +3225,11 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
       return {
         id: entity.id,
         type: 'microfauna',
+        ontologyTaxonId: AquariumOntology.resolveNode(entity.species)?.id,
         name: entity.name,
         scientificName: this.getScientificName(entity.species),
-        category: this.getCategoryLabel(entity.category),
-        description: `Benthic micro-fauna attached to ${entity.attachedSurface.replace('_', ' ')}.`,
+        category: this.getCategoryLabel(entity.category, entity.species),
+        description: this.getMicroFaunaDescription(entity),
         x: entity.x,
         y: entity.y,
         z: entity.z,
@@ -2980,25 +3249,39 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
     }
   }
 
-  private getScientificName(key: string): string {
-    const map: Record<string, string> = {
-      'Titan Leviathan': 'Symphysodon aequifasciatus gigantea',
-      'Celestial Ray': 'Potamotrygon astraea',
-      'Neon Tetra': 'Paracheirodon innesi',
-      'Golden Guppy': 'Poecilia reticulata aurum',
-      'Azure Discus': 'Symphysodon haraldi caeruleus',
-      'Bioluminescent Tang': 'Paracanthurus lucens',
-      shore_crab: 'Pachygrapsus crassipes',
-      hermit_crab: 'Pagurus samuelis',
-      nerite_snail: 'Neritina natalensis',
-      mystery_snail: 'Pomacea bridgesii',
-      ghost_shrimp: 'Palaemonetes paludosus',
-      hydromedusa: 'Craspedacusta sowerbii',
-    };
-    return map[key] || 'Aquatica spec.';
+  private getMicroFaunaDescription(entity: { category: string; species: string; attachedSurface: string }): string {
+    if (entity.category === 'crab') {
+      if (entity.species === 'hermit_crab') {
+        return 'Asymmetrical intertidal anomuran carrying a spiral gastropod shell, adept at deposit sifting and shell-tuck defense.';
+      }
+      return 'Territorial decapod scavenger with laterally scuttling tripod gait, meral threat displays, and active sand burrowing.';
+    }
+    if (entity.category === 'medusa') {
+      const descMap: Record<string, string> = {
+        hydromedusa:
+          'Translucent crystal hydrozoan with velum ring, four radial gonad sacs, and buoyant rhythmic pulsing.',
+        moon_jelly:
+          'Pelagic saucer scyphozoan with eight scalloped lappets, four horseshoe gonads, and oblique gliding.',
+        sea_nettle:
+          'Deep-bell scyphozoan with sixteen ribbed lappets, long spiraling oral-arm curtains, and sweeping parachute drift.',
+        crown_jelly:
+          'Coronate mesopelagic medusa with sculpted coronal furrow, burglar-alarm rim wave, and helical corkscrew jetting.',
+      };
+      return descMap[entity.species] || descMap.hydromedusa;
+    }
+    return `Benthic micro-fauna attached to ${entity.attachedSurface.replace('_', ' ')}.`;
   }
 
-  private getCategoryLabel(cat: string): string {
+  private getScientificName(key: string): string {
+    return AquariumOntology.getScientificName(key);
+  }
+
+  private getCategoryLabel(cat: string, species?: string): string {
+    if (cat === 'medusa') {
+      if (species === 'moon_jelly' || species === 'sea_nettle') return 'Pelagic Scyphozoan Medusa';
+      if (species === 'crown_jelly') return 'Coronate Mesopelagic Medusa';
+      return 'Pelagic Hydrozoan Medusa';
+    }
     const map: Record<string, string> = {
       crab: 'Benthic Decapod Scavenger',
       snail: 'Epibenthic Gastropod Grazer',
@@ -3022,8 +3305,24 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
     this.isZenTour = !this.isZenTour;
     if (this.isZenTour) {
       this.clearInspectedOrganism();
+      this.tourDirector.reset(this.camera.position, this.currentLookAt, this.camera.fov);
     }
     return this.isZenTour;
+  }
+
+  public setPassiveMode(active: boolean): void {
+    if (active === this.isPassiveMode) return;
+    this.isPassiveMode = active;
+    if (active) {
+      this.targetCameraOffset.set(0, 0);
+      if (!this.isZenTour) {
+        this.tourDirector.reset(this.camera.position, this.currentLookAt, this.camera.fov);
+      }
+    }
+  }
+
+  public getActiveTourVignetteLabel(): string {
+    return this.tourDirector.getCurrentLabel();
   }
 
   public setTrackingCamera(enabled: boolean) {
@@ -3048,6 +3347,7 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
   public setCameraPreset(preset: CameraPreset): void {
     this.activeCameraPreset = preset;
     this.isZenTour = false;
+    this.isPassiveMode = false;
     this.clearInspectedOrganism();
     this.onCameraPresetChange?.(preset);
   }
@@ -3140,16 +3440,22 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
 
   private onResize = () => {
     if (!this.container || this.isDestroyed) return;
-    const width = this.container.clientWidth;
-    const height = this.container.clientHeight;
+    const width = Math.max(1, this.container.clientWidth);
+    const height = Math.max(1, this.container.clientHeight);
 
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(width, height);
-    const pixelRatio = Math.min(window.devicePixelRatio, 1.25);
+    const pixelRatio = this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 1.25);
     this.renderer.setPixelRatio(pixelRatio);
     if (this.ssdPass) {
       this.ssdPass.setSize(width, height, pixelRatio);
+    }
+    if (this.magmaBloomPass) {
+      this.magmaBloomPass.setSize(
+        Math.max(1, Math.round(width * pixelRatio)),
+        Math.max(1, Math.round(height * pixelRatio))
+      );
     }
   };
 
@@ -3161,11 +3467,18 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
     this.microFaunaRenderer.destroy();
     this.particleSystem.destroy(this.scene);
     this.sedimentSystem.destroy(this.scene);
+    this.sparkWakeSystem?.dispose(this.scene);
+    this.phaseShiftEffects?.dispose(this.scene);
+    this.volumetricSunbeams?.dispose(this.scene);
     if (this.waterAtmosphereMat) {
       this.waterAtmosphereMat.dispose();
     }
     if (this.ssdPass) {
       this.ssdPass.dispose();
+    }
+    if (this.magmaBloomPass) {
+      this.magmaBloomPass.dispose();
+      this.magmaBloomPass = null;
     }
     this.volumeTexture3D?.dispose();
     this.columnTexture2D?.dispose();
@@ -3173,9 +3486,41 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
     this.noveltiesManager?.dispose();
     this.ordersManager?.dispose();
     this.contactShadowManager?.dispose();
+    this.fishMesh?.geometry?.dispose();
+    this.fishMaterial?.dispose();
+    this.fireflySystem?.mesh?.geometry?.dispose();
+    this.fireflySystem?.material?.dispose();
     this.coralObjects?.anemoneEcosystem?.dispose();
     this.coralObjects?.coralEcosystem?.dispose();
     this.coralObjects?.seaweedEcosystem?.dispose();
+    if (this.coralObjects) {
+      const disposedGeos = new Set<THREE.BufferGeometry>();
+      const disposedMats = new Set<THREE.Material>();
+      const collectAndDispose = (mesh: THREE.Mesh | undefined) => {
+        if (!mesh) return;
+        if (mesh.geometry && !disposedGeos.has(mesh.geometry)) {
+          disposedGeos.add(mesh.geometry);
+          mesh.geometry.dispose();
+        }
+        const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        for (const m of mats) {
+          if (m && !disposedMats.has(m)) {
+            disposedMats.add(m);
+            const std = m as THREE.MeshStandardMaterial;
+            std.roughnessMap?.dispose?.();
+            m.dispose();
+          }
+        }
+      };
+      this.coralObjects.rockMap?.forEach((m) => collectAndDispose(m));
+      this.coralObjects.reefMap?.forEach((m) => collectAndDispose(m));
+      this.coralObjects.tubeSponges?.forEach((ts) => collectAndDispose(ts.mesh));
+      this.coralObjects.rockTexture?.dispose();
+      this.coralObjects.rockBumpTexture?.dispose();
+      this.coralObjects.rockNormalTexture?.dispose();
+      this.coralObjects.rockRoughnessTexture?.dispose();
+      this.coralObjects.coralNormalTexture?.dispose();
+    }
     if (this.coralObjects?.bubbleSystem) {
       this.coralObjects.bubbleSystem.geometry.dispose();
       (this.coralObjects.bubbleSystem.material as THREE.Material).dispose();
@@ -3189,14 +3534,27 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
       mat.dispose();
     }
     this.ownedGlassMats.length = 0;
+    for (const geo of this.ownedEnvironmentGeos) {
+      geo.dispose();
+    }
+    this.ownedEnvironmentGeos.length = 0;
+    for (const mat of this.ownedEnvironmentMats) {
+      mat.dispose();
+    }
+    this.ownedEnvironmentMats.length = 0;
     if (this.coralObjects?.sandMesh) {
       const skirtMesh = this.coralObjects.sandMesh.userData?.skirtMesh as THREE.Mesh | undefined;
       if (skirtMesh) {
         skirtMesh.geometry.dispose();
         (skirtMesh.material as THREE.Material).dispose();
       }
+      const sandMat = this.coralObjects.sandMesh.material as THREE.MeshStandardMaterial | undefined;
+      sandMat?.map?.dispose?.();
+      sandMat?.normalMap?.dispose?.();
+      sandMat?.roughnessMap?.dispose?.();
+      sandMat?.bumpMap?.dispose?.();
       this.coralObjects.sandMesh.geometry.dispose();
-      (this.coralObjects.sandMesh.material as THREE.Material).dispose();
+      sandMat?.dispose();
     }
     if (this.deskLampBeamMesh) {
       this.deskLampBeamMesh.geometry.dispose();

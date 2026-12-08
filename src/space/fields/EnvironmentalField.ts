@@ -14,6 +14,7 @@
  */
 
 import { Vector3D } from '../physical/Vector3D';
+import { InternalWaveField, InternalWaveSample, createEmptyInternalWaveSample } from './InternalWaveField';
 
 export type EnvironmentalFieldType =
   | 'temperature'
@@ -71,6 +72,9 @@ export class DiscreteEnvironmentalFieldGrid implements ISpatialFieldProvider {
   private _currentY: Float32Array;
   private _currentZ: Float32Array;
 
+  public readonly internalWaveField: InternalWaveField;
+  private readonly iwSample: InternalWaveSample = createEmptyInternalWaveSample();
+
   constructor(config: DiscreteGridConfig = {
     minX: -14.0, maxX: 14.0,
     minY: -7.0, maxY: 7.0,
@@ -101,6 +105,11 @@ export class DiscreteEnvironmentalFieldGrid implements ISpatialFieldProvider {
     this._currentX = new Float32Array(this.totalCells);
     this._currentY = new Float32Array(this.totalCells);
     this._currentZ = new Float32Array(this.totalCells);
+
+    this.internalWaveField = new InternalWaveField({
+      minY: this.minY,
+      maxY: this.maxY,
+    });
 
     this.initializeBaseline();
   }
@@ -221,11 +230,39 @@ export class DiscreteEnvironmentalFieldGrid implements ISpatialFieldProvider {
       }
     }
 
-    // Circadian illumination fluctuation based on simulation time
+    // Circadian illumination fluctuation based on simulation time (stationary in depth, Box 2 Eq. 6)
+    // and along-isopycnal temperature, oxygen, and velocity field coupling (Box 1 & 2 Eq. 7).
     const dayCycle = (Math.sin(simTime * 0.05) + 1.0) * 0.5; // 0 to 1
-    for (let i = 0; i < this.totalCells; i++) {
-      const yNorm = (Math.floor(i / this.resZ) % this.resY) / Math.max(1, this.resY - 1);
-      this._illumination[i] = 0.05 + dayCycle * (0.2 + yNorm * 0.75);
+    const spanX = this.maxX - this.minX;
+    const spanY = this.maxY - this.minY;
+    const spanZ = this.maxZ - this.minZ;
+    const denomX = Math.max(1, this.resX - 1);
+    const denomY = Math.max(1, this.resY - 1);
+    const denomZ = Math.max(1, this.resZ - 1);
+    const relaxAlpha = 1.0 - Math.exp(-Math.max(0.01, simDt) * 0.65);
+
+    for (let x = 0; x < this.resX; x++) {
+      const wx = this.minX + (x / denomX) * spanX;
+      const xNorm = (x / denomX) * 2.0 - 1.0;
+      for (let y = 0; y < this.resY; y++) {
+        const yNorm = y / denomY;
+        const wy = this.minY + yNorm * spanY;
+        const baseCurrX = Math.sin(yNorm * Math.PI) * 0.15;
+        const baseCurrY = -0.02 + Math.cos(xNorm * Math.PI) * 0.04;
+        for (let z = 0; z < this.resZ; z++) {
+          const wz = this.minZ + (z / denomZ) * spanZ;
+          const idx = this.getIndex(x, y, z);
+
+          this._illumination[idx] = 0.05 + dayCycle * (0.2 + yNorm * 0.75);
+
+          const iw = this.internalWaveField.evaluateAt(wx, wy, wz, simTime, this.iwSample);
+          this._temperature[idx] += (iw.temperature - this._temperature[idx]) * relaxAlpha;
+          this._oxygen[idx] += (iw.oxygen - this._oxygen[idx]) * relaxAlpha;
+          this._currentX[idx] = baseCurrX + iw.vx * 0.45;
+          this._currentY[idx] = baseCurrY + iw.vy * 0.45;
+          this._currentZ[idx] = iw.vz * 0.45;
+        }
+      }
     }
   }
 

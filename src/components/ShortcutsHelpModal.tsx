@@ -40,6 +40,7 @@ const SHORTCUTS: ShortcutItem[] = [
   { keyLabel: 'D', action: '4D Chrono-Lens Spatial Time Window', category: 'Interaction' },
   { keyLabel: 'V', action: 'Cycle Camera Perspective (Frontal / Benthic / Corner / Canopy)', category: 'Camera & Visuals' },
   { keyLabel: 'Z', action: 'Toggle Ambient Zen Cinematic Tour', category: 'Camera & Visuals' },
+  { keyLabel: 'H', action: 'Hide / Show HUD Overlay (Cinema Mode)', category: 'Camera & Visuals' },
   { keyLabel: 'P', action: 'Capture High-Res Photo Snapshot', category: 'Camera & Visuals' },
   { keyLabel: 'L', action: 'Toggle Wood Desk Reading Lamp', category: 'Lighting' },
   { keyLabel: '1', action: 'Daylight Lighting Preset', category: 'Lighting' },

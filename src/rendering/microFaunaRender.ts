@@ -10,6 +10,7 @@ import {
   createHighDetailCrabCarapaceGeometry,
   createHighDetailCrabLegGeometries,
   createHighDetailClawGeometries,
+  createHighResolutionHermitShellGeometry,
   createSpiralSnailShellGeometry,
   createOrganicSnailFootGeometry,
   createSnailTentacleGeometry,
@@ -29,6 +30,169 @@ interface CrabRigLeg {
   pairIndex: number;
 }
 
+type MedusaMorphSpecies = 'hydromedusa' | 'moon_jelly' | 'sea_nettle' | 'crown_jelly';
+
+interface MedusaMorphSpec {
+  species: MedusaMorphSpecies;
+  rings: number;
+  sectors: number;
+  apexHeight: number;
+  rimRadius: number;
+  lappets: number;
+  lappetRadialAmp: number;
+  lappetYDrop: number;
+  coronalGroove: number;
+  numRadialCanals: number;
+  bifurcatedCanals: boolean;
+  numRhopalia: number;
+  numTentacles: number;
+  tentacleNodes: number;
+  tentacleSegBase: number;
+  tentacleSegVar: number;
+  oralArmLength: number;
+  oralArmWidth: number;
+  oralArmTwists: number;
+  oralArmRuffles: number;
+  hasHorseshoeGonads: boolean;
+  hasRadialGonadSacs: boolean;
+  hasCoronalRing: boolean;
+  hasHypertrophiedTentacle: boolean;
+  bellRibCount: number;
+  squeezeAmp: number;
+  yStretchAmp: number;
+  lipCurlAmp: number;
+}
+
+const MEDUSA_MORPH_SPECS: Record<MedusaMorphSpecies, MedusaMorphSpec> = {
+  hydromedusa: {
+    species: 'hydromedusa',
+    rings: 22,
+    sectors: 32,
+    apexHeight: 0.44,
+    rimRadius: 0.45,
+    lappets: 4,
+    lappetRadialAmp: 0.0,
+    lappetYDrop: 0.0,
+    coronalGroove: 0.0,
+    numRadialCanals: 4,
+    bifurcatedCanals: false,
+    numRhopalia: 12,
+    numTentacles: 12,
+    tentacleNodes: 12,
+    tentacleSegBase: 0.095,
+    tentacleSegVar: 0.013,
+    oralArmLength: 0.42,
+    oralArmWidth: 0.048,
+    oralArmTwists: 1.1,
+    oralArmRuffles: 8,
+    hasHorseshoeGonads: false,
+    hasRadialGonadSacs: true,
+    hasCoronalRing: false,
+    hasHypertrophiedTentacle: false,
+    bellRibCount: 4.0,
+    squeezeAmp: 0.38,
+    yStretchAmp: 0.21,
+    lipCurlAmp: 0.036,
+  },
+  moon_jelly: {
+    species: 'moon_jelly',
+    rings: 24,
+    sectors: 48,
+    apexHeight: 0.27,
+    rimRadius: 0.62,
+    lappets: 8,
+    lappetRadialAmp: 0.048,
+    lappetYDrop: 0.016,
+    coronalGroove: 0.0,
+    numRadialCanals: 8,
+    bifurcatedCanals: true,
+    numRhopalia: 8,
+    numTentacles: 24,
+    tentacleNodes: 9,
+    tentacleSegBase: 0.046,
+    tentacleSegVar: 0.008,
+    oralArmLength: 0.48,
+    oralArmWidth: 0.092,
+    oralArmTwists: 0.85,
+    oralArmRuffles: 11,
+    hasHorseshoeGonads: true,
+    hasRadialGonadSacs: false,
+    hasCoronalRing: false,
+    hasHypertrophiedTentacle: false,
+    bellRibCount: 8.0,
+    squeezeAmp: 0.31,
+    yStretchAmp: 0.16,
+    lipCurlAmp: 0.028,
+  },
+  sea_nettle: {
+    species: 'sea_nettle',
+    rings: 24,
+    sectors: 48,
+    apexHeight: 0.52,
+    rimRadius: 0.48,
+    lappets: 16,
+    lappetRadialAmp: 0.072,
+    lappetYDrop: 0.024,
+    coronalGroove: 0.0,
+    numRadialCanals: 16,
+    bifurcatedCanals: false,
+    numRhopalia: 16,
+    numTentacles: 16,
+    tentacleNodes: 16,
+    tentacleSegBase: 0.118,
+    tentacleSegVar: 0.016,
+    oralArmLength: 0.92,
+    oralArmWidth: 0.082,
+    oralArmTwists: 2.35,
+    oralArmRuffles: 15,
+    hasHorseshoeGonads: false,
+    hasRadialGonadSacs: false,
+    hasCoronalRing: false,
+    hasHypertrophiedTentacle: false,
+    bellRibCount: 16.0,
+    squeezeAmp: 0.42,
+    yStretchAmp: 0.27,
+    lipCurlAmp: 0.044,
+  },
+  crown_jelly: {
+    species: 'crown_jelly',
+    rings: 24,
+    sectors: 48,
+    apexHeight: 0.46,
+    rimRadius: 0.50,
+    lappets: 16,
+    lappetRadialAmp: 0.085,
+    lappetYDrop: 0.026,
+    coronalGroove: 0.19,
+    numRadialCanals: 8,
+    bifurcatedCanals: false,
+    numRhopalia: 16,
+    numTentacles: 16,
+    tentacleNodes: 12,
+    tentacleSegBase: 0.076,
+    tentacleSegVar: 0.010,
+    oralArmLength: 0.36,
+    oralArmWidth: 0.056,
+    oralArmTwists: 0.9,
+    oralArmRuffles: 7,
+    hasHorseshoeGonads: false,
+    hasRadialGonadSacs: false,
+    hasCoronalRing: true,
+    hasHypertrophiedTentacle: true,
+    bellRibCount: 16.0,
+    squeezeAmp: 0.40,
+    yStretchAmp: 0.22,
+    lipCurlAmp: 0.040,
+  },
+};
+
+function getMedusaMorphSpec(species: MicroFaunaEntity['species']): MedusaMorphSpec {
+  if (species in MEDUSA_MORPH_SPECS) {
+    return MEDUSA_MORPH_SPECS[species as MedusaMorphSpecies];
+  }
+  return MEDUSA_MORPH_SPECS.hydromedusa;
+}
+
 interface MedusaTentacleChain {
   line: THREE.Line;
   positions: Float32Array;
@@ -39,6 +203,26 @@ interface MedusaTentacleChain {
   phaseOffset: number;
   radialDirX: number;
   radialDirZ: number;
+  tipBulb?: THREE.Mesh;
+  isHypertrophied?: boolean;
+}
+
+interface MedusaOralArmRig {
+  mesh: THREE.Mesh;
+  basePositions: Float32Array;
+  baseAngle: number;
+  phaseOffset: number;
+  armLength: number;
+}
+
+interface MedusaBellUniforms {
+  uTime: { value: number };
+  uPhase: { value: number };
+  uConstriction: { value: number };
+  uAlertness: { value: number };
+  uRibCount: { value: number };
+  uCoronalBand: { value: number };
+  uRimColor: { value: THREE.Color };
 }
 
 interface EntityRenderNode {
@@ -48,11 +232,12 @@ interface EntityRenderNode {
   // Crab Rig Components
   leftClaw?: THREE.Group;
   rightClaw?: THREE.Group;
-  leftDactyl?: THREE.Mesh;
-  rightDactyl?: THREE.Mesh;
+  leftDactyl?: THREE.Object3D;
+  rightDactyl?: THREE.Object3D;
   crabLegs?: CrabRigLeg[];
   crabAntennules?: THREE.Group;
   crabEyestalks?: THREE.Group[];
+  hermitShell?: THREE.Mesh;
 
   // Snail Rig Components
   shell?: THREE.Mesh;
@@ -63,9 +248,12 @@ interface EntityRenderNode {
   snailOperculum?: THREE.Mesh;
 
   // Medusa Rig Components (Soft-Body Dynamic Mesoglea & Bioluminescence)
+  medusaSpec?: MedusaMorphSpec;
   medusaBellMesh?: THREE.Mesh;
   medusaBasePositions?: Float32Array;
   medusaPrecomputed?: {
+    rings: number;
+    sectors: number;
     r0: Float32Array;
     y0: Float32Array;
     normV: Float32Array;
@@ -75,17 +263,23 @@ interface EntityRenderNode {
     sinAngle: Float32Array;
   };
   medusaRingCanal?: THREE.Mesh;
+  medusaCoronalRing?: THREE.Mesh;
   medusaRadialCanals?: THREE.Mesh[];
+  medusaGonads?: THREE.Mesh[];
   medusaRhopalia?: THREE.Mesh[];
+  medusaRhopaliaPos?: Array<{ baseR: number; baseY: number; angle: number }>;
   medusaManubrium?: THREE.Group;
   medusaOralArms?: THREE.Mesh[];
+  medusaOralArmRigs?: MedusaOralArmRig[];
   medusaTentacles?: MedusaTentacleChain[];
 
-  // Entity-specific bioluminescent materials for slight living glow
+  // Entity-specific bioluminescent materials & uniforms
   medusaBellMat?: THREE.MeshStandardMaterial;
+  medusaBellUniforms?: MedusaBellUniforms;
   medusaCanalsMat?: THREE.MeshStandardMaterial;
   medusaManubriumMat?: THREE.MeshStandardMaterial;
   medusaRhopaliaMat?: THREE.MeshStandardMaterial;
+  medusaRhopaliaMats?: THREE.MeshStandardMaterial[];
   medusaTentacleMat?: THREE.LineBasicMaterial;
 
   // Ghost Shrimp Rig Components
@@ -129,13 +323,39 @@ export const JELLYFISH_PALETTES: JellyfishPalette[] = [
     bellEmissive: 0x9333ea,
     canalsColor: 0xc084fc,
     canalsEmissive: 0x7e22ce,
-    manubriumColor: 0xf43f5e,
-    manubriumEmissive: 0xbe123c,
+    manubriumColor: 0xf472b6,
+    manubriumEmissive: 0xdb2777,
     rhopaliaColor: 0xe879f9,
     rhopaliaEmissive: 0xa855f7,
     tentacleColor: 0xc084fc,
   },
-  // 3. Emerald Seafoam / Mint (glowing lagoon turquoise & mint)
+  // 3. Sunset Amber Sea Nettle (warm golden-orange dome & crimson-gold arms)
+  {
+    name: 'Pacific Amber',
+    bellColor: 0xffedd5,
+    bellEmissive: 0xea580c,
+    canalsColor: 0xfb923c,
+    canalsEmissive: 0xc2410c,
+    manubriumColor: 0xfef08a,
+    manubriumEmissive: 0xd97706,
+    rhopaliaColor: 0xfdba74,
+    rhopaliaEmissive: 0xf97316,
+    tentacleColor: 0xfb923c,
+  },
+  // 4. Abyssal Crown (deep magenta-violet collar & electric sapphire burglar-alarm rim)
+  {
+    name: 'Abyssal Crown',
+    bellColor: 0xf3e8ff,
+    bellEmissive: 0x7e22ce,
+    canalsColor: 0xf43f5e,
+    canalsEmissive: 0xbe123c,
+    manubriumColor: 0xfb7185,
+    manubriumEmissive: 0x9f1239,
+    rhopaliaColor: 0x38bdf8,
+    rhopaliaEmissive: 0x0ea5e9,
+    tentacleColor: 0xf43f5e,
+  },
+  // 5. Emerald Seafoam / Mint (glowing lagoon turquoise & mint)
   {
     name: 'Emerald Seafoam',
     bellColor: 0xdcfce7,
@@ -148,33 +368,21 @@ export const JELLYFISH_PALETTES: JellyfishPalette[] = [
     rhopaliaEmissive: 0x10b981,
     tentacleColor: 0x34d399,
   },
-  // 4. Sunset Coral / Rose Gold (warm glowing pink & gold)
-  {
-    name: 'Sunset Coral',
-    bellColor: 0xffe4e6,
-    bellEmissive: 0xf43f5e,
-    canalsColor: 0xfb7185,
-    canalsEmissive: 0xe11d48,
-    manubriumColor: 0xfbbf24,
-    manubriumEmissive: 0xd97706,
-    rhopaliaColor: 0xfda4af,
-    rhopaliaEmissive: 0xf43f5e,
-    tentacleColor: 0xfb7185,
-  },
-  // 5. Deep Azure / Sapphire (glacial ice-blue & royal sapphire glow)
-  {
-    name: 'Deep Azure',
-    bellColor: 0xe0f2fe,
-    bellEmissive: 0x2563eb,
-    canalsColor: 0x60a5fa,
-    canalsEmissive: 0x1d4ed8,
-    manubriumColor: 0x10b981,
-    manubriumEmissive: 0x047857,
-    rhopaliaColor: 0x93c5fd,
-    rhopaliaEmissive: 0x3b82f6,
-    tentacleColor: 0x60a5fa,
-  },
 ];
+
+function getPaletteForMedusa(entity: MicroFaunaEntity): JellyfishPalette {
+  if (entity.species === 'moon_jelly') return JELLYFISH_PALETTES[1];
+  if (entity.species === 'sea_nettle') return JELLYFISH_PALETTES[2];
+  if (entity.species === 'crown_jelly') return JELLYFISH_PALETTES[3];
+
+  let hash = 0;
+  for (let i = 0; i < entity.id.length; i++) {
+    hash = (hash << 5) - hash + entity.id.charCodeAt(i);
+    hash |= 0;
+  }
+  const choices = [0, 4];
+  return JELLYFISH_PALETTES[choices[Math.abs(hash) % choices.length]];
+}
 
 interface SharedGeometryCache {
   // Crab geometries
@@ -188,6 +396,7 @@ interface SharedGeometryCache {
   crabEyeStem: THREE.BufferGeometry;
   crabEyeCornea: THREE.BufferGeometry;
   crabAntennule: THREE.BufferGeometry;
+  hermitShell: THREE.BufferGeometry;
 
   // Snail geometries
   neriteShell: THREE.BufferGeometry;
@@ -195,14 +404,21 @@ interface SharedGeometryCache {
   snailFoot: THREE.BufferGeometry;
   snailTentacle: THREE.BufferGeometry;
   snailOperculum: THREE.BufferGeometry;
+  snailHeadLobe: THREE.BufferGeometry;
+  snailOralVeil: THREE.BufferGeometry;
+  snailEyeSpot: THREE.BufferGeometry;
 
-  // Medusa geometries (Soft-Body Hydrozoan)
-  medusaBellBase: THREE.BufferGeometry;
-  medusaRingCanal: THREE.BufferGeometry;
-  medusaRadialCanal: THREE.BufferGeometry;
+  // Medusa geometries (Multi-Morphotype Pelagic Jellyfish)
+  medusaBellBases: Record<MedusaMorphSpecies, THREE.BufferGeometry>;
+  medusaRingCanals: Record<MedusaMorphSpecies, THREE.BufferGeometry>;
+  medusaRadialCanals: Record<MedusaMorphSpecies, THREE.BufferGeometry>;
+  medusaOralArms: Record<MedusaMorphSpecies, THREE.BufferGeometry>;
+  medusaCoronalRing: THREE.BufferGeometry;
+  medusaHorseshoeGonad: THREE.BufferGeometry;
+  medusaRadialGonadSac: THREE.BufferGeometry;
   medusaRhopalium: THREE.BufferGeometry;
+  medusaNematocystBulb: THREE.BufferGeometry;
   medusaManubriumTube: THREE.BufferGeometry;
-  medusaOralArm: THREE.BufferGeometry;
 
   // Ghost Shrimp geometries
   shrimpCarapace: THREE.BufferGeometry;
@@ -217,31 +433,84 @@ interface SharedGeometryCache {
   shrimpInternalOrgan: THREE.BufferGeometry;
 }
 
-function createSoftBodyMedusaGeometry(): THREE.BufferGeometry {
-  const rings = 22;
-  const sectors = 32;
+function evalMedusaBellPoint(
+  spec: MedusaMorphSpec,
+  v: number,
+  theta: number
+): { r: number; y: number } {
+  if (spec.species === 'hydromedusa') {
+    const y = spec.apexHeight * (1.0 - Math.pow(v, 1.85));
+    let rad = spec.rimRadius * Math.sin(v * Math.PI * 0.5);
+    if (v > 0.90) {
+      rad -= (v - 0.90) * 0.12;
+    }
+    return { r: rad, y };
+  }
+
+  if (spec.species === 'moon_jelly') {
+    const lappetCos = Math.cos(spec.lappets * theta);
+    const rimBlend = Math.pow(v, 2.4);
+    const y =
+      spec.apexHeight * (1.0 - Math.pow(v, 2.35)) -
+      spec.lappetYDrop * Math.max(0, (v - 0.72) / 0.28) * (0.5 - 0.5 * lappetCos);
+    let rad = spec.rimRadius * Math.sin(v * Math.PI * 0.5);
+    rad *= 1.0 + spec.lappetRadialAmp * rimBlend * lappetCos;
+    return { r: rad, y };
+  }
+
+  if (spec.species === 'sea_nettle') {
+    const fluteCos = Math.cos(spec.lappets * theta);
+    const ribBump = 1.0 + 0.048 * Math.sin(v * Math.PI) * fluteCos;
+    const y =
+      spec.apexHeight * (1.0 - Math.pow(v, 1.65)) -
+      spec.lappetYDrop * Math.max(0, (v - 0.76) / 0.24) * (0.5 - 0.5 * fluteCos);
+    let rad = spec.rimRadius * Math.sin(v * Math.PI * 0.5) * ribBump;
+    rad *= 1.0 + spec.lappetRadialAmp * Math.pow(v, 2.8) * fluteCos;
+    if (v > 0.93) {
+      rad -= (v - 0.93) * 0.14;
+    }
+    return { r: rad, y };
+  }
+
+  // Crown Jelly (*Atolla wyvillei*): central saucer disc + coronal furrow + 16 fluted pedalia collar
+  const pedaliaCos = Math.cos(spec.lappets * theta);
+  const groove = Math.exp(-Math.pow((v - 0.46) / 0.075, 2.0));
+  const collarBlend = v > 0.46 ? Math.min(1.0, (v - 0.46) / 0.36) : 0.0;
+  const y =
+    spec.apexHeight * (1.0 - Math.pow(v, 1.92)) -
+    groove * 0.036 -
+    spec.lappetYDrop * Math.max(0, (v - 0.80) / 0.20) * (0.5 - 0.5 * pedaliaCos);
+  let rad = spec.rimRadius * Math.sin(v * Math.PI * 0.5);
+  rad *= 1.0 - spec.coronalGroove * groove;
+  rad *= 1.0 + spec.lappetRadialAmp * collarBlend * (0.55 + 0.45 * pedaliaCos);
+  return { r: rad, y };
+}
+
+function evalMedusaMarginPoint(
+  spec: MedusaMorphSpec,
+  theta: number
+): { r: number; y: number } {
+  if (spec.species === 'hydromedusa') {
+    return { r: 0.44, y: 0.01 };
+  }
+  const pt = evalMedusaBellPoint(spec, 1.0, theta);
+  return { r: pt.r, y: pt.y + 0.01 };
+}
+
+function createSoftBodyMedusaGeometry(spec: MedusaMorphSpec): THREE.BufferGeometry {
+  const rings = spec.rings;
+  const sectors = spec.sectors;
   const vertices: number[] = [];
   const uvs: number[] = [];
   const indices: number[] = [];
 
-  const apexHeight = 0.44;
-  const rimRadius = 0.45;
-
   for (let r = 0; r <= rings; r++) {
     const v = r / rings; // 0 = apex, 1 = margin rim
-    // Smooth parabolic bell dome
-    const y = apexHeight * (1.0 - Math.pow(v, 1.85));
-    // Radial bell profile with delicate inward curve at the velum lip
-    let rad = rimRadius * Math.sin(v * Math.PI * 0.5);
-    if (v > 0.90) {
-      rad -= (v - 0.90) * 0.12;
-    }
-
     for (let s = 0; s <= sectors; s++) {
       const u = s / sectors;
       const theta = u * Math.PI * 2;
-
-      vertices.push(rad * Math.cos(theta), y, rad * Math.sin(theta));
+      const pt = evalMedusaBellPoint(spec, v, theta);
+      vertices.push(pt.r * Math.cos(theta), pt.y, pt.r * Math.sin(theta));
       uvs.push(u, v);
     }
   }
@@ -264,6 +533,134 @@ function createSoftBodyMedusaGeometry(): THREE.BufferGeometry {
   geo.setIndex(indices);
   geo.computeVertexNormals();
   return geo;
+}
+
+function createCurvedRadialCanalGeometry(spec: MedusaMorphSpec): THREE.BufferGeometry {
+  const pts: THREE.Vector3[] = [];
+  const steps = 14;
+  for (let i = 0; i <= steps; i++) {
+    const v = 0.08 + (i / steps) * 0.88;
+    const pt = evalMedusaBellPoint(spec, v, 0);
+    // Hug the inner subumbrella surface cleanly
+    pts.push(new THREE.Vector3(pt.r * 0.94, pt.y * 0.96, 0));
+  }
+  const curve = new THREE.CatmullRomCurve3(pts);
+  return new THREE.TubeGeometry(curve, 14, spec.species === 'sea_nettle' ? 0.006 : 0.008, 6, false);
+}
+
+function createRuffledOralArmGeometry(spec: MedusaMorphSpec): THREE.BufferGeometry {
+  const rows = 24;
+  const cols = 4;
+  const vertices: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+
+  for (let r = 0; r <= rows; r++) {
+    const t = r / rows; // 0 = base near manubrium, 1 = trailing tip
+    const y = -t * spec.oralArmLength;
+    const envWidth = spec.oralArmWidth * Math.sin(Math.pow(t, 0.55) * Math.PI * 0.92 + 0.18);
+    const twist = t * spec.oralArmTwists * Math.PI * 2;
+    const ruffleWave = Math.sin(t * spec.oralArmRuffles * Math.PI * 2);
+    const spineX = Math.sin(t * Math.PI * 2.2) * (0.025 + t * 0.03);
+    const spineZ = Math.cos(t * Math.PI * 1.9) * (0.018 + t * 0.025);
+
+    for (let c = 0; c <= cols; c++) {
+      const u = c / cols;
+      const lat = (u - 0.5) * 2.0; // -1..1 across ribbon width
+      const edgeAmp = lat * envWidth * (1.0 + Math.abs(lat) * 0.45 * ruffleWave);
+      const pleatZ = Math.abs(lat) * ruffleWave * envWidth * 0.48;
+      const rx = edgeAmp * Math.cos(twist) - pleatZ * Math.sin(twist);
+      const rz = edgeAmp * Math.sin(twist) + pleatZ * Math.cos(twist);
+
+      vertices.push(spineX + rx, y, spineZ + rz);
+      uvs.push(u, t);
+    }
+  }
+
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const a = r * (cols + 1) + c;
+      const b = (r + 1) * (cols + 1) + c;
+      const d = (r + 1) * (cols + 1) + (c + 1);
+      const e = r * (cols + 1) + (c + 1);
+      indices.push(a, b, e);
+      indices.push(b, d, e);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function bindMedusaBellShader(mat: THREE.MeshStandardMaterial, uniforms: MedusaBellUniforms): void {
+  mat.customProgramCacheKey = () => 'medusa_mesoglea_v1';
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uTime = uniforms.uTime;
+    shader.uniforms.uPhase = uniforms.uPhase;
+    shader.uniforms.uConstriction = uniforms.uConstriction;
+    shader.uniforms.uAlertness = uniforms.uAlertness;
+    shader.uniforms.uRibCount = uniforms.uRibCount;
+    shader.uniforms.uCoronalBand = uniforms.uCoronalBand;
+    shader.uniforms.uRimColor = uniforms.uRimColor;
+
+    shader.vertexShader = `
+      varying vec2 vBellUv;
+      ${shader.vertexShader}
+    `.replace(
+      '#include <begin_vertex>',
+      `
+      #include <begin_vertex>
+      vBellUv = uv;
+      `
+    );
+
+    shader.fragmentShader = `
+      varying vec2 vBellUv;
+      uniform float uTime;
+      uniform float uPhase;
+      uniform float uConstriction;
+      uniform float uAlertness;
+      uniform float uRibCount;
+      uniform float uCoronalBand;
+      uniform vec3 uRimColor;
+      ${shader.fragmentShader}
+    `
+      .replace(
+        '#include <emissivemap_fragment>',
+        `
+        #include <emissivemap_fragment>
+        float bellNdotV = abs(dot(normalize(vNormal), normalize(vViewPosition)));
+        float bellFresnel = pow(1.0 - clamp(bellNdotV, 0.0, 1.0), 1.85);
+        float bellRib = 0.5 + 0.5 * cos(vBellUv.x * 6.2831853 * uRibCount);
+        float wavePos = fract(uPhase);
+        float bellPulseWave = exp(-pow((vBellUv.y - wavePos) / 0.14, 2.0)) * (0.32 + uAlertness * 0.90);
+        float bellCoronal = uCoronalBand * exp(-pow((vBellUv.y - 0.46) / 0.055, 2.0));
+        float bellRimBand = smoothstep(0.76, 1.0, vBellUv.y);
+        totalEmissiveRadiance += uRimColor * (
+          bellFresnel * (0.62 + max(0.0, uConstriction) * 0.25) +
+          bellRib * 0.14 * smoothstep(0.15, 0.90, vBellUv.y) +
+          bellPulseWave * 0.68 +
+          bellCoronal * 1.15 +
+          bellRimBand * 0.36
+        );
+        `
+      )
+      .replace(
+        '#include <dithering_fragment>',
+        `
+        float alphaNdotV = abs(dot(normalize(vNormal), normalize(vViewPosition)));
+        float alphaFresnel = pow(1.0 - clamp(alphaNdotV, 0.0, 1.0), 1.85);
+        float alphaRim = smoothstep(0.76, 1.0, vBellUv.y);
+        float alphaCoronal = uCoronalBand * exp(-pow((vBellUv.y - 0.46) / 0.055, 2.0));
+        gl_FragColor.a = clamp(gl_FragColor.a * (0.58 + alphaFresnel * 0.90 + alphaRim * 0.24 + alphaCoronal * 0.35), 0.10, 0.94);
+        #include <dithering_fragment>
+        `
+      );
+  };
 }
 
 export class MicroFaunaRenderer {
@@ -293,13 +690,19 @@ export class MicroFaunaRenderer {
   // Shared high-fidelity PBR Materials
   private materials!: {
     shoreCrabCarapace: THREE.MeshStandardMaterial;
+    hermitCrabBody: THREE.MeshStandardMaterial;
+    hermitShell: THREE.MeshStandardMaterial;
     crabLeg: THREE.MeshStandardMaterial;
     crabLegJoint: THREE.MeshStandardMaterial;
     crabClawTip: THREE.MeshStandardMaterial;
     crabEye: THREE.MeshStandardMaterial;
     neriteShell: THREE.MeshStandardMaterial;
     mysteryShell: THREE.MeshStandardMaterial;
+    neriteFoot: THREE.MeshStandardMaterial;
     snailFoot: THREE.MeshStandardMaterial;
+    neriteHead: THREE.MeshStandardMaterial;
+    snailHead: THREE.MeshStandardMaterial;
+    neriteTentacle: THREE.MeshStandardMaterial;
     snailTentacle: THREE.MeshStandardMaterial;
     snailOperculum: THREE.MeshStandardMaterial;
     medusaBell: THREE.MeshStandardMaterial;
@@ -334,25 +737,51 @@ export class MicroFaunaRenderer {
     const crabEyeCornea = new THREE.SphereGeometry(0.044, 12, 10);
     const crabAntennule = new THREE.CylinderGeometry(0.009, 0.004, 0.24, 8);
 
-    // Snail operculum (trapdoor plate)
-    const snailOperculum = new THREE.CylinderGeometry(0.14, 0.14, 0.015, 20);
-    snailOperculum.scale(0.82, 1.0, 1.22);
+    // Snail operculum & cephalic head/snout components
+    const snailOperculum = new THREE.CylinderGeometry(0.072, 0.072, 0.010, 18);
+    snailOperculum.scale(0.84, 1.0, 1.14);
 
-    // Soft-Body Medusa Geometries
-    const medusaBellBase = createSoftBodyMedusaGeometry();
-    const medusaRingCanal = new THREE.TorusGeometry(0.44, 0.010, 8, 32);
-    medusaRingCanal.rotateX(Math.PI * 0.5);
+    const snailHeadLobe = new THREE.SphereGeometry(0.068, 16, 12);
+    snailHeadLobe.scale(1.06, 0.56, 1.16);
 
-    const medusaRadialCanal = new THREE.CylinderGeometry(0.007, 0.007, 0.40, 8);
-    medusaRadialCanal.translate(0, 0.20, 0);
+    const snailOralVeil = new THREE.SphereGeometry(0.044, 12, 10);
+    snailOralVeil.scale(1.12, 0.36, 0.84);
+
+    const snailEyeSpot = new THREE.SphereGeometry(0.014, 8, 8);
+
+    // Multi-Species Medusa Geometries
+    const speciesKeys: MedusaMorphSpecies[] = ['hydromedusa', 'moon_jelly', 'sea_nettle', 'crown_jelly'];
+    const medusaBellBases = {} as Record<MedusaMorphSpecies, THREE.BufferGeometry>;
+    const medusaRingCanals = {} as Record<MedusaMorphSpecies, THREE.BufferGeometry>;
+    const medusaRadialCanals = {} as Record<MedusaMorphSpecies, THREE.BufferGeometry>;
+    const medusaOralArms = {} as Record<MedusaMorphSpecies, THREE.BufferGeometry>;
+
+    for (const sp of speciesKeys) {
+      const spec = MEDUSA_MORPH_SPECS[sp];
+      medusaBellBases[sp] = createSoftBodyMedusaGeometry(spec);
+      const ringRadius = sp === 'hydromedusa' ? 0.44 : spec.rimRadius * (1.0 - spec.lappetRadialAmp * 0.25);
+      const ringGeo = new THREE.TorusGeometry(ringRadius, sp === 'moon_jelly' ? 0.009 : 0.011, 8, 40);
+      ringGeo.rotateX(Math.PI * 0.5);
+      medusaRingCanals[sp] = ringGeo;
+      medusaRadialCanals[sp] = createCurvedRadialCanalGeometry(spec);
+      medusaOralArms[sp] = createRuffledOralArmGeometry(spec);
+    }
+
+    const crownGroovePt = evalMedusaBellPoint(MEDUSA_MORPH_SPECS.crown_jelly, 0.46, 0);
+    const medusaCoronalRing = new THREE.TorusGeometry(crownGroovePt.r * 0.99, 0.014, 8, 40);
+    medusaCoronalRing.rotateX(Math.PI * 0.5);
+
+    const medusaHorseshoeGonad = new THREE.TorusGeometry(0.086, 0.018, 8, 18, Math.PI * 1.48);
+    medusaHorseshoeGonad.rotateX(Math.PI * 0.5);
+
+    const medusaRadialGonadSac = new THREE.SphereGeometry(0.028, 10, 8);
+    medusaRadialGonadSac.scale(0.85, 1.35, 0.85);
 
     const medusaRhopalium = new THREE.SphereGeometry(0.020, 8, 8);
+    const medusaNematocystBulb = new THREE.SphereGeometry(0.014, 6, 6);
 
-    const medusaManubriumTube = new THREE.CylinderGeometry(0.038, 0.068, 0.22, 14);
-    medusaManubriumTube.translate(0, 0.11, 0);
-
-    const medusaOralArm = new THREE.CylinderGeometry(0.014, 0.003, 0.26, 8);
-    medusaOralArm.rotateX(0.18);
+    const medusaManubriumTube = new THREE.CylinderGeometry(0.036, 0.068, 0.20, 14);
+    medusaManubriumTube.translate(0, 0.10, 0);
 
     // Ghost Shrimp Geometries
     const shrimpCarapace = createShrimpCarapaceGeometry();
@@ -382,19 +811,27 @@ export class MicroFaunaRenderer {
       crabEyeStem,
       crabEyeCornea,
       crabAntennule,
+      hermitShell: createHighResolutionHermitShellGeometry(),
 
       neriteShell: createSpiralSnailShellGeometry(true),
       mysteryShell: createSpiralSnailShellGeometry(false),
       snailFoot: createOrganicSnailFootGeometry(),
       snailTentacle: createSnailTentacleGeometry(),
       snailOperculum,
+      snailHeadLobe,
+      snailOralVeil,
+      snailEyeSpot,
 
-      medusaBellBase,
-      medusaRingCanal,
-      medusaRadialCanal,
+      medusaBellBases,
+      medusaRingCanals,
+      medusaRadialCanals,
+      medusaOralArms,
+      medusaCoronalRing,
+      medusaHorseshoeGonad,
+      medusaRadialGonadSac,
       medusaRhopalium,
+      medusaNematocystBulb,
       medusaManubriumTube,
-      medusaOralArm,
 
       shrimpCarapace,
       shrimpSomites,
@@ -427,6 +864,25 @@ export class MicroFaunaRenderer {
         metalness: 0.14,
         side: THREE.DoubleSide,
       }),
+      hermitCrabBody: new THREE.MeshStandardMaterial({
+        color: 0xd96b27, // Warm banded intertidal hermit orange-terracotta
+        normalMap: faunaMaps.crab.normalMap,
+        normalScale: new THREE.Vector2(0.75, 0.75),
+        roughnessMap: faunaMaps.crab.roughnessMap,
+        roughness: 0.38,
+        metalness: 0.10,
+        side: THREE.DoubleSide,
+      }),
+      hermitShell: new THREE.MeshStandardMaterial({
+        color: 0xffffff, // Tinted by mottled calcareous vertex colors
+        vertexColors: true,
+        normalMap: faunaMaps.snail.normalMap,
+        normalScale: new THREE.Vector2(0.95, 0.95),
+        roughnessMap: faunaMaps.snail.roughnessMap,
+        roughness: 0.44,
+        metalness: 0.08,
+        side: THREE.DoubleSide,
+      }),
       crabLeg: new THREE.MeshStandardMaterial({
         color: 0xc25e36,
         normalMap: faunaMaps.crab.normalMap,
@@ -454,36 +910,94 @@ export class MicroFaunaRenderer {
         metalness: 0.95,
       }),
       neriteShell: new THREE.MeshStandardMaterial({
-        color: 0x3e3830,
+        color: 0xffffff,
+        vertexColors: true,
         normalMap: faunaMaps.snail.normalMap,
-        normalScale: new THREE.Vector2(0.90, 0.90),
+        normalScale: new THREE.Vector2(0.85, 0.85),
         roughnessMap: faunaMaps.snail.roughnessMap,
-        roughness: 0.32,
-        metalness: 0.18,
-        side: THREE.DoubleSide,
-      }),
-      mysteryShell: new THREE.MeshStandardMaterial({
-        color: 0xd99a22,
-        normalMap: faunaMaps.snail.normalMap,
-        normalScale: new THREE.Vector2(0.75, 0.75),
-        roughnessMap: faunaMaps.snail.roughnessMap,
-        roughness: 0.26,
+        roughness: 0.28,
         metalness: 0.12,
         side: THREE.DoubleSide,
       }),
+      mysteryShell: new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        vertexColors: true,
+        normalMap: faunaMaps.snail.normalMap,
+        normalScale: new THREE.Vector2(0.70, 0.70),
+        roughnessMap: faunaMaps.snail.roughnessMap,
+        roughness: 0.24,
+        metalness: 0.10,
+        side: THREE.DoubleSide,
+      }),
+      neriteFoot: new THREE.MeshStandardMaterial({
+        color: 0x8d826e, // Authentic smoky taupe-olive Zebra Nerite soft body
+        vertexColors: true,
+        emissive: 0x241f16,
+        emissiveIntensity: 0.16,
+        roughness: 0.38,
+        metalness: 0.04,
+        transparent: false,
+        opacity: 1.0,
+        depthWrite: true,
+        side: THREE.DoubleSide,
+      }),
       snailFoot: new THREE.MeshStandardMaterial({
-        color: 0xede6dc,
-        roughness: 0.32,
-        transparent: true,
-        opacity: 0.90,
+        color: 0xf4cf94, // Iconic warm creamy-gold Mystery Snail soft body
+        vertexColors: true,
+        emissive: 0x3b260f,
+        emissiveIntensity: 0.18,
+        roughness: 0.34,
+        metalness: 0.04,
+        transparent: false,
+        opacity: 1.0,
+        depthWrite: true,
+        side: THREE.DoubleSide,
+      }),
+      neriteHead: new THREE.MeshStandardMaterial({
+        color: 0x827764,
+        emissive: 0x221d15,
+        emissiveIntensity: 0.16,
+        roughness: 0.38,
+        metalness: 0.04,
+        transparent: false,
+        opacity: 1.0,
+        depthWrite: true,
+        side: THREE.DoubleSide,
+      }),
+      snailHead: new THREE.MeshStandardMaterial({
+        color: 0xe6be80,
+        emissive: 0x38220c,
+        emissiveIntensity: 0.18,
+        roughness: 0.36,
+        metalness: 0.04,
+        transparent: false,
+        opacity: 1.0,
+        depthWrite: true,
+        side: THREE.DoubleSide,
+      }),
+      neriteTentacle: new THREE.MeshStandardMaterial({
+        color: 0x998e7a,
+        emissive: 0x241f16,
+        emissiveIntensity: 0.16,
+        roughness: 0.38,
+        transparent: false,
+        opacity: 1.0,
+        depthWrite: true,
+        side: THREE.DoubleSide,
       }),
       snailTentacle: new THREE.MeshStandardMaterial({
-        color: 0xe0d6cb,
-        roughness: 0.45,
+        color: 0xf0ca8e,
+        emissive: 0x38220c,
+        emissiveIntensity: 0.18,
+        roughness: 0.36,
+        transparent: false,
+        opacity: 1.0,
+        depthWrite: true,
+        side: THREE.DoubleSide,
       }),
       snailOperculum: new THREE.MeshStandardMaterial({
-        color: 0x5a4838,
-        roughness: 0.7,
+        color: 0x523e2c,
+        roughness: 0.65,
         metalness: 0.05,
       }),
       medusaBell: new THREE.MeshStandardMaterial({
@@ -557,6 +1071,11 @@ export class MicroFaunaRenderer {
     if (node.medusaBellMesh) {
       node.medusaBellMesh.geometry.dispose();
     }
+    if (node.medusaOralArmRigs) {
+      for (const armRig of node.medusaOralArmRigs) {
+        armRig.mesh.geometry.dispose();
+      }
+    }
     if (node.medusaTentacles) {
       for (const t of node.medusaTentacles) {
         t.line.geometry.dispose();
@@ -571,6 +1090,11 @@ export class MicroFaunaRenderer {
     if (node.medusaCanalsMat) node.medusaCanalsMat.dispose();
     if (node.medusaManubriumMat) node.medusaManubriumMat.dispose();
     if (node.medusaRhopaliaMat) node.medusaRhopaliaMat.dispose();
+    if (node.medusaRhopaliaMats) {
+      for (const m of node.medusaRhopaliaMats) {
+        m.dispose();
+      }
+    }
     if (node.medusaTentacleMat) node.medusaTentacleMat.dispose();
   }
 
@@ -613,24 +1137,43 @@ export class MicroFaunaRenderer {
   // ==========================================================================
   private buildCrabMesh(entity: MicroFaunaEntity): EntityRenderNode {
     const root = new THREE.Group();
+    const isHermit = entity.species === 'hermit_crab';
+    const bodyMat = isHermit ? this.materials.hermitCrabBody : this.materials.shoreCrabCarapace;
 
-    // Anatomically sculpted shore crab carapace with gastric/cardiac lobes & lateral denticles
-    const shellMesh = new THREE.Mesh(this.geoCache.shoreCrabCarapace, this.materials.shoreCrabCarapace);
-    shellMesh.position.y = 0.08;
+    // 1. Anatomically sculpted carapace (compact calcified cephalic shield tucked inside shell mouth for hermits)
+    const shellMesh = new THREE.Mesh(this.geoCache.shoreCrabCarapace, bodyMat);
+    shellMesh.position.set(0, isHermit ? 0.048 : 0.08, isHermit ? 0.075 : 0);
+    if (isHermit) {
+      shellMesh.scale.set(0.24, 0.56, 0.54);
+    }
     root.add(shellMesh);
+
+    // Conical Gastropod Shelter Shell wrapping directly around the hermit crab's rear body
+    let hermitShell: THREE.Mesh | undefined;
+    if (isHermit) {
+      hermitShell = new THREE.Mesh(this.geoCache.hermitShell, this.materials.hermitShell);
+      hermitShell.position.set(0, 0.0, 0.0);
+      hermitShell.scale.set(1.22, 1.22, 1.22);
+      root.add(hermitShell);
+    }
 
     // 2. Eyestalks & Antennules
     const eyestalkGroups: THREE.Group[] = [];
-    [-0.10, 0.10].forEach((xOffset) => {
+    const eyeSpread = isHermit ? 0.042 : 0.10;
+    const eyeY = isHermit ? 0.102 : 0.18;
+    const eyeZ = isHermit ? 0.18 : 0.22;
+    [-eyeSpread, eyeSpread].forEach((xOffset) => {
       const eyeGrp = new THREE.Group();
-      eyeGrp.position.set(xOffset, 0.18, 0.22);
+      eyeGrp.position.set(xOffset, eyeY, eyeZ);
 
       const stem = new THREE.Mesh(this.geoCache.crabEyeStem, this.materials.crabLeg);
-      stem.rotation.x = 0.35;
+      stem.rotation.x = isHermit ? 0.62 : 0.35;
+      if (isHermit) stem.scale.set(0.85, 0.80, 0.85);
       eyeGrp.add(stem);
 
       const cornea = new THREE.Mesh(this.geoCache.crabEyeCornea, this.materials.crabEye);
-      cornea.position.set(0, 0.09, 0.04);
+      cornea.position.set(0, isHermit ? 0.072 : 0.09, isHermit ? 0.036 : 0.04);
+      if (isHermit) cornea.scale.set(0.88, 0.88, 0.88);
       eyeGrp.add(cornea);
 
       root.add(eyeGrp);
@@ -639,40 +1182,69 @@ export class MicroFaunaRenderer {
 
     // Twin exploratory antennules between the eyestalks
     const antennuleGroup = new THREE.Group();
-    antennuleGroup.position.set(0, 0.16, 0.26);
-    [-0.03, 0.03].forEach(x => {
+    antennuleGroup.position.set(0, isHermit ? 0.088 : 0.16, isHermit ? 0.20 : 0.26);
+    [-0.03, 0.03].forEach((x) => {
       const ant = new THREE.Mesh(this.geoCache.crabAntennule, this.materials.crabLeg);
-      ant.position.set(x, 0.06, 0.04);
-      ant.rotation.x = 0.5;
+      ant.position.set(isHermit ? x * 0.72 : x, 0.04, 0.04);
+      ant.rotation.x = isHermit ? 1.12 : 0.5;
       ant.rotation.z = x * 3.0;
+      if (isHermit) ant.scale.set(0.75, 0.72, 0.75);
       antennuleGroup.add(ant);
     });
     root.add(antennuleGroup);
 
-    // 3. Chelipeds (Claws): Articulated Arm, Swollen Propodus Palm & Clamping Dactylus
-    const buildClaw = (isLeft: boolean) => {
+    // 3. Chelipeds (Claws): Articulated Arm, Swollen Propodus Palm & Hinged Dactylus Pivot
+    const buildClaw = (isLeft: boolean, clawScale: number) => {
       const clawGroup = new THREE.Group();
       const side = isLeft ? -1 : 1;
-      const clawScale = 1.15;
 
-      // Arm segment (merus/carpus) connecting from body socket forward and outward
+      if (isHermit) {
+        // Hermit crabs reach claws forward out of the shell aperture (+Z) just above substrate
+        const armScale = clawScale * 0.72;
+        const arm = new THREE.Mesh(this.geoCache.crabMerus, this.materials.crabLeg);
+        arm.rotation.set(0.86, side * 0.14, -side * 0.24, 'YXZ');
+        arm.scale.set(armScale, armScale, armScale);
+        clawGroup.add(arm);
+
+        const armLength = 0.32 * armScale;
+        const armTip = new THREE.Vector3(0, armLength, 0).applyEuler(arm.rotation);
+
+        const palm = new THREE.Mesh(this.geoCache.crabClawPropodus, bodyMat);
+        palm.position.copy(armTip);
+        palm.rotation.set(0.22, -side * 0.18, -side * 0.10, 'YXZ');
+        palm.scale.set(clawScale * 0.84, clawScale * 0.84, clawScale * 0.84);
+        clawGroup.add(palm);
+
+        const dactylPivot = new THREE.Group();
+        dactylPivot.position.set(armTip.x, armTip.y + 0.038 * clawScale, armTip.z + 0.024 * clawScale);
+        dactylPivot.rotation.set(0.22, -side * 0.18, -side * 0.10, 'YXZ');
+
+        const dactyl = new THREE.Mesh(this.geoCache.crabClawDactylus, this.materials.crabLeg);
+        dactyl.scale.set(clawScale * 0.84, clawScale * 0.84, clawScale * 0.84);
+        dactylPivot.add(dactyl);
+        clawGroup.add(dactylPivot);
+
+        clawGroup.position.set(side * 0.082, 0.072, 0.165);
+        root.add(clawGroup);
+
+        return { clawGroup, dactyl: dactylPivot as THREE.Object3D };
+      }
+
+      // Shore crab cheliped posture
       const arm = new THREE.Mesh(this.geoCache.crabMerus, this.materials.crabLeg);
       arm.rotation.set(-0.30, 0, -side * 0.56, 'YXZ');
       arm.scale.set(clawScale, clawScale, clawScale);
       clawGroup.add(arm);
 
-      // Distal end of arm segment where palm attaches seamlessly
       const armLength = 0.32 * clawScale;
       const armTip = new THREE.Vector3(0, armLength, 0).applyEuler(arm.rotation);
 
-      // Palm (propodus) with fixed lower molariform pollex finger
-      const palm = new THREE.Mesh(this.geoCache.crabClawPropodus, this.materials.shoreCrabCarapace);
+      const palm = new THREE.Mesh(this.geoCache.crabClawPropodus, bodyMat);
       palm.position.copy(armTip);
       palm.rotation.set(0.12, side * 0.28, -side * 0.15, 'YXZ');
       palm.scale.set(clawScale, clawScale, clawScale);
       clawGroup.add(palm);
 
-      // Movable upper dactylus finger hinged at dorsal pivot of the palm
       const dactylPivot = new THREE.Group();
       dactylPivot.position.set(armTip.x, armTip.y + 0.05 * clawScale, armTip.z + 0.04 * clawScale);
       dactylPivot.rotation.set(0.12, side * 0.28, -side * 0.15, 'YXZ');
@@ -685,27 +1257,33 @@ export class MicroFaunaRenderer {
       clawGroup.position.set(side * 0.26, 0.06, 0.16);
       root.add(clawGroup);
 
-      return { clawGroup, dactyl: dactyl as unknown as THREE.Mesh };
+      return { clawGroup, dactyl: dactylPivot as THREE.Object3D };
     };
 
-    const left = buildClaw(true);
-    const right = buildClaw(false);
+    // Hermit crabs exhibit pronounced right-handed major cheliped asymmetry
+    const left = buildClaw(true, isHermit ? 0.58 : 1.15);
+    const right = buildClaw(false, isHermit ? 0.86 : 1.15);
 
-    // 4. Seamless Articulated Walking Legs (4 pairs for Shore Crab = 8 legs)
+    // 4. Seamless Articulated Walking Legs (4 pairs for Shore Crab, 3 forward-sweeping pairs for Hermit Crab)
     const crabLegs: CrabRigLeg[] = [];
-    const legPairs = 4;
+    const legPairs = isHermit ? 3 : 4;
     const sideOffsets = [-1, 1];
 
-    sideOffsets.forEach(side => {
+    sideOffsets.forEach((side) => {
       for (let p = 0; p < legPairs; p++) {
         // Coxa pivot positioned directly at the ventral sternum sockets
         const coxaGroup = new THREE.Group();
-        const legZ = -0.22 + p * 0.13;
-        const legX = side * (0.34 - Math.abs(legZ) * 0.12);
-        coxaGroup.position.set(legX, 0.04, legZ);
+        const legZ = isHermit ? 0.065 + p * 0.052 : -0.22 + p * 0.13;
+        const legX = side * (isHermit ? 0.095 : 0.34 - Math.abs(legZ) * 0.12);
+        coxaGroup.position.set(legX, isHermit ? 0.030 : 0.04, legZ);
+        if (isHermit) {
+          coxaGroup.scale.set(0.56, 0.62, 0.62);
+        }
 
-        // Angle legs radially outward like real crabs
-        const legAngleY = (p - (legPairs - 1) * 0.5) * 0.32;
+        // Angle hermit walking legs forward out of the shell aperture; radial for shore crabs
+        const legAngleY = isHermit
+          ? -side * (0.28 + p * 0.22)
+          : (p - (legPairs - 1) * 0.5) * 0.32;
         coxaGroup.rotation.y = legAngleY;
 
         // Basal Coxa segment inserted into sternal socket
@@ -769,6 +1347,7 @@ export class MicroFaunaRenderer {
       crabAntennules: antennuleGroup,
       crabEyestalks: eyestalkGroups,
       shell: shellMesh,
+      hermitShell,
     };
   }
 
@@ -779,41 +1358,84 @@ export class MicroFaunaRenderer {
     const root = new THREE.Group();
     const isNerite = entity.species === 'nerite_snail';
 
-    // 1. Helicospiral Shell
+    // 1. Helicospiral Shell (seated snugly over visceral hump, aperture opening forward onto neck)
     const shellGeo = isNerite ? this.geoCache.neriteShell : this.geoCache.mysteryShell;
     const shellMat = isNerite ? this.materials.neriteShell : this.materials.mysteryShell;
     const shellMesh = new THREE.Mesh(shellGeo, shellMat);
+    if (isNerite) {
+      shellMesh.scale.set(0.92, 0.92, 0.92);
+      shellMesh.position.set(0, 0.004, -0.02);
+    } else {
+      shellMesh.scale.set(0.96, 0.96, 0.96);
+      shellMesh.position.set(0, 0.002, -0.04);
+    }
     root.add(shellMesh);
 
-    // 2. Cohesive Muscular Snail Foot with Smooth Sole
-    const footMesh = new THREE.Mesh(this.geoCache.snailFoot, this.materials.snailFoot);
+    // 2. Smooth Continuous Gastropod Soft Body (Sleek Creeping Sole + Muscular Neck + Visceral Stalk)
+    const footMat = isNerite ? this.materials.neriteFoot : this.materials.snailFoot;
+    const headMat = isNerite ? this.materials.neriteHead : this.materials.snailHead;
+    const tentacleMat = isNerite ? this.materials.neriteTentacle : this.materials.snailTentacle;
+    const footMesh = new THREE.Mesh(this.geoCache.snailFoot, footMat);
     root.add(footMesh);
 
-    // 3. Operculum (Hard protective shell trapdoor)
+    // 3. Operculum (Flat horny trapdoor nestled cleanly atop the dorsal tail under rear shell lip)
     const operculum = new THREE.Mesh(this.geoCache.snailOperculum, this.materials.snailOperculum);
-    operculum.position.set(0.02, 0.08, -0.18);
-    operculum.rotation.x = Math.PI * 0.12;
+    operculum.position.set(0.0, 0.042, -0.32);
+    operculum.rotation.x = 0.14;
     root.add(operculum);
 
-    // 4. Snail Head & Sensory Ommatophore Tentacles
+    // 4. Sculpted Cephalic Head Hood, Snout Veil, Basal Eyes & Slender Sweeping Tentacles
     const snailHead = new THREE.Group();
-    snailHead.position.set(0, 0.06, 0.32);
+    snailHead.position.set(0, 0.056, 0.33);
 
-    const leftTentacle = new THREE.Mesh(this.geoCache.snailTentacle, this.materials.snailTentacle);
-    leftTentacle.position.set(-0.05, 0.04, 0);
-    leftTentacle.rotation.z = 0.28;
-    leftTentacle.rotation.x = 0.45;
+    const headLobe = new THREE.Mesh(this.geoCache.snailHeadLobe, headMat);
+    headLobe.position.set(0, 0.004, 0.015);
+    snailHead.add(headLobe);
+
+    const oralVeil = new THREE.Mesh(this.geoCache.snailOralVeil, tentacleMat);
+    oralVeil.position.set(0, -0.018, 0.076);
+    snailHead.add(oralVeil);
+
+    const leftTentacle = new THREE.Mesh(this.geoCache.snailTentacle, tentacleMat);
+    leftTentacle.position.set(-0.046, 0.012, 0.060);
+    leftTentacle.rotation.y = -0.42;
+    leftTentacle.rotation.x = 0.05;
     snailHead.add(leftTentacle);
 
-    const rightTentacle = new THREE.Mesh(this.geoCache.snailTentacle, this.materials.snailTentacle);
-    rightTentacle.position.set(0.05, 0.04, 0);
-    rightTentacle.rotation.z = -0.28;
-    rightTentacle.rotation.x = 0.45;
+    const rightTentacle = new THREE.Mesh(this.geoCache.snailTentacle, tentacleMat);
+    rightTentacle.position.set(0.046, 0.012, 0.060);
+    rightTentacle.rotation.y = 0.42;
+    rightTentacle.rotation.x = 0.05;
     snailHead.add(rightTentacle);
+
+    const leftEye = new THREE.Mesh(this.geoCache.snailEyeSpot, this.materials.crabEye);
+    leftEye.position.set(-0.058, 0.018, 0.058);
+    snailHead.add(leftEye);
+
+    const rightEye = new THREE.Mesh(this.geoCache.snailEyeSpot, this.materials.crabEye);
+    rightEye.position.set(0.058, 0.018, 0.058);
+    snailHead.add(rightEye);
+
+    if (!isNerite) {
+      // Mystery snail delicate labial palps flanking the oral snout
+      const leftPalp = new THREE.Mesh(this.geoCache.snailTentacle, tentacleMat);
+      leftPalp.scale.set(0.70, 0.70, 0.38);
+      leftPalp.position.set(-0.040, -0.012, 0.082);
+      leftPalp.rotation.y = -0.28;
+      leftPalp.rotation.x = 0.30;
+      snailHead.add(leftPalp);
+
+      const rightPalp = new THREE.Mesh(this.geoCache.snailTentacle, tentacleMat);
+      rightPalp.scale.set(0.70, 0.70, 0.38);
+      rightPalp.position.set(0.040, -0.012, 0.082);
+      rightPalp.rotation.y = 0.28;
+      rightPalp.rotation.x = 0.30;
+      snailHead.add(rightPalp);
+    }
 
     root.add(snailHead);
 
-    const scale = entity.sizeScale * 0.95;
+    const scale = entity.sizeScale * 1.15;
     root.scale.set(scale, scale, scale);
 
     return {
@@ -829,31 +1451,35 @@ export class MicroFaunaRenderer {
   }
 
   // ==========================================================================
-  // 3. BIOLUMINESCENT HYDROMEDUSA RIG (Soft-Body Gelatinous Hydrozoan)
+  // 3. MULTI-MORPHOTYPE JELLYFISH RIG (Hydromedusa, Moon Jelly, Sea Nettle, Crown Jelly)
   // ==========================================================================
   private buildMedusaMesh(entity: MicroFaunaEntity): EntityRenderNode {
     const root = new THREE.Group();
+    const spec = getMedusaMorphSpec(entity.species);
+    const palette = getPaletteForMedusa(entity);
 
-    // Pick distinct bioluminescent color palette per entity
-    let hash = 0;
-    for (let i = 0; i < entity.id.length; i++) {
-      hash = (hash << 5) - hash + entity.id.charCodeAt(i);
-      hash |= 0;
-    }
-    const paletteIdx = Math.abs(hash) % JELLYFISH_PALETTES.length;
-    const palette = JELLYFISH_PALETTES[paletteIdx];
+    const bellUniforms: MedusaBellUniforms = {
+      uTime: { value: 0 },
+      uPhase: { value: 0 },
+      uConstriction: { value: 0 },
+      uAlertness: { value: 0 },
+      uRibCount: { value: spec.bellRibCount },
+      uCoronalBand: { value: spec.hasCoronalRing ? 1.0 : 0.0 },
+      uRimColor: { value: new THREE.Color(palette.canalsColor) },
+    };
 
-    // Individual bioluminescent materials for slight living glow
     const bellMat = new THREE.MeshStandardMaterial({
       color: palette.bellColor,
-      roughness: 0.18,
-      metalness: 0.05,
+      roughness: spec.species === 'moon_jelly' ? 0.14 : 0.19,
+      metalness: 0.04,
       transparent: true,
-      opacity: 0.58,
+      opacity: spec.species === 'moon_jelly' ? 0.52 : spec.species === 'crown_jelly' ? 0.66 : 0.58,
       depthWrite: false,
       emissive: palette.bellEmissive,
-      emissiveIntensity: 0.40,
+      emissiveIntensity: 0.36,
+      side: THREE.DoubleSide,
     });
+    bindMedusaBellShader(bellMat, bellUniforms);
 
     const canalsMat = new THREE.MeshStandardMaterial({
       color: palette.canalsColor,
@@ -872,6 +1498,7 @@ export class MicroFaunaRenderer {
       transparent: true,
       opacity: 0.88,
       depthWrite: false,
+      side: THREE.DoubleSide,
     });
 
     const rhopaliaMat = new THREE.MeshStandardMaterial({
@@ -883,13 +1510,12 @@ export class MicroFaunaRenderer {
     const tentacleMat = new THREE.LineBasicMaterial({
       color: palette.tentacleColor,
       transparent: true,
-      opacity: 0.72,
+      opacity: spec.species === 'moon_jelly' ? 0.58 : 0.76,
       depthWrite: false,
     });
 
-    // 1. Soft-Body Deformable Bell Mesh
-    // Clone instance-specific geometry and store rest coordinates for dynamic deformation
-    const bellGeo = this.geoCache.medusaBellBase.clone();
+    // 1. Soft-Body Deformable Bell Mesh (Species-specific dome/saucer/coronal sculpture)
+    const bellGeo = this.geoCache.medusaBellBases[spec.species].clone();
     const basePositions = Float32Array.from(bellGeo.attributes.position.array);
 
     const vCount = bellGeo.attributes.position.count;
@@ -906,21 +1532,27 @@ export class MicroFaunaRenderer {
       const y0 = basePositions[i * 3 + 1];
       const z0 = basePositions[i * 3 + 2];
       const r0 = Math.sqrt(x0 * x0 + z0 * z0);
-      const h = Math.max(0, Math.min(1, y0 / 0.44));
-      const normV = 1.0 - h;
-      const marginWeight = Math.pow(normV, 1.35);
+      const rIdx = Math.floor(i / (spec.sectors + 1));
+      const normV = rIdx / spec.rings;
+      const marginWeight = spec.hasCoronalRing
+        ? normV < 0.45
+          ? Math.pow(normV / 0.45, 1.5) * 0.48
+          : 0.48 + Math.pow((normV - 0.45) / 0.55, 1.15) * 0.52
+        : Math.pow(normV, 1.35);
       const angle = Math.atan2(z0, x0);
 
       r0Arr[i] = r0;
       y0Arr[i] = y0;
       normVArr[i] = normV;
       mwArr[i] = marginWeight;
-      az4Arr[i] = Math.cos(4.0 * angle);
+      az4Arr[i] = Math.cos(Math.min(8, spec.lappets) * angle);
       cosArr[i] = Math.cos(angle);
       sinArr[i] = Math.sin(angle);
     }
 
     const medusaPrecomputed = {
+      rings: spec.rings,
+      sectors: spec.sectors,
       r0: r0Arr,
       y0: y0Arr,
       normV: normVArr,
@@ -933,63 +1565,127 @@ export class MicroFaunaRenderer {
     const bellMesh = new THREE.Mesh(bellGeo, bellMat);
     root.add(bellMesh);
 
-    // 2. Marginal Ring Canal (Glows along the lower margin rim)
-    const ringMesh = new THREE.Mesh(this.geoCache.medusaRingCanal, canalsMat);
+    // 2. Marginal Ring Canal
+    const ringMesh = new THREE.Mesh(this.geoCache.medusaRingCanals[spec.species], canalsMat);
     ringMesh.position.y = 0.01;
     root.add(ringMesh);
 
-    // 3. 4 Radiating Canals (Radiating from apex to margin rim)
+    // 2b. Optional Coronal Furrow Luminescent Collar (*Atolla* Crown Jelly)
+    let coronalRing: THREE.Mesh | undefined;
+    if (spec.hasCoronalRing) {
+      coronalRing = new THREE.Mesh(this.geoCache.medusaCoronalRing, canalsMat);
+      const groovePt = evalMedusaBellPoint(spec, 0.46, 0);
+      coronalRing.position.y = groovePt.y;
+      root.add(coronalRing);
+    }
+
+    // 3. Curved Meridian Radiating Canals
     const radialCanals: THREE.Mesh[] = [];
-    for (let c = 0; c < 4; c++) {
-      const canal = new THREE.Mesh(this.geoCache.medusaRadialCanal, canalsMat);
-      canal.rotation.y = (c * Math.PI) / 2;
-      canal.rotation.z = 0.76;
-      canal.position.set(0, 0.05, 0);
+    const canalGeo = this.geoCache.medusaRadialCanals[spec.species];
+    for (let c = 0; c < spec.numRadialCanals; c++) {
+      const canal = new THREE.Mesh(canalGeo, canalsMat);
+      canal.rotation.y = (c / spec.numRadialCanals) * Math.PI * 2;
       root.add(canal);
       radialCanals.push(canal);
+
+      if (spec.bifurcatedCanals) {
+        const branchL = new THREE.Mesh(canalGeo, canalsMat);
+        branchL.rotation.y = canal.rotation.y + Math.PI / (spec.numRadialCanals * 2);
+        branchL.scale.set(0.92, 0.92, 0.7);
+        root.add(branchL);
+        radialCanals.push(branchL);
+      }
     }
 
-    // 4. Marginal Rhopalia Beads (12 glowing sensory light beads along rim)
+    // 3b. Species-Characteristic Gonads (4 Horseshoe Clover Gonads on Moon Jelly; 4 Radial Sacs on Hydromedusa)
+    const gonads: THREE.Mesh[] = [];
+    if (spec.hasHorseshoeGonads) {
+      for (let g = 0; g < 4; g++) {
+        const ang = (g * Math.PI) / 2 + Math.PI / 4;
+        const horseshoe = new THREE.Mesh(this.geoCache.medusaHorseshoeGonad, manubriumMat);
+        horseshoe.position.set(Math.cos(ang) * 0.17, 0.17, Math.sin(ang) * 0.17);
+        horseshoe.rotation.y = -ang + Math.PI * 0.5;
+        root.add(horseshoe);
+        gonads.push(horseshoe);
+      }
+    } else if (spec.hasRadialGonadSacs) {
+      for (let g = 0; g < 4; g++) {
+        const ang = (g * Math.PI) / 2;
+        const sac = new THREE.Mesh(this.geoCache.medusaRadialGonadSac, manubriumMat);
+        sac.position.set(Math.cos(ang) * 0.22, 0.27, Math.sin(ang) * 0.22);
+        root.add(sac);
+        gonads.push(sac);
+      }
+    }
+
+    // 4. Marginal Rhopalia Statocyst Beads
     const rhopalia: THREE.Mesh[] = [];
-    for (let r = 0; r < 12; r++) {
-      const angle = (r / 12) * Math.PI * 2;
-      const rhop = new THREE.Mesh(this.geoCache.medusaRhopalium, rhopaliaMat);
-      rhop.position.set(Math.cos(angle) * 0.44, 0.01, Math.sin(angle) * 0.44);
+    const rhopaliaPos: Array<{ baseR: number; baseY: number; angle: number }> = [];
+    const rhopaliaMats: THREE.MeshStandardMaterial[] | undefined = spec.hasCoronalRing ? [] : undefined;
+
+    for (let r = 0; r < spec.numRhopalia; r++) {
+      // Place moon jelly rhopalia inside the 8 scalloped cleft notches
+      const angle =
+        spec.species === 'moon_jelly'
+          ? ((r + 0.5) / spec.numRhopalia) * Math.PI * 2
+          : (r / spec.numRhopalia) * Math.PI * 2;
+      const mPt = evalMedusaMarginPoint(spec, angle);
+      const rhopMat = spec.hasCoronalRing ? rhopaliaMat.clone() : rhopaliaMat;
+      if (rhopaliaMats) rhopaliaMats.push(rhopMat);
+
+      const rhop = new THREE.Mesh(this.geoCache.medusaRhopalium, rhopMat);
+      rhop.position.set(Math.cos(angle) * mPt.r, mPt.y, Math.sin(angle) * mPt.r);
       root.add(rhop);
       rhopalia.push(rhop);
+      rhopaliaPos.push({ baseR: mPt.r, baseY: mPt.y, angle });
     }
 
-    // 5. Central Manubrium & 4 Oral Arms (Hanging in subumbrella cavity)
+    // 5. Central Manubrium & 4 Ruffled Silk Oral Arm Curtains
     const manubriumGroup = new THREE.Group();
-    manubriumGroup.position.set(0, 0.16, 0);
+    const manubriumY = spec.species === 'moon_jelly' ? 0.11 : spec.species === 'sea_nettle' ? 0.22 : 0.16;
+    manubriumGroup.position.set(0, manubriumY, 0);
 
     const tube = new THREE.Mesh(this.geoCache.medusaManubriumTube, manubriumMat);
-    tube.position.set(0, -0.06, 0);
+    tube.position.set(0, -0.05, 0);
     manubriumGroup.add(tube);
 
     const oralArms: THREE.Mesh[] = [];
+    const oralArmRigs: MedusaOralArmRig[] = [];
+    const armTemplate = this.geoCache.medusaOralArms[spec.species];
+
     for (let a = 0; a < 4; a++) {
-      const arm = new THREE.Mesh(this.geoCache.medusaOralArm, manubriumMat);
-      arm.position.set(0, -0.04, 0);
-      arm.rotation.y = (a * Math.PI) / 2;
+      const armGeo = armTemplate.clone();
+      const basePos = Float32Array.from(armGeo.attributes.position.array);
+      const arm = new THREE.Mesh(armGeo, manubriumMat);
+      const baseAngle = (a * Math.PI) / 2 + Math.PI / 4;
+      arm.position.set(Math.cos(baseAngle) * 0.04, -0.03, Math.sin(baseAngle) * 0.04);
+      arm.rotation.y = baseAngle;
       manubriumGroup.add(arm);
       oralArms.push(arm);
+      oralArmRigs.push({
+        mesh: arm,
+        basePositions: basePos,
+        baseAngle,
+        phaseOffset: a * 1.57,
+        armLength: spec.oralArmLength,
+      });
     }
     root.add(manubriumGroup);
 
-    // 6. Trailing Marginal Tentacles (12 Verlet Soft-Body Hydrozoan Filaments)
+    // 6. Trailing Soft-Body Verlet Tentacles (+ Nematocyst Tip Bulbs & Hypertrophied Lure)
     const tentacleChains: MedusaTentacleChain[] = [];
-    const numTentacles = 12;
-    const numNodes = 12;
+    const numTentacles = spec.numTentacles;
     const rootScale = entity.sizeScale * 1.3;
-    const rimRadius = 0.44;
 
     for (let t = 0; t < numTentacles; t++) {
+      const isHypertrophied = spec.hasHypertrophiedTentacle && t === 0;
+      const numNodes = isHypertrophied ? 20 : spec.tentacleNodes;
       const angle = (t / numTentacles) * Math.PI * 2;
       const cosA = Math.cos(angle);
       const sinA = Math.sin(angle);
-      const localBase = new THREE.Vector3(cosA * rimRadius, 0.01, sinA * rimRadius);
-      const restSegLen = (0.095 + (t % 3) * 0.013) * rootScale;
+      const marginPt = evalMedusaMarginPoint(spec, angle);
+      const localBase = new THREE.Vector3(cosA * marginPt.r, marginPt.y, sinA * marginPt.r);
+      const restSegLen = (isHypertrophied ? 0.132 : spec.tentacleSegBase + (t % 3) * spec.tentacleSegVar) * rootScale;
 
       const positions = new Float32Array(numNodes * 3);
       const nodes: THREE.Vector3[] = [];
@@ -1015,6 +1711,18 @@ export class MicroFaunaRenderer {
       line.frustumCulled = false;
       root.add(line);
 
+      let tipBulb: THREE.Mesh | undefined;
+      if (isHypertrophied || (spec.species !== 'moon_jelly' && t % 3 === 0)) {
+        tipBulb = new THREE.Mesh(this.geoCache.medusaNematocystBulb, rhopaliaMat);
+        tipBulb.position.set(
+          positions[(numNodes - 1) * 3],
+          positions[(numNodes - 1) * 3 + 1],
+          positions[(numNodes - 1) * 3 + 2]
+        );
+        if (isHypertrophied) tipBulb.scale.setScalar(1.55);
+        root.add(tipBulb);
+      }
+
       tentacleChains.push({
         line,
         positions,
@@ -1025,6 +1733,8 @@ export class MicroFaunaRenderer {
         phaseOffset: t * 0.65 + (t % 2) * 0.4,
         radialDirX: cosA,
         radialDirZ: sinA,
+        tipBulb,
+        isHypertrophied,
       });
     }
 
@@ -1033,19 +1743,26 @@ export class MicroFaunaRenderer {
     return {
       group: root,
       category: 'medusa',
+      medusaSpec: spec,
       medusaBellMesh: bellMesh,
       medusaBasePositions: basePositions,
       medusaPrecomputed,
       medusaRingCanal: ringMesh,
+      medusaCoronalRing: coronalRing,
       medusaRadialCanals: radialCanals,
+      medusaGonads: gonads,
       medusaRhopalia: rhopalia,
+      medusaRhopaliaPos: rhopaliaPos,
       medusaManubrium: manubriumGroup,
       medusaOralArms: oralArms,
+      medusaOralArmRigs: oralArmRigs,
       medusaTentacles: tentacleChains,
       medusaBellMat: bellMat,
+      medusaBellUniforms: bellUniforms,
       medusaCanalsMat: canalsMat,
       medusaManubriumMat: manubriumMat,
       medusaRhopaliaMat: rhopaliaMat,
+      medusaRhopaliaMats: rhopaliaMats,
       medusaTentacleMat: tentacleMat,
     };
   }
@@ -1262,59 +1979,156 @@ export class MicroFaunaRenderer {
   private animateCrab(node: EntityRenderNode, entity: MicroFaunaEntity) {
     const cycle = entity.animCycle;
     const isMoving = Math.abs(entity.vx) > 0.05 || Math.abs(entity.vz) > 0.05;
+    const gait = entity.crabGaitPhase ?? cycle * 3.4;
+    const dirSign = entity.crabMoveDirSign ?? 1;
+    const crouch = entity.crabCrouch ?? 0;
+    const isHermit = entity.species === 'hermit_crab';
 
-    // 1. Articulated Walking Leg Kinematics (Alternating Decapod Tripod Gait)
+    // 0. Hermit Crab Gastropod Shell Bob & Shell-Tuck Defense (keeps shell snugly seated over rear thorax)
+    if (node.hermitShell) {
+      if (entity.state === 'defensive' || entity.state === 'buried') {
+        node.hermitShell.position.set(0, -0.008, 0.04);
+        node.hermitShell.rotation.set(0.08, 0.0, 0.0);
+      } else {
+        const shellBob = isMoving ? Math.sin(gait * 2.0) * 0.025 : Math.sin(cycle * 1.4) * 0.010;
+        node.hermitShell.position.set(0, Math.max(0, shellBob * 0.25), 0);
+        node.hermitShell.rotation.set(
+          shellBob * 0.6,
+          0,
+          Math.cos(gait) * (isMoving ? 0.028 : 0)
+        );
+      }
+    }
+
+    // 1. Articulated Walking Leg Kinematics (Direction-Coupled Tripod Gait, Burrow Digging & Current Brace)
     if (node.crabLegs) {
+      const pairCount = Math.max(1, Math.round(node.crabLegs.length * 0.5));
+      const midPair = (pairCount - 1) * 0.5;
+      const crouchSplay = crouch * 0.26;
+
       for (let i = 0; i < node.crabLegs.length; i++) {
         const { coxaGroup, kneeGroup, ankleGroup, side, pairIndex } = node.crabLegs[i];
+        const baseAngleY = isHermit
+          ? -side * (0.28 + pairIndex * 0.22)
+          : (pairIndex - midPair) * 0.32;
         const phaseOffset = (pairIndex % 2) * Math.PI + (side < 0 ? 0 : Math.PI);
 
-        if (isMoving) {
-          const stepWave = Math.sin(cycle * 3.4 + phaseOffset);
-          const liftWave = Math.cos(cycle * 3.4 + phaseOffset);
+        if (entity.state === 'burrowing') {
+          // Rear walking legs rapidly paddle outward/upward to excavate sand trench
+          const isDigLeg = pairIndex >= pairCount - 2;
+          const digRate = isDigLeg ? gait * 1.4 : gait * 0.6;
+          const digWave = Math.sin(digRate + phaseOffset);
+          const digLift = Math.max(0, Math.cos(digRate + phaseOffset));
 
-          coxaGroup.rotation.y = (pairIndex - 1.5) * 0.32 + stepWave * 0.22;
-          kneeGroup.rotation.z = -Math.max(0, liftWave) * 0.28 * side;
-          kneeGroup.rotation.x = stepWave * 0.10;
-          ankleGroup.rotation.z = Math.max(0, liftWave) * 0.20 * side;
+          coxaGroup.rotation.y = baseAngleY + (isDigLeg ? -0.35 + digWave * 0.34 : digWave * 0.12);
+          kneeGroup.rotation.z = (0.14 + digLift * (isDigLeg ? 0.34 : 0.14)) * side;
+          kneeGroup.rotation.x = digWave * (isDigLeg ? 0.22 : 0.08);
+          ankleGroup.rotation.z = -digLift * 0.22 * side;
+        } else if (entity.state === 'buried') {
+          // Legs raised slightly outward into excavated sand pocket
+          coxaGroup.rotation.y = baseAngleY * 0.7;
+          kneeGroup.rotation.z = 0.22 * side;
+          kneeGroup.rotation.x = 0;
+          ankleGroup.rotation.z = -0.14 * side;
+        } else if (isMoving) {
+          const drivenPhase = gait * dirSign + phaseOffset;
+          const stepWave = Math.sin(drivenPhase);
+          const liftWave = Math.cos(drivenPhase);
+          const legLift = Math.max(0, liftWave);
+
+          coxaGroup.rotation.y = baseAngleY + stepWave * 0.24;
+          kneeGroup.rotation.z = (legLift * 0.30 + crouchSplay) * side;
+          kneeGroup.rotation.x = stepWave * 0.11;
+          ankleGroup.rotation.z = -legLift * 0.18 * side;
         } else {
-          coxaGroup.rotation.y = (pairIndex - 1.5) * 0.32;
-          kneeGroup.rotation.z *= 0.88;
-          kneeGroup.rotation.x *= 0.88;
-          ankleGroup.rotation.z *= 0.88;
+          coxaGroup.rotation.y = baseAngleY;
+          kneeGroup.rotation.z = kneeGroup.rotation.z * 0.85 + crouchSplay * 0.15 * side;
+          kneeGroup.rotation.x *= 0.85;
+          ankleGroup.rotation.z *= 0.85;
         }
       }
     }
 
-    // 2. Cheliped Claws Posture & Pincer Snapping / Grooming / Sifting
+    // 2. Cheliped Claws Posture & Hinged Pincer Snapping / Sparring / Sifting / Shell-Tuck
     if (node.leftClaw && node.rightClaw) {
       if (entity.state === 'defensive') {
-        // Threat display: both claws held high in aggressive stance
-        node.leftClaw.rotation.z = -0.92;
-        node.leftClaw.rotation.x = -0.55 + Math.sin(cycle * 5.0) * 0.15;
-        node.rightClaw.rotation.z = 0.92;
-        node.rightClaw.rotation.x = -0.55 + Math.cos(cycle * 5.0) * 0.15;
+        if (isHermit) {
+          // Hermit crab tucks major right claw as an operculum-like shield across shell aperture
+          node.leftClaw.rotation.z = -0.20;
+          node.leftClaw.rotation.x = 0.24;
+          node.rightClaw.rotation.z = 0.26;
+          node.rightClaw.rotation.x = 0.16;
+          if (node.leftDactyl) node.leftDactyl.rotation.z = 0.06;
+          if (node.rightDactyl) node.rightDactyl.rotation.z = -0.06;
+        } else {
+          // Shore crab dramatic meral spread: high wide claws & snapping pincers
+          node.leftClaw.rotation.z = -0.98;
+          node.leftClaw.rotation.x = -0.62 + Math.sin(cycle * 5.2) * 0.16;
+          node.rightClaw.rotation.z = 0.98;
+          node.rightClaw.rotation.x = -0.62 + Math.cos(cycle * 5.2) * 0.16;
 
-        if (node.leftDactyl) node.leftDactyl.rotation.z = -0.72;
-        if (node.rightDactyl) node.rightDactyl.rotation.z = 0.72;
+          const snap = Math.pow(Math.max(0, Math.sin(cycle * 5.5)), 2);
+          if (node.leftDactyl) node.leftDactyl.rotation.z = -0.35 - snap * 0.45;
+          if (node.rightDactyl) node.rightDactyl.rotation.z = 0.35 + snap * 0.45;
+        }
+      } else if (entity.state === 'sparring') {
+        // Conspecific territorial standoff: asymmetric threat waving & periodic snaps
+        const wave = Math.sin(cycle * 4.8);
+        const snapL = Math.pow(Math.max(0, Math.sin(cycle * 6.5)), 3);
+        const snapR = Math.pow(Math.max(0, Math.cos(cycle * 6.5)), 3);
+        node.leftClaw.rotation.z = -0.76 + wave * 0.14;
+        node.rightClaw.rotation.z = 0.84 - wave * 0.14;
+        node.leftClaw.rotation.x = -0.42 + wave * 0.20;
+        node.rightClaw.rotation.x = -0.46 - wave * 0.20;
+
+        if (node.leftDactyl) node.leftDactyl.rotation.z = -0.25 - snapL * 0.52;
+        if (node.rightDactyl) node.rightDactyl.rotation.z = 0.25 + snapR * 0.52;
+      } else if (entity.state === 'sifting') {
+        // Deposit feeding: alternating rapid claw dips from substrate to mouthparts
+        const sift = entity.crabSiftPhase ?? cycle * 5.0;
+        const leftScoop = Math.sin(sift);
+        const rightScoop = Math.sin(sift + Math.PI);
+        node.leftClaw.rotation.z = -0.28 + leftScoop * 0.16;
+        node.rightClaw.rotation.z = 0.28 - rightScoop * 0.16;
+        node.leftClaw.rotation.x = 0.06 + leftScoop * 0.26;
+        node.rightClaw.rotation.x = 0.06 + rightScoop * 0.26;
+
+        if (node.leftDactyl) node.leftDactyl.rotation.z = -Math.max(0, leftScoop) * 0.36;
+        if (node.rightDactyl) node.rightDactyl.rotation.z = Math.max(0, rightScoop) * 0.36;
+      } else if (entity.state === 'burrowing' || entity.state === 'buried') {
+        // Claws folded tightly across rostrum to shield mouthparts in sand
+        node.leftClaw.rotation.z = -0.16;
+        node.rightClaw.rotation.z = 0.16;
+        node.leftClaw.rotation.x = 0.18;
+        node.rightClaw.rotation.x = 0.18;
+        if (node.leftDactyl) node.leftDactyl.rotation.z = 0.04;
+        if (node.rightDactyl) node.rightDactyl.rotation.z = -0.04;
       } else if (entity.state === 'eating') {
         // Alternating pincers bringing food to mouthparts
-        node.leftClaw.rotation.z = -0.22 + Math.sin(cycle * 4.0) * 0.22;
-        node.rightClaw.rotation.z = 0.22 - Math.cos(cycle * 4.0) * 0.22;
+        node.leftClaw.rotation.z = -0.22 + Math.sin(cycle * 4.4) * 0.22;
+        node.rightClaw.rotation.z = 0.22 - Math.cos(cycle * 4.4) * 0.22;
         node.leftClaw.rotation.x = -0.18;
         node.rightClaw.rotation.x = -0.18;
 
-        if (node.leftDactyl) node.leftDactyl.rotation.z = Math.sin(cycle * 7.0) * 0.28;
-        if (node.rightDactyl) node.rightDactyl.rotation.z = Math.cos(cycle * 7.0) * 0.28;
+        if (node.leftDactyl) node.leftDactyl.rotation.z = -Math.max(0, Math.sin(cycle * 7.0)) * 0.38;
+        if (node.rightDactyl) node.rightDactyl.rotation.z = Math.max(0, Math.cos(cycle * 7.0)) * 0.38;
       } else if (entity.state === 'foraging' && isMoving) {
-        // Substrate sifting: claws dip down toward sand
+        // Walking sand-probing sweep
         node.leftClaw.rotation.z = -0.36;
         node.rightClaw.rotation.z = 0.36;
-        node.leftClaw.rotation.x = 0.14 + Math.sin(cycle * 2.8) * 0.12;
-        node.rightClaw.rotation.x = 0.14 + Math.cos(cycle * 2.8) * 0.12;
+        node.leftClaw.rotation.x = 0.14 + Math.sin(gait * 0.85) * 0.12;
+        node.rightClaw.rotation.x = 0.14 + Math.cos(gait * 0.85) * 0.12;
 
-        if (node.leftDactyl) node.leftDactyl.rotation.z = Math.max(0, Math.sin(cycle * 3.0)) * 0.2;
-        if (node.rightDactyl) node.rightDactyl.rotation.z = Math.max(0, Math.cos(cycle * 3.0)) * 0.2;
+        if (node.leftDactyl) node.leftDactyl.rotation.z = -Math.max(0, Math.sin(cycle * 3.0)) * 0.22;
+        if (node.rightDactyl) node.rightDactyl.rotation.z = Math.max(0, Math.cos(cycle * 3.0)) * 0.22;
+      } else if (entity.state === 'retreating') {
+        // Claws drawn inward for streamlined sideways/diagonal sprint
+        node.leftClaw.rotation.z = -0.45;
+        node.rightClaw.rotation.z = 0.45;
+        node.leftClaw.rotation.x = -0.12;
+        node.rightClaw.rotation.x = -0.12;
+        if (node.leftDactyl) node.leftDactyl.rotation.z = 0;
+        if (node.rightDactyl) node.rightDactyl.rotation.z = 0;
       } else if (!isMoving) {
         // Idle Grooming: claws tuck in and rub mouthparts / maxillipeds
         node.leftClaw.rotation.z = -0.18 + Math.sin(cycle * 3.0) * 0.06;
@@ -1335,25 +2149,34 @@ export class MicroFaunaRenderer {
       }
     }
 
-    // 3. Eyestalks & Antennules: Eyestalk retraction socket flick
+    // 3. Eyestalks & Antennules: Periscope Threat/Food Scanning + Socket Flick
     if (node.crabEyestalks && node.crabEyestalks.length >= 2) {
       const flickTime = entity.eyestalkFlick ?? 0;
-      // Socket dip during flick
-      const isFlicking = flickTime > 0.1 && flickTime < 0.45;
-      const eyeH = isFlicking ? 0.07 : 0.12;
-      node.crabEyestalks[0].position.y = eyeH;
-      node.crabEyestalks[1].position.y = isFlicking ? 0.09 : 0.12;
+      const isFlickingL = flickTime > 0.1 && flickTime < 0.38;
+      const isFlickingR = flickTime > 2.1 && flickTime < 2.38;
+      const buryPeriscope = entity.state === 'buried' ? 0.04 : 0;
+      const baseEyeY = isHermit ? 0.102 : 0.18;
+      node.crabEyestalks[0].position.y = (isFlickingL ? baseEyeY - 0.06 : baseEyeY) + buryPeriscope;
+      node.crabEyestalks[1].position.y = (isFlickingR ? baseEyeY - 0.05 : baseEyeY) + buryPeriscope;
+
+      const scanAmp = entity.alertness > 0.3 ? 0.24 : 0.14;
+      node.crabEyestalks[0].rotation.y = Math.sin(cycle * 1.9) * scanAmp;
+      node.crabEyestalks[1].rotation.y = Math.sin(cycle * 2.3 + 0.9) * scanAmp;
+      node.crabEyestalks[0].rotation.x = Math.cos(cycle * 1.5) * 0.08;
+      node.crabEyestalks[1].rotation.x = Math.cos(cycle * 1.7 + 0.5) * 0.08;
     }
 
     if (node.crabAntennules) {
-      node.crabAntennules.rotation.x = 0.15 + Math.sin(cycle * 9.0) * 0.12;
-      node.crabAntennules.rotation.y = Math.cos(cycle * 7.0) * 0.10;
+      const quiverFreq = entity.state === 'seeking_food' || entity.state === 'sifting' ? 14.0 : 9.0;
+      const quiverScale = entity.state === 'buried' ? 0.25 : 1.0;
+      node.crabAntennules.rotation.x = 0.15 + Math.sin(cycle * quiverFreq) * 0.12 * quiverScale;
+      node.crabAntennules.rotation.y = Math.cos(cycle * (quiverFreq * 0.78)) * 0.10 * quiverScale;
     }
   }
 
   private animateSnail(node: EntityRenderNode, entity: MicroFaunaEntity) {
     const cycle = entity.animCycle;
-    const isMoving = Math.abs(entity.vx) > 0.01 || Math.abs(entity.vz) > 0.01;
+    const isMoving = Math.abs(entity.vx) > 0.01 || Math.abs(entity.vy) > 0.01 || Math.abs(entity.vz) > 0.01;
     const radulaPhase = entity.radulaPhase ?? 0;
     const isRasping = radulaPhase > 0.45 && radulaPhase <= 0.85;
 
@@ -1362,46 +2185,55 @@ export class MicroFaunaRenderer {
       if (entity.state === 'retracted') {
         node.leftTentacle.scale.set(0.15, 0.15, 0.15);
         node.rightTentacle.scale.set(0.15, 0.15, 0.15);
-        if (node.foot) node.foot.scale.set(0.55, 0.55, 0.55);
-        if (node.snailOperculum) node.snailOperculum.position.y = 0.04;
+        if (node.snailHead) node.snailHead.scale.set(0.45, 0.45, 0.45);
+        if (node.foot) node.foot.scale.set(0.78, 0.72, 0.58);
+        if (node.snailOperculum) node.snailOperculum.position.y = 0.036;
       } else {
         node.leftTentacle.scale.set(1, 1, 1);
         node.rightTentacle.scale.set(1, 1, 1);
-        if (node.foot) node.foot.scale.set(1, 1, 1);
-        if (node.snailOperculum) node.snailOperculum.position.y = 0.08;
+        if (node.snailHead) node.snailHead.scale.set(1, 1, 1);
+        if (node.foot) {
+          if (isMoving) {
+            const wave = Math.sin(cycle * 2.2);
+            node.foot.scale.set(1.0 - wave * 0.010, 1.0 + wave * 0.015, 1.0 + wave * 0.016);
+          } else {
+            node.foot.scale.set(1, 1, 1);
+          }
+        }
+        if (node.snailOperculum) node.snailOperculum.position.y = 0.042;
 
-        // Independent Chemoreceptive probing frequencies
-        const splay = isRasping ? 0.16 : 0;
-        node.leftTentacle.rotation.z = 0.28 + splay + Math.sin(cycle * 2.7) * 0.18;
-        node.leftTentacle.rotation.x = 0.45 + Math.cos(cycle * 2.1) * 0.12;
+        // Graceful sweeping forward & lateral chemoreceptive probing (-Y for -X left, +Y for +X right)
+        const splay = isRasping ? 0.14 : 0;
+        node.leftTentacle.rotation.y = -0.42 - splay - Math.sin(cycle * 2.5) * 0.14;
+        node.leftTentacle.rotation.x = 0.05 + Math.cos(cycle * 2.1) * 0.08;
 
-        node.rightTentacle.rotation.z = -0.28 - splay - Math.cos(cycle * 3.3) * 0.18;
-        node.rightTentacle.rotation.x = 0.45 + Math.sin(cycle * 2.5) * 0.12;
+        node.rightTentacle.rotation.y = 0.42 + splay + Math.cos(cycle * 3.1) * 0.14;
+        node.rightTentacle.rotation.x = 0.05 + Math.sin(cycle * 2.4) * 0.08;
       }
     }
 
-    // 2. Muscular Pedal Locomotion Wave & Radula Scraping Head Dip
-    if (node.foot && isMoving) {
-      node.foot.rotation.x = Math.sin(cycle * 2.2) * 0.022;
+    // 2. Keep ventral creeping sole flush on substrate/glass during pedal glide
+    if (node.foot) {
+      node.foot.rotation.x = 0;
     }
 
     if (node.snailHead) {
       if (isRasping) {
-        // Head lowers toward substrate, rasping biofilm
-        node.snailHead.position.y = 0.035;
-        node.snailHead.rotation.x = 0.14 + Math.sin(cycle * 6.0) * 0.04;
+        // Head dips gently toward substrate, rasping biofilm
+        node.snailHead.position.y = 0.044;
+        node.snailHead.rotation.x = 0.12 + Math.sin(cycle * 6.0) * 0.04;
       } else {
-        node.snailHead.position.y = 0.06;
-        node.snailHead.rotation.x = isMoving ? Math.sin(cycle * 2.2 + 0.8) * 0.05 : 0;
+        node.snailHead.position.y = 0.056;
+        node.snailHead.rotation.x = isMoving ? Math.sin(cycle * 2.2 + 0.8) * 0.04 : 0;
       }
     }
 
     // 3. Gravitational Shell Torque
     if (node.shell) {
       if (entity.attachedSurface === 'front_glass') {
-        // In front glass pane, gravity exerts a downward torque on the heavy shell whorls
-        node.shell.rotation.z = -entity.roll + Math.sin(cycle * 0.8) * 0.03;
-        node.shell.rotation.x = 0.16 + Math.cos(cycle * 0.8) * 0.02;
+        // Subtle gravity sag on the heavy shell whorls while foot sole stays pressed flush on glass
+        node.shell.rotation.z = Math.sin(cycle * 0.8) * 0.03;
+        node.shell.rotation.x = 0.08 + Math.cos(cycle * 0.8) * 0.02;
       } else {
         node.shell.rotation.z = 0;
         node.shell.rotation.x = 0;
@@ -1467,7 +2299,7 @@ export class MicroFaunaRenderer {
   }
 
   // ==========================================================================
-  // REAL-TIME HYDRODYNAMIC MEDUSA ANIMATION (Soft-Body Mesoglea & Verlet Tentacles)
+  // REAL-TIME HYDRODYNAMIC MEDUSA ANIMATION (Multi-Species Bell, Oral Curtains & Verlet Tentacles)
   // ==========================================================================
   private animateMedusa(node: EntityRenderNode, entity: MicroFaunaEntity, dt: number) {
     const cycle = entity.animCycle;
@@ -1475,14 +2307,13 @@ export class MicroFaunaRenderer {
     const cVel = entity.constrictionVel ?? 0;
     const strain = entity.bellStrain ?? 0;
     const wake = entity.jetWakeStrength ?? 0;
+    const spec = node.medusaSpec ?? MEDUSA_MORPH_SPECS.hydromedusa;
 
-    // 1. Soft-Body Bell Dynamic Hydrodynamic Vertex Deformation (Travelling Wave + Rim Curl)
-    const yScale = 1.0 + c * 0.21 - strain * 0.05;
-    // Exact rim parameters evaluated at v = 1.0 so canals/rhopalia/tentacles stay locked to margin
+    // 1. Soft-Body Bell Dynamic Hydrodynamic Vertex Deformation (Species-Calibrated Wave + Rim Curl)
+    const yScale = 1.0 + c * spec.yStretchAmp - strain * 0.05;
     const rimLocalC = c - cVel * 0.045 + strain * 0.28;
-    const marginDeform = Math.max(0.36, Math.min(1.26, 1.0 - rimLocalC * 0.38));
-    // Margin dips slightly during inward nozzle curl and lifts slightly during diastole flare
-    const rimYOffset = -rimLocalC * 0.036;
+    const marginDeform = Math.max(0.36, Math.min(1.28, 1.0 - rimLocalC * spec.squeezeAmp));
+    const rimYOffset = -rimLocalC * spec.lipCurlAmp;
     const rimY = 0.01 * yScale + rimYOffset;
 
     if (node.medusaBellMesh && node.medusaPrecomputed) {
@@ -1491,22 +2322,19 @@ export class MicroFaunaRenderer {
       const normAttr = geo.attributes.normal as THREE.BufferAttribute;
       const posArr = posAttr.array as Float32Array;
       const normArr = normAttr.array as Float32Array;
-      const { r0, y0, normV, marginWeight, azimuth4, cosAngle, sinAngle } = node.medusaPrecomputed;
+      const { rings, sectors, r0, y0, normV, marginWeight, azimuth4, cosAngle, sinAngle } = node.medusaPrecomputed;
       const count = posAttr.count;
 
       for (let i = 0; i < count; i++) {
         const v = normV[i];
         const mw = marginWeight[i];
-        // Travelling neuromuscular contraction wave: apex initiates slightly ahead of lower velum
         const localC = c - cVel * 0.045 * v + strain * 0.28 * mw;
-        // Subtle 4-fold azimuthal jelly compliance during elastic recoil
-        const azWave = 1.0 + strain * 0.024 * mw * azimuth4[i];
-        const radialScale = Math.max(0.36, Math.min(1.26, 1.0 - localC * mw * 0.38)) * azWave;
+        const azWave = 1.0 + strain * 0.026 * mw * azimuth4[i];
+        const radialScale = Math.max(0.36, Math.min(1.28, 1.0 - localC * mw * spec.squeezeAmp)) * azWave;
 
-        // Velum rim lip curl near margin (v > 0.72)
         const lipFactor = v > 0.72 ? (v - 0.72) / 0.28 : 0;
         const r = r0[i] * radialScale;
-        const y = y0[i] * yScale - localC * 0.036 * lipFactor + strain * 0.012 * mw * azimuth4[i];
+        const y = y0[i] * yScale - localC * spec.lipCurlAmp * lipFactor + strain * 0.012 * mw * azimuth4[i];
 
         const idx3 = i * 3;
         posArr[idx3] = r * cosAngle[i];
@@ -1515,9 +2343,7 @@ export class MicroFaunaRenderer {
       }
       posAttr.needsUpdate = true;
 
-      // Fast analytic central-difference grid normals across 23x33 bell dome (60 FPS smooth shading, zero allocations)
-      const rings = 22;
-      const sectors = 32;
+      // Analytic central-difference grid normals across variable rings x sectors mesh
       const rowStride = sectors + 1;
       for (let rIdx = 0; rIdx <= rings; rIdx++) {
         const rPrev = rIdx > 0 ? rIdx - 1 : 0;
@@ -1547,70 +2373,118 @@ export class MicroFaunaRenderer {
       normAttr.needsUpdate = true;
     }
 
-    // 2. Synchronize Ring Canal with Exact Deformed Soft-Body Margin
+    // 2. Synchronize Ring Canal, Coronal Groove Collar & Radial Canals with Deformed Bell
     if (node.medusaRingCanal) {
       node.medusaRingCanal.position.y = rimY;
       node.medusaRingCanal.scale.set(marginDeform, 1.0, marginDeform);
     }
 
-    // 3. Synchronize 4 Radial Canals
+    if (node.medusaCoronalRing) {
+      const grooveV = 0.46;
+      const grooveMW = 0.48 + Math.pow((grooveV - 0.45) / 0.55, 1.15) * 0.52;
+      const grooveC = c - cVel * 0.045 * grooveV + strain * 0.28 * grooveMW;
+      const grooveDeform = Math.max(0.45, Math.min(1.22, 1.0 - grooveC * grooveMW * spec.squeezeAmp));
+      const groovePt = evalMedusaBellPoint(spec, grooveV, 0);
+      node.medusaCoronalRing.position.y = groovePt.y * yScale;
+      node.medusaCoronalRing.scale.set(grooveDeform, 1.0, grooveDeform);
+    }
+
     if (node.medusaRadialCanals) {
-      const canalScaleY = Math.max(0.7, 1.0 + c * 0.19);
-      for (const canal of node.medusaRadialCanals) {
-        canal.position.y = 0.04 + rimYOffset * 0.5;
-        canal.scale.set(marginDeform, canalScaleY, marginDeform);
+      for (let ci = 0; ci < node.medusaRadialCanals.length; ci++) {
+        const canal = node.medusaRadialCanals[ci];
+        const isBranch = spec.bifurcatedCanals && ci % 2 === 1;
+        const rScale = marginDeform * (isBranch ? 0.92 : 1.0);
+        canal.scale.set(rScale, yScale, isBranch ? marginDeform * 0.7 : marginDeform);
       }
     }
 
-    // 4. Synchronize 12 Marginal Rhopalia Beads directly onto deformed margin rim
-    if (node.medusaRhopalia) {
+    if (node.medusaGonads) {
+      const gonadRadial = 1.0 - c * 0.22;
+      for (const gonad of node.medusaGonads) {
+        gonad.scale.set(gonadRadial, yScale, gonadRadial);
+      }
+    }
+
+    // 3. Synchronize Marginal Rhopalia onto Exact Deformed Lappet Clefts/Rim + Crown Chase Wave
+    if (node.medusaRhopalia && node.medusaRhopaliaPos) {
       const numRhop = node.medusaRhopalia.length;
-      const rhopR = 0.44 * marginDeform;
       for (let r = 0; r < numRhop; r++) {
-        const ang = (r / numRhop) * Math.PI * 2;
+        const rp = node.medusaRhopaliaPos[r];
+        const rhopR = rp.baseR * marginDeform;
+        const localY = (rp.baseY - 0.01) * yScale + rimY;
         node.medusaRhopalia[r].position.set(
-          Math.cos(ang) * rhopR,
-          rimY,
-          Math.sin(ang) * rhopR
+          Math.cos(rp.angle) * rhopR,
+          localY,
+          Math.sin(rp.angle) * rhopR
         );
       }
     }
 
-    // 5. Central Manubrium & 4 Oral Arms Fluid Trail + Jet Flare
+    // 4. Central Manubrium & Dynamic Silk-Wave Ruffled Oral Arm Curtains
     const rootPos = node.group.position;
     const rootQuat = node.group.quaternion;
     const invQuat = MicroFaunaRenderer._tmpInvQuat.copy(rootQuat).invert();
+    const localVel = MicroFaunaRenderer._tmpLocalVel
+      .set(entity.vx, entity.vy, entity.vz)
+      .applyQuaternion(invQuat);
 
     if (node.medusaManubrium) {
-      // Transform entity world velocity into bell local space for hydrodynamic trail tilt
-      const localVel = MicroFaunaRenderer._tmpLocalVel
-        .set(entity.vx, entity.vy, entity.vz)
-        .applyQuaternion(invQuat);
-
-      node.medusaManubrium.position.y = 0.16 * yScale;
-      const swayZ = -localVel.x * 0.24 + Math.sin(cycle * 0.9) * 0.08;
-      const swayX = localVel.z * 0.24 + Math.cos(cycle * 0.78) * 0.08;
-      node.medusaManubrium.rotation.z = Math.max(-0.42, Math.min(0.42, swayZ));
-      node.medusaManubrium.rotation.x = Math.max(-0.42, Math.min(0.42, swayX));
+      const manBaseY = spec.species === 'moon_jelly' ? 0.11 : spec.species === 'sea_nettle' ? 0.22 : 0.16;
+      node.medusaManubrium.position.y = manBaseY * yScale;
+      const swayZ = -localVel.x * 0.26 + Math.sin(cycle * 0.9) * 0.08;
+      const swayX = localVel.z * 0.26 + Math.cos(cycle * 0.78) * 0.08;
+      node.medusaManubrium.rotation.z = Math.max(-0.48, Math.min(0.48, swayZ));
+      node.medusaManubrium.rotation.x = Math.max(-0.48, Math.min(0.48, swayX));
 
       if (node.medusaOralArms) {
-        // Oral arms tuck gently during jet stroke and billow slightly outward during glide
         const armFlare = 0.08 - c * 0.09 + strain * 0.06;
         for (let a = 0; a < node.medusaOralArms.length; a++) {
           const arm = node.medusaOralArms[a];
           const phase = cycle * 1.15 + a * 1.57;
-          arm.rotation.z = armFlare + Math.sin(phase) * 0.07;
-          arm.rotation.x = Math.cos(phase * 0.85) * 0.06;
+          arm.rotation.z = armFlare + Math.sin(phase) * 0.08;
+          arm.rotation.x = Math.cos(phase * 0.85) * 0.07;
+        }
+      }
+
+      if (node.medusaOralArmRigs) {
+        const waveAmp = 0.032 + wake * 0.042;
+        const dragX = Math.max(-0.18, Math.min(0.18, -localVel.x * 0.12));
+        const dragZ = Math.max(-0.18, Math.min(0.18, -localVel.z * 0.12));
+        for (let a = 0; a < node.medusaOralArmRigs.length; a++) {
+          const rig = node.medusaOralArmRigs[a];
+          const posAttr = rig.mesh.geometry.attributes.position as THREE.BufferAttribute;
+          const posArr = posAttr.array as Float32Array;
+          const base = rig.basePositions;
+          const len = posAttr.count;
+          const invLen = 1.0 / Math.max(0.05, rig.armLength);
+
+          for (let v = 0; v < len; v++) {
+            const v3 = v * 3;
+            const t = Math.min(1.0, Math.max(0.0, -base[v3 + 1] * invLen));
+            const flex = t * t;
+            const wavePhase = cycle * 2.2 - t * 5.2 + rig.phaseOffset;
+            posArr[v3] = base[v3] + (Math.sin(wavePhase) * waveAmp + dragX) * flex;
+            posArr[v3 + 1] = base[v3 + 1];
+            posArr[v3 + 2] = base[v3 + 2] + (Math.cos(wavePhase * 0.88) * waveAmp + dragZ) * flex;
+          }
+          posAttr.needsUpdate = true;
         }
       }
     }
 
-    // 6. Living Bioluminescent Glow Coupled to Muscular Squeeze & Startle Flash
+    // 5. Living Bioluminescent Glow + Traveling Bell Wave + Crown Burglar-Alarm Rim Chase
     const alertness = entity.alertness ?? 0;
     const flashMultiplier = 1.0 + alertness * 2.0;
     const slightGlow =
       (0.36 + Math.max(0, c) * 0.22 + Math.min(0.18, wake * 0.08) + Math.sin(cycle * 0.85) * 0.04) *
       flashMultiplier;
+
+    if (node.medusaBellUniforms) {
+      node.medusaBellUniforms.uTime.value = cycle;
+      node.medusaBellUniforms.uPhase.value = entity.strokePhase ?? 0;
+      node.medusaBellUniforms.uConstriction.value = c;
+      node.medusaBellUniforms.uAlertness.value = alertness;
+    }
     if (node.medusaBellMat) {
       node.medusaBellMat.emissiveIntensity = slightGlow;
     }
@@ -1623,18 +2497,27 @@ export class MicroFaunaRenderer {
     if (node.medusaRhopaliaMat) {
       node.medusaRhopaliaMat.emissiveIntensity = slightGlow * 1.65;
     }
+    if (node.medusaRhopaliaMats && node.medusaRhopaliaMats.length > 0) {
+      const nRhop = node.medusaRhopaliaMats.length;
+      const chaseSpeed = 4.2 + alertness * 7.5;
+      for (let r = 0; r < nRhop; r++) {
+        const ringWave = 0.5 + 0.5 * Math.sin((r / nRhop) * Math.PI * 2 - cycle * chaseSpeed);
+        node.medusaRhopaliaMats[r].emissiveIntensity =
+          slightGlow * (1.2 + Math.pow(ringWave, 3.0) * (1.4 + alertness * 2.2));
+      }
+    }
 
-    // 7. Trailing Soft-Body Verlet Tentacles (Momentum, Fluid Drag, Vortex Ring Torus Wake & Bending Stiffness)
+    // 6. Trailing Soft-Body Verlet Tentacles (Species Hydrodynamics & Tip Nematocyst Bulbs)
     if (node.medusaTentacles && node.group) {
       const rootScale = entity.sizeScale * 1.3;
       const invRootScale = 1.0 / rootScale;
       const simDt = Math.max(0.001, Math.min(dt, 0.033));
-      // Bell local +Y axis in world space (thrust/symmetry axis)
       const bellUp = MicroFaunaRenderer._tmpBellUp.set(0, 1, 0).applyQuaternion(rootQuat);
       const bux = bellUp.x;
       const buy = bellUp.y;
       const buz = bellUp.z;
-      const verletDamping = Math.pow(0.87, simDt * 60);
+      const baseDragExp = spec.species === 'sea_nettle' ? 0.89 : spec.species === 'moon_jelly' ? 0.84 : 0.87;
+      const verletDamping = Math.pow(baseDragExp, simDt * 60);
       const forceScale = simDt * simDt * 18.0;
       const iq = invQuat;
 
@@ -1645,10 +2528,10 @@ export class MicroFaunaRenderer {
         const numNodes = nodes.length;
         const segLen = tentacle.restSegLen;
 
-        // Anchor node[0] strictly to deformed bell margin rim in world space
+        // Anchor node[0] strictly to exact deformed bell margin point (including scalloped lappets)
         const localMargin = MicroFaunaRenderer._tmpLocalMargin.set(
           tentacle.localBase.x * marginDeform * rootScale,
-          rimY * rootScale,
+          ((tentacle.localBase.y - 0.01) * yScale + rimY) * rootScale,
           tentacle.localBase.z * marginDeform * rootScale
         );
         const worldAnchor = MicroFaunaRenderer._tmpWorldAnchor
@@ -1659,7 +2542,6 @@ export class MicroFaunaRenderer {
         const way = worldAnchor.y;
         const waz = worldAnchor.z;
 
-        // Guard against large discontinuity (e.g. first tick or teleport)
         if (nodes[0].distanceToSquared(worldAnchor) > 4.0) {
           for (let j = 0; j < numNodes; j++) {
             nodes[j].set(wax - bux * j * segLen, way - buy * j * segLen, waz - buz * j * segLen);
@@ -1669,7 +2551,6 @@ export class MicroFaunaRenderer {
         nodes[0].set(wax, way, waz);
         prevNodes[0].set(wax, way, waz);
 
-        // Radial outward direction for this tentacle in world space
         const radialWorld = MicroFaunaRenderer._tmpRadialWorld
           .set(tentacle.radialDirX, 0, tentacle.radialDirZ)
           .applyQuaternion(rootQuat);
@@ -1677,7 +2558,9 @@ export class MicroFaunaRenderer {
         const rwy = radialWorld.y;
         const rwz = radialWorld.z;
 
-        // Verlet integration + hydrodynamic forces for trailing nodes
+        const axialWakeMul = spec.species === 'sea_nettle' ? 1.15 : spec.species === 'moon_jelly' ? 0.85 : 1.0;
+        const radialWakeMul = spec.species === 'moon_jelly' ? 0.92 : 0.65;
+
         for (let j = 1; j < numNodes; j++) {
           const curr = nodes[j];
           const prev = prevNodes[j];
@@ -1691,15 +2574,16 @@ export class MicroFaunaRenderer {
           const vy = (cy - prev.y) * verletDamping;
           const vz = (cz - prev.z) * verletDamping;
 
-          const axialWake = wake * (1.35 - frac * 0.75) * 1.15;
-          const radialWake = wake * (frac - 0.34) * 1.65;
-          const eddyPhase = cycle * 0.65 - j * 0.42 + tentacle.phaseOffset;
-          const eddyAmp = 0.28 + 0.35 * frac;
+          const axialWake = (0.34 + wake * (1.45 - frac * 0.45) * 1.35) * axialWakeMul;
+          const tipTaper = 1.0 - 0.55 * frac * frac;
+          const radialWake = wake * (frac - 0.30) * tipTaper * radialWakeMul;
+          const eddyPhase = cycle * (spec.species === 'sea_nettle' ? 0.52 : 0.65) - j * 0.42 + tentacle.phaseOffset;
+          const eddyAmp = (0.12 + 0.16 * frac) * (tentacle.isHypertrophied ? 1.45 : 1.0);
           const eddyX = Math.sin(eddyPhase) * eddyAmp;
           const eddyZ = Math.cos(eddyPhase * 0.86) * eddyAmp;
 
           curr.x = cx + vx + (-bux * axialWake + rwx * radialWake + eddyX) * forceScale;
-          curr.y = cy + vy + (-0.16 - buy * axialWake + rwy * radialWake) * forceScale;
+          curr.y = cy + vy + (-0.34 - buy * axialWake + rwy * radialWake) * forceScale;
           curr.z = cz + vz + (-buz * axialWake + rwz * radialWake + eddyZ) * forceScale;
 
           prev.x = cx;
@@ -1707,10 +2591,9 @@ export class MicroFaunaRenderer {
           prev.z = cz;
         }
 
-        // Soft angular bending elasticity near attachment (prevents stiff/angular kinks)
         const rootBias = Math.max(-0.2, -c * 0.35);
         for (let j = 1; j < numNodes; j++) {
-          const bendStiffness = 0.14 * Math.pow(1.0 - j / numNodes, 1.4);
+          const bendStiffness = 0.045 + 0.14 * Math.pow(1.0 - j / numNodes, 1.4);
           if (bendStiffness > 0.005) {
             let tx: number;
             let ty: number;
@@ -1737,7 +2620,6 @@ export class MicroFaunaRenderer {
           }
         }
 
-        // 2-pass Gauss-Seidel distance constraint solver
         for (let iter = 0; iter < 2; iter++) {
           nodes[0].set(wax, way, waz);
           for (let j = 1; j < numNodes; j++) {
@@ -1765,7 +2647,6 @@ export class MicroFaunaRenderer {
           }
         }
 
-        // Convert world points back to bell-local coordinates directly into typed array
         const posAttr = tentacle.line.geometry.attributes.position as THREE.BufferAttribute;
         const posArr = posAttr.array as Float32Array;
         for (let j = 0; j < numNodes; j++) {
@@ -1778,6 +2659,11 @@ export class MicroFaunaRenderer {
           posArr[j3 + 2] = localPt.z * invRootScale;
         }
         posAttr.needsUpdate = true;
+
+        if (tentacle.tipBulb) {
+          const lastIdx = (numNodes - 1) * 3;
+          tentacle.tipBulb.position.set(posArr[lastIdx], posArr[lastIdx + 1], posArr[lastIdx + 2]);
+        }
       }
     }
   }
@@ -1791,11 +2677,15 @@ export class MicroFaunaRenderer {
     for (const [, node] of this.nodes.entries()) {
       this.disposeNode(node);
     }
-    for (const geo of Object.values(this.geoCache)) {
-      if (Array.isArray(geo)) {
-        geo.forEach(g => g.dispose());
-      } else {
-        geo.dispose();
+    for (const value of Object.values(this.geoCache)) {
+      if (Array.isArray(value)) {
+        value.forEach((g) => g.dispose());
+      } else if (value && typeof (value as THREE.BufferGeometry).dispose === 'function') {
+        (value as THREE.BufferGeometry).dispose();
+      } else if (value && typeof value === 'object') {
+        for (const subGeo of Object.values(value as Record<string, THREE.BufferGeometry>)) {
+          subGeo.dispose();
+        }
       }
     }
     for (const mat of Object.values(this.materials)) {

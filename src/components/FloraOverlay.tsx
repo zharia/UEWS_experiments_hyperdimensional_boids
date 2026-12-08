@@ -14,12 +14,14 @@ interface FloraOverlayProps {
   currentTool: InteractionTool;
   floraSim: ProceduralFloraSimulation;
   sceneManager: AquariumSceneManager | null;
+  isHudHidden?: boolean;
 }
 
 export const FloraOverlay: React.FC<FloraOverlayProps> = ({
   currentTool,
   floraSim,
   sceneManager,
+  isHudHidden = false,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const lastPointerRef = useRef<{ x: number; y: number } | null>(null);
@@ -131,7 +133,7 @@ export const FloraOverlay: React.FC<FloraOverlayProps> = ({
       onWheel={handleWheel}
       onDoubleClick={handleDoubleClick}
       className={`absolute inset-0 z-10 ${
-        currentTool === 'clean_glass' || currentTool === 'chrono_lens'
+        isHudHidden || currentTool === 'clean_glass' || currentTool === 'chrono_lens'
           ? 'cursor-none'
           : currentTool === 'inspect'
           ? 'cursor-crosshair'
@@ -143,12 +145,12 @@ export const FloraOverlay: React.FC<FloraOverlayProps> = ({
       }`}
     >
       {/* Reticle indicator following cursor in inspect mode */}
-      {currentTool === 'inspect' && inspectorPos && (
+      {!isHudHidden && currentTool === 'inspect' && inspectorPos && (
         <div
           className="pointer-events-none fixed -translate-x-1/2 -translate-y-1/2 flex items-center justify-center transition-transform duration-75"
           style={{ left: `${inspectorPos.x}px`, top: `${inspectorPos.y}px` }}
         >
-          <div className="w-10 h-10 rounded-full border border-sky-400/60 flex items-center justify-center animate-pulse">
+          <div className="w-10 h-10 rounded-full border border-sky-400/75 flex items-center justify-center shadow-[0_0_12px_rgba(56,189,248,0.22)]">
             <div className="w-2 h-2 rounded-full bg-sky-400/80" />
             <div className="absolute top-0 bottom-0 w-[1px] bg-sky-400/40" />
             <div className="absolute left-0 right-0 h-[1px] bg-sky-400/40" />
@@ -160,7 +162,7 @@ export const FloraOverlay: React.FC<FloraOverlayProps> = ({
       )}
 
       {/* 4D Chrono-Lens portal indicator following cursor */}
-      {currentTool === 'chrono_lens' && chronoPos && (() => {
+      {!isHudHidden && currentTool === 'chrono_lens' && chronoPos && (() => {
         const offsetW = sceneManager?.boidSim.chronoLens.offsetW ?? 28;
         const currentW = sceneManager?.boidSim.currentTimeW ?? 50;
         const targetW = (((currentW + offsetW) % 100) + 100) % 100;
@@ -189,7 +191,7 @@ export const FloraOverlay: React.FC<FloraOverlayProps> = ({
       })()}
 
       {/* Magnetic Glass Cleaner puck indicator following cursor */}
-      {currentTool === 'clean_glass' && cleanerPos && (
+      {!isHudHidden && currentTool === 'clean_glass' && cleanerPos && (
         <div
           className="pointer-events-none fixed -translate-x-1/2 -translate-y-1/2 flex items-center justify-center transition-transform duration-75"
           style={{ left: `${cleanerPos.x}px`, top: `${cleanerPos.y}px` }}
@@ -204,7 +206,7 @@ export const FloraOverlay: React.FC<FloraOverlayProps> = ({
           >
             {/* Magnetic handle grip */}
             <div className="w-6 h-6 rounded-lg bg-slate-900 border border-slate-600 flex items-center justify-center">
-              <div className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+              <div className="w-2 h-2 rounded-full bg-emerald-400" />
             </div>
           </div>
           {/* Glass scraper label */}

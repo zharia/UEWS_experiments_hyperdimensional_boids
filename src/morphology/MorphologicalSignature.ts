@@ -39,11 +39,21 @@ export interface SpeciesBauplanPrior {
   turingFrequency: number;
   iridescenceBase: number;
   photophoreBase: number;
+  /** Bergmann & Iollo (2010) Slide 27 linear undulatory envelope c1 */
+  bcfC1: number;
+  /** Bergmann & Iollo (2010) Slide 27 quadratic caudal whip coefficient c2 */
+  bcfC2: number;
+  /** Bergmann & Iollo (2010) Slide 27 dimensionless body wavelength lambda / L */
+  bcfWavelength: number;
+  /** Bergmann & Iollo (2010) Slide 40 lower coast velocity ratio alpha_i */
+  burstLowRatio: number;
+  /** Bergmann & Iollo (2010) Slide 40 upper burst velocity ratio alpha_f */
+  burstHighRatio: number;
 }
 
 export const SPECIES_BAUPLAN_PRIORS: SpeciesBauplanPrior[] = [
   {
-    // 0: Titan Leviathan — deep-keeled pelagic cruiser with lunate posterior taper
+    // 0: Titan Leviathan — Bergmann F1 Thunniform pelagic cruiser (c1=0.1, c2=0.9, lambda=1.25)
     speciesIndex: 0,
     bauplanName: 'Thunniform Pelagic Keel',
     gaitName: 'Thunniform Peduncle Thrust',
@@ -65,9 +75,14 @@ export const SPECIES_BAUPLAN_PRIORS: SpeciesBauplanPrior[] = [
     turingFrequency: 14.0,
     iridescenceBase: 0.44,
     photophoreBase: 0.62,
+    bcfC1: 0.10,
+    bcfC2: 0.90,
+    bcfWavelength: 1.25,
+    burstLowRatio: 0.44,
+    burstHighRatio: 0.72,
   },
   {
-    // 1: Celestial Ray — broad dorsoventrally compressed mobuliform disc + trailing flow
+    // 1: Celestial Ray — MPF Mobuliform disc + streamlined caudal stabilizer
     speciesIndex: 1,
     bauplanName: 'Mobuliform Wing Disc',
     gaitName: 'Mobuliform Spanwise Wave',
@@ -89,12 +104,17 @@ export const SPECIES_BAUPLAN_PRIORS: SpeciesBauplanPrior[] = [
     turingFrequency: 9.5,
     iridescenceBase: 0.56,
     photophoreBase: 0.86,
+    bcfC1: 0.12,
+    bcfC2: 0.88,
+    bcfWavelength: 1.25,
+    burstLowRatio: 0.36,
+    burstHighRatio: 0.64,
   },
   {
-    // 2: Neon Tetra — streamlined sub-carangiform fusiform
+    // 2: Neon Tetra — Bergmann F3 Subcarangiform (c1=0.7, c2=0.3, lambda=0.75)
     speciesIndex: 2,
     bauplanName: 'Sub-Carangiform Fusiform',
-    gaitName: 'Sub-Carangiform Burst-Flutter',
+    gaitName: 'Sub-Carangiform Burst-Coast',
     eidonomyName: 'Thin-Film Iridescent Band',
     locomotionRegime: 2,
     eidonomyPattern: 2,
@@ -113,9 +133,14 @@ export const SPECIES_BAUPLAN_PRIORS: SpeciesBauplanPrior[] = [
     turingFrequency: 18.0,
     iridescenceBase: 0.92,
     photophoreBase: 0.45,
+    bcfC1: 0.70,
+    bcfC2: 0.30,
+    bcfWavelength: 0.75,
+    burstLowRatio: 0.26,
+    burstHighRatio: 0.56,
   },
   {
-    // 3: Golden Guppy — compact anterior with swept lyrate posterior flow
+    // 3: Golden Guppy — Agile Subcarangiform/Anguilliform-leaning waver (c1=0.80, c2=0.20, lambda=0.68)
     speciesIndex: 3,
     bauplanName: 'Burst-Lyrate Manifold',
     gaitName: 'Burst-Coast Flutter',
@@ -137,9 +162,14 @@ export const SPECIES_BAUPLAN_PRIORS: SpeciesBauplanPrior[] = [
     turingFrequency: 16.5,
     iridescenceBase: 0.84,
     photophoreBase: 0.34,
+    bcfC1: 0.78,
+    bcfC2: 0.22,
+    bcfWavelength: 0.68,
+    burstLowRatio: 0.24,
+    burstHighRatio: 0.52,
   },
   {
-    // 4: Azure Discus — tall, laterally compressed leaf/discoid bauplan
+    // 4: Azure Discus — MPF Amiiform rim wave + Carangiform caudal sweep (c1=0.4, c2=0.6, lambda=1.0)
     speciesIndex: 4,
     bauplanName: 'Amiiform Compressed Disc',
     gaitName: 'Amiiform Margin Ripple',
@@ -161,9 +191,14 @@ export const SPECIES_BAUPLAN_PRIORS: SpeciesBauplanPrior[] = [
     turingFrequency: 13.0,
     iridescenceBase: 0.68,
     photophoreBase: 0.42,
+    bcfC1: 0.40,
+    bcfC2: 0.60,
+    bcfWavelength: 1.00,
+    burstLowRatio: 0.24,
+    burstHighRatio: 0.48,
   },
   {
-    // 5: Bioluminescent Tang — deep-bodied reef blade with nocturnal photophores
+    // 5: Bioluminescent Tang — Bergmann F2 Carangiform Reef-Blade (c1=0.4, c2=0.6, lambda=1.0)
     speciesIndex: 5,
     bauplanName: 'Carangiform Reef-Blade',
     gaitName: 'Carangiform Thrust',
@@ -185,6 +220,11 @@ export const SPECIES_BAUPLAN_PRIORS: SpeciesBauplanPrior[] = [
     turingFrequency: 11.5,
     iridescenceBase: 0.58,
     photophoreBase: 0.94,
+    bcfC1: 0.40,
+    bcfC2: 0.60,
+    bcfWavelength: 1.00,
+    burstLowRatio: 0.30,
+    burstHighRatio: 0.58,
   },
 ];
 
@@ -235,6 +275,12 @@ export interface MorphologicalSignature {
   glideEfficiency: number;
   /** Deterministic individual genetic pigment morph seed in [0, 1) */
   colorVariant: number;
+  /** Bergmann & Iollo (2010) BCF undulatory swimming law coefficients */
+  bcfC1: number;
+  bcfC2: number;
+  bcfWavelength: number;
+  burstLowRatio: number;
+  burstHighRatio: number;
 }
 
 /**
@@ -414,5 +460,10 @@ export function generateMorphologicalSignature(
     turnAuthority: hydro.turnAuthority,
     glideEfficiency: hydro.glideEfficiency,
     colorVariant: parseFloat(rColorVariant.toFixed(3)),
+    bcfC1: prior.bcfC1,
+    bcfC2: prior.bcfC2,
+    bcfWavelength: prior.bcfWavelength,
+    burstLowRatio: prior.burstLowRatio,
+    burstHighRatio: prior.burstHighRatio,
   };
 }

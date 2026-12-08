@@ -481,6 +481,94 @@ class AquariumAudioEngine {
       // Audio error fallback
     }
   }
+
+  private lastKuramotoChimeTime = 0;
+
+  /**
+   * Subtle underwater pentatonic glass-harmonic chord emitted when Kuramoto firefly flash coherence peaks.
+   */
+  public playKuramotoHarmonicPulse(coherence: number = 0.9, pan: number = 0) {
+    if (this.isMuted || !this.ctx || !this.masterGain) return;
+    const now = performance.now();
+    if (now - this.lastKuramotoChimeTime < 5200) return;
+    this.lastKuramotoChimeTime = now;
+
+    try {
+      const t = this.ctx.currentTime;
+      const roots = [392.0, 440.0, 523.25, 587.33]; // G4, A4, C5, D5 pentatonic
+      const root = roots[Math.floor(Math.random() * roots.length)];
+      const freqs = [root, root * 1.498]; // Pure fifth harmonic dyad
+
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(1450, t);
+
+      const panner = this.ctx.createStereoPanner();
+      panner.pan.setValueAtTime(Math.max(-0.8, Math.min(0.8, pan)), t);
+
+      filter.connect(panner);
+      panner.connect(this.masterGain);
+
+      const peakGain = Math.min(0.055, 0.025 + Math.max(0, coherence - 0.75) * 0.12);
+
+      for (let i = 0; i < freqs.length; i++) {
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freqs[i], t + i * 0.055);
+        gain.gain.setValueAtTime(0.0005, t + i * 0.055);
+        gain.gain.linearRampToValueAtTime(peakGain * (i === 0 ? 1.0 : 0.72), t + i * 0.055 + 0.08);
+        gain.gain.exponentialRampToValueAtTime(0.0005, t + i * 0.055 + 1.05);
+        osc.connect(gain);
+        gain.connect(filter);
+        osc.start(t + i * 0.055);
+        osc.stop(t + i * 0.055 + 1.1);
+      }
+    } catch {
+      // Audio error fallback
+    }
+  }
+
+  private lastPhaseRippleTime = 0;
+
+  /**
+   * Soft crystalline 4D phase-boundary chime when an organism crosses the temporal slice / Chrono-Lens boundary.
+   */
+  public playPhaseShiftRipple(isEntering: boolean, pan: number = 0) {
+    if (this.isMuted || !this.ctx || !this.masterGain) return;
+    const now = performance.now();
+    if (now - this.lastPhaseRippleTime < 780) return;
+    this.lastPhaseRippleTime = now;
+
+    try {
+      const t = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      const panner = this.ctx.createStereoPanner();
+
+      const startFreq = isEntering ? 528 : 660;
+      const endFreq = isEntering ? 792 : 440;
+
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(startFreq, t);
+      osc.frequency.exponentialRampToValueAtTime(endFreq, t + 0.24);
+
+      gain.gain.setValueAtTime(0.0005, t);
+      gain.gain.linearRampToValueAtTime(0.042, t + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.0005, t + 0.34);
+
+      panner.pan.setValueAtTime(Math.max(-0.85, Math.min(0.85, pan)), t);
+
+      osc.connect(gain);
+      gain.connect(panner);
+      panner.connect(this.masterGain);
+
+      osc.start(t);
+      osc.stop(t + 0.36);
+    } catch {
+      // Audio error fallback
+    }
+  }
 }
 
 export const aquariumAudio = new AquariumAudioEngine();

@@ -45,6 +45,8 @@ import { EcologicalAgent } from '../agents/agent/EcologicalAgent';
 import { EcologicalPhaseType } from '../phases/phase/EcologicalPhase';
 import { generateMorphologicalSignature } from '../morphology/MorphologicalSignature';
 import { SPECIES_CONFIGS } from '../simulation/species';
+import { AquariumOntology, OntologyNode } from '../ontology';
+import { BIOME_DEFINITIONS, BiomeId } from '../biome/BiomeField4D';
 
 interface EcosystemInspectorModalProps {
   isOpen: boolean;
@@ -57,8 +59,12 @@ export const EcosystemInspectorModal: React.FC<EcosystemInspectorModalProps> = (
   onClose,
   ecologySim,
 }) => {
-  const [activeTab, setActiveTab] = useState<'overview' | 'populations' | 'history' | 'antics' | 'agents' | 'fields' | 'persistence' | 'acoustic'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'populations' | 'ontology' | 'history' | 'antics' | 'agents' | 'fields' | 'persistence' | 'acoustic'>('overview');
   const [selectedAgentId, setSelectedAgentId] = useState<string>(ecologySim.agents[0]?.id || '');
+  const [selectedTaxonId, setSelectedTaxonId] = useState<string>('species:titan_discus');
+  const [ontologyKingdomFilter, setOntologyKingdomFilter] = useState<string>('all');
+  const [ontologyBiomeFilter, setOntologyBiomeFilter] = useState<'all' | BiomeId>('all');
+  const [ontologyQuery, setOntologyQuery] = useState<string>('');
   const [persistenceFeedback, setPersistenceFeedback] = useState<string>('');
   const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
 
@@ -167,6 +173,7 @@ export const EcosystemInspectorModal: React.FC<EcosystemInspectorModalProps> = (
           {[
             { id: 'overview', label: 'Ecology Overview', icon: Layers },
             { id: 'populations', label: `Populations & Habitats`, icon: Users },
+            { id: 'ontology', label: `Domain Ontology (${AquariumOntology.getAllNodes().length})`, icon: GitBranch },
             { id: 'history', label: `Causal Ledger (${allEvents.length})`, icon: ScrollText },
             { id: 'antics', label: `Antics & Scenes (${telemetry.activeAntics.length})`, icon: Sparkles },
             { id: 'agents', label: `Agent Cognition (${ecologySim.agents.length})`, icon: Brain },
@@ -1181,6 +1188,319 @@ export const EcosystemInspectorModal: React.FC<EcosystemInspectorModalProps> = (
               </div>
             </div>
           )}
+
+          {activeTab === 'ontology' && (() => {
+            const allNodes = AquariumOntology.getAllNodes();
+            const allRelations = AquariumOntology.getAllRelations();
+            const q = ontologyQuery.trim().toLowerCase();
+
+            const filteredNodes = allNodes.filter((node) => {
+              if (node.rank === 'root') return false;
+              if (ontologyBiomeFilter !== 'all' && !node.nativeBiomes.includes(ontologyBiomeFilter)) {
+                return false;
+              }
+              if (ontologyKingdomFilter !== 'all') {
+                const lineage = AquariumOntology.getLineageSummary(node.id);
+                const kingdomId = lineage?.kingdom?.id ?? node.id;
+                if (ontologyKingdomFilter === 'flora') {
+                  if (kingdomId !== 'kingdom:plantae' && kingdomId !== 'kingdom:chromista') return false;
+                } else if (ontologyKingdomFilter === 'biome') {
+                  if (node.rank !== 'biome' && node.rank !== 'abiotic_domain') return false;
+                } else if (kingdomId !== ontologyKingdomFilter) {
+                  return false;
+                }
+              }
+              if (q) {
+                const hay = `${node.commonName} ${node.scientificName} ${node.rank} ${node.trophicGuild}`.toLowerCase();
+                if (!hay.includes(q)) return false;
+              }
+              return true;
+            });
+
+            const activeNode: OntologyNode =
+              AquariumOntology.getNode(selectedTaxonId) ?? filteredNodes[0] ?? allNodes[0];
+            const lineage = AquariumOntology.getLineageSummary(activeNode.id);
+            const children = AquariumOntology.getChildren(activeNode.id);
+            const outgoing = AquariumOntology.getOutgoingRelations(activeNode.id);
+            const incoming = AquariumOntology.getIncomingRelations(activeNode.id);
+
+            return (
+              <div className="space-y-5">
+                {/* Summary Header & Filter Controls */}
+                <div className="p-4 rounded-xl bg-slate-950/70 border border-slate-800 space-y-3">
+                  <div className="flex flex-wrap items-baseline justify-between gap-4">
+                    <div>
+                      <h3 className="text-sm font-semibold text-slate-200">
+                        Chronos Biosphere Domain Ontology
+                      </h3>
+                      <p className="text-xs text-slate-400 mt-0.5">
+                        Unified classification across fauna, benthic orders, corals, macroalgae, 4D plant genomes, biofilms, and bathymetric biomes.
+                      </p>
+                    </div>
+                    <div className="text-xs font-mono tabular-nums text-slate-400">
+                      <span>{allNodes.length} Taxa</span>
+                      <span className="mx-2 text-slate-600">·</span>
+                      <span>{allRelations.length} Ecological Links</span>
+                      <span className="mx-2 text-slate-600">·</span>
+                      <span>{filteredNodes.length} Shown</span>
+                    </div>
+                  </div>
+
+                  {/* Interactive Segmented Filters & Search */}
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <div className="flex items-center gap-1 p-1 bg-slate-900 border border-slate-800 rounded-lg overflow-x-auto">
+                      {[
+                        { id: 'all', label: 'All Taxa' },
+                        { id: 'kingdom:animalia', label: 'Animalia' },
+                        { id: 'flora', label: 'Flora & Algae' },
+                        { id: 'kingdom:xenobiota', label: 'Xenobiota' },
+                        { id: 'kingdom:cyanobacteria', label: 'Biofilms' },
+                        { id: 'biome', label: '4D Biomes' },
+                      ].map((opt) => (
+                        <button
+                          key={opt.id}
+                          onClick={() => setOntologyKingdomFilter(opt.id)}
+                          className={`px-2.5 py-1 text-xs font-medium rounded-md whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                            ontologyKingdomFilter === opt.id
+                              ? 'bg-teal-700 text-white'
+                              : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    <select
+                      aria-label="Filter by 4D Biome"
+                      value={ontologyBiomeFilter}
+                      onChange={(e) => setOntologyBiomeFilter(e.target.value as 'all' | BiomeId)}
+                      className="px-2.5 py-1.5 text-xs bg-slate-900 border border-slate-800 rounded-lg text-slate-200 focus:outline-none focus:border-teal-500"
+                    >
+                      <option value="all">All 4D Biomes</option>
+                      {BIOME_DEFINITIONS.map((b) => (
+                        <option key={b.id} value={b.id}>
+                          {b.name} (w={b.wCenter})
+                        </option>
+                      ))}
+                    </select>
+
+                    <input
+                      type="search"
+                      value={ontologyQuery}
+                      onChange={(e) => setOntologyQuery(e.target.value)}
+                      placeholder="Filter common or scientific name..."
+                      className="flex-1 min-w-[180px] px-3 py-1.5 text-xs bg-slate-900 border border-slate-800 rounded-lg text-slate-200 placeholder:text-slate-500 focus:outline-none focus:border-teal-500"
+                    />
+                  </div>
+                </div>
+
+                {/* Split Browser: Taxon Index + Selected Lineage & Ecological Relations */}
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                  {/* Left: Taxon Index */}
+                  <div className="lg:col-span-5 rounded-xl bg-slate-950/70 border border-slate-800 overflow-hidden flex flex-col max-h-[54vh]">
+                    <div className="px-4 py-2.5 border-b border-slate-800 text-xs font-medium text-slate-400 flex justify-between">
+                      <span>Taxonomic Nodes</span>
+                      <span className="font-mono tabular-nums">{filteredNodes.length}</span>
+                    </div>
+                    <div className="flex-1 overflow-y-auto divide-y divide-slate-800/70">
+                      {filteredNodes.length === 0 ? (
+                        <div className="p-6 text-center text-xs text-slate-500">
+                          No taxonomic nodes match the active filter.
+                        </div>
+                      ) : (
+                        filteredNodes.map((node) => {
+                          const isSelected = node.id === activeNode.id;
+                          return (
+                            <button
+                              key={node.id}
+                              onClick={() => setSelectedTaxonId(node.id)}
+                              className={`w-full text-left px-4 py-2.5 transition-colors cursor-pointer ${
+                                isSelected
+                                  ? 'bg-teal-950/40 text-white'
+                                  : 'hover:bg-slate-900/70 text-slate-300'
+                              }`}
+                            >
+                              <div className="flex items-baseline justify-between gap-2">
+                                <span className="text-xs font-medium text-slate-100 truncate">
+                                  {node.commonName}
+                                </span>
+                                <span className="text-[11px] font-mono text-slate-400 capitalize shrink-0">
+                                  {node.rank.replace('_', ' ')}
+                                </span>
+                              </div>
+                              <div className="text-[11px] text-slate-400 mt-0.5 truncate">
+                                <span className="italic font-serif">{node.scientificName}</span>
+                                <span className="mx-1.5 text-slate-600">·</span>
+                                <span>{AquariumOntology.getTrophicGuildLabel(node.trophicGuild)}</span>
+                              </div>
+                            </button>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Right: Selected Node Lineage, Niche Traits & Trophic Web */}
+                  <div className="lg:col-span-7 p-5 rounded-xl bg-slate-950/70 border border-slate-800 space-y-4">
+                    <div className="pb-3 border-b border-slate-800">
+                      <div className="flex items-baseline justify-between gap-3">
+                        <h4 className="text-base font-semibold text-white">
+                          {activeNode.commonName}
+                        </h4>
+                        <span className="text-xs font-mono text-teal-300 capitalize shrink-0">
+                          {activeNode.rank.replace('_', ' ')}
+                        </span>
+                      </div>
+                      <p className="text-xs italic font-serif text-slate-400 mt-0.5">
+                        {activeNode.scientificName}
+                      </p>
+                      <p className="text-xs text-slate-300 leading-relaxed mt-2">
+                        {activeNode.description}
+                      </p>
+                    </div>
+
+                    {/* Ancestor Breadcrumb Chain */}
+                    {lineage && (
+                      <div>
+                        <div className="text-xs font-medium text-slate-400 mb-1.5">
+                          Phylogenetic &amp; Domain Hierarchy
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1 text-xs">
+                          {[...lineage.ancestors, activeNode].map((anc, idx) => (
+                            <React.Fragment key={anc.id}>
+                              {idx > 0 && <ChevronRight className="w-3 h-3 text-slate-600 shrink-0" />}
+                              <button
+                                onClick={() => setSelectedTaxonId(anc.id)}
+                                className={`px-1.5 py-0.5 rounded transition-colors cursor-pointer whitespace-nowrap ${
+                                  anc.id === activeNode.id
+                                    ? 'bg-slate-800 text-teal-300 font-medium'
+                                    : 'text-slate-300 hover:text-white hover:bg-slate-900'
+                                }`}
+                              >
+                                {anc.commonName}
+                              </button>
+                            </React.Fragment>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Niche Attributes */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs pt-1">
+                      <div className="p-3 rounded-lg bg-slate-900 border border-slate-800">
+                        <div className="text-[11px] text-slate-400">Trophic Guild</div>
+                        <div className="text-slate-100 font-medium mt-0.5">
+                          {AquariumOntology.getTrophicGuildLabel(activeNode.trophicGuild)}
+                        </div>
+                      </div>
+                      <div className="p-3 rounded-lg bg-slate-900 border border-slate-800">
+                        <div className="text-[11px] text-slate-400">Locomotion &amp; Attachment</div>
+                        <div className="text-slate-100 font-mono capitalize mt-0.5">
+                          {activeNode.locomotion.replace(/_/g, ' ')}
+                        </div>
+                      </div>
+                      <div className="p-3 rounded-lg bg-slate-900 border border-slate-800">
+                        <div className="text-[11px] text-slate-400">Native 4D Biomes</div>
+                        <div className="text-slate-200 mt-0.5">
+                          {activeNode.nativeBiomes
+                            .map((bId) => BIOME_DEFINITIONS.find((b) => b.id === bId)?.shortName ?? bId)
+                            .join(' · ')}
+                        </div>
+                      </div>
+                      <div className="p-3 rounded-lg bg-slate-900 border border-slate-800">
+                        <div className="text-[11px] text-slate-400">Landscape Domains</div>
+                        <div className="text-slate-200 font-mono capitalize mt-0.5">
+                          {activeNode.landscapeDomains.join(' · ')}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Direct Descendant Taxa */}
+                    {children.length > 0 && (
+                      <div className="pt-1">
+                        <div className="text-xs font-medium text-slate-400 mb-1.5">
+                          Descendant Taxa ({children.length})
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {children.map((child) => (
+                            <button
+                              key={child.id}
+                              onClick={() => setSelectedTaxonId(child.id)}
+                              className="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs text-slate-200 transition-colors cursor-pointer whitespace-nowrap"
+                            >
+                              {child.commonName}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Directed Ecological Relations */}
+                    {(outgoing.length > 0 || incoming.length > 0) && (
+                      <div className="pt-2 border-t border-slate-800 space-y-2">
+                        <div className="text-xs font-medium text-slate-400">
+                          Ecological &amp; Symbiotic Network
+                        </div>
+                        <div className="divide-y divide-slate-800/70 rounded-lg bg-slate-900 border border-slate-800">
+                          {outgoing.map((rel, idx) => {
+                            const target = AquariumOntology.getNode(rel.targetId);
+                            return (
+                              <button
+                                key={`rel-out-${idx}`}
+                                onClick={() => setSelectedTaxonId(rel.targetId)}
+                                className="w-full text-left px-3 py-2 flex items-center justify-between gap-2 text-xs hover:bg-slate-800/60 transition-colors cursor-pointer"
+                              >
+                                <span className="truncate">
+                                  <span className="text-teal-300 font-medium">
+                                    {AquariumOntology.getRelationLabel(rel.type)}
+                                  </span>
+                                  <span className="mx-1.5 text-slate-500">→</span>
+                                  <span className="text-slate-100">
+                                    {target?.commonName ?? rel.targetId}
+                                  </span>
+                                </span>
+                                {rel.note && (
+                                  <span className="text-[11px] text-slate-400 truncate max-w-[220px]">
+                                    {rel.note}
+                                  </span>
+                                )}
+                              </button>
+                            );
+                          })}
+                          {incoming.map((rel, idx) => {
+                            const source = AquariumOntology.getNode(rel.sourceId);
+                            return (
+                              <button
+                                key={`rel-in-${idx}`}
+                                onClick={() => setSelectedTaxonId(rel.sourceId)}
+                                className="w-full text-left px-3 py-2 flex items-center justify-between gap-2 text-xs hover:bg-slate-800/60 transition-colors cursor-pointer"
+                              >
+                                <span className="truncate">
+                                  <span className="text-slate-100">
+                                    {source?.commonName ?? rel.sourceId}
+                                  </span>
+                                  <span className="mx-1.5 text-slate-500">·</span>
+                                  <span className="text-amber-300 font-medium">
+                                    {AquariumOntology.getRelationLabel(rel.type)} this taxon
+                                  </span>
+                                </span>
+                                {rel.note && (
+                                  <span className="text-[11px] text-slate-400 truncate max-w-[220px]">
+                                    {rel.note}
+                                  </span>
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
         </div>
       </div>
     </div>

@@ -46,13 +46,29 @@ describe('Multi-Species Seaweed, Kelp, Sea-Grass & Sea-Moss Ecosystem', () => {
     expect(ecosystem.clumps.length).toBe(32);
     expect(ecosystem.getExclusionZones().length).toBe(32);
 
-    // Verify expanded sea-grass and sea-moss guild counts + instanced seabed carpets
+    // Verify expanded sea-grass and sea-moss guild counts + instanced seabed carpets & splats
     const grassCount = ecosystem.clumps.filter((c) => c.spec.growthForm === 'ribbon_eelgrass').length;
     const mossCount = ecosystem.clumps.filter((c) => c.spec.growthForm === 'sea_moss').length;
     expect(grassCount).toBe(10);
     expect(mossCount).toBe(6);
-    expect(ecosystem.meadowGrassMesh.count).toBeGreaterThanOrEqual(120);
-    expect(ecosystem.meadowMossMesh.count).toBeGreaterThanOrEqual(80);
+    expect(ecosystem.meadowGrassMesh.count).toBeGreaterThanOrEqual(400);
+    expect(ecosystem.meadowMossMesh.count).toBeGreaterThanOrEqual(350);
+
+    const grassSplatGeo = ecosystem.grassSplatMesh.geometry as THREE.InstancedBufferGeometry;
+    const mossSplatGeo = ecosystem.mossSplatMesh.geometry as THREE.InstancedBufferGeometry;
+    expect(grassSplatGeo.instanceCount).toBeGreaterThanOrEqual(1200);
+    expect(mossSplatGeo.instanceCount).toBeGreaterThanOrEqual(1400);
+
+    for (const splatGeo of [grassSplatGeo, mossSplatGeo]) {
+      for (const attrName of ['aInstOrigin', 'aInstNormal', 'aInstBasis', 'aInstMeta', 'aInstColorA', 'aInstColorB']) {
+        const attr = splatGeo.attributes[attrName];
+        expect(attr).toBeDefined();
+        const arr = attr.array as Float32Array;
+        for (let k = 0; k < arr.length; k++) {
+          expect(Number.isFinite(arr[k])).toBe(true);
+        }
+      }
+    }
 
     // Verify all 7 distinct growth forms are represented
     const expectedForms: SeaweedGrowthForm[] = [
@@ -150,7 +166,7 @@ describe('Multi-Species Seaweed, Kelp, Sea-Grass & Sea-Moss Ecosystem', () => {
     ecosystem.dispose();
     dummyTex.dispose();
     expect(parentGroup.children.length).toBe(0);
-  });
+  }, 15000);
 
   it('evolves smoothly across cyclical Tau (99.99 <-> 0.01), responds to Chrono-Lens & waterFlow, and supports raycast dossier inspection', () => {
     const parentGroup = new THREE.Group();
@@ -223,6 +239,21 @@ describe('Multi-Species Seaweed, Kelp, Sea-Grass & Sea-Moss Ecosystem', () => {
     expect(targetClump.presence).toBeGreaterThan(baselinePresence + 0.25);
     expect(Math.abs(farClump.presence - farBaseline)).toBeLessThan(0.02);
 
+    // Verify grass & moss splat GPU Chrono-Lens uniforms reflect active lens state and turn off cleanly
+    const grassMat = ecosystem.grassSplatMesh.material as THREE.ShaderMaterial;
+    const mossMat = ecosystem.mossSplatMesh.material as THREE.ShaderMaterial;
+    expect(grassMat.uniforms.uChronoLensData.value.x).toBe(1);
+    expect(mossMat.uniforms.uChronoLensData.value.x).toBe(1);
+    expect(grassMat.uniforms.uChronoLens.value.w).toBeCloseTo(3.0, 5);
+    expect(grassMat.uniforms.uChronoLensData.value.z).toBeCloseTo(78, 5);
+
+    boidSim.setChronoLens(false, 0, 0, 0, 78, 3.0);
+    ecosystem.update(2.0, 8, proj, boidSim, 0.4, (x, y, z) =>
+      boidSim.evaluateLocalTimeW(x, y, z, 100)
+    );
+    expect(grassMat.uniforms.uChronoLensData.value.x).toBe(0);
+    expect(mossMat.uniforms.uChronoLensData.value.x).toBe(0);
+
     // Verify raycast hits clump cleanly and returns complete seaweedBiology dossier
     const hitCenterY = targetClump.worldY + targetClump.spec.canopyHeight * targetClump.scaleY * 0.45;
     const ray = new THREE.Ray(
@@ -250,6 +281,11 @@ describe('Multi-Species Seaweed, Kelp, Sea-Grass & Sea-Moss Ecosystem', () => {
     expect(mossInspected.category).toContain('Sea-Moss');
     expect(mossInspected.seaweedBiology!.growthForm).toBe('sea_moss');
 
+    const grassOrigins = (ecosystem.grassSplatMesh.geometry as THREE.InstancedBufferGeometry)
+      .attributes.aInstOrigin as THREE.InstancedBufferAttribute;
+    const mossOrigins = (ecosystem.mossSplatMesh.geometry as THREE.InstancedBufferGeometry)
+      .attributes.aInstOrigin as THREE.InstancedBufferAttribute;
+
     const tmpMat = new THREE.Matrix4();
     const tmpPos = new THREE.Vector3();
     for (let i = 0; i < 10; i++) {
@@ -262,10 +298,18 @@ describe('Multi-Species Seaweed, Kelp, Sea-Grass & Sea-Moss Ecosystem', () => {
       tmpPos.setFromMatrixPosition(tmpMat);
       expect(Number.isFinite(tmpPos.x) && Number.isFinite(tmpPos.y) && Number.isFinite(tmpPos.z)).toBe(true);
       expect(tmpPos.y).toBeLessThan(-4.5);
+
+      const gSplatY = grassOrigins.getY(i * 3);
+      const mSplatY = mossOrigins.getY(i * 4);
+      expect(Number.isFinite(gSplatY)).toBe(true);
+      expect(Number.isFinite(mSplatY)).toBe(true);
+      expect(gSplatY).toBeLessThan(-4.2);
+      expect(mSplatY).toBeLessThan(-4.2);
     }
 
     ecosystem.dispose();
     dummyTex.dispose();
+    expect(parentGroup.children.length).toBe(0);
   });
 
   it('registers seaweed guild entries in LandscapeFeatureRegistry and passes VisualValidator across all w slices', () => {

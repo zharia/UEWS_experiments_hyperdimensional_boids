@@ -54,6 +54,8 @@ interface AquariumControlsProps {
   floraSim: ProceduralFloraSimulation;
   sceneManager: AquariumSceneManager | null;
   onStateChanged?: () => void;
+  isOpen?: boolean;
+  onToggleOpen?: (open: boolean) => void;
 }
 
 export const AquariumControls: React.FC<AquariumControlsProps> = ({
@@ -67,8 +69,15 @@ export const AquariumControls: React.FC<AquariumControlsProps> = ({
   floraSim,
   sceneManager,
   onStateChanged,
+  isOpen: controlledOpen,
+  onToggleOpen,
 }) => {
-  const [isOpen, setIsOpen] = useState(true);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const isOpen = controlledOpen !== undefined ? controlledOpen : internalOpen;
+  const setIsOpen = (next: boolean) => {
+    onToggleOpen?.(next);
+    setInternalOpen(next);
+  };
   const [, setRerenderTrigger] = useState(0);
 
   const forceUpdate = () => {
@@ -239,16 +248,25 @@ export const AquariumControls: React.FC<AquariumControlsProps> = ({
     <div className="absolute top-20 right-4 z-20 flex items-start gap-2">
       {/* Toggle button */}
       <button
+        id="btn-toggle-controls"
+        aria-label="Toggle Control Panel"
         onClick={() => setIsOpen(!isOpen)}
-        className="p-2 rounded-xl bg-slate-900/80 backdrop-blur-md border border-slate-700/60 text-slate-300 hover:text-white shadow-lg transition-all"
-        title="Toggle Control Panel"
+        className="flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-slate-900/90 border border-slate-700/60 text-slate-300 hover:text-white hover:border-cyan-500/50 shadow-lg transition-all cursor-pointer"
+        title={isOpen ? 'Collapse Control Panel' : 'Expand World Controls'}
       >
-        {isOpen ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
+        {isOpen ? (
+          <ChevronRight className="w-4 h-4" />
+        ) : (
+          <>
+            <ChevronLeft className="w-4 h-4 text-cyan-400" />
+            <span className="text-[11px] font-mono hidden sm:inline">Controls</span>
+          </>
+        )}
       </button>
 
       {/* Control Card */}
       {isOpen && (
-        <div className="w-80 bg-slate-900/90 backdrop-blur-md border border-slate-700/70 rounded-2xl p-4 shadow-2xl flex flex-col gap-4 max-h-[calc(100vh-140px)] overflow-y-auto">
+        <div className="w-80 bg-slate-900/95 border border-slate-700/70 rounded-2xl p-4 shadow-2xl flex flex-col gap-4 max-h-[calc(100vh-140px)] overflow-y-auto">
           {/* Interaction Tools */}
           <div>
             <span className="text-[11px] font-mono uppercase tracking-wider text-slate-400 font-semibold mb-2 block">

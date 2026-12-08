@@ -96,6 +96,7 @@ const fragmentShader = /* glsl */ `
   uniform vec2 uBubbleScreenPos;
   uniform float uBubbleActivity;
   uniform float uDebugMode;
+  uniform float uAutoFocusVignette;
 
   // Volumetric Water Raymarching Uniforms (Strictly bounded inside aquarium glass)
   uniform float uVolumetricEnabled;
@@ -352,11 +353,39 @@ const fragmentShader = /* glsl */ `
     float b = texture(tDiffuse, uvB).b;
     float a = texture(tDiffuse, uvG).a;
 
+    if (isnan(r) || isinf(r)) r = 0.0;
+    if (isnan(g) || isinf(g)) g = 0.0;
+    if (isnan(b) || isinf(b)) b = 0.0;
+    if (isnan(a) || isinf(a)) a = 1.0;
+
     float curvature = length(waveDisp) * 3.5 * uDisplacementStrength;
-    vec3 col = vec3(r, g, b) + vec3(0.012, 0.038, 0.048) * curvature;
+    vec3 col = clamp(vec3(r, g, b), 0.0, 24.0) + vec3(0.012, 0.038, 0.048) * curvature;
 
     // Depth-aware Tank-Bounded Volumetric Fog, Plankton Blooms, Sand Silt & Light Shafts
     applyTankVolumetrics(col, uvG);
+
+    if (any(isnan(col)) || any(isinf(col))) {
+      col = vec3(0.0);
+    }
+    col = clamp(col, 0.0, 24.0);
+
+    // Hue-preserving HDR highlight roll-off above 0.82 prevents white clipping while keeping midtones exact
+    float maxChannel = max(col.r, max(col.g, col.b));
+    if (maxChannel > 0.82) {
+      float excess = maxChannel - 0.82;
+      float compressed = 0.82 + 0.18 * (excess / (0.18 + excess));
+      col *= compressed / maxChannel;
+    }
+
+    // Subtle optical lens vignette fading in gently during auto zoom-focus / user away mode
+    if (uAutoFocusVignette > 0.001) {
+      vec2 vigOffset = (vUv - 0.5) * 2.0;
+      float vigRadius = length(vigOffset);
+      float vigMask = smoothstep(0.52, 1.38, vigRadius);
+      float vigStrength = clamp(uAutoFocusVignette, 0.0, 1.0) * vigMask;
+      vec3 vigTint = mix(vec3(1.0), vec3(0.54, 0.60, 0.66), vigStrength);
+      col *= vigTint * (1.0 - 0.14 * vigStrength);
+    }
 
     fragColor = vec4(col, a);
   }
@@ -423,6 +452,7 @@ export class ScreenSpaceDisplacementPass {
         uBubbleScreenPos: { value: new THREE.Vector2(0.3, 0.2) },
         uBubbleActivity: { value: 1.0 },
         uDebugMode: { value: this.config.debugMode ? 1.0 : 0.0 },
+        uAutoFocusVignette: { value: 0.0 },
         uVolumetricEnabled: { value: this.config.volumetricEnabled ? 1.0 : 0.0 },
         uInvViewProj: { value: new THREE.Matrix4() },
         uCameraWorldPos: { value: new THREE.Vector3(0, 1.8, 26.5) },
@@ -537,6 +567,14 @@ export class ScreenSpaceDisplacementPass {
 
   public render(renderer: THREE.WebGLRenderer) {
     renderer.render(this.scene, this.camera);
+  }
+
+  public setAutoFocusVignette(strength: number) {
+    this.material.uniforms.uAutoFocusVignette.value = THREE.MathUtils.clamp(
+      Number.isFinite(strength) ? strength : 0.0,
+      0.0,
+      1.0
+    );
   }
 
   public setConfig(partial: Partial<ScreenSpaceDisplacementConfig>) {

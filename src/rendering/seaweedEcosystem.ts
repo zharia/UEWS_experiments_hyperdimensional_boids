@@ -10,7 +10,16 @@ import { LandscapeProjection } from '../landscape/LandscapeProjection';
 import { BoidSimulation4D } from '../simulation/boids4D';
 import { InspectedOrganism } from '../types';
 import { BenthicCausticUniforms } from './sandTexture';
-import { GLSL_PERTURB_NORMAL } from './surfaceMaps';
+import {
+  createFloraMicroTextures,
+  ProceduralSurfaceMapSet,
+} from './surfaceMaps';
+import {
+  createGrassSplatCloud,
+  createMossSplatCloud,
+  TurfSplatCloud,
+  TurfSplatDescriptor,
+} from './turfSplats';
 
 export type SeaweedGrowthForm =
   | 'bull_kelp'
@@ -85,9 +94,13 @@ function bindSharedSeaweedShader(
   mat: THREE.MeshStandardMaterial,
   benthicUniforms: BenthicCausticUniforms,
   sharedFlowUniform: { value: THREE.Vector3 },
-  sharedNightGlowUniform: { value: number }
+  sharedNightGlowUniform: { value: number },
+  variant: 'stipe' | 'blade' | 'grass'
 ): void {
-  mat.customProgramCacheKey = () => 'seaweed-gpu-shared-v2';
+  const isStipe = variant === 'stipe';
+  const isGrass = variant === 'grass';
+  mat.customProgramCacheKey = () =>
+    isStipe ? 'seaweed-stipe-micro-v4' : isGrass ? 'seaweed-grass-micro-v5' : 'seaweed-blade-micro-v4';
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = benthicUniforms.uTime;
     shader.uniforms.uCausticStrength = benthicUniforms.uCausticStrength;
@@ -99,6 +112,8 @@ function bindSharedSeaweedShader(
     shader.uniforms.uTankBoundsXZ = benthicUniforms.uTankBoundsXZ!;
     shader.uniforms.uFlowVec = sharedFlowUniform;
     shader.uniforms.uNightGlow = sharedNightGlowUniform;
+    shader.uniforms.uIsStipe = { value: isStipe ? 1.0 : 0.0 };
+    shader.uniforms.uIsGrass = { value: isGrass ? 1.0 : 0.0 };
 
     shader.vertexShader = `
       attribute vec4 aSeaweedParams;
@@ -107,7 +122,7 @@ function bindSharedSeaweedShader(
       uniform vec3 uFlowVec;
       uniform float uNightGlow;
       varying vec3 vWorldPosSeaweed;
-      varying vec3 vLocalPosSeaweed;
+      varying vec2 vUvSeaweed;
       varying float vHeightNormSeaweed;
       varying float vBioGlowSeaweed;
       ${shader.vertexShader}
@@ -115,6 +130,7 @@ function bindSharedSeaweedShader(
       '#include <begin_vertex>',
       `
       #include <begin_vertex>
+      vUvSeaweed = uv;
       float swCanopyH = max(0.4, aSeaweedParams.x);
       float swSwayAmp = aSeaweedParams.y;
       float swWaveFreq = aSeaweedParams.z;
@@ -132,10 +148,11 @@ function bindSharedSeaweedShader(
 
       float wave1 = sin(uTime * swWaveFreq + transformed.y * 1.65 + swPhase + transformed.x * 1.4);
       float wave2 = cos(uTime * (swWaveFreq * 0.78) + transformed.y * 1.25 - swPhase * 0.6 + transformed.z * 1.6);
-      float flutter = sin(uTime * (swWaveFreq * 2.1) + transformed.y * 4.2 + transformed.x * 3.0) * 0.25;
+      float flutterAmp = swWaveFreq < 1.6 ? 0.08 : 0.25;
+      float flutter = sin(uTime * (swWaveFreq * 2.1) + transformed.y * 4.2 + transformed.x * 3.0) * flutterAmp;
 
       transformed.x += (wave1 + flutter) * swSwayAmp * bendW + uFlowVec.x * bendW * 0.45;
-      transformed.z += wave2 * (swSwayAmp * 0.72) * bendW + uFlowVec.z * bendW * 0.45;
+      transformed.z += wave2 * (swWaveFreq > 0.0 ? (swSwayAmp * 0.72) : 0.0) * bendW + uFlowVec.z * bendW * 0.45;
       transformed.y -= min(0.18 * swCanopyH, abs(wave1) * swSwayAmp * 0.14 * bendW);
 
       #ifdef USE_INSTANCING
@@ -150,7 +167,6 @@ function bindSharedSeaweedShader(
       '#include <worldpos_vertex>',
       `
       #include <worldpos_vertex>
-      vLocalPosSeaweed = transformed;
       #ifdef USE_INSTANCING
         vWorldPosSeaweed = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
       #else
@@ -161,13 +177,15 @@ function bindSharedSeaweedShader(
 
     shader.fragmentShader = `
       varying vec3 vWorldPosSeaweed;
-      varying vec3 vLocalPosSeaweed;
+      varying vec2 vUvSeaweed;
       varying float vHeightNormSeaweed;
       varying float vBioGlowSeaweed;
       uniform float uTime;
       uniform float uCausticStrength;
       uniform float uTurbidity;
       uniform float uClarity;
+      uniform float uIsStipe;
+      uniform float uIsGrass;
       uniform vec3 uBiomeRockTint;
       uniform vec3 uBiomeCausticTint;
       uniform sampler2D uColumnFieldTex;
@@ -196,20 +214,31 @@ function bindSharedSeaweedShader(
         return pow(abs(sin(n1 * 6.28 + n2 * 6.28)), 3.0);
       }
 
-      ${GLSL_PERTURB_NORMAL}
-
       ${shader.fragmentShader}
     `
       .replace(
-        '#include <normal_fragment_maps>',
+        '#include <color_fragment>',
         `
-        #include <normal_fragment_maps>
-        // Procedural kelp blade corrugation, central midrib spine & cellular vesicle micro-relief
-        float swRib = sin(vLocalPosSeaweed.x * 46.0 + vLocalPosSeaweed.z * 42.0 + sin(vHeightNormSeaweed * 18.0) * 1.4);
-        float swCrease = sin(vHeightNormSeaweed * 54.0 + vLocalPosSeaweed.x * 16.0);
-        float swCellular = sin(vLocalPosSeaweed.x * 110.0) * cos(vLocalPosSeaweed.y * 85.0);
-        float swBumpH = swRib * 0.45 + swCrease * 0.35 + swCellular * 0.20;
-        normal = chronosPerturbNormal(-vViewPosition, normal, swBumpH, 0.032);
+        #include <color_fragment>
+        // Static UV-anchored midrib spine, oblique pinnate veins & lamina margin shading
+        // (all fine cellular/vascular normal & roughness detail comes cleanly from hardware-mipmapped PBR maps)
+        if (uIsStipe > 0.5) {
+          float sedMask = smoothstep(0.14, 0.0, vHeightNormSeaweed);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.24, 0.20, 0.15), sedMask * 0.40);
+        } else if (uIsGrass > 0.5) {
+          float grassMidrib = exp(-pow((vUvSeaweed.x - 0.5) * 5.2, 2.0));
+          float grassEdgeShade = smoothstep(0.72, 1.0, abs(vUvSeaweed.x - 0.5) * 2.0);
+          diffuseColor.rgb *= (1.0 - grassEdgeShade * 0.12);
+          diffuseColor.rgb += diffuseColor.rgb * (grassMidrib * 0.10);
+        } else {
+          float swMidrib = exp(-pow((vUvSeaweed.x - 0.5) * 6.8, 2.0));
+          float veinPhase = (abs(vUvSeaweed.x - 0.5) * 10.0 - vUvSeaweed.y * 8.0) * 3.14159;
+          float veinFade = 1.0 - smoothstep(1.2, 2.8, fwidth(veinPhase));
+          float swLateralVein = pow(max(0.0, cos(veinPhase)), 8.0) * veinFade;
+          float swEdgeShade = smoothstep(0.70, 1.0, abs(vUvSeaweed.x - 0.5) * 2.0);
+          diffuseColor.rgb *= (1.0 - swEdgeShade * 0.14);
+          diffuseColor.rgb += diffuseColor.rgb * (swMidrib * 0.14 + swLateralVein * 0.09);
+        }
         `
       )
       .replace(
@@ -1026,6 +1055,9 @@ interface MeadowTuftPlacement {
   scaleXZ: number;
   scaleY: number;
   preferredW: number;
+  paletteIdx: number;
+  bioStrength: number;
+  seed: number;
 }
 
 const MEADOW_STATIC_EXCLUSIONS: ReadonlyArray<{ x: number; z: number; r: number }> = [
@@ -1046,10 +1078,16 @@ const MEADOW_STATIC_EXCLUSIONS: ReadonlyArray<{ x: number; z: number; r: number 
   { x: -8.6, z: 4.2, r: 1.1 },
 ];
 
+const GRASS_SPLATS_PER_TUFT = 3;
+const GRASS_SPLATS_PER_HERO = 3;
+const MOSS_SPLATS_PER_CUSHION = 4;
+const MOSS_SPLATS_PER_HERO = 5;
+
 /**
  * Procedurally constructs and animates 32 grounded multi-part seaweed, kelp, sea-grass, and sea-moss
- * clumps across 7 distinct growth forms plus a 270-tuft instanced sea-grass & sea-moss seabed carpet,
- * with GPU hydrodynamic wave motion, benthic caustics, 4D Tau presence & Chrono-Lens response,
+ * clumps across 7 distinct growth forms plus an expanded instanced sea-grass & sea-moss seabed carpet
+ * layered with creative grass blade-cluster and volumetric velvet moss splats,
+ * GPU hydrodynamic wave motion, benthic caustics, 4D Tau presence & Chrono-Lens response,
  * and click-to-inspect biological dossiers.
  */
 export class SeaweedEcosystem {
@@ -1057,17 +1095,32 @@ export class SeaweedEcosystem {
   public readonly clumps: SeaweedClumpState[] = [];
   public meadowGrassMesh!: THREE.InstancedMesh;
   public meadowMossMesh!: THREE.InstancedMesh;
+  public grassSplatMesh!: THREE.Mesh;
+  public mossSplatMesh!: THREE.Mesh;
 
   private readonly geometries: THREE.BufferGeometry[] = [];
   private readonly materials: THREE.Material[] = [];
   private readonly exclusionZones: SeaweedExclusionZone[] = [];
   private readonly grassPlacements: MeadowTuftPlacement[] = [];
   private readonly mossPlacements: MeadowTuftPlacement[] = [];
+  private grassClumpIndices: number[] = [];
+  private mossClumpIndices: number[] = [];
+  private grassSplatCloud?: TurfSplatCloud;
+  private mossSplatCloud?: TurfSplatCloud;
+  private readonly benthicUniforms: BenthicCausticUniforms;
 
   private readonly sharedFlowUniform = { value: new THREE.Vector3(0.08, 0, 0) };
   private readonly sharedNightGlowUniform = { value: 0.2 };
+  private readonly sharedChronoLensUniform = { value: new THREE.Vector4(0, 0, 0, 5.2) };
+  private readonly sharedChronoDataUniform = { value: new THREE.Vector3(0, 50.0, 28.0) };
   private readonly sharedStipeMat: THREE.MeshStandardMaterial;
   private readonly sharedBladeMat: THREE.MeshStandardMaterial;
+  private readonly sharedGrassMat: THREE.MeshStandardMaterial;
+  private readonly floraMaps: {
+    foliage: ProceduralSurfaceMapSet;
+    grass: ProceduralSurfaceMapSet;
+    stipe: ProceduralSurfaceMapSet;
+  };
 
   private lastAnchorW: number = -999999;
   private anchorsInitialized: boolean = false;
@@ -1075,6 +1128,7 @@ export class SeaweedEcosystem {
 
   private readonly tmpAnchor = { x: 0, y: 0, z: 0 };
   private readonly tmpNormal = new THREE.Vector3(0, 1, 0);
+  private readonly tmpTerrainNormal = new THREE.Vector3(0, 1, 0);
   private readonly tmpUp = new THREE.Vector3(0, 1, 0);
   private readonly tmpQuat = new THREE.Quaternion();
   private readonly tmpYawQuat = new THREE.Quaternion();
@@ -1086,14 +1140,21 @@ export class SeaweedEcosystem {
     parentGroup: THREE.Group,
     benthicUniforms: BenthicCausticUniforms
   ) {
+    this.benthicUniforms = benthicUniforms;
     this.group = new THREE.Group();
     this.group.name = 'seaweedEcosystem';
+
+    this.floraMaps = createFloraMicroTextures(512);
 
     this.sharedStipeMat = this.trackMat(
       new THREE.MeshStandardMaterial({
         color: 0xffffff,
         vertexColors: true,
-        roughness: 0.76,
+        map: this.floraMaps.stipe.map,
+        normalMap: this.floraMaps.stipe.normalMap,
+        normalScale: new THREE.Vector2(0.85, 0.85),
+        roughnessMap: this.floraMaps.stipe.roughnessMap,
+        roughness: 0.82,
         metalness: 0.04,
       })
     );
@@ -1101,14 +1162,19 @@ export class SeaweedEcosystem {
       this.sharedStipeMat,
       benthicUniforms,
       this.sharedFlowUniform,
-      this.sharedNightGlowUniform
+      this.sharedNightGlowUniform,
+      'stipe'
     );
 
     this.sharedBladeMat = this.trackMat(
       new THREE.MeshStandardMaterial({
         color: 0xffffff,
         vertexColors: true,
-        roughness: 0.34, // Glossy wet macroalgal cuticle (>= 0.40 delta from stipe/holdfast)
+        map: this.floraMaps.foliage.map,
+        normalMap: this.floraMaps.foliage.normalMap,
+        normalScale: new THREE.Vector2(0.90, 0.90),
+        roughnessMap: this.floraMaps.foliage.roughnessMap,
+        roughness: 0.42, // Glossy wet macroalgal cuticle modulated by cellular roughnessMap
         metalness: 0.06,
         side: THREE.DoubleSide,
       })
@@ -1117,7 +1183,29 @@ export class SeaweedEcosystem {
       this.sharedBladeMat,
       benthicUniforms,
       this.sharedFlowUniform,
-      this.sharedNightGlowUniform
+      this.sharedNightGlowUniform,
+      'blade'
+    );
+
+    this.sharedGrassMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        vertexColors: true,
+        map: this.floraMaps.grass.map,
+        normalMap: this.floraMaps.grass.normalMap,
+        normalScale: new THREE.Vector2(0.28, 0.28),
+        roughnessMap: this.floraMaps.grass.roughnessMap,
+        roughness: 0.54, // Satin-smooth grass cuticle without sub-pixel specular flicker
+        metalness: 0.02,
+        side: THREE.DoubleSide,
+      })
+    );
+    bindSharedSeaweedShader(
+      this.sharedGrassMat,
+      benthicUniforms,
+      this.sharedFlowUniform,
+      this.sharedNightGlowUniform,
+      'grass'
     );
 
     const catalog = buildSeaweedCatalog();
@@ -1148,6 +1236,12 @@ export class SeaweedEcosystem {
         flowUniform,
         bioGlowUniform,
       });
+
+      if (spec.growthForm === 'ribbon_eelgrass') {
+        this.grassClumpIndices.push(i);
+      } else if (spec.growthForm === 'sea_moss') {
+        this.mossClumpIndices.push(i);
+      }
 
       this.exclusionZones.push({
         x: spec.anchorX,
@@ -1371,7 +1465,7 @@ export class SeaweedEcosystem {
   private buildClumpGroup(spec: SeaweedClumpSpec): THREE.Group {
     const tempGroup = new THREE.Group();
     const stipeMat = this.sharedStipeMat;
-    const bladeMat = this.sharedBladeMat;
+    const bladeMat = spec.growthForm === 'ribbon_eelgrass' ? this.sharedGrassMat : this.sharedBladeMat;
     // Tag bladder meshes using a distinct temporary marker material so they merge into glossy bladeMat with vertex colors
     const bladderMarkerMat = bladeMat;
 
@@ -1789,23 +1883,24 @@ export class SeaweedEcosystem {
       for (let i = 0; i < bladeCount; i++) {
         const ang = (i / bladeCount) * Math.PI * 2 + i * 0.42;
         const len = 0.54 + (i % 3) * 0.14;
-        const width = 0.055;
-        const g = new THREE.PlaneGeometry(1.0, len, 2, 7);
+        const width = 0.070;
+        const g = new THREE.PlaneGeometry(1.0, len, 2, 6);
         const pos = g.attributes.position;
         const colors = new Float32Array(pos.count * 3);
         const cosY = Math.cos(ang);
         const sinY = Math.sin(ang);
-        const ox = cosY * (i === 0 ? 0.01 : 0.06);
-        const oz = sinY * (i === 0 ? 0.01 : 0.06);
+        const ox = cosY * (i === 0 ? 0.02 : 0.065);
+        const oz = sinY * (i === 0 ? 0.02 : 0.065);
         const lean = 0.12 + (i % 3) * 0.06;
 
         for (let v = 0; v < pos.count; v++) {
           const ux = pos.getX(v);
           const uy = pos.getY(v) + len * 0.5 - 0.10; // rooted below sand
           const t = Math.max(0, Math.min(1, (uy + 0.10) / len));
-          const wScale = Math.max(0.08, 1.0 - Math.pow(t, 1.7) * 0.9) * width;
+          const wScale = Math.max(0.18, 1.0 - Math.pow(t, 1.65) * 0.82) * width;
           const rx = ux * wScale;
-          const rz = Math.pow(t, 1.4) * lean;
+          const vCup = -Math.abs(ux) * Math.abs(ux) * width * 0.22;
+          const rz = Math.pow(t, 1.4) * lean + vCup;
           const wx = ox + rx * cosY + rz * sinY;
           const wz = oz - rx * sinY + rz * cosY;
           pos.setXYZ(v, wx, uy, wz);
@@ -1891,8 +1986,8 @@ export class SeaweedEcosystem {
     const bioArr = new Float32Array(count);
     for (let i = 0; i < count; i++) {
       paramsArr[i * 4 + 0] = isGrass ? 0.78 : 0.34;
-      paramsArr[i * 4 + 1] = isGrass ? 0.17 : 0.065;
-      paramsArr[i * 4 + 2] = isGrass ? 1.72 : 2.15;
+      paramsArr[i * 4 + 1] = isGrass ? 0.15 : 0.065;
+      paramsArr[i * 4 + 2] = isGrass ? 1.55 : 2.15;
       paramsArr[i * 4 + 3] = isGrass ? 0.4 : 1.1;
       bioArr[i] = isGrass ? 0.14 : 0.18;
     }
@@ -1911,33 +2006,50 @@ export class SeaweedEcosystem {
   }
 
   private initMeadowCarpet(catalog: SeaweedClumpSpec[]): void {
-    // 1. Sea-grass shoot carpet clustered around seagrass clumps + open sandy pockets (160 tufts)
+    // 1. Expanded lush sea-grass meadow sweeps across sand flats, ridges, and eelgrass hubs (440 tufts)
     const grassHubs = catalog.filter((c) => c.growthForm === 'ribbon_eelgrass');
-    const grassTarget = 160;
+    const grassTarget = 440;
     let seedIdx = 1;
-    while (this.grassPlacements.length < grassTarget && seedIdx < 1600) {
+    while (this.grassPlacements.length < grassTarget && seedIdx < 6400) {
       seedIdx++;
-      const useHub = seedIdx % 4 !== 0 && grassHubs.length > 0;
+      const roll = seedIdx % 10;
       let gx = 0;
       let gz = 0;
       let prefW = 28;
-      if (useHub) {
+      let scaleBoost = 1.0;
+      let paletteIdx = seedIdx % 5;
+      let bioStrength = 0.14;
+
+      if (roll < 6 && grassHubs.length > 0) {
+        // Sweeping meadow ribbons expanding outward from the 10 hero eelgrass hubs
         const hub = grassHubs[seedIdx % grassHubs.length];
         const ang = seededRand(seedIdx * 17.3) * Math.PI * 2;
-        const rad = 0.52 + seededRand(seedIdx * 31.7) * 1.45;
+        const rad = 0.44 + seededRand(seedIdx * 31.7) * 2.35;
         gx = hub.anchorX + Math.cos(ang) * rad;
         gz = hub.anchorZ + Math.sin(ang) * rad;
         prefW = hub.preferredW;
+        scaleBoost = rad < 1.2 ? 1.08 : 0.92;
+        bioStrength = hub.bioluminescence;
+      } else if (roll < 8) {
+        // Gentle meadow corridors along front/mid undulating sand shelves
+        const corridorSeed = seededRand(seedIdx * 23.1);
+        gx = (corridorSeed - 0.5) * 25.4;
+        gz = Math.sin(gx * 0.42 + 0.7) * 2.2 + (seededRand(seedIdx * 43.9) - 0.5) * 2.4;
+        prefW = 16 + seededRand(seedIdx * 47.3) * 58;
+        bioStrength = 0.16;
       } else {
-        gx = (seededRand(seedIdx * 13.7) - 0.5) * 26.2;
+        // Scattered pioneering sea-grass tufts across open terrain pockets
+        gx = (seededRand(seedIdx * 13.7) - 0.5) * 26.4;
         gz = (seededRand(seedIdx * 29.1) - 0.5) * 10.2;
         prefW = seededRand(seedIdx * 41.3) * 85;
+        scaleBoost = 0.85;
       }
-      if (!this.isMeadowSpotClear(gx, gz, 0.30)) continue;
+
+      if (!this.isMeadowSpotClear(gx, gz, 0.22)) continue;
       // Avoid sitting directly on top of hero clump center
       let clearOfClumps = true;
       for (let c = 0; c < catalog.length; c++) {
-        if (Math.hypot(gx - catalog[c].anchorX, gz - catalog[c].anchorZ) < catalog[c].footprintRadius + 0.14) {
+        if (Math.hypot(gx - catalog[c].anchorX, gz - catalog[c].anchorZ) < catalog[c].footprintRadius + 0.08) {
           clearOfClumps = false;
           break;
         }
@@ -1948,46 +2060,59 @@ export class SeaweedEcosystem {
         x: gx,
         z: gz,
         yaw: seededRand(seedIdx * 7.1) * Math.PI * 2,
-        scaleXZ: 0.78 + seededRand(seedIdx * 11.3) * 0.58,
-        scaleY: 0.68 + seededRand(seedIdx * 19.7) * 0.76,
+        scaleXZ: (0.82 + seededRand(seedIdx * 11.3) * 0.62) * scaleBoost,
+        scaleY: (0.72 + seededRand(seedIdx * 19.7) * 0.82) * scaleBoost,
         preferredW: prefW,
+        paletteIdx,
+        bioStrength,
+        seed: seedIdx * 0.37,
       });
     }
 
-    // 2. Velvety sea-moss cushions hugging rock/reef skirts & mossy floor pockets (110 cushions)
+    // 2. Dense velvety sea-moss cushions hugging boulders, reef bases, monument aprons, & floor pockets (380 cushions)
     const mossHubs = catalog.filter((c) => c.growthForm === 'sea_moss');
-    const mossTarget = 110;
+    const mossTarget = 380;
     let mossSeed = 5000;
-    while (this.mossPlacements.length < mossTarget && mossSeed < 7200) {
+    while (this.mossPlacements.length < mossTarget && mossSeed < 12000) {
       mossSeed++;
       let mx = 0;
       let mz = 0;
       let prefW = 36;
-      const mode = mossSeed % 5;
-      if (mode < 2 && mossHubs.length > 0) {
-        // Cluster around sea-moss hero cushions
+      let bioStrength = 0.18;
+      let scaleBoost = 1.0;
+      const mode = mossSeed % 10;
+
+      if (mode < 4 && mossHubs.length > 0) {
+        // Plush carpets blooming around hero sea-moss cushions
         const hub = mossHubs[mossSeed % mossHubs.length];
         const ang = seededRand(mossSeed * 19.1) * Math.PI * 2;
-        const rad = 0.45 + seededRand(mossSeed * 23.9) * 1.15;
+        const rad = 0.38 + seededRand(mossSeed * 23.9) * 1.95;
         mx = hub.anchorX + Math.cos(ang) * rad;
         mz = hub.anchorZ + Math.sin(ang) * rad;
         prefW = hub.preferredW;
-      } else if (mode === 2) {
-        // Snuggle tightly along rock aprons (first 5 static obstacles are boulders)
-        const rock = MEADOW_STATIC_EXCLUSIONS[mossSeed % 5];
+        bioStrength = hub.bioluminescence;
+      } else if (mode < 8) {
+        // Hug boulders, reefs, volcano, & sunken monuments tightly along their sloped skirts
+        const obsIdx = mossSeed % MEADOW_STATIC_EXCLUSIONS.length;
+        const obs = MEADOW_STATIC_EXCLUSIONS[obsIdx];
         const ang = seededRand(mossSeed * 37.3) * Math.PI * 2;
-        const rad = rock.r + 0.20 + seededRand(mossSeed * 43.1) * 0.45;
-        mx = rock.x + Math.cos(ang) * rad;
-        mz = rock.z + Math.sin(ang) * rad;
+        const rad = obs.r + 0.08 + seededRand(mossSeed * 43.1) * 0.82;
+        mx = obs.x + Math.cos(ang) * rad;
+        mz = obs.z + Math.sin(ang) * rad;
+        prefW = 24 + (obsIdx * 9) % 60;
+        scaleBoost = 1.05;
       } else {
-        mx = (seededRand(mossSeed * 11.9) - 0.5) * 26.2;
+        // Low moss colonies dotting sandy hollows & ridge crests
+        mx = (seededRand(mossSeed * 11.9) - 0.5) * 26.4;
         mz = (seededRand(mossSeed * 31.3) - 0.5) * 10.2;
         prefW = seededRand(mossSeed * 53.7) * 90;
+        scaleBoost = 0.92;
       }
-      if (!this.isMeadowSpotClear(mx, mz, 0.14)) continue;
+
+      if (!this.isMeadowSpotClear(mx, mz, 0.06)) continue;
       let clearOfClumps = true;
       for (let c = 0; c < catalog.length; c++) {
-        if (Math.hypot(mx - catalog[c].anchorX, mz - catalog[c].anchorZ) < catalog[c].footprintRadius + 0.10) {
+        if (Math.hypot(mx - catalog[c].anchorX, mz - catalog[c].anchorZ) < catalog[c].footprintRadius + 0.06) {
           clearOfClumps = false;
           break;
         }
@@ -1998,16 +2123,19 @@ export class SeaweedEcosystem {
         x: mx,
         z: mz,
         yaw: seededRand(mossSeed * 13.1) * Math.PI * 2,
-        scaleXZ: 0.78 + seededRand(mossSeed * 29.3) * 0.62,
-        scaleY: 0.70 + seededRand(mossSeed * 37.9) * 0.60,
+        scaleXZ: (0.86 + seededRand(mossSeed * 29.3) * 0.68) * scaleBoost,
+        scaleY: (0.76 + seededRand(mossSeed * 37.9) * 0.66) * scaleBoost,
         preferredW: prefW,
+        paletteIdx: mossSeed % 6,
+        bioStrength,
+        seed: mossSeed * 0.43,
       });
     }
 
     const grassGeo = this.buildMeadowTuftGeometry(true);
     this.meadowGrassMesh = new THREE.InstancedMesh(
       grassGeo,
-      this.sharedBladeMat,
+      this.sharedGrassMat,
       Math.max(1, this.grassPlacements.length)
     );
     this.meadowGrassMesh.name = 'seabed_seagrass_carpet';
@@ -2021,6 +2149,21 @@ export class SeaweedEcosystem {
       new THREE.Color('#14b8a6'),
       new THREE.Color('#84cc16'),
     ];
+    const grassBasePalette = [
+      new THREE.Color('#12361a'),
+      new THREE.Color('#0f3117'),
+      new THREE.Color('#18421e'),
+      new THREE.Color('#0d342b'),
+      new THREE.Color('#1b3b15'),
+    ];
+    const grassTipPalette = [
+      new THREE.Color('#86efac'),
+      new THREE.Color('#a3e635'),
+      new THREE.Color('#bef264'),
+      new THREE.Color('#5eead4'),
+      new THREE.Color('#d9f99d'),
+    ];
+
     for (let i = 0; i < this.grassPlacements.length; i++) {
       const p = this.grassPlacements[i];
       this.tmpYawQuat.setFromAxisAngle(this.tmpUp, p.yaw);
@@ -2028,7 +2171,7 @@ export class SeaweedEcosystem {
       this.tmpScale.set(p.scaleXZ, p.scaleY, p.scaleXZ);
       this.tmpMatrix.compose(this.tmpPos, this.tmpYawQuat, this.tmpScale);
       this.meadowGrassMesh.setMatrixAt(i, this.tmpMatrix);
-      this.meadowGrassMesh.setColorAt(i, grassPalette[i % grassPalette.length]);
+      this.meadowGrassMesh.setColorAt(i, grassPalette[p.paletteIdx % grassPalette.length]);
     }
     this.meadowGrassMesh.instanceMatrix.needsUpdate = true;
     if (this.meadowGrassMesh.instanceColor) this.meadowGrassMesh.instanceColor.needsUpdate = true;
@@ -2052,6 +2195,23 @@ export class SeaweedEcosystem {
       new THREE.Color('#9d174d'),
       new THREE.Color('#0f766e'),
     ];
+    const mossBasePalette = [
+      new THREE.Color('#0d2a16'),
+      new THREE.Color('#173510'),
+      new THREE.Color('#0a2416'),
+      new THREE.Color('#21320d'),
+      new THREE.Color('#340d20'),
+      new THREE.Color('#092927'),
+    ];
+    const mossTipPalette = [
+      new THREE.Color('#84cc16'),
+      new THREE.Color('#bef264'),
+      new THREE.Color('#4ade80'),
+      new THREE.Color('#d9f99d'),
+      new THREE.Color('#f472b6'),
+      new THREE.Color('#5eead4'),
+    ];
+
     for (let i = 0; i < this.mossPlacements.length; i++) {
       const p = this.mossPlacements[i];
       this.tmpYawQuat.setFromAxisAngle(this.tmpUp, p.yaw);
@@ -2059,11 +2219,245 @@ export class SeaweedEcosystem {
       this.tmpScale.set(p.scaleXZ, p.scaleY, p.scaleXZ);
       this.tmpMatrix.compose(this.tmpPos, this.tmpYawQuat, this.tmpScale);
       this.meadowMossMesh.setMatrixAt(i, this.tmpMatrix);
-      this.meadowMossMesh.setColorAt(i, mossPalette[i % mossPalette.length]);
+      this.meadowMossMesh.setColorAt(i, mossPalette[p.paletteIdx % mossPalette.length]);
     }
     this.meadowMossMesh.instanceMatrix.needsUpdate = true;
     if (this.meadowMossMesh.instanceColor) this.meadowMossMesh.instanceColor.needsUpdate = true;
     this.group.add(this.meadowMossMesh);
+
+    // 3. Build creative multi-layered Turf Splat Clouds for lush body, basal thatch, velvet cushions & crown depth
+    const grassSplats: TurfSplatDescriptor[] = [];
+    for (let i = 0; i < this.grassPlacements.length; i++) {
+      const p = this.grassPlacements[i];
+      const pal = p.paletteIdx % grassPalette.length;
+      const colA = grassBasePalette[pal];
+      const colB = grassTipPalette[pal];
+      // Role 0.0: Root-thatch outer collar fanned radially
+      grassSplats.push({
+        x: p.x,
+        y: -6.65,
+        z: p.z,
+        nx: 0,
+        ny: 1,
+        nz: 0,
+        yaw: p.yaw + 0.35,
+        scaleXZ: p.scaleXZ * 1.15,
+        scaleY: p.scaleY * 0.92,
+        seed: p.seed + 1.1,
+        layerRole: 0.0,
+        preferredW: p.preferredW,
+        bioStrength: p.bioStrength * 0.5,
+        spreadRadius: 0.42,
+        colorA: colA,
+        colorB: grassPalette[pal],
+      });
+      // Role 0.5: Mid-canopy 4-blade cluster offset 120 deg around tuft center
+      grassSplats.push({
+        x: p.x,
+        y: -6.65,
+        z: p.z,
+        nx: 0,
+        ny: 1,
+        nz: 0,
+        yaw: p.yaw + 2.44,
+        scaleXZ: p.scaleXZ,
+        scaleY: p.scaleY,
+        seed: p.seed + 3.7,
+        layerRole: 0.5,
+        preferredW: p.preferredW,
+        bioStrength: p.bioStrength,
+        spreadRadius: 0.65,
+        colorA: colA,
+        colorB: colB,
+      });
+      // Role 1.0: Tall arching sunlit crown cluster offset 240 deg around tuft center
+      grassSplats.push({
+        x: p.x,
+        y: -6.65,
+        z: p.z,
+        nx: 0,
+        ny: 1,
+        nz: 0,
+        yaw: p.yaw + 4.53,
+        scaleXZ: p.scaleXZ * 0.94,
+        scaleY: p.scaleY * 1.18,
+        seed: p.seed + 7.9,
+        layerRole: 1.0,
+        preferredW: p.preferredW,
+        bioStrength: p.bioStrength * 1.35,
+        spreadRadius: 0.92,
+        colorA: grassPalette[pal],
+        colorB: colB,
+      });
+    }
+    // Also enrich each hero ribbon_eelgrass clump with 3 lush splats around its holdfast
+    for (let h = 0; h < this.grassClumpIndices.length; h++) {
+      const spec = catalog[this.grassClumpIndices[h]];
+      const colA = new THREE.Color(spec.baseColorHex);
+      const colMid = new THREE.Color(spec.bladeColorHex);
+      const colB = new THREE.Color(spec.tipColorHex);
+      const hScaleY = Math.max(0.95, spec.canopyHeight * 0.82);
+      const hScaleXZ = 1.25 + (h % 3) * 0.14;
+      for (let k = 0; k < GRASS_SPLATS_PER_HERO; k++) {
+        const role = k === 0 ? 0.0 : k === 1 ? 0.5 : 1.0;
+        grassSplats.push({
+          x: spec.anchorX,
+          y: -6.65,
+          z: spec.anchorZ,
+          nx: 0,
+          ny: 1,
+          nz: 0,
+          yaw: spec.seed * 0.31 + k * 1.05,
+          scaleXZ: hScaleXZ * (k === 0 ? 1.25 : 1.05),
+          scaleY: hScaleY * (k === 0 ? 0.78 : k === 2 ? 1.15 : 0.96),
+          seed: spec.seed + k * 11.3,
+          layerRole: role,
+          preferredW: spec.preferredW,
+          bioStrength: spec.bioluminescence,
+          spreadRadius: 0.72 + k * 0.18,
+          colorA: k === 2 ? colMid : colA,
+          colorB: k === 0 ? colMid : colB,
+        });
+      }
+    }
+
+    this.grassSplatCloud = createGrassSplatCloud(
+      grassSplats,
+      this.benthicUniforms,
+      this.sharedFlowUniform,
+      this.sharedNightGlowUniform,
+      this.sharedChronoLensUniform,
+      this.sharedChronoDataUniform
+    );
+    this.grassSplatMesh = this.grassSplatCloud.mesh;
+    this.group.add(this.grassSplatMesh);
+
+    const mossSplats: TurfSplatDescriptor[] = [];
+    for (let i = 0; i < this.mossPlacements.length; i++) {
+      const p = this.mossPlacements[i];
+      const pal = p.paletteIdx % mossPalette.length;
+      const colA = mossBasePalette[pal];
+      const colMid = mossPalette[pal];
+      const colB = mossTipPalette[pal];
+      // Role 0.0: Grounded substrate-hugging basal lichen/moss mat
+      mossSplats.push({
+        x: p.x,
+        y: -6.65,
+        z: p.z,
+        nx: 0,
+        ny: 1,
+        nz: 0,
+        yaw: p.yaw,
+        scaleXZ: p.scaleXZ * 1.18,
+        scaleY: p.scaleY,
+        seed: p.seed + 0.5,
+        layerRole: 0.0,
+        preferredW: p.preferredW,
+        bioStrength: p.bioStrength * 0.5,
+        spreadRadius: 0.0,
+        colorA: colA,
+        colorB: colMid,
+      });
+      // Role 0.5: Main plump volumetric cushion puff
+      mossSplats.push({
+        x: p.x,
+        y: -6.65,
+        z: p.z,
+        nx: 0,
+        ny: 1,
+        nz: 0,
+        yaw: p.yaw + 0.7,
+        scaleXZ: p.scaleXZ,
+        scaleY: p.scaleY,
+        seed: p.seed + 2.9,
+        layerRole: 0.5,
+        preferredW: p.preferredW,
+        bioStrength: p.bioStrength,
+        spreadRadius: 0.04,
+        colorA: colA,
+        colorB: colB,
+      });
+      // Role 0.58: Secondary asymmetric moss lobe adding organic mound silhouette
+      mossSplats.push({
+        x: p.x,
+        y: -6.65,
+        z: p.z,
+        nx: 0,
+        ny: 1,
+        nz: 0,
+        yaw: p.yaw + 2.35,
+        scaleXZ: p.scaleXZ * 0.86,
+        scaleY: p.scaleY * 0.88,
+        seed: p.seed + 6.1,
+        layerRole: 0.58,
+        preferredW: p.preferredW,
+        bioStrength: p.bioStrength,
+        spreadRadius: 0.14,
+        colorA: colA,
+        colorB: colB,
+      });
+      // Role 1.0: Upper sunlit velvet crown lobe with oxygen micro-pearls
+      mossSplats.push({
+        x: p.x,
+        y: -6.65,
+        z: p.z,
+        nx: 0,
+        ny: 1,
+        nz: 0,
+        yaw: p.yaw - 1.15,
+        scaleXZ: p.scaleXZ * 0.84,
+        scaleY: p.scaleY * 0.94,
+        seed: p.seed + 9.7,
+        layerRole: 1.0,
+        preferredW: p.preferredW,
+        bioStrength: p.bioStrength * 1.4,
+        spreadRadius: 0.06,
+        colorA: colMid,
+        colorB: colB,
+      });
+    }
+    // Enrich hero sea_moss clumps with 5 plush multi-lobe volumetric splats
+    for (let h = 0; h < this.mossClumpIndices.length; h++) {
+      const spec = catalog[this.mossClumpIndices[h]];
+      const colA = new THREE.Color(spec.baseColorHex);
+      const colMid = new THREE.Color(spec.bladeColorHex);
+      const colB = new THREE.Color(spec.tipColorHex);
+      const hScaleXZ = 1.42 + (h % 2) * 0.16;
+      const hScaleY = 1.38 + (h % 3) * 0.12;
+      const heroRoles = [0.0, 0.48, 0.56, 0.64, 1.0];
+      const heroSpreads = [0.0, 0.04, 0.15, 0.16, 0.05];
+      for (let k = 0; k < MOSS_SPLATS_PER_HERO; k++) {
+        mossSplats.push({
+          x: spec.anchorX,
+          y: -6.65,
+          z: spec.anchorZ,
+          nx: 0,
+          ny: 1,
+          nz: 0,
+          yaw: spec.seed * 0.27 + k * 1.38,
+          scaleXZ: hScaleXZ * (k === 0 ? 1.24 : 0.96),
+          scaleY: hScaleY * (k === 4 ? 1.08 : 0.95),
+          seed: spec.seed + k * 13.7,
+          layerRole: heroRoles[k],
+          preferredW: spec.preferredW,
+          bioStrength: spec.bioluminescence * (k === 4 ? 1.4 : 1.0),
+          spreadRadius: heroSpreads[k],
+          colorA: k === 4 ? colMid : colA,
+          colorB: k === 0 ? colMid : colB,
+        });
+      }
+    }
+
+    this.mossSplatCloud = createMossSplatCloud(
+      mossSplats,
+      this.benthicUniforms,
+      this.sharedFlowUniform,
+      this.sharedNightGlowUniform,
+      this.sharedChronoLensUniform,
+      this.sharedChronoDataUniform
+    );
+    this.mossSplatMesh = this.mossSplatCloud.mesh;
+    this.group.add(this.mossSplatMesh);
   }
 
   /**
@@ -2086,6 +2480,13 @@ export class SeaweedEcosystem {
 
     this.sharedFlowUniform.value.set(fx, fy, fz);
     this.sharedNightGlowUniform.value = nightGlow;
+    if (boidSim?.chronoLens?.active) {
+      const cl = boidSim.chronoLens;
+      this.sharedChronoLensUniform.value.set(cl.x, cl.y, cl.z, cl.radius);
+      this.sharedChronoDataUniform.value.set(1.0, currentW, cl.offsetW);
+    } else {
+      this.sharedChronoDataUniform.value.set(0.0, currentW, 0.0);
+    }
 
     const refreshAnchors =
       Boolean(landscapeProjection) &&
@@ -2165,8 +2566,25 @@ export class SeaweedEcosystem {
     }
 
     if (refreshAnchors && landscapeProjection) {
-      this.syncMeadowCarpetInstances(this.meadowGrassMesh, this.grassPlacements, landscapeProjection, currentW);
-      this.syncMeadowCarpetInstances(this.meadowMossMesh, this.mossPlacements, landscapeProjection, currentW);
+      this.syncMeadowCarpetInstances(
+        this.meadowGrassMesh,
+        this.grassPlacements,
+        landscapeProjection,
+        currentW,
+        0.88,
+        this.grassSplatCloud,
+        GRASS_SPLATS_PER_TUFT
+      );
+      this.syncMeadowCarpetInstances(
+        this.meadowMossMesh,
+        this.mossPlacements,
+        landscapeProjection,
+        currentW,
+        0.42,
+        this.mossSplatCloud,
+        MOSS_SPLATS_PER_CUSHION
+      );
+      this.syncHeroTurfSplats(landscapeProjection);
     }
 
     if (refreshAnchors) {
@@ -2175,18 +2593,77 @@ export class SeaweedEcosystem {
     }
   }
 
+  private syncHeroTurfSplats(landscapeProjection: LandscapeProjection): void {
+    if (this.grassSplatCloud) {
+      const baseIdx = this.grassPlacements.length * GRASS_SPLATS_PER_TUFT;
+      for (let h = 0; h < this.grassClumpIndices.length; h++) {
+        const clump = this.clumps[this.grassClumpIndices[h]];
+        landscapeProjection.estimateBenthicNormal(
+          clump.spec.anchorX,
+          clump.spec.anchorZ,
+          undefined,
+          this.tmpTerrainNormal
+        );
+        const scaleMod = 0.65 + 0.35 * clump.presence;
+        for (let k = 0; k < GRASS_SPLATS_PER_HERO; k++) {
+          this.grassSplatCloud.updateInstanceAnchor(
+            baseIdx + h * GRASS_SPLATS_PER_HERO + k,
+            clump.targetWorldX,
+            clump.targetWorldY + 0.04,
+            clump.targetWorldZ,
+            this.tmpTerrainNormal.x,
+            this.tmpTerrainNormal.y,
+            this.tmpTerrainNormal.z,
+            scaleMod
+          );
+        }
+      }
+      this.grassSplatCloud.commitAnchors();
+    }
+
+    if (this.mossSplatCloud) {
+      const baseIdx = this.mossPlacements.length * MOSS_SPLATS_PER_CUSHION;
+      for (let h = 0; h < this.mossClumpIndices.length; h++) {
+        const clump = this.clumps[this.mossClumpIndices[h]];
+        landscapeProjection.estimateBenthicNormal(
+          clump.spec.anchorX,
+          clump.spec.anchorZ,
+          undefined,
+          this.tmpTerrainNormal
+        );
+        const scaleMod = 0.72 + 0.28 * clump.presence;
+        for (let k = 0; k < MOSS_SPLATS_PER_HERO; k++) {
+          this.mossSplatCloud.updateInstanceAnchor(
+            baseIdx + h * MOSS_SPLATS_PER_HERO + k,
+            clump.targetWorldX,
+            clump.targetWorldY + 0.05,
+            clump.targetWorldZ,
+            this.tmpTerrainNormal.x,
+            this.tmpTerrainNormal.y,
+            this.tmpTerrainNormal.z,
+            scaleMod
+          );
+        }
+      }
+      this.mossSplatCloud.commitAnchors();
+    }
+  }
+
   private syncMeadowCarpetInstances(
     mesh: THREE.InstancedMesh,
     placements: MeadowTuftPlacement[],
     landscapeProjection: LandscapeProjection,
-    currentW: number
+    currentW: number,
+    upBias: number,
+    splatCloud?: TurfSplatCloud,
+    splatsPerPlacement: number = 0
   ): void {
     if (!mesh || placements.length === 0) return;
     for (let i = 0; i < placements.length; i++) {
       const p = placements[i];
       landscapeProjection.resolveBenthicAnchorPoint(p.x, p.z, undefined, this.tmpAnchor);
-      landscapeProjection.estimateBenthicNormal(p.x, p.z, undefined, this.tmpNormal);
-      this.tmpNormal.lerp(this.tmpUp, 0.88).normalize();
+      landscapeProjection.estimateBenthicNormal(p.x, p.z, undefined, this.tmpTerrainNormal);
+      this.tmpNormal.copy(this.tmpTerrainNormal).lerp(this.tmpUp, upBias).normalize();
       this.tmpQuat.setFromUnitVectors(this.tmpUp, this.tmpNormal);
       this.tmpYawQuat.setFromAxisAngle(this.tmpUp, p.yaw);
       this.tmpQuat.multiply(this.tmpYawQuat);
@@ -2197,6 +2674,22 @@ export class SeaweedEcosystem {
       this.tmpScale.set(p.scaleXZ * scaleMod, p.scaleY * scaleMod, p.scaleXZ * scaleMod);
       this.tmpMatrix.compose(this.tmpPos, this.tmpQuat, this.tmpScale);
       mesh.setMatrixAt(i, this.tmpMatrix);
+
+      if (splatCloud && splatsPerPlacement > 0) {
+        const sBase = i * splatsPerPlacement;
+        for (let k = 0; k < splatsPerPlacement; k++) {
+          splatCloud.updateInstanceAnchor(
+            sBase + k,
+            this.tmpAnchor.x,
+            this.tmpAnchor.y - 0.015,
+            this.tmpAnchor.z,
+            this.tmpTerrainNormal.x,
+            this.tmpTerrainNormal.y,
+            this.tmpTerrainNormal.z,
+            scaleMod
+          );
+        }
+      }
     }
     mesh.instanceMatrix.needsUpdate = true;
   }
@@ -2284,6 +2777,17 @@ export class SeaweedEcosystem {
     };
   }
 
+  public getMicroTextures(): THREE.Texture[] {
+    const out: THREE.Texture[] = [];
+    for (const set of [this.floraMaps.foliage, this.floraMaps.grass, this.floraMaps.stipe]) {
+      if (set.map) out.push(set.map);
+      out.push(set.normalMap);
+      if (set.roughnessMap) out.push(set.roughnessMap);
+      if (set.bumpMap) out.push(set.bumpMap);
+    }
+    return out;
+  }
+
   public dispose(): void {
     for (let i = 0; i < this.geometries.length; i++) {
       this.geometries[i].dispose();
@@ -2291,6 +2795,11 @@ export class SeaweedEcosystem {
     for (let i = 0; i < this.materials.length; i++) {
       this.materials[i].dispose();
     }
+    for (const tex of this.getMicroTextures()) {
+      tex.dispose();
+    }
+    this.grassSplatCloud?.dispose();
+    this.mossSplatCloud?.dispose();
     this.group.parent?.remove(this.group);
   }
 }

@@ -16,7 +16,12 @@ import {
 import { SPECIES_CONFIGS } from './species';
 import { SeededRandom } from '../core/random/SeededRandom';
 import { getSpeciesBiomeCenter, normalizeW } from '../biome/BiomeField4D';
-import { generateMorphologicalSignature } from '../morphology/MorphologicalSignature';
+import { generateMorphologicalSignature, SPECIES_BAUPLAN_PRIORS } from '../morphology/MorphologicalSignature';
+import {
+  createEmptyInternalWaveSample,
+  InternalWaveField,
+  InternalWaveSample,
+} from '../space/fields/InternalWaveField';
 
 export interface Obstacle3D {
   id?: string;
@@ -148,11 +153,24 @@ export class BoidSimulation4D {
 
   // Light target for micro-firefly phototaxis
   public lightTarget: { x: number; y: number; z: number; intensity: number } = {
-    x: 0,
-    y: 5.5,
-    z: 0,
-    intensity: 1.0,
+    x: -11.0,
+    y: 1.5,
+    z: 1.5,
+    intensity: 1.1,
   };
+
+  // Interactive Desk Lamp phototaxis state
+  public deskLampState: { active: boolean; x: number; y: number; z: number } = {
+    active: true,
+    x: -11.2,
+    y: 1.4,
+    z: 1.2,
+  };
+
+  // Active rising bubble rings for playful fish curiosity
+  public bubbleRingTargets: ReadonlyArray<{ x: number; y: number; z: number; radius: number }> = [];
+  public onBubbleRingPlay?: (x: number, y: number, z: number, index: number) => void;
+  private bubblePlayCooldown: number = 0;
 
   // Spatial clustering tracking for dynamic lighting
   public schoolCenter: { x: number; y: number; z: number } = { x: 0, y: 0, z: 0 };
@@ -166,6 +184,11 @@ export class BoidSimulation4D {
   public archPortals: ReadonlyArray<{ x: number; y: number; z: number; width: number; height: number }> = [];
   public shelterZones: ReadonlyArray<{ x: number; y: number; z: number; radius: number }> = [];
   public hotVentZones: ReadonlyArray<{ x: number; y: number; z: number; plumeRadius: number; intensity: number }> = [];
+
+  // Mode-1 Internal Wave Physics (Garwood, Musgrave & Lucas 2020)
+  public readonly internalWaveField: InternalWaveField = new InternalWaveField();
+  public waveElapsedTime: number = 0;
+  private readonly iwSample: InternalWaveSample = createEmptyInternalWaveSample();
 
   constructor(macroCount: number = 2, mesoCount: number = 120, fireflyCount: number = 150, seed?: number) {
     this.macroCount = macroCount;
@@ -350,6 +373,9 @@ export class BoidSimulation4D {
         headingY: vy / hLen,
         headingZ: vz / hLen,
         smoothBank: 0,
+        wakeDraftFactor: 0,
+        turnCurvature: 0,
+        targetSpeedRatio: speed / Math.max(0.5, cfg.maxSpeed),
       });
     }
 
@@ -403,6 +429,9 @@ export class BoidSimulation4D {
         headingY: vy / hLen,
         headingZ: vz / hLen,
         smoothBank: 0,
+        wakeDraftFactor: 0,
+        turnCurvature: 0,
+        targetSpeedRatio: speed / Math.max(0.5, cfg.maxSpeed),
       });
     }
 
@@ -418,6 +447,7 @@ export class BoidSimulation4D {
 
       const colorRand = this.random.next();
       const colorType = colorRand < 0.6 ? 0 : colorRand < 0.85 ? 1 : 2;
+      const guild = i % 2 === 0 ? 'depth_keeping' : 'passive';
 
       this.fireflies.push({
         id: i,
@@ -435,6 +465,11 @@ export class BoidSimulation4D {
         scale: 0.12 + this.random.next() * 0.12, // Micro scale
         colorType,
         temporalAlpha: 1.0,
+        planktonGuild: guild,
+        targetDepthY: y,
+        exposedIrradiance: this.internalWaveField.sampleUnperturbedIrradiance(y),
+        exposedTempDelta: 0,
+        stokesDriftAccumX: 0,
       });
     }
   }
@@ -502,6 +537,7 @@ export class BoidSimulation4D {
 
     const colorRand = Math.random();
     const colorType = colorRand < 0.6 ? 0 : colorRand < 0.85 ? 1 : 2;
+    const guild = id % 2 === 0 ? 'depth_keeping' : 'passive';
 
     return {
       id,
@@ -519,6 +555,11 @@ export class BoidSimulation4D {
       scale: 0.12 + Math.random() * 0.12,
       colorType,
       temporalAlpha: 0.05, // Spawn with faint alpha to prevent sudden pop
+      planktonGuild: guild,
+      targetDepthY: y,
+      exposedIrradiance: this.internalWaveField.sampleUnperturbedIrradiance(y),
+      exposedTempDelta: 0,
+      stokesDriftAccumX: 0,
     };
   }
 
@@ -608,6 +649,7 @@ export class BoidSimulation4D {
 
   public update(dt: number, flowVector?: { x: number; y: number; z: number }) {
     const clampedDt = Math.min(dt, 0.05);
+    this.waveElapsedTime += clampedDt;
 
     // 1. Advance tank observation time
     this.currentTimeW += this.timeFlowDirection * this.timeSpeed * clampedDt;
@@ -683,7 +725,10 @@ export class BoidSimulation4D {
       }
     }
 
-    // 3. Fade disturbance & fluid vortices
+    // 3. Fade disturbance, fluid vortices & bubble play cooldown
+    if (this.bubblePlayCooldown > 0) {
+      this.bubblePlayCooldown = Math.max(0, this.bubblePlayCooldown - clampedDt);
+    }
     if (this.disturbance) {
       this.disturbance.strength *= Math.pow(0.92, clampedDt * 60);
       if (this.disturbance.strength < 0.05) {
@@ -981,11 +1026,14 @@ export class BoidSimulation4D {
         }
       }
 
-      // 4D Flocking forces using Spatial Grid (27 neighboring cells)
+      // 4D Flocking forces + Bergmann-Iollo Wake Vortex Drafting (Slides 45-49, 59)
       let neighborCount = 0;
       let avgVx = 0, avgVy = 0, avgVz = 0, avgVw = 0;
       let centerX = 0, centerY = 0, centerZ = 0, centerW = 0;
       let sepX = 0, sepY = 0, sepZ = 0, sepW = 0;
+      let bestWakeDraft = 0;
+      let wakeLeaderPhase = b.swimPhase;
+      let wakeLeaderVx = 0, wakeLeaderVz = 0;
 
       const maxNeighbors = isMacro ? 8 : 18;
       const nRadius = isMacro ? 6.0 : this.neighborRadius;
@@ -1041,6 +1089,25 @@ export class BoidSimulation4D {
                   sepW -= deltaW * force * 0.5;
                 }
 
+                // Inverted von Karman wake cone detection (L/D ~ 1.5 - 2.0 trailing cone, Slide 48-49)
+                if (!isMacro && other.regime !== 'macro_pelagic' && distSq4D > 0.65 && distSq4D < 10.5 && Math.abs(dy) < 0.9) {
+                  const dist3D = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1.0;
+                  const oSpeed = Math.sqrt(other.vx * other.vx + other.vy * other.vy + other.vz * other.vz) || 0.01;
+                  // Vector from leader `other` to follower `b` is (-dx, -dy, -dz); trailing wake lies behind leader
+                  const rearAlign = (dx * other.vx + dy * other.vy + dz * other.vz) / (dist3D * oSpeed);
+                  if (rearAlign > 0.80) {
+                    const coneFactor = (rearAlign - 0.80) / 0.20;
+                    const optDistBell = Math.exp(-Math.pow((dist3D - 1.85) / 1.05, 2.0));
+                    const draft = coneFactor * optDistBell;
+                    if (draft > bestWakeDraft) {
+                      bestWakeDraft = draft;
+                      wakeLeaderPhase = other.swimPhase;
+                      wakeLeaderVx = other.vx;
+                      wakeLeaderVz = other.vz;
+                    }
+                  }
+                }
+
                 avgVx += other.vx;
                 avgVy += other.vy;
                 avgVz += other.vz;
@@ -1059,6 +1126,10 @@ export class BoidSimulation4D {
         }
       }
 
+      const prevWakeDraft = b.wakeDraftFactor ?? 0;
+      const wakeAlpha = 1.0 - Math.exp(-clampedDt / 0.16);
+      b.wakeDraftFactor = prevWakeDraft + (bestWakeDraft - prevWakeDraft) * wakeAlpha;
+
       if (neighborCount > 0) {
         const alignWt = isMacro ? 0.6 : this.alignmentWeight;
         const cohesWt = isMacro ? 0.3 : this.cohesionWeight;
@@ -1072,6 +1143,12 @@ export class BoidSimulation4D {
         ay += (avgVy - b.vy) * alignWt * turnAuth;
         az += (avgVz - b.vz) * alignWt * turnAuth;
         aw += (avgVw - b.vw) * (alignWt * 0.6);
+
+        // Gentle wake-vortex entrainment along leader's thrust jet (Slides 46-49)
+        if (b.wakeDraftFactor > 0.08) {
+          ax += (wakeLeaderVx - b.vx) * b.wakeDraftFactor * 0.45;
+          az += (wakeLeaderVz - b.vz) * b.wakeDraftFactor * 0.45;
+        }
 
         centerX /= neighborCount;
         centerY /= neighborCount;
@@ -1091,11 +1168,11 @@ export class BoidSimulation4D {
         aw += sepW * (sepWt * 0.5);
       }
 
-      // Natural Horizontal Schooling Strata Damping (gentle pitch stabilization in open water)
+      // Natural Horizontal Schooling Strata Damping (Bergmann Slide 57-58 quasi-2D turn efficiency)
       if (!isMacro) {
-        ay -= b.vy * 0.28;
+        ay -= b.vy * 0.34;
       } else {
-        ay -= b.vy * 0.45;
+        ay -= b.vy * 0.52;
       }
 
       // Food Attraction
@@ -1148,17 +1225,99 @@ export class BoidSimulation4D {
         aw += fdw * 0.8;
       }
 
-      // Boundary Soft Avoidance
-      const margin = isMacro ? 3.4 : 2.0;
-      const bWeight = isMacro ? 5.5 : this.boundaryWeight;
+      // Interactive Phototaxis: Diurnal species gather gently near warm Desk Lamp pool; Nocturnal Tangs prefer shaded water until lamp clicks off
+      if (this.deskLampState.active && !closestFood && !this.disturbance && b.temporalAlpha > 0.25) {
+        const ldx = this.deskLampState.x - b.x;
+        const ldy = this.deskLampState.y - b.y;
+        const ldz = this.deskLampState.z - b.z;
+        const lDistSq = ldx * ldx + ldy * ldy + ldz * ldz;
+        const lDist = Math.sqrt(lDistSq) || 1.0;
+
+        if (!isMacro && (b.speciesIndex === 2 || b.speciesIndex === 3)) {
+          // Neon Tetra & Golden Guppy: warm phototactic attraction toward lamp cone (gentle, non-clumping ring)
+          if (lDist > 2.4 && lDist < 16.0) {
+            const pull = 0.28 * turnAuth;
+            ax += (ldx / lDist) * pull;
+            ay += (ldy / lDist) * pull * 0.65;
+            az += (ldz / lDist) * pull;
+          }
+        } else if (!isMacro && b.speciesIndex === 5) {
+          // Bioluminescent Tang: gentle negative phototaxis (prefers quieter duskier side when lamp shines)
+          if (lDist < 10.5) {
+            const push = (1.0 - lDist / 10.5) * 0.58 * turnAuth;
+            ax -= (ldx / lDist) * push;
+            ay -= (ldy / lDist) * push * 0.35;
+            az -= (ldz / lDist) * push;
+          }
+        }
+      }
+
+      // Bubble-Ring Curiosity & Play: agile meso fish playfully dart through rising bubble rings
+      if (
+        !isMacro &&
+        (b.speciesIndex === 2 || b.speciesIndex === 3) &&
+        !closestFood &&
+        !this.disturbance &&
+        b.temporalAlpha > 0.35 &&
+        this.bubbleRingTargets.length > 0 &&
+        !(b.cleaningTimer && b.cleaningTimer > 0)
+      ) {
+        for (let rIdx = 0; rIdx < this.bubbleRingTargets.length; rIdx++) {
+          const ring = this.bubbleRingTargets[rIdx];
+          const rdx = ring.x - b.x;
+          const rdy = ring.y - b.y;
+          const rdz = ring.z - b.z;
+          const rDistSq = rdx * rdx + rdy * rdy + rdz * rdz;
+          if (rDistSq < 10.5) {
+            const rDist = Math.sqrt(rDistSq) || 0.01;
+            if (rDist < 0.68) {
+              // Threaded right through the torus! Playful speed pop + bioluminescent flash
+              b.isBursting = true;
+              b.bioluminescence = Math.min(1.0, b.bioluminescence + 0.4);
+              ax += b.vx * 1.4;
+              az += b.vz * 1.4;
+              if (this.bubblePlayCooldown <= 0) {
+                this.bubblePlayCooldown = 0.55;
+                this.onBubbleRingPlay?.(ring.x, ring.y, ring.z, rIdx);
+              }
+            } else if ((i + rIdx) % 3 === 0) {
+              const pull = (1.0 - rDist / 3.25) * 1.65 * turnAuth;
+              ax += (rdx / rDist) * pull;
+              ay += (rdy / rDist) * pull;
+              az += (rdz / rDist) * pull;
+            }
+            break;
+          }
+        }
+      }
+
+      // Cleaner-shrimp station gentle hover pause
+      if (b.cleaningTimer && b.cleaningTimer > 0) {
+        b.cleaningTimer = Math.max(0, b.cleaningTimer - clampedDt);
+        ax -= b.vx * 2.2;
+        ay -= b.vy * 2.2;
+        az -= b.vz * 2.2;
+      }
+
+      // Boundary Soft Avoidance + Smooth Anticipatory Tangential Wall Turn
+      const margin = isMacro ? 3.8 : 2.3;
+      const bWeight = isMacro ? 5.8 : this.boundaryWeight;
 
       if (b.x < this.bounds.minX + margin) {
         const u = (this.bounds.minX + margin - b.x) / margin;
         ax += u * u * bWeight;
+        if (b.vx < 0) {
+          const turnDirZ = b.vz >= 0 ? 1 : -1;
+          az += turnDirZ * u * bWeight * 0.42 * turnAuth;
+        }
       }
       if (b.x > this.bounds.maxX - margin) {
         const u = (b.x - (this.bounds.maxX - margin)) / margin;
         ax -= u * u * bWeight;
+        if (b.vx > 0) {
+          const turnDirZ = b.vz >= 0 ? 1 : -1;
+          az += turnDirZ * u * bWeight * 0.42 * turnAuth;
+        }
       }
 
       if (b.y < this.bounds.minY + margin + 0.8) {
@@ -1173,10 +1332,18 @@ export class BoidSimulation4D {
       if (b.z < this.bounds.minZ + margin) {
         const u = (this.bounds.minZ + margin - b.z) / margin;
         az += u * u * bWeight;
+        if (b.vz < 0) {
+          const turnDirX = b.vx >= 0 ? 1 : -1;
+          ax += turnDirX * u * bWeight * 0.42 * turnAuth;
+        }
       }
       if (b.z > this.bounds.maxZ - margin) {
         const u = (b.z - (this.bounds.maxZ - margin)) / margin;
         az -= u * u * bWeight;
+        if (b.vz > 0) {
+          const turnDirX = b.vx >= 0 ? 1 : -1;
+          ax += turnDirX * u * bWeight * 0.42 * turnAuth;
+        }
       }
 
       // Rock & Solid Reef Obstacle Avoidance (Anticipatory Horizon, Smooth Contour Steering & Outward Repulsion)
@@ -1344,62 +1511,154 @@ export class BoidSimulation4D {
         }
       }
 
+      // Bergmann & Iollo (2010) Eq. 24 Vision-Angle Turning Curvature + Velocity-Threshold Burst-and-Coast Gait
+      const prior = SPECIES_BAUPLAN_PRIORS[
+        ((Math.floor(b.speciesIndex) % SPECIES_BAUPLAN_PRIORS.length) + SPECIES_BAUPLAN_PRIORS.length) %
+          SPECIES_BAUPLAN_PRIORS.length
+      ];
+      const preSteerHorizSpeed = Math.hypot(b.vx, b.vz);
+      const nearBoundaryMargin =
+        b.x < this.bounds.minX + margin ||
+        b.x > this.bounds.maxX - margin ||
+        b.z < this.bounds.minZ + margin ||
+        b.z > this.bounds.maxZ - margin;
+
+      if (preSteerHorizSpeed > 0.18) {
+        const hx = b.vx / preSteerHorizSpeed;
+        const hz = b.vz / preSteerHorizSpeed;
+        const aForward = ax * hx + az * hz;
+        const aSide = -ax * hz + az * hx; // + = right turn
+
+        // Vision bearing angle theta_f between current velocity and desired steering vector
+        const forwardMomentum = Math.max(0.35, preSteerHorizSpeed * preSteerHorizSpeed * 0.55 + aForward);
+        const thetaF = Math.atan2(aSide, forwardMomentum);
+        const thetaBar = Math.PI * 0.25; // Bergmann Eq. 24 default pi/4
+        const uTheta = Math.min(1.0, Math.abs(thetaF) / thetaBar);
+        // Quadratic ramp r(theta_f) = r_bar * (theta_bar / theta_f)^2 -> kappa = sign(theta_f)/r_bar * min(1, |theta_f|/theta_bar)^2
+        const kappaMax = 1.0 / 0.5; // r_bar = 0.5 normalized minimum turn radius
+        const eq24Kappa = Math.sign(thetaF) * kappaMax * uTheta * uTheta;
+
+        // Smoothly record normalized Eq. 24 curvature on boid (drives C-bend spine & bank anticipation)
+        const targetCurv = Math.max(-1.5, Math.min(1.5, (eq24Kappa / kappaMax) * 1.45));
+        const prevCurv = b.turnCurvature ?? 0;
+        b.turnCurvature = prevCurv + (targetCurv - prevCurv) * (1.0 - Math.exp(-clampedDt / 0.08));
+
+        // When clear of tank walls, shape lateral steering via Eq. 24 centripetal arc law to eliminate low-angle jitter
+        if (!nearBoundaryMargin && closestFood === null && this.disturbance === null) {
+          const shapedSide = Math.sign(aSide) * Math.min(Math.abs(aSide), Math.abs(eq24Kappa) * Math.max(0.75, preSteerHorizSpeed) * 1.15 + Math.abs(aSide) * 0.25);
+          ax = hx * aForward - hz * shapedSide;
+          az = hz * aForward + hx * shapedSide;
+        }
+
+        // Slide 57-58 Quasi-2D 3D Turning Efficiency: gently damp vertical pitch excursions during tight lateral turns
+        if (Math.abs(b.turnCurvature) > 0.22 && !closestFood) {
+          ay -= b.vy * (0.28 + 0.42 * Math.min(1.0, Math.abs(b.turnCurvature)));
+        }
+      } else {
+        b.turnCurvature = (b.turnCurvature ?? 0) * Math.exp(-clampedDt / 0.12);
+      }
+
       // Macro cruising rhythm: graceful heading-relative lateral figure-eight glide & buoyant undulation
       if (isMacro) {
         const horizSpeed = Math.hypot(b.vx, b.vz) || 0.01;
         const perpX = -b.vz / horizSpeed;
         const perpZ = b.vx / horizSpeed;
-        const glideArc = Math.sin(nowSec * 0.38 + i * 2.1 + b.speciesIndex * 1.7);
-        const turnTorque = glideArc * (b.speciesIndex === 1 ? 0.55 : 0.42);
+        const glideArc =
+          Math.sin(nowSec * 0.42 + i * 2.1 + b.speciesIndex * 1.7) * 0.72 +
+          Math.sin(nowSec * 0.19 + b.x * 0.14 - b.z * 0.18 + i) * 0.35;
+        const turnTorque = glideArc * (b.speciesIndex === 1 ? 0.68 : 0.56);
         ax += perpX * turnTorque;
         az += perpZ * turnTorque;
-        ay += Math.cos(nowSec * 0.52 + i * 1.4) * 0.24;
+        ay += Math.cos(nowSec * 0.58 + i * 1.4) * 0.28;
       }
 
-      // Burst-and-Coast Kinematics: Smooth Raised-Cosine Intermittent Swimming Rhythm
+      // Bergmann-Iollo Burst-and-Coast Gait (Slides 34-40) & Smooth Meandering Arcs
+      const curSpeedNow = Math.sqrt(b.vx * b.vx + b.vy * b.vy + b.vz * b.vz) || 0.01;
+      const speedRatio = curSpeedNow / Math.max(0.5, cfg.maxSpeed);
+      b.targetSpeedRatio = speedRatio;
+      const wakeSavings = 1.0 - 0.16 * (b.wakeDraftFactor ?? 0); // Up to 16% energy savings in leader wake (Slide 49)
+
       if (!isMacro) {
         if (b.burstPhase === undefined) b.burstPhase = this.random.next();
-        if (b.burstIntensity === undefined) b.burstIntensity = 0.4;
-        const burstPeriod = 1.15 + (b.speciesIndex % 3) * 0.28;
+        if (b.burstIntensity === undefined) b.burstIntensity = 0.32;
+        const burstPeriod = 1.9 + (b.speciesIndex % 4) * 0.24;
         b.burstPhase = (b.burstPhase + clampedDt / burstPeriod) % 1.0;
 
-        const isUrgent =
-          (this.disturbance !== null) ||
-          (closestFood !== null) ||
-          (b.curiosityTimer !== undefined && b.curiosityTimer > 0 && !isInspectingClose) ||
-          ((b.fearDrive ?? 0) > 0.45);
+        const isAlarmed = (this.disturbance !== null) || ((b.fearDrive ?? 0) > 0.45);
+        const isForaging = closestFood !== null;
+        const isExploring = b.curiosityTimer !== undefined && b.curiosityTimer > 0 && !isInspectingClose;
 
-        const duty = 0.42;
-        let targetBurst = 0.1;
-        if (isUrgent) {
-          targetBurst = 1.0;
-        } else if (b.burstPhase < duty) {
-          // Smooth raised-cosine active propulsion pulse [0 -> 1 -> 0]
-          targetBurst = 0.5 - 0.5 * Math.cos((b.burstPhase / duty) * Math.PI * 2.0);
+        // Slide 40: Peaceful velocity-threshold burst-and-coast during calm cruising;
+        // Reserve strong bursts for true startle/disturbance, keeping foraging/curiosity smooth & graceful.
+        let targetBurst = 0.14;
+        if (isAlarmed) {
+          b.isBursting = true;
+          targetBurst = 0.95 * wakeSavings;
+        } else if (isForaging) {
+          b.isBursting = true;
+          targetBurst = 0.64 * wakeSavings;
         } else {
-          // Gentle post-stroke relaxation tail into passive coast
-          targetBurst = 0.10 * Math.exp(-(b.burstPhase - duty) * 4.5);
+          // Schmitt velocity hysteresis between prior.burstLowRatio (alpha_i) and prior.burstHighRatio (alpha_f)
+          const reenterThreshold = prior.burstLowRatio + (prior.burstHighRatio - prior.burstLowRatio) * 0.85;
+          if (!b.isBursting && (speedRatio <= prior.burstLowRatio || (b.burstPhase < 0.32 && speedRatio <= reenterThreshold))) {
+            b.isBursting = true;
+          } else if (b.isBursting && (speedRatio >= prior.burstHighRatio || (b.burstPhase >= 0.44 && speedRatio >= prior.burstLowRatio + 0.05))) {
+            b.isBursting = false;
+          }
+
+          if (b.isBursting) {
+            const duty = 0.46;
+            const phaseNorm = Math.min(1.0, (b.burstPhase % duty) / duty);
+            // Velvety raised-cosine cruise stroke + Slide 35 gentle amplitude regulation
+            const pulse = 0.5 - 0.5 * Math.cos(phaseNorm * Math.PI * 2.0);
+            const regulatorGain = Math.max(0.45, Math.min(0.82, (prior.burstHighRatio - speedRatio + 0.20) * 1.65));
+            const exploreBoost = isExploring ? 0.10 : 0.0;
+            targetBurst = (0.24 + 0.42 * pulse + exploreBoost) * regulatorGain * wakeSavings;
+          } else {
+            // Peaceful streamlined glide: minimal gentle tail poise while decelerating smoothly toward alpha_i
+            targetBurst = 0.12 + 0.06 * Math.exp(-Math.max(0, speedRatio - prior.burstLowRatio) * 3.0);
+          }
         }
 
-        const burstAlpha = 1.0 - Math.exp(-clampedDt / 0.14);
-        b.burstIntensity += (targetBurst - b.burstIntensity) * burstAlpha;
-        b.isBursting = b.burstIntensity > 0.35;
+        // Asymmetric silky damping: smooth 240ms ramp-up, relaxed 340ms fade into coasting glide
+        const burstTau = targetBurst > b.burstIntensity ? 0.24 : 0.34;
+        const burstAlpha = 1.0 - Math.exp(-clampedDt / burstTau);
+        b.burstIntensity = Math.max(0.0, Math.min(1.0, b.burstIntensity + (targetBurst - b.burstIntensity) * burstAlpha));
 
-        const currentSpeed = Math.sqrt(b.vx * b.vx + b.vy * b.vy + b.vz * b.vz) || 0.01;
-        const burstThrust = 0.54 * b.burstIntensity * (0.85 + turnAuth * 0.15);
-        const coastDecay = (1.0 - b.burstIntensity) * (0.20 / glideEff);
-        ax += (b.vx / currentSpeed) * burstThrust - b.vx * coastDecay;
-        ay += (b.vy / currentSpeed) * (burstThrust * 0.32) - b.vy * coastDecay;
-        az += (b.vz / currentSpeed) * burstThrust - b.vz * coastDecay;
+        // Organic 3D Curl-Meander: continuous heading-relative weaving arcs so schools carve curves instead of straight lines
+        if (!isInspectingClose && !(b.cleaningTimer && b.cleaningTimer > 0)) {
+          const horizSpeed = Math.hypot(b.vx, b.vz) || 0.01;
+          const perpX = -b.vz / horizSpeed;
+          const perpZ = b.vx / horizSpeed;
+          const spatialEddy = Math.sin(b.x * 0.24 + b.z * 0.28 + nowSec * 0.65);
+          const indivWeave = Math.sin(nowSec * (1.05 + (b.speciesIndex % 3) * 0.24) + i * 1.37);
+          const wanderMix = (spatialEddy * 0.65 + indivWeave * 0.42) * (0.72 + 0.32 * (1.0 - b.burstIntensity));
+          const wanderStrength = (closestFood ? 0.32 : 0.74) * turnAuth;
+          ax += perpX * wanderMix * wanderStrength;
+          az += perpZ * wanderMix * wanderStrength;
+          ay += Math.cos(nowSec * 0.88 + i * 0.83 + b.x * 0.18) * (closestFood ? 0.12 : 0.24);
+        }
+
+        // Gentle thrust modulation at 2x tail-beat frequency (smooth momentum glide without jerky surges)
+        const tailStrokePulse = 0.94 + 0.12 * (0.5 + 0.5 * Math.cos(b.swimPhase * 2.0));
+        const burstThrust = (isAlarmed ? 1.08 : 0.78) * b.burstIntensity * tailStrokePulse * (0.85 + turnAuth * 0.15);
+        const coastDecay = (1.0 - b.burstIntensity) * (0.30 / glideEff);
+        ax += (b.vx / curSpeedNow) * burstThrust - b.vx * coastDecay;
+        ay += (b.vy / curSpeedNow) * (burstThrust * 0.26) - b.vy * coastDecay;
+        az += (b.vz / curSpeedNow) * burstThrust - b.vz * coastDecay;
       } else {
-        // Forward urge & smooth quadratic hydrodynamic drag for macro pelagic giants
-        const currentSpeed = Math.sqrt(b.vx * b.vx + b.vy * b.vy + b.vz * b.vz) || 0.01;
-        const macroThrust = 0.11 * glideEff;
-        const dragDecay = hydroDrag * currentSpeed * 0.06;
-        b.burstIntensity = 0.42 + 0.18 * Math.sin(nowSec * 1.1 + i * 1.9);
-        ax += (b.vx / currentSpeed) * macroThrust - b.vx * dragDecay;
-        ay += (b.vy / currentSpeed) * (macroThrust * 0.45) - b.vy * dragDecay;
-        az += (b.vz / currentSpeed) * macroThrust - b.vz * dragDecay;
+        // Macro pelagic Slide 35 serene amplitude-regulated glide
+        const macroStrokePulse = 0.95 + 0.10 * Math.cos(b.swimPhase * 2.0);
+        const macroThrust = 0.17 * glideEff * macroStrokePulse;
+        const dragDecay = hydroDrag * curSpeedNow * 0.06;
+        const speedErr = Math.max(-0.20, Math.min(0.35, prior.burstHighRatio - speedRatio));
+        b.burstIntensity = Math.max(
+          0.22,
+          Math.min(0.75, 0.42 + 0.16 * Math.sin(nowSec * 0.95 + i * 1.9) + speedErr * 0.42)
+        );
+        ax += (b.vx / curSpeedNow) * macroThrust - b.vx * dragDecay;
+        ay += (b.vy / curSpeedNow) * (macroThrust * 0.42) - b.vy * dragDecay;
+        az += (b.vz / curSpeedNow) * macroThrust - b.vz * dragDecay;
       }
 
       // Continuous quadratic hydrodynamic form drag for all morphologies
@@ -1411,12 +1670,32 @@ export class BoidSimulation4D {
         az -= b.vz * quadDrag;
       }
 
-      // Environmental fluid current advection (Task 006 Priority 4)
+      // Environmental fluid current advection + Garwood Mode-1 internal wave orbital swell & trough foraging
       if (flowVector) {
         const flowCoupling = isMacro ? 0.35 : 0.85;
         ax += (flowVector.x - b.vx * 0.15) * flowCoupling;
         ay += (flowVector.y - b.vy * 0.15) * flowCoupling;
         az += (flowVector.z - b.vz * 0.15) * flowCoupling;
+      }
+
+      const iwFish = this.internalWaveField.evaluateAt(b.x, b.y, b.z, this.waveElapsedTime, this.iwSample);
+      b.internalWaveTroughBias = iwFish.troughConcentration;
+      const iwCoupling = isMacro ? 0.18 : 0.38;
+      ax += iwFish.vx * iwCoupling;
+      ay += iwFish.vy * (iwCoupling * 0.75);
+      az += iwFish.vz * iwCoupling;
+
+      // Higher-trophic schooling attraction toward internal-wave prey convergence troughs (Kingsford & Choat 1986; Bertrand et al. 2008)
+      if (!isMacro && closestFood === null && this.disturbance === null && !isInspectingClose) {
+        const surfConv = iwFish.surfaceConvergence;
+        const propX = this.internalWaveField.propDirX;
+        const propZ = this.internalWaveField.propDirZ;
+        // Drift gently toward peak trough concentration when cruising mid-to-upper water column
+        if (b.y > -2.0 && iwFish.troughConcentration > 0.35) {
+          const forageCue = Math.max(-0.4, Math.min(0.4, surfConv * 0.35));
+          ax += propX * forageCue;
+          az += propZ * forageCue;
+        }
       }
 
       // Mass inertia division
@@ -1434,10 +1713,11 @@ export class BoidSimulation4D {
       b.vw *= 0.98;
       b.vw += Math.sin(b.x * 0.2 + b.z * 0.2 + nowSec) * 0.25 * clampedDt;
 
-      // Speed clamping (allows gentle low-speed hovering while inspecting coral/glass)
+      // Speed clamping (allows gentle low-speed hovering while inspecting coral/glass or at cleaner-shrimp station)
+      const isBeingCleaned = (b.cleaningTimer ?? 0) > 0;
       const newSpeed = Math.sqrt(b.vx * b.vx + b.vy * b.vy + b.vz * b.vz);
-      const targetMax = cfg.maxSpeed * (closestFood ? 1.35 : 1.0);
-      const minSpeed = isMacro ? 0.88 : (isInspectingClose ? 0.26 : 0.55);
+      const targetMax = isBeingCleaned ? 0.52 : cfg.maxSpeed * (closestFood ? 1.35 : 1.0);
+      const minSpeed = isMacro ? 0.88 : isBeingCleaned ? 0.14 : (isInspectingClose ? 0.26 : 0.55);
       if (newSpeed > targetMax) {
         const scale = targetMax / newSpeed;
         b.vx *= scale;
@@ -1545,10 +1825,13 @@ export class BoidSimulation4D {
         }
       }
 
-      // Continuous Swim Phase: smooth modulation between burst stroke & coasting glide
+      // Continuous Swim Phase + Inverted von Karman Wake Phase-Locking (Slide 49)
       if (!isMacro) {
-        const strokeMultiplier = 0.30 + 1.05 * (b.burstIntensity ?? (b.isBursting ? 1.0 : 0.0));
+        const strokeMultiplier = 0.42 + 0.62 * (b.burstIntensity ?? (b.isBursting ? 1.0 : 0.0));
         b.swimPhase += b.speed * cfg.tailWagFrequency * strokeMultiplier * clampedDt;
+        if (b.wakeDraftFactor && b.wakeDraftFactor > 0.05) {
+          b.swimPhase += Math.sin(wakeLeaderPhase - b.swimPhase) * b.wakeDraftFactor * 3.6 * clampedDt;
+        }
       } else {
         b.swimPhase += b.speed * cfg.tailWagFrequency * clampedDt;
       }
@@ -1684,22 +1967,60 @@ export class BoidSimulation4D {
       ay += (Math.random() - 0.5) * 0.9;
       az += (Math.random() - 0.5) * 1.2;
 
-      // 3. Gentle Convective Upwelling Current & Environmental Flow Drift (Task 006 Priority 4)
-      ay += Math.sin(fb.x * 0.35 + nowSec) * 0.3;
+      // 3. Mode-1 Internal Wave Advection, Depth-Keeping vs Passive Guild Bifurcation & Box 2 Exposure (Garwood et al. 2020)
+      const iw = this.internalWaveField.evaluateAt(fb.x, fb.y, fb.z, this.waveElapsedTime, this.iwSample);
+      fb.exposedIrradiance = iw.irradiance;
+      fb.exposedTempDelta = iw.temperatureAnomaly;
+      const propSpeed =
+        iw.vx * this.internalWaveField.propDirX + iw.vz * this.internalWaveField.propDirZ;
+      fb.stokesDriftAccumX = (fb.stokesDriftAccumX ?? 0) + propSpeed * clampedDt;
+
+      // Both passive and depth-keeping plankton experience horizontal internal-wave currents (Eq. 2)
+      ax += iw.vx * 3.2;
+      az += iw.vz * 3.2;
       if (flowVector) {
-        ax += flowVector.x * 1.2;
-        ay += flowVector.y * 1.2;
-        az += flowVector.z * 1.2;
+        ax += flowVector.x * 1.1;
+        az += flowVector.z * 1.1;
       }
 
-      // 4. Phototaxis (Attraction to canopy light / desk lamp)
+      if (fb.planktonGuild === 'depth_keeping') {
+        // Strong vertically swimming larvae/copepods oppose internal-wave w_iw to stay at targetDepthY (Fig. 1)
+        const targetY = fb.targetDepthY ?? fb.y;
+        ay += (targetY - fb.y) * 2.8 - fb.vy * 0.75;
+        // Accumulate subtle photophore shimmer inside concentrated wave troughs (surface slick prey bands)
+        if (iw.troughConcentration > 0.62) {
+          fb.flashIntensity = Math.min(1.45, fb.flashIntensity + (iw.troughConcentration - 0.62) * 0.45);
+        }
+      } else {
+        // Passive phytoplankton are moved both horizontally & vertically by internal wave currents (Eqs. 1 & 2)
+        ay += iw.vy * 3.2 + Math.sin(fb.x * 0.35 + nowSec) * 0.16;
+        if (flowVector) {
+          ay += flowVector.y * 1.0;
+        }
+      }
+
+      // 4. Phototaxis (Swirling halo attraction toward Desk Lamp beam when ON; free reef dispersion when OFF)
       const ldx = this.lightTarget.x - fb.x;
       const ldy = this.lightTarget.y - fb.y;
       const ldz = this.lightTarget.z - fb.z;
       const lDist = Math.sqrt(ldx * ldx + ldy * ldy + ldz * ldz) || 1;
-      ax += (ldx / lDist) * 0.15 * this.lightTarget.intensity;
-      ay += (ldy / lDist) * 0.12 * this.lightTarget.intensity;
-      az += (ldz / lDist) * 0.15 * this.lightTarget.intensity;
+      if (this.deskLampState.active) {
+        const pull = lDist > 1.8 ? 0.36 * this.lightTarget.intensity : 0.04;
+        ax += (ldx / lDist) * pull - (ldz / lDist) * 0.26;
+        if (fb.planktonGuild !== 'depth_keeping') {
+          ay += (ldy / lDist) * (pull * 0.85);
+        }
+        az += (ldz / lDist) * pull + (ldx / lDist) * 0.26;
+        if (lDist < 4.5) {
+          fb.flashIntensity = Math.min(1.45, fb.flashIntensity + (1.0 - lDist / 4.5) * 0.18);
+        }
+      } else {
+        ax += (ldx / lDist) * 0.08 * this.lightTarget.intensity;
+        if (fb.planktonGuild !== 'depth_keeping') {
+          ay += (ldy / lDist) * 0.08 * this.lightTarget.intensity;
+        }
+        az += (ldz / lDist) * 0.08 * this.lightTarget.intensity;
+      }
 
       // 5. Water Stir Disturbance
       if (this.disturbance) {

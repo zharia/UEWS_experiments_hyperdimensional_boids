@@ -63,6 +63,15 @@ export class MorphologicalGrammar {
     const pecWin = Math.max(0, Math.sin(Math.max(0, Math.min(1, (t - 0.46) / 0.24)) * Math.PI));
     const pecMask = wingFlare < 0.5 ? Math.max(0, Math.min(1, (Math.abs(dirZ) - 0.45) / 0.55)) * pecWin * Math.max(0, Math.min(1, (-dirY + 0.35) / 0.65)) : 0.0;
 
+    // Normalized snout-to-tail backbone coordinate s in [0 (snout), 1 (caudal tip)]
+    const sSpine = 1.0 - t;
+    // Bergmann & Iollo (2010) Slide 27 BCF coefficients (c1, c2, wavelength)
+    const bcfC1 =
+      regime === 1 ? 0.14 : regime === 0 ? 0.12 : regime === 3 ? 0.40 : 0.70;
+    const bcfC2 = 1.0 - bcfC1;
+    const bcfLambda =
+      regime === 1 ? 1.25 : regime === 0 ? 1.25 : regime === 3 ? 1.00 : 0.75;
+
     // -------------------------------------------------------------------------
     // 1. AXIAL ELONGATION, CRANIAL STREAMLINE & LUNATE/FORKED CAUDAL SWEEP
     // -------------------------------------------------------------------------
@@ -134,7 +143,6 @@ export class MorphologicalGrammar {
     // Continuous vertical tail blade flare + lateral thinning into translucent caudal membrane
     if (finTailMask > 0.001) {
       const tailHeightBoost = (0.55 + filament * 0.95) * Math.pow(finTailMask, 1.15);
-      // Forked indentation keeps mid-axis narrower while dorsal/ventral lobes fan outward
       const lobeStretch = 0.55 + 0.65 * Math.pow(Math.abs(dirY), 0.8);
       y *= 1.0 + tailHeightBoost * lobeStretch;
       if (regime !== 1) {
@@ -143,26 +151,43 @@ export class MorphologicalGrammar {
       z *= 1.0 - finTailMask * 0.78;
     }
 
-    // Continuous dorsal & anal fin crests (tall thin vertical ridges)
+    // Continuous dorsal & anal fin crests (tall thin vertical ridges with trailing fin-ribbon lag)
     const finCrestScale = regime === 1 ? 0.25 : 1.0;
+    const TWO_PI = Math.PI * 2.0;
     if (dorsalMask > 0.001) {
       const crestH = (0.11 + Math.max(0, keel) * 0.12) * signature.bodyDepth * finCrestScale;
       y += dorsalMask * crestH;
       z *= 1.0 - dorsalMask * 0.65;
+      z +=
+        dorsalMask *
+        Math.sin(posture.wavePhase - (TWO_PI * sSpine) / bcfLambda - 0.9) *
+        (0.025 + posture.propulsionTension * 0.032) *
+        signature.flexibility;
     }
     if (analMask > 0.001) {
       const analH = (0.065 + Math.max(0, keel) * 0.06) * signature.bodyDepth * finCrestScale;
       y -= analMask * analH;
       z *= 1.0 - analMask * 0.62;
+      z +=
+        analMask *
+        Math.sin(posture.wavePhase - (TWO_PI * sSpine) / bcfLambda - 0.9) *
+        (0.020 + posture.propulsionTension * 0.026) *
+        signature.flexibility;
     }
 
-    // Swept pectoral stabilizer hydrofoils (flare subtly when turning/braking)
+    // Swept pectoral stabilizer hydrofoils (flare on turns + elliptical sculling during cruise/hover)
     if (pecMask > 0.001) {
-      const turnFlare = Math.min(0.35, Math.abs(posture.curvature) * 0.45);
+      const turnFlare = Math.min(0.42, Math.abs(posture.curvature) * 0.48);
       const feather = 1.0 + turnFlare + Math.max(0, posture.compression) * 0.35;
       const signZ = dirZ >= 0 ? 1 : -1;
-      z += signZ * pecMask * 0.12 * signature.bodyDepth * feather;
-      y -= pecMask * (0.045 - Math.max(0, posture.compression) * 0.025) * signature.bodyDepth;
+      const pecRow = Math.sin(posture.wavePhase + signZ * 0.65);
+      const pecLift = Math.cos(posture.wavePhase + signZ * 0.65);
+      const pecStrokeAmp =
+        (0.035 + Math.min(0.04, Math.abs(posture.curvature) * 0.04)) *
+        (1.0 - Math.min(0.85, posture.propulsionTension) * 0.45);
+      x += pecMask * pecRow * pecStrokeAmp;
+      z += signZ * pecMask * (0.12 * signature.bodyDepth * feather + pecRow * pecStrokeAmp * 0.65);
+      y -= pecMask * ((0.045 - Math.max(0, posture.compression) * 0.025) * signature.bodyDepth - pecLift * pecStrokeAmp * 0.45);
     }
 
     // -------------------------------------------------------------------------
@@ -173,58 +198,126 @@ export class MorphologicalGrammar {
     y *= 1.0 + asym * 0.22 * Math.sin(t * Math.PI);
 
     // -------------------------------------------------------------------------
-    // 5. POSTURAL CURVATURE & CENTER-OF-MASS SPINE BEND
+    // 5. TORSIONAL TWIST & HYDRODYNAMIC BANKING (Applied to cross-section prior to spine bend)
     // -------------------------------------------------------------------------
-    const bendProgress = Math.pow(1.0 - t, 1.75);
-    const lateralBend = posture.curvature * bendProgress * 0.52;
-    z += lateralBend - posture.curvature * (t * t) * 0.07;
-
-    // -------------------------------------------------------------------------
-    // 6. TORSIONAL TWIST & HYDRODYNAMIC BANKING
-    // -------------------------------------------------------------------------
-    const twistAngle = posture.twist * (1.0 - t * 0.7);
+    const twistAngle = posture.twist * (1.0 - t * 0.65);
     const cosT = Math.cos(twistAngle);
     const sinT = Math.sin(twistAngle);
-    const newY = y * cosT - z * sinT;
-    const newZ = y * sinT + z * cosT;
-    y = newY;
-    z = newZ;
+    const twistedY = y * cosT - z * sinT;
+    const twistedZ = y * sinT + z * cosT;
+    y = twistedY;
+    z = twistedZ;
 
     // -------------------------------------------------------------------------
-    // 7. LIGHTHILL ELONGATED-BODY THEORY (EBT) MULTI-GAIT TRAVELLING WAVE
+    // 6. BERGMANN & IOLLO (2010) BCF SWIMMING LAW, MOMENTUM-CONSERVING RECOIL,
+    //    EQ. 24 MANEUVER CURVATURE, ARC-LENGTH CONSERVATION & ORTHOGONAL SECTIONS
     // -------------------------------------------------------------------------
-    let waveDispZ = 0.0;
+    // 4-point anterior-weighted body mass quadrature for Slide 23 CoM & Yaw recoil cancellation
+    // Quadrature nodes s_k = [0.15, 0.40, 0.65, 0.88], weights w_k = [0.32, 0.38, 0.22, 0.08], centroid sG = 0.409
+    const rawWaveAt = (sPos: number): number => {
+      const env = bcfC1 * sPos + bcfC2 * sPos * sPos;
+      const tailLag = Math.max(0, (sPos - 0.79) / 0.21) * 0.85;
+      return env * Math.sin(posture.wavePhase - (TWO_PI * sPos) / bcfLambda - tailLag);
+    };
+    const w0 = 0.32, w1 = 0.38, w2 = 0.22, w3 = 0.08;
+    const s0 = 0.15, s1 = 0.40, s2 = 0.65, s3 = 0.88;
+    const sG = 0.409;
+    const q0 = rawWaveAt(s0);
+    const q1 = rawWaveAt(s1);
+    const q2 = rawWaveAt(s2);
+    const q3 = rawWaveAt(s3);
+    const zBar = w0 * q0 + w1 * q1 + w2 * q2 + w3 * q3;
+    const d0 = s0 - sG, d1 = s1 - sG, d2 = s2 - sG, d3 = s3 - sG;
+    const inertiaS = w0 * d0 * d0 + w1 * d1 * d1 + w2 * d2 * d2 + w3 * d3 * d3;
+    const yawRecoilSlope =
+      (w0 * d0 * (q0 - zBar) + w1 * d1 * (q1 - zBar) + w2 * d2 * (q2 - zBar) + w3 * d3 * (q3 - zBar)) /
+      Math.max(1e-4, inertiaS);
+
+    const waveAmp =
+      regime === 1
+        ? 0.24 * (0.14 + posture.propulsionTension * 0.92) * signature.posteriorExpression
+        : regime === 3
+        ? 0.36 * (0.08 + posture.propulsionTension * 1.02) * signature.posteriorExpression * signature.flexibility
+        : regime === 0
+        ? 0.45 * (0.08 + posture.propulsionTension * 1.02) * signature.flexibility * (0.52 + 0.48 * signature.posteriorExpression)
+        : 0.49 * (0.08 + posture.propulsionTension * 1.04) * signature.flexibility * (0.50 + 0.50 * signature.posteriorExpression);
+
+    // Subtle cranial phase lead recoil term blended cleanly with exact CoM/yaw conservation
+    const snoutRecoilMask = Math.pow(Math.max(0, Math.min(1, (t - 0.55) / 0.45)), 1.35);
+    const headRecoil =
+      Math.sin(posture.wavePhase + 0.42) *
+      snoutRecoilMask *
+      (0.008 + posture.propulsionTension * 0.044) *
+      signature.flexibility;
+
+    const evalSpineCenterZ = (sPos: number): number => {
+      const tPos = 1.0 - sPos;
+      const bendProg = Math.pow(sPos, 1.45);
+      const headCurve = Math.pow(tPos, 1.75);
+      const midCounter = Math.sin(tPos * Math.PI);
+      const bendZ = posture.curvature * (bendProg * 0.66 + headCurve * 0.16 - midCounter * 0.18);
+
+      const balancedWave = rawWaveAt(sPos) - (zBar + yawRecoilSlope * (sPos - sG)) * 0.88;
+      const hRecoil = regime === 1 ? 0.0 : headRecoil * (regime === 0 ? 0.65 : regime === 3 ? 0.45 : 1.0);
+      return bendZ + balancedWave * waveAmp + hRecoil;
+    };
+
+    const spineCenterZ = evalSpineCenterZ(sSpine);
+
+    // Mobuliform Wing Oscillation (Regime 1) & Amiiform Rim Wave (Regime 3)
     if (regime === 1) {
-      // Mobuliform Wing Oscillation: spanwise travelling wave along lateral disc margin
       const wingDist = Math.max(0, Math.min(1, Math.abs(v.z) / 0.24));
-      const wingWave = Math.sin(posture.wavePhase - x * 2.0 - wingDist * 2.3);
-      y += wingWave * Math.pow(wingDist, 1.35) * wingBell * (0.30 + posture.propulsionTension * 0.36) * signature.flexibility;
-      waveDispZ = Math.sin(posture.wavePhase - x * 3.8) * Math.pow(1.0 - t, 2.3) * 0.15 * signature.posteriorExpression;
+      const wingWave = Math.sin(posture.wavePhase - (TWO_PI * sSpine) / bcfLambda - wingDist * 2.85);
+      y +=
+        wingWave *
+        Math.pow(wingDist, 1.25) *
+        wingBell *
+        (0.42 + posture.propulsionTension * 0.46) *
+        signature.flexibility;
+      y -=
+        Math.sin(posture.wavePhase - (TWO_PI * sSpine) / 1.4) *
+        (1.0 - wingDist) *
+        Math.sin(t * Math.PI) *
+        (0.045 + posture.propulsionTension * 0.04);
     } else if (regime === 3) {
-      // Amiiform Disc-Ripple: dorsal/ventral rim undulation keeping central disc poised
-      const edgeFactor = Math.pow(Math.max(0, Math.min(1, Math.abs(v.y) / 0.24)), 1.4);
-      const rimWave = Math.sin(posture.wavePhase * 1.55 - x * 6.0);
-      z += rimWave * edgeFactor * Math.sin(t * Math.PI) * (0.11 + posture.propulsionTension * 0.13) * signature.flexibility;
-      waveDispZ = Math.sin(posture.wavePhase - x * 3.0 - finTailMask * 0.7) * Math.pow(1.0 - t, 2.1) * 0.15 * signature.posteriorExpression;
-    } else if (regime === 0) {
-      // Thunniform / Carangiform: stiff anterior keel, phase-lagged high-power peduncle + lunate blade
-      const wave = Math.sin(posture.wavePhase - x * 3.0 - finTailMask * 0.65);
-      const posteriorFactor = Math.pow(1.0 - t, 2.0) * signature.posteriorExpression;
-      const waveAmp = 0.27 * (0.36 + posture.propulsionTension * 0.88) * signature.flexibility;
-      waveDispZ = wave * posteriorFactor * waveAmp;
-    } else {
-      // Sub-Carangiform Agile Burst-Flutter with caudal blade feathering whip
-      const wave = Math.sin(posture.wavePhase - x * 4.2 - finTailMask * 0.75);
-      const posteriorFactor = Math.pow(1.0 - t, 1.45) * signature.posteriorExpression;
-      const waveAmp = 0.25 * (0.38 + posture.propulsionTension * 0.84) * signature.flexibility;
-      waveDispZ = wave * posteriorFactor * waveAmp;
+      const edgeFactor = Math.pow(Math.max(0, Math.min(1, Math.abs(v.y) / 0.24)), 1.35);
+      const rimWave = Math.sin(posture.wavePhase * 1.85 - (TWO_PI * sSpine) / 0.62);
+      z +=
+        rimWave *
+        edgeFactor *
+        Math.sin(t * Math.PI) *
+        (0.15 + posture.propulsionTension * 0.18) *
+        signature.flexibility;
     }
-    z += waveDispZ;
-    // Arc-length foreshortening keeps body spine length natural during deep strokes
-    x += waveDispZ * waveDispZ * 0.22 * (1.0 - t);
+
+    // Slide 54 Orthogonal Cross-Sections + Slide 25 Backbone Arc-Length Foreshortening
+    const dsStep = 0.03;
+    const sMinus = Math.max(0.0, sSpine - dsStep);
+    const sPlus = Math.min(1.0, sSpine + dsStep);
+    const dZds = (evalSpineCenterZ(sPlus) - evalSpineCenterZ(sMinus)) / Math.max(1e-4, sPlus - sMinus);
+    const dxWorldScale = Math.max(0.4, baseLength * signature.aspect * (1.0 - posture.compression * 0.32));
+    // Recall x = (0.5 - s)*L, so dx/ds = -dxWorldScale => dz/dx = -dZds / dxWorldScale
+    const spineSlope = Math.max(-0.85, Math.min(0.85, -dZds / dxWorldScale));
+    const spineAngle = Math.atan(spineSlope);
+    const cosSpine = Math.cos(spineAngle);
+    const sinSpine = Math.sin(spineAngle);
+
+    // Rotate cross-section offset `z` perpendicular to bent centerline tangent (x, spineCenterZ)
+    const secZ = z;
+    x -= secZ * sinSpine;
+    z = spineCenterZ + secZ * cosSpine;
+
+    // Arc-length foreshortening: integral_0^s 0.5 * (dz/dx)^2 dx' shifts posterior segments toward snout
+    const midS = sSpine * 0.5;
+    const midDzDs =
+      (evalSpineCenterZ(Math.min(1.0, midS + dsStep)) - evalSpineCenterZ(Math.max(0.0, midS - dsStep))) /
+      Math.max(1e-4, Math.min(1.0, midS + dsStep) - Math.max(0.0, midS - dsStep));
+    const midSlope = midDzDs / dxWorldScale;
+    const arcShortening = 0.5 * (0.35 * spineSlope * spineSlope + 0.65 * midSlope * midSlope) * (sSpine * dxWorldScale);
+    x += arcShortening;
 
     // -------------------------------------------------------------------------
-    // 8. SURFACE TENSION MICRO-RIPPLE
+    // 7. SURFACE TENSION MICRO-RIPPLE
     // -------------------------------------------------------------------------
     if (signature.surfaceComplexity > 0.05) {
       const ripple = Math.sin(x * 12.0 + posture.wavePhase * 1.5) * 0.012 * signature.surfaceComplexity;
@@ -241,6 +334,12 @@ export class MorphologicalGrammar {
    */
   public static getGLSLGrammarFunction(): string {
     return `
+      float bergmannRawWave(float sPos, float wavePhase, float bcfC1, float bcfC2, float bcfLambda) {
+        float env = bcfC1 * sPos + bcfC2 * sPos * sPos;
+        float tailLag = max(0.0, (sPos - 0.79) / 0.21) * 0.85;
+        return env * sin(wavePhase - (6.2831853 * sPos) / bcfLambda - tailLag);
+      }
+
       vec3 applyMorphologicalGrammarEx(
         vec3 pos,
         vec4 morph,    // x: aspect, y: bodyDepth, z: taper, w: massDistribution
@@ -252,10 +351,19 @@ export class MorphologicalGrammar {
       ) {
         float baseLength = 1.6;
         float t = clamp((pos.x + baseLength * 0.5) / baseLength, 0.0, 1.0);
+        float sSpine = 1.0 - t;
         float wingFlare = bauplan.x;
         float keel = bauplan.y;
         float regime = bauplan.z;
         float filament = bauplan.w;
+
+        bool isRay = (regime > 0.5 && regime < 1.5);
+        bool isDisc = (regime >= 2.5);
+        bool isThunniform = (regime < 0.5);
+
+        float bcfC1 = isRay ? 0.14 : isThunniform ? 0.12 : isDisc ? 0.40 : 0.70;
+        float bcfC2 = 1.0 - bcfC1;
+        float bcfLambda = isRay ? 1.25 : isThunniform ? 1.25 : isDisc ? 1.00 : 0.75;
 
         float rCrossSq = pos.y * pos.y + pos.z * pos.z;
         float rCross = sqrt(rCrossSq);
@@ -275,7 +383,6 @@ export class MorphologicalGrammar {
 
         // 1. Axial Elongation, Compression & Forked/Lunate Caudal Sweep
         float x = pos.x * morph.x * (1.0 - post.y * 0.32);
-        bool isRay = (regime > 0.5 && regime < 1.5);
         if (finTailMask > 0.001) {
           float forkShape = pow(abs(dirY), 1.35);
           float tailSweep = isRay
@@ -336,19 +443,25 @@ export class MorphologicalGrammar {
           float crestH = (0.11 + max(0.0, keel) * 0.12) * morph.y * finCrestScale;
           y += dorsalMask * crestH;
           z *= (1.0 - dorsalMask * 0.65);
+          z += dorsalMask * sin(wavePhase - (6.2831853 * sSpine) / bcfLambda - 0.9) * (0.025 + post.w * 0.032) * sig.x;
         }
         if (analMask > 0.001) {
           float analH = (0.065 + max(0.0, keel) * 0.06) * morph.y * finCrestScale;
           y -= analMask * analH;
           z *= (1.0 - analMask * 0.62);
+          z += analMask * sin(wavePhase - (6.2831853 * sSpine) / bcfLambda - 0.9) * (0.020 + post.w * 0.026) * sig.x;
         }
 
         if (pecMask > 0.001) {
-          float turnFlare = clamp(abs(post.x) * 0.45, 0.0, 0.35);
+          float turnFlare = clamp(abs(post.x) * 0.48, 0.0, 0.42);
           float feather = 1.0 + turnFlare + max(0.0, post.y) * 0.35;
           float signZ = dirZ >= 0.0 ? 1.0 : -1.0;
-          z += signZ * pecMask * 0.12 * morph.y * feather;
-          y -= pecMask * (0.045 - max(0.0, post.y) * 0.025) * morph.y;
+          float pecRow = sin(wavePhase + signZ * 0.65);
+          float pecLift = cos(wavePhase + signZ * 0.65);
+          float pecStrokeAmp = (0.035 + min(0.04, abs(post.x) * 0.04)) * (1.0 - min(0.85, post.w) * 0.45);
+          x += pecMask * pecRow * pecStrokeAmp;
+          z += signZ * pecMask * (0.12 * morph.y * feather + pecRow * pecStrokeAmp * 0.65);
+          y -= pecMask * ((0.045 - max(0.0, post.y) * 0.025) * morph.y - pecLift * pecStrokeAmp * 0.45);
         }
 
         // 4. Controlled Asymmetry Bias
@@ -356,47 +469,89 @@ export class MorphologicalGrammar {
         z += asym * profile * (1.0 - t * 0.5) * 0.16;
         y *= (1.0 + asym * 0.22 * sin(t * 3.14159265));
 
-        // 5. Postural Curvature & Lateral Bending
-        float bendProgress = pow(1.0 - t, 1.75);
-        float lateralBend = post.x * bendProgress * 0.52;
-        z += lateralBend - post.x * (t * t) * 0.07;
-
-        // 6. Torsional Twist & Banking
-        float twistAngle = post.z * (1.0 - t * 0.7);
+        // 5. Torsional Twist & Banking
+        float twistAngle = post.z * (1.0 - t * 0.65);
         float cosT = cos(twistAngle);
         float sinT = sin(twistAngle);
-        float newY = y * cosT - z * sinT;
-        float newZ = y * sinT + z * cosT;
-        y = newY;
-        z = newZ;
+        float twistedY = y * cosT - z * sinT;
+        float twistedZ = y * sinT + z * cosT;
+        y = twistedY;
+        z = twistedZ;
 
-        // 7. Lighthill Elongated-Body Theory (EBT) Multi-Gait Locomotion
-        float waveDispZ = 0.0;
+        // 6. Bergmann & Iollo (2010) BCF Swimming Law, Momentum-Conserving CoM/Yaw Recoil,
+        //    Arc-Length Conservation & Orthogonal Cross-Sections
+        float sG = 0.409;
+        float q0 = bergmannRawWave(0.15, wavePhase, bcfC1, bcfC2, bcfLambda);
+        float q1 = bergmannRawWave(0.40, wavePhase, bcfC1, bcfC2, bcfLambda);
+        float q2 = bergmannRawWave(0.65, wavePhase, bcfC1, bcfC2, bcfLambda);
+        float q3 = bergmannRawWave(0.88, wavePhase, bcfC1, bcfC2, bcfLambda);
+        float zBar = 0.32 * q0 + 0.38 * q1 + 0.22 * q2 + 0.08 * q3;
+        float d0 = 0.15 - sG, d1 = 0.40 - sG, d2 = 0.65 - sG, d3 = 0.88 - sG;
+        float inertiaS = max(1e-4, 0.32 * d0 * d0 + 0.38 * d1 * d1 + 0.22 * d2 * d2 + 0.08 * d3 * d3);
+        float yawRecoilSlope = (0.32 * d0 * (q0 - zBar) + 0.38 * d1 * (q1 - zBar) + 0.22 * d2 * (q2 - zBar) + 0.08 * d3 * (q3 - zBar)) / inertiaS;
+
+        float waveAmp = isRay
+          ? 0.24 * (0.14 + post.w * 0.92) * sig.y
+          : isDisc
+          ? 0.36 * (0.08 + post.w * 1.02) * sig.y * sig.x
+          : isThunniform
+          ? 0.45 * (0.08 + post.w * 1.02) * sig.x * (0.52 + 0.48 * sig.y)
+          : 0.49 * (0.08 + post.w * 1.04) * sig.x * (0.50 + 0.50 * sig.y);
+
+        float snoutRecoilMask = pow(clamp((t - 0.55) / 0.45, 0.0, 1.0), 1.35);
+        float headRecoil = sin(wavePhase + 0.42) * snoutRecoilMask * (0.008 + post.w * 0.044) * sig.x;
+        float hRecoil = isRay ? 0.0 : headRecoil * (isThunniform ? 0.65 : isDisc ? 0.45 : 1.0);
+
+        float dsStep = 0.03;
+        float sMinus = max(0.0, sSpine - dsStep);
+        float sPlus = min(1.0, sSpine + dsStep);
+
+        float bendC = post.x * (pow(sSpine, 1.45) * 0.66 + pow(t, 1.75) * 0.16 - sin(t * 3.14159265) * 0.18);
+        float bendM = post.x * (pow(sMinus, 1.45) * 0.66 + pow(1.0 - sMinus, 1.75) * 0.16 - sin((1.0 - sMinus) * 3.14159265) * 0.18);
+        float bendP = post.x * (pow(sPlus, 1.45) * 0.66 + pow(1.0 - sPlus, 1.75) * 0.16 - sin((1.0 - sPlus) * 3.14159265) * 0.18);
+
+        float waveC = (bergmannRawWave(sSpine, wavePhase, bcfC1, bcfC2, bcfLambda) - (zBar + yawRecoilSlope * (sSpine - sG)) * 0.88) * waveAmp;
+        float waveM = (bergmannRawWave(sMinus, wavePhase, bcfC1, bcfC2, bcfLambda) - (zBar + yawRecoilSlope * (sMinus - sG)) * 0.88) * waveAmp;
+        float waveP = (bergmannRawWave(sPlus, wavePhase, bcfC1, bcfC2, bcfLambda) - (zBar + yawRecoilSlope * (sPlus - sG)) * 0.88) * waveAmp;
+
+        float spineCenterZ = bendC + waveC + hRecoil;
+        float spineM = bendM + waveM + hRecoil;
+        float spineP = bendP + waveP + hRecoil;
+
         if (isRay) {
           float wingDist = clamp(abs(pos.z) / 0.24, 0.0, 1.0);
-          float wingWave = sin(wavePhase - x * 2.0 - wingDist * 2.3);
-          y += wingWave * pow(wingDist, 1.35) * wingBell * (0.30 + post.w * 0.36) * sig.x;
-          waveDispZ = sin(wavePhase - x * 3.8) * pow(1.0 - t, 2.3) * 0.15 * sig.y;
-        } else if (regime >= 2.5) {
-          float edgeFactor = pow(clamp(abs(pos.y) / 0.24, 0.0, 1.0), 1.4);
-          float rimWave = sin(wavePhase * 1.55 - x * 6.0);
-          z += rimWave * edgeFactor * sin(t * 3.14159265) * (0.11 + post.w * 0.13) * sig.x;
-          waveDispZ = sin(wavePhase - x * 3.0 - finTailMask * 0.7) * pow(1.0 - t, 2.1) * 0.15 * sig.y;
-        } else if (regime < 0.5) {
-          float wave = sin(wavePhase - x * 3.0 - finTailMask * 0.65);
-          float posteriorFactor = pow(1.0 - t, 2.0) * sig.y;
-          float waveAmp = 0.27 * (0.36 + post.w * 0.88) * sig.x;
-          waveDispZ = wave * posteriorFactor * waveAmp;
-        } else {
-          float wave = sin(wavePhase - x * 4.2 - finTailMask * 0.75);
-          float posteriorFactor = pow(1.0 - t, 1.45) * sig.y;
-          float waveAmp = 0.25 * (0.38 + post.w * 0.84) * sig.x;
-          waveDispZ = wave * posteriorFactor * waveAmp;
+          float wingWave = sin(wavePhase - (6.2831853 * sSpine) / bcfLambda - wingDist * 2.85);
+          y += wingWave * pow(wingDist, 1.25) * wingBell * (0.42 + post.w * 0.46) * sig.x;
+          y -= sin(wavePhase - (6.2831853 * sSpine) / 1.4) * (1.0 - wingDist) * sin(t * 3.14159265) * (0.045 + post.w * 0.04);
+        } else if (isDisc) {
+          float edgeFactor = pow(clamp(abs(pos.y) / 0.24, 0.0, 1.0), 1.35);
+          float rimWave = sin(wavePhase * 1.85 - (6.2831853 * sSpine) / 0.62);
+          z += rimWave * edgeFactor * sin(t * 3.14159265) * (0.15 + post.w * 0.18) * sig.x;
         }
-        z += waveDispZ;
-        x += waveDispZ * waveDispZ * 0.22 * (1.0 - t);
 
-        // 8. Surface Tension Ripple
+        float dZds = (spineP - spineM) / max(1e-4, sPlus - sMinus);
+        float dxWorldScale = max(0.4, baseLength * morph.x * (1.0 - post.y * 0.32));
+        float spineSlope = clamp(-dZds / dxWorldScale, -0.85, 0.85);
+        float spineAngle = atan(spineSlope);
+        float cosSpine = cos(spineAngle);
+        float sinSpine = sin(spineAngle);
+
+        float secZ = z;
+        x -= secZ * sinSpine;
+        z = spineCenterZ + secZ * cosSpine;
+
+        float midS = sSpine * 0.5;
+        float midMinus = max(0.0, midS - dsStep);
+        float midPlus = min(1.0, midS + dsStep);
+        float midBendM = post.x * (pow(midMinus, 1.45) * 0.66 + pow(1.0 - midMinus, 1.75) * 0.16 - sin((1.0 - midMinus) * 3.14159265) * 0.18);
+        float midBendP = post.x * (pow(midPlus, 1.45) * 0.66 + pow(1.0 - midPlus, 1.75) * 0.16 - sin((1.0 - midPlus) * 3.14159265) * 0.18);
+        float midWaveM = (bergmannRawWave(midMinus, wavePhase, bcfC1, bcfC2, bcfLambda) - (zBar + yawRecoilSlope * (midMinus - sG)) * 0.88) * waveAmp;
+        float midWaveP = (bergmannRawWave(midPlus, wavePhase, bcfC1, bcfC2, bcfLambda) - (zBar + yawRecoilSlope * (midPlus - sG)) * 0.88) * waveAmp;
+        float midDzDs = ((midBendP + midWaveP) - (midBendM + midWaveM)) / max(1e-4, midPlus - midMinus);
+        float midSlope = midDzDs / dxWorldScale;
+        x += 0.5 * (0.35 * spineSlope * spineSlope + 0.65 * midSlope * midSlope) * (sSpine * dxWorldScale);
+
+        // 7. Surface Tension Ripple
         if (sig.z > 0.05) {
           float ripple = sin(x * 12.0 + wavePhase * 1.5) * 0.012 * sig.z;
           y += ripple;

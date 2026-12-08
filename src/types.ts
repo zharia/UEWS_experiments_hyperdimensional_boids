@@ -64,6 +64,7 @@ export interface Boid4D {
   headingY?: number; // Smoothed visual forward axis Y
   headingZ?: number; // Smoothed visual forward axis Z
   smoothBank?: number; // Smoothed hydrodynamic banking angle (radians)
+  cleaningTimer?: number; // Brief gentle hover while cleaned at a cleaner-shrimp station
 
   // Ecological Agent Linkage (Task 006 Priority 3)
   ecologicalAgentId?: string; // Linked EcologicalAgent ID
@@ -72,11 +73,17 @@ export interface Boid4D {
   fearDrive?: number; // Normalized drive [0, 1]
   energyLevel?: number; // Metabolic energy [0, 100]
 
-  // Bidirectional Morphological Hydrodynamics (Option 3)
+  // Bidirectional Morphological Hydrodynamics (Option 3 & Bergmann-Iollo 2010)
   hydroDragCoeff?: number; // Frontal & form drag coefficient Cd [0.12..0.42]
   turnAuthority?: number; // Lateral maneuverability multiplier [0.70..1.40]
   glideEfficiency?: number; // Coasting low-drag multiplier [0.65..1.45]
+  wakeDraftFactor?: number; // [0..1] upstream vortex-wake drafting & phase-locking factor
+  turnCurvature?: number; // Signed Eq. 24 vision-angle spine curvature kappa(theta_f)
+  targetSpeedRatio?: number; // Normalized cruise/burst velocity ratio U / U_max
+  internalWaveTroughBias?: number; // [0..1] reactive attraction to internal-wave prey slicks (Kingsford & Choat 1986)
 }
+
+export type PlanktonGuild = 'passive' | 'depth_keeping';
 
 export interface FireflyBoid4D {
   id: number;
@@ -94,6 +101,16 @@ export interface FireflyBoid4D {
   scale: number; // Micro-scale 0.12 - 0.24
   colorType: number; // 0: lime green, 1: electric cyan, 2: warm amber
   temporalAlpha: number;
+  /** Garwood et al. (2020) Figure 1 biological guild: passive vs. vertically depth-keeping */
+  planktonGuild?: PlanktonGuild;
+  /** Preferred equilibrium depth Y maintained by depth-keeping swimmers */
+  targetDepthY?: number;
+  /** Normalized depth-stationary solar irradiance Q_I(y) experienced (Box 2 Eq. 6) */
+  exposedIrradiance?: number;
+  /** Along-isopycnal temperature anomaly deg C relative to equilibrium depth (Box 2 Eq. 7) */
+  exposedTempDelta?: number;
+  /** Cumulative horizontal Stokes drift excursion along wave propagation axis */
+  stokesDriftAccumX?: number;
 }
 
 export interface FoodPellet {
@@ -179,7 +196,10 @@ export type MicroFaunaSpecies =
   | 'nerite_snail'
   | 'mystery_snail'
   | 'ghost_shrimp'
-  | 'hydromedusa';
+  | 'hydromedusa'
+  | 'moon_jelly'
+  | 'sea_nettle'
+  | 'crown_jelly';
 
 export type MicroFaunaState =
   | 'foraging'
@@ -195,7 +215,13 @@ export type MicroFaunaState =
   | 'escape_dart'
   | 'contracting'
   | 'relaxing'
-  | 'drifting';
+  | 'drifting'
+  | 'cleaning'
+  | 'burrowing'
+  | 'buried'
+  | 'sparring'
+  | 'retreating'
+  | 'sifting';
 
 export interface MicroFaunaEntity {
   id: string;
@@ -249,6 +275,26 @@ export interface MicroFaunaEntity {
 
   // Species-specific behavioral articulators
   eyestalkFlick?: number; // Crab eyestalk blinking/retraction timer
+  crabMoveDirSign?: number; // +1 (right-leading) or -1 (left-leading) lateral scuttle preference
+  crabBurrowDepth?: number; // 0 (surface) to 1 (buried beneath sand with eyes/antennules above)
+  crabCrouch?: number; // 0 (normal stance) to 1 (flattened defensive/current crouch)
+  crabRivalId?: string | null; // ID of territorial sparring partner or threat
+  crabThreatX?: number; // World X of active threat/rival/food stimulus
+  crabThreatZ?: number; // World Z of active threat/rival/food stimulus
+  crabDominance?: number; // Persistent individual boldness/dominance factor (0.6 - 1.35)
+  crabGaitPhase?: number; // Distance-coupled walking leg cycle phase (prevents foot sliding)
+  crabSiftPhase?: number; // Deposit-feeding / grooming cheliped articulation phase
+  crabPosePitch?: number; // Expressive pitch offset (threat rear-up vs foraging dip)
+  crabDetourSign?: number; // Committed tangent detour direction (+1 CCW / -1 CW) for obstacle hysteresis
+  crabDetourTimer?: number; // Dwell timer preventing frame-to-frame detour sign oscillation
+  crabDetourObsIndex?: number; // Active obstacle index being skirted (-1 when none)
+  crabSteerDirX?: number; // Smoothed horizontal steering unit vector X
+  crabSteerDirZ?: number; // Smoothed horizontal steering unit vector Z
+  crabProgressX?: number; // Anchor X for periodic stuck-progress checks
+  crabProgressZ?: number; // Anchor Z for periodic stuck-progress checks
+  crabProgressTimer?: number; // Elapsed time in current progress check window
+  crabStuckTimer?: number; // Accumulated time stalled against obstacles/pockets
+  crabSeekBypassTimer?: number; // Brief chemoreception bypass while routing around blocking rock
   radulaPhase?: number; // Snail mouth grazing & rasping cycle (0-1)
   pleopodPhase?: number; // Shrimp swimmeret flutter cycle
   abdomenFlex?: number; // Shrimp tail curl angle (0 = flat, >1 = curled/dart)
@@ -308,6 +354,7 @@ export interface InspectedOrganism {
   scientificName: string;
   category: string;
   speciesIndex?: number;
+  ontologyTaxonId?: string;
   description?: string;
   x: number;
   y: number;

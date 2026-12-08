@@ -605,142 +605,124 @@ export function createHighDetailClawGeometries(): {
  * smooth-min whorl sutures, and flared peristome aperture.
  */
 export function createHighResolutionHermitShellGeometry(): THREE.BufferGeometry {
-  const steps = 72;
-  const radialSegments = 28;
-  const turns = 3.3;
+  const steps = 108;
+  const innerSteps = 4;
+  const totalSteps = steps + innerSteps;
+  const radialSegments = 26;
+  const turns = 4.5;
 
   const vertices: number[] = [];
+  const colors: number[] = [];
   const uvs: number[] = [];
   const indices: number[] = [];
 
-  const a = 0.042;
-  const b = 0.165;
-  const pitch = 0.088;
+  // Stepped conical-turbinate marine whelk/cerith shell:
+  // Combines linear axial spire progression with gentle exponential whorl growth so every
+  // turn steps clearly behind the body whorl instead of telescoping inside it.
+  const a = 0.011;
+  const b = 0.086;
+  const tubeRatio = 0.86;
 
-  for (let i = 0; i <= steps; i++) {
-    const t = i / steps;
-    const theta = t * turns * Math.PI * 2;
+  const tangent = new THREE.Vector3();
+  const normal = new THREE.Vector3();
+  const binormal = new THREE.Vector3();
+  const offset = new THREE.Vector3();
 
-    const spiralR = a * Math.exp(b * theta);
-    const spineX = Math.cos(theta) * spiralR;
-    const spineZ = Math.sin(theta) * spiralR;
-    const spineY = t * pitch * theta;
+  const thetaMax = turns * Math.PI * 2;
+  const rMax = a * Math.exp(b * thetaMax);
+  const syAt = (t: number, rS: number) => -(t * 0.42 + (rS - a) * 1.18);
+  const dsyDth = (rS: number) => -(0.42 / thetaMax + b * rS * 1.18);
 
-    const tubeRadius = spiralR * 0.44;
+  const endCenterX = Math.cos(thetaMax) * rMax;
+  const endCenterZ = Math.sin(thetaMax) * rMax;
+  const endCenterY = syAt(1.0, rMax);
+  const endRadius = rMax * tubeRatio * 1.12;
 
-    const tangent = new THREE.Vector3(
-      -Math.sin(theta) * spiralR + Math.cos(theta) * spiralR * b,
-      pitch * (1.0 + b * theta),
-      Math.cos(theta) * spiralR + Math.sin(theta) * spiralR * b
-    ).normalize();
+  for (let i = 0; i <= totalSteps; i++) {
+    let sx: number;
+    let sy: number;
+    let sz: number;
+    let rMod: number;
+    let t: number;
+    let theta: number;
+    let innerBlend = 0;
 
-    const normal = new THREE.Vector3(Math.cos(theta), 0.22, Math.sin(theta)).normalize();
-    const binormal = new THREE.Vector3().crossVectors(tangent, normal).normalize();
+    if (i <= steps) {
+      t = i / steps;
+      theta = t * thetaMax;
 
-    // Flared aperture peristome at entrance
-    const apertureFlare = 1.0 + Math.pow(Math.max(0, (t - 0.82) / 0.18), 2.0) * 0.72;
+      const rSpiral = a * Math.exp(b * theta);
+      sx = Math.cos(theta) * rSpiral;
+      sz = Math.sin(theta) * rSpiral;
+      sy = syAt(t, rSpiral);
+
+      const tipSeal = Math.max(0.06, Math.min(1.0, Math.pow(t / 0.05, 0.7)));
+      // Sculpted axial whelk ribs & flared peristome aperture lip
+      const axialRib = 1.0 + Math.sin(theta * 7.0) * 0.055 * Math.min(1.0, t * 2.0);
+      const apertureFlare = 1.0 + Math.pow(Math.max(0, (t - 0.86) / 0.14), 2.0) * 0.14;
+      rMod = rSpiral * tubeRatio * tipSeal * axialRib * apertureFlare;
+
+      const dxDth = (-Math.sin(theta) + b * Math.cos(theta)) * rSpiral;
+      const dzDth = (Math.cos(theta) + b * Math.sin(theta)) * rSpiral;
+      tangent.set(dxDth, dsyDth(rSpiral), dzDth).normalize();
+
+      normal.set(Math.cos(theta), 0.12, Math.sin(theta)).normalize();
+      binormal.crossVectors(tangent, normal).normalize();
+    } else {
+      // Deep shaded inner shell chamber behind the aperture opening
+      innerBlend = (i - steps) / innerSteps;
+      t = 1.0;
+      theta = thetaMax;
+      const dxDth = (-Math.sin(thetaMax) + b * Math.cos(thetaMax)) * rMax;
+      const dzDth = (Math.cos(thetaMax) + b * Math.sin(thetaMax)) * rMax;
+      tangent.set(dxDth, dsyDth(rMax), dzDth).normalize();
+      normal.set(Math.cos(thetaMax), 0.12, Math.sin(thetaMax)).normalize();
+      binormal.crossVectors(tangent, normal).normalize();
+
+      const recessDist = innerBlend * endRadius * 0.68;
+      sx = endCenterX - tangent.x * recessDist;
+      sy = endCenterY - tangent.y * recessDist;
+      sz = endCenterZ - tangent.z * recessDist;
+      rMod = endRadius * (1.0 - innerBlend * 0.92);
+    }
 
     for (let j = 0; j <= radialSegments; j++) {
-      const uRad = (j / radialSegments) * Math.PI * 2;
-      const cosR = Math.cos(uRad);
-      const sinR = Math.sin(uRad);
+      const isSeam = j === 0 || j === radialSegments;
+      const uRad = isSeam ? 0 : j / radialSegments;
+      const angle = uRad * Math.PI * 2;
+      const cosR = isSeam ? 1.0 : Math.cos(angle);
+      const sinR = isSeam ? 0.0 : Math.sin(angle);
 
-      let rMod = tubeRadius * apertureFlare;
-      // Smooth-min contact with adjacent inner whorl
-      if (sinR < -0.05) {
-        rMod = smin(rMod, rMod * 0.72, 0.04);
-      }
-
-      const offset = new THREE.Vector3()
-        .addScaledVector(normal, cosR * rMod)
-        .addScaledVector(binormal, sinR * rMod * 0.9);
-
-      vertices.push(spineX + offset.x, spineY + offset.y, spineZ + offset.z);
-      uvs.push(t, j / radialSegments);
-    }
-  }
-
-  for (let i = 0; i < steps; i++) {
-    for (let j = 0; j < radialSegments; j++) {
-      const aIdx = i * (radialSegments + 1) + j;
-      const bIdx = aIdx + radialSegments + 1;
-
-      indices.push(aIdx, bIdx, aIdx + 1);
-      indices.push(bIdx, bIdx + 1, aIdx + 1);
-    }
-  }
-
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
-  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-  geometry.setIndex(indices);
-  geometry.computeVertexNormals();
-
-  geometry.rotateZ(Math.PI * 0.42);
-  geometry.rotateX(Math.PI * 0.15);
-  geometry.scale(1.22, 1.22, 1.22);
-  geometry.translate(-0.16, 0.18, -0.18);
-
-  return geometry;
-}
-
-// ============================================================================
-// HIGH-RESOLUTION GASTROPOD SNAIL SHELL & ORGANIC FOOT
-// ============================================================================
-
-export function createSpiralSnailShellGeometry(isNerite: boolean): THREE.BufferGeometry {
-  const steps = isNerite ? 68 : 80;
-  const radialSegments = 24;
-  const turns = isNerite ? 2.4 : 3.4;
-
-  const vertices: number[] = [];
-  const uvs: number[] = [];
-  const indices: number[] = [];
-
-  const a = isNerite ? 0.018 : 0.016;
-  const b = isNerite ? 0.18 : 0.135;
-  const pitch = isNerite ? 0.032 : 0.055;
-
-  for (let i = 0; i <= steps; i++) {
-    const t = i / steps;
-    const theta = t * turns * Math.PI * 2;
-
-    const rSpiral = a * Math.exp(b * theta);
-    const sx = Math.cos(theta) * rSpiral;
-    const sz = Math.sin(theta) * rSpiral;
-    const sy = t * pitch * theta;
-
-    const tubeRadius = rSpiral * (isNerite ? 0.55 : 0.45);
-
-    const tangent = new THREE.Vector3(
-      -Math.sin(theta) * rSpiral + Math.cos(theta) * rSpiral * b,
-      pitch * (1.0 + b * theta),
-      Math.cos(theta) * rSpiral + Math.sin(theta) * rSpiral * b
-    ).normalize();
-
-    const normal = new THREE.Vector3(Math.cos(theta), 0.25, Math.sin(theta)).normalize();
-    const binormal = new THREE.Vector3().crossVectors(tangent, normal).normalize();
-
-    const flare = 1.0 + Math.pow(Math.max(0, (t - 0.85) / 0.15), 2.0) * 0.35;
-
-    for (let j = 0; j <= radialSegments; j++) {
-      const uRad = (j / radialSegments) * Math.PI * 2;
-      const cosR = Math.cos(uRad);
-      const sinR = Math.sin(uRad);
-
-      const rMod = tubeRadius * flare;
-
-      const offset = new THREE.Vector3()
-        .addScaledVector(normal, cosR * rMod)
-        .addScaledVector(binormal, sinR * rMod * (isNerite ? 1.05 : 0.92));
+      offset
+        .set(0, 0, 0)
+        .addScaledVector(normal, cosR * rMod * 1.04)
+        .addScaledVector(binormal, sinR * rMod * 0.92);
 
       vertices.push(sx + offset.x, sy + offset.y, sz + offset.z);
       uvs.push(t, j / radialSegments);
+
+      if (innerBlend > 0) {
+        const shade = 1.0 - innerBlend * 0.78;
+        colors.push(0.22 * shade, 0.14 * shade, 0.09 * shade);
+      } else {
+        // Mottled marine calcareous ivory-ochre with burnt-sienna spiral bands & rib highlights
+        const spiralBand = 0.5 + 0.5 * Math.sin(angle * 3.0 + theta * 0.35);
+        const mottle = 0.08 * Math.sin(theta * 9.0 + angle * 5.0);
+        const sutureDark = sinR > 0.65 ? 1.0 - (sinR - 0.65) * 0.55 : 1.0;
+        const rCol = (0.78 - spiralBand * 0.22 + mottle) * sutureDark;
+        const gCol = (0.65 - spiralBand * 0.24 + mottle * 0.7) * sutureDark;
+        const bCol = (0.47 - spiralBand * 0.20 + mottle * 0.4) * sutureDark;
+        colors.push(
+          Math.max(0.18, Math.min(1.0, rCol)),
+          Math.max(0.14, Math.min(1.0, gCol)),
+          Math.max(0.10, Math.min(1.0, bCol))
+        );
+      }
     }
   }
 
-  // Consistent outward-facing counter-clockwise winding order (avoids back-face culling cutting shell in half)
-  for (let i = 0; i < steps; i++) {
+  // Outward-facing triangle winding (+normal away from spiral tube centerline)
+  for (let i = 0; i < totalSteps; i++) {
     for (let j = 0; j < radialSegments; j++) {
       const aIdx = i * (radialSegments + 1) + j;
       const bIdx = aIdx + radialSegments + 1;
@@ -751,75 +733,296 @@ export function createSpiralSnailShellGeometry(isNerite: boolean): THREE.BufferG
 
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
 
-  // Natural gastropod shell orientation and centering
-  geometry.rotateZ(isNerite ? Math.PI * 0.22 : Math.PI * 0.25);
-  geometry.rotateX(isNerite ? Math.PI * 0.12 : Math.PI * 0.15);
+  // Orient conical marine shell for a crawling hermit crab:
+  // Wide body whorl wraps snugly around the rear thorax with ventral-front aperture at +Z
+  // and conical spire trailing smoothly backward (-Z) at a low natural ~16° carry angle.
+  geometry.rotateY(4.32);
+  geometry.rotateX(-1.44);
+  geometry.rotateY(-0.10);
+
+  const posAttr = geometry.attributes.position;
+  const stride = radialSegments + 1;
+  let apX = 0;
+  let apZ = 0;
+  for (let j = 0; j < radialSegments; j++) {
+    const idx = steps * stride + j;
+    apX += posAttr.getX(idx);
+    apZ += posAttr.getZ(idx);
+  }
+  apX /= radialSegments;
+  apZ /= radialSegments;
+
+  geometry.computeBoundingBox();
+  const box = (geometry.boundingBox || new THREE.Box3()).clone();
+  const boxMidX = (box.min.x + box.max.x) * 0.5;
+
+  // Center shell horizontally over crab midline, rest shell belly low (y >= 0.012), and pull aperture around +0.11
+  geometry.translate(-apX * 0.45 - boxMidX * 0.55, 0.012 - box.min.y, 0.11 - apZ);
+
+  return geometry;
+}
+
+// ============================================================================
+// HIGH-RESOLUTION GASTROPOD SNAIL SHELL & ORGANIC FOOT
+// ============================================================================
+
+export function createSpiralSnailShellGeometry(isNerite: boolean): THREE.BufferGeometry {
+  const steps = isNerite ? 72 : 96;
+  const innerSteps = 4;
+  const totalSteps = steps + innerSteps;
+  const radialSegments = 24;
+  const turns = isNerite ? 2.0 : 3.25;
+
+  const vertices: number[] = [];
+  const colors: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+
+  // Equiangular helicospiral: Nerite is a compact low dome; Mystery has 3 distinct rounded apple-snail whorls.
+  const a = isNerite ? 0.014 : 0.0095;
+  const b = isNerite ? 0.225 : 0.168;
+  const spireDrop = isNerite ? 0.20 : 1.02;
+  const tubeRatio = isNerite ? 0.78 : 0.61;
+
+  const tangent = new THREE.Vector3();
+  const normal = new THREE.Vector3();
+  const binormal = new THREE.Vector3();
+  const offset = new THREE.Vector3();
+
+  const thetaMax = turns * Math.PI * 2;
+  const rMax = a * Math.exp(b * thetaMax);
+  const endCenterX = Math.cos(thetaMax) * rMax;
+  const endCenterZ = Math.sin(thetaMax) * rMax;
+  const endCenterY = -(rMax - a) * spireDrop;
+  const endRadius = rMax * tubeRatio * 1.09;
+
+  for (let i = 0; i <= totalSteps; i++) {
+    let sx: number;
+    let sy: number;
+    let sz: number;
+    let rMod: number;
+    let t: number;
+    let theta: number;
+    let innerBlend = 0;
+
+    if (i <= steps) {
+      t = i / steps;
+      theta = t * thetaMax;
+
+      const rSpiral = a * Math.exp(b * theta);
+      sx = Math.cos(theta) * rSpiral;
+      sz = Math.sin(theta) * rSpiral;
+      sy = -(rSpiral - a) * spireDrop;
+
+      // Smoothly seal the apex tip at t=0 with a tiny positive radius to avoid zero-area normal singularities
+      const tipSeal = Math.max(0.06, Math.min(1.0, Math.pow(t / 0.05, 0.7)));
+      const flare = 1.0 + Math.pow(Math.max(0, (t - 0.90) / 0.10), 2.0) * 0.09;
+      rMod = rSpiral * tubeRatio * tipSeal * flare;
+
+      tangent
+        .set(
+          -Math.sin(theta) + b * Math.cos(theta),
+          -b * spireDrop,
+          Math.cos(theta) + b * Math.sin(theta)
+        )
+        .normalize();
+
+      normal.set(Math.cos(theta), 0.10, Math.sin(theta)).normalize();
+      binormal.crossVectors(tangent, normal).normalize();
+    } else {
+      // Recessed inner peristome collar so looking into the mouth shows solid shaded shell interior
+      innerBlend = (i - steps) / innerSteps;
+      t = 1.0;
+      theta = thetaMax;
+      tangent
+        .set(
+          -Math.sin(thetaMax) + b * Math.cos(thetaMax),
+          -b * spireDrop,
+          Math.cos(thetaMax) + b * Math.sin(thetaMax)
+        )
+        .normalize();
+      normal.set(Math.cos(thetaMax), 0.10, Math.sin(thetaMax)).normalize();
+      binormal.crossVectors(tangent, normal).normalize();
+
+      const recessDist = innerBlend * endRadius * 0.42;
+      sx = endCenterX - tangent.x * recessDist;
+      sy = endCenterY - tangent.y * recessDist;
+      sz = endCenterZ - tangent.z * recessDist;
+      rMod = endRadius * (1.0 - innerBlend * 0.94);
+    }
+
+    for (let j = 0; j <= radialSegments; j++) {
+      const isSeam = j === 0 || j === radialSegments;
+      const uRad = isSeam ? 0 : j / radialSegments;
+      const angle = uRad * Math.PI * 2;
+      const cosR = isSeam ? 1.0 : Math.cos(angle);
+      const sinR = isSeam ? 0.0 : Math.sin(angle);
+
+      offset
+        .set(0, 0, 0)
+        .addScaledVector(normal, cosR * rMod)
+        .addScaledVector(binormal, sinR * rMod * (isNerite ? 0.90 : 0.96));
+
+      vertices.push(sx + offset.x, sy + offset.y, sz + offset.z);
+      uvs.push(t, j / radialSegments);
+
+      if (innerBlend > 0) {
+        // Dark umbilical shadow recess inside the aperture mouth
+        const shade = 1.0 - innerBlend * 0.72;
+        colors.push(0.28 * shade, 0.18 * shade, 0.10 * shade);
+      } else if (isNerite) {
+        // Zebra Nerite: deep espresso shell with bold undulating golden-cream axial chevron bands
+        const zigzag = Math.sin(theta * 5.2 + Math.sin(angle * 2.0) * 1.35);
+        const stripe = zigzag > 0.10 ? 1.0 : 0.0;
+        colors.push(
+          0.22 + stripe * 0.62,
+          0.15 + stripe * 0.47,
+          0.09 + stripe * 0.20
+        );
+      } else {
+        // Golden Mystery Snail: warm luminous golden-amber shell with subtle suture & growth banding
+        const growthBand = 0.92 + 0.08 * Math.sin(theta * 4.5 + angle * 1.0);
+        const sutureShadow = sinR > 0.62 ? 1.0 - (sinR - 0.62) * 0.52 : 1.0;
+        const lipWarmth = t > 0.92 ? 0.05 : 0.0;
+        colors.push(
+          Math.min(1.0, 0.94 * growthBand * sutureShadow + lipWarmth),
+          Math.min(1.0, 0.70 * growthBand * sutureShadow + lipWarmth * 0.5),
+          Math.min(1.0, 0.18 * growthBand * sutureShadow)
+        );
+      }
+    }
+  }
+
+  // Winding ordered so vertex normals point outward (+normal away from spiral tube axis)
+  for (let i = 0; i < totalSteps; i++) {
+    for (let j = 0; j < radialSegments; j++) {
+      const aIdx = i * (radialSegments + 1) + j;
+      const bIdx = aIdx + radialSegments + 1;
+      indices.push(aIdx, aIdx + 1, bIdx);
+      indices.push(bIdx, aIdx + 1, bIdx + 1);
+    }
+  }
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+
+  // Dextral gastropod carriage posture:
+  // Align aperture forward (+Z) onto the emerging neck, and tilt spire backward-right-up (-Z, -X, +Y).
+  const turnRemainder = (turns % 1) * Math.PI * 2;
+  geometry.rotateY(-turnRemainder - (isNerite ? 0.30 : 0.36));
+  geometry.rotateX(isNerite ? -0.22 : -0.32);
+  geometry.rotateZ(isNerite ? -0.14 : -0.22);
 
   geometry.computeBoundingBox();
   const box = geometry.boundingBox || new THREE.Box3();
   const centerX = (box.min.x + box.max.x) * 0.5;
   const centerZ = (box.min.z + box.max.z) * 0.5;
 
-  // Center horizontally and seat cleanly atop the snail foot hump (Y >= 0.08, no underground burial)
-  geometry.translate(-centerX, 0.08 - box.min.y, -centerZ - 0.05);
+  // Seat base cleanly atop the body saddle (y >= 0.055) and horizontally centered
+  geometry.translate(-centerX, 0.055 - box.min.y, -centerZ);
 
   return geometry;
 }
 
 export function createOrganicSnailFootGeometry(): THREE.BufferGeometry {
-  const zSegments = 24;
-  const xSegments = 18;
+  const zSegments = 36;
+  const radSegments = 24;
   const verts: number[] = [];
+  const colors: number[] = [];
   const uvs: number[] = [];
   const indices: number[] = [];
 
   for (let iz = 0; iz <= zSegments; iz++) {
     const tz = iz / zSegments;
-    const z = -0.32 + tz * 0.68;
-    const soleWidth = Math.sin(tz * Math.PI * 0.85 + 0.15) * 0.22;
+    const z = -0.44 + tz * 0.91; // Sleek oval gastropod body (-0.44 tail to +0.47 snout margin)
 
-    for (let ix = 0; ix <= xSegments; ix++) {
-      const tx = ix / xSegments;
-      const xNorm = (tx - 0.5) * 2.0;
-      const x = xNorm * soleWidth;
+    // Real gastropod foot planform: slender tapered tail behind, smooth oval mid-body, softly rounded snout apron
+    const frontCap = tz > 0.84 ? Math.sqrt(Math.max(0.0004, 1.0 - Math.pow((tz - 0.84) / 0.16, 2))) : 1.0;
+    const backTaper = tz < 0.30 ? Math.pow(Math.max(0.0004, tz / 0.30), 0.70) : 1.0;
+    const neckWaist = tz > 0.62 ? 1.0 - 0.18 * Math.sin(((tz - 0.62) / 0.38) * Math.PI * 0.8) : 1.0;
+    const midSwell = (0.145 + 0.020 * Math.sin(tz * Math.PI)) * neckWaist;
+    const halfWidth = Math.max(0.006, midSwell * frontCap * backTaper);
 
-      let y = 0.015;
+    // Sculpted sagittal silhouette:
+    // - Low flat tail (0.03..0.045) carrying the operculum cleanly behind the shell
+    // - Narrow central visceral hump tucked strictly INSIDE the shell cavity (tz ~ 0.28..0.56)
+    // - Smoothly descending muscular neck bridging naturally from shell mouth to head/snout (tz ~ 0.54..1.0)
+    const baseSkirt = 0.038 * Math.pow(frontCap * backTaper, 0.45);
+    const visceralFactor =
+      tz > 0.28 && tz < 0.56 ? Math.sin(((tz - 0.28) / 0.28) * Math.PI) : 0;
+    const visceralStalk = visceralFactor * 0.125;
+    const neckArch =
+      tz > 0.50 ? Math.sin(((tz - 0.50) / 0.50) * Math.PI * 0.72) * 0.046 : 0;
+    const dorsalHeight = baseSkirt + visceralStalk + neckArch;
+    const soleY = 0.003;
 
-      if (tz > 0.25 && tz < 0.85) {
-        const humpT = Math.sin(((tz - 0.25) / 0.6) * Math.PI);
-        const lateralFalloff = 1.0 - xNorm * xNorm;
-        const humpHeight = humpT * lateralFalloff * 0.18;
-        y = smax(y, y + humpHeight, 0.04);
+    // Subtle transverse muscular pedal wave shading on the ventral creeping sole
+    const pedalWave = 0.5 + 0.5 * Math.sin(tz * Math.PI * 11.0);
+
+    for (let ir = 0; ir <= radSegments; ir++) {
+      const isSeam = ir === 0 || ir === radSegments;
+      const uRad = isSeam ? 0 : ir / radSegments;
+      const angle = uRad * Math.PI * 2;
+      const cosA = isSeam ? 1.0 : Math.cos(angle);
+      const sinA = isSeam ? 0.0 : Math.sin(angle);
+
+      // Keep the raised visceral stalk narrower so it stays tucked inside the shell cavity without poking out
+      const visceralNarrow = 1.0 - 0.56 * visceralFactor * Math.max(0, sinA);
+      let x = cosA * halfWidth * visceralNarrow;
+      let y: number;
+      if (sinA >= 0) {
+        const skirtFlare = (1.0 - Math.pow(sinA, 0.72)) * 0.015 * frontCap * backTaper;
+        x += cosA * skirtFlare;
+        const domeProfile = Math.pow(sinA, 0.68);
+        y = soleY + 0.007 + dorsalHeight * domeProfile;
+
+        // Warm creamy-buff base vertex colors (species material color applies final tint)
+        const mottle = 0.03 * Math.sin(uRad * 14.0 + tz * 18.0) * Math.cos(tz * 12.0 - uRad * 8.0);
+        const edgeLight = (1.0 - sinA) * 0.05;
+        colors.push(
+          Math.min(1.0, 0.94 + edgeLight + mottle),
+          Math.min(1.0, 0.85 + edgeLight * 0.85 + mottle * 0.7),
+          Math.min(1.0, 0.68 + edgeLight * 0.6 + mottle * 0.4)
+        );
+      } else {
+        // Flat closed downward-facing creeping sole (y < 0.01) for crisp sand/glass contact
+        const edgeBlend = 1.0 + sinA;
+        const seamFlare = edgeBlend * edgeBlend * 0.015 * frontCap * backTaper;
+        x += cosA * seamFlare;
+        y = soleY + (1.0 + sinA * 0.65) * 0.0042;
+
+        // Pale cream ventral sole with subtle transverse muscular locomotion waves
+        const band = 0.93 + 0.06 * pedalWave;
+        colors.push(0.98 * band, 0.93 * band, 0.78 * band);
       }
-
-      if (tz > 0.85) {
-        const headT = (tz - 0.85) / 0.15;
-        y += headT * 0.05 * (1.0 - Math.abs(xNorm));
-      }
-
-      const edgeRoll = (1.0 - xNorm * xNorm) * 0.02;
-      y += edgeRoll;
 
       verts.push(x, y, z);
-      uvs.push(tx, tz);
+      uvs.push(ir / radSegments, tz);
     }
   }
 
+  // Winding ordered so dorsal normals point +Y and ventral sole normals point -Y
   for (let iz = 0; iz < zSegments; iz++) {
-    for (let ix = 0; ix < xSegments; ix++) {
-      const a = iz * (xSegments + 1) + ix;
-      const b = a + xSegments + 1;
-      indices.push(a, b, a + 1);
-      indices.push(b, b + 1, a + 1);
+    for (let ir = 0; ir < radSegments; ir++) {
+      const a = iz * (radSegments + 1) + ir;
+      const b = a + radSegments + 1;
+      indices.push(a, a + 1, b);
+      indices.push(b, a + 1, b + 1);
     }
   }
 
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
@@ -828,32 +1031,25 @@ export function createOrganicSnailFootGeometry(): THREE.BufferGeometry {
 }
 
 export function createSnailTentacleGeometry(): THREE.BufferGeometry {
+  // Slender, graceful tapered gastropod tentacle extending forward along +Z with gentle upward arc.
+  // Built symmetric in X with smooth taper to a fine tip (zero bulbous club).
   const rings = 14;
-  const segs = 12;
+  const segs = 10;
   const verts: number[] = [];
   const uvs: number[] = [];
   const indices: number[] = [];
-  const length = 0.32;
+  const length = 0.26;
 
   for (let ir = 0; ir <= rings; ir++) {
     const t = ir / rings;
-    const y = t * length;
-
-    const curveX = Math.sin(t * Math.PI * 0.5) * 0.035;
-    const curveZ = Math.pow(t, 1.5) * 0.05;
-
-    let r: number;
-    if (t < 0.85) {
-      r = (1.0 - t * 0.6) * 0.018;
-    } else {
-      const bulbT = Math.sin(((t - 0.85) / 0.15) * Math.PI);
-      r = 0.012 + bulbT * 0.014;
-    }
+    const z = t * length;
+    const curveY = Math.sin(t * Math.PI * 0.72) * 0.030 + t * 0.020;
+    const r = 0.013 * (1.0 - t * 0.80);
 
     for (let is = 0; is <= segs; is++) {
       const angle = (is / segs) * Math.PI * 2;
-      const x = Math.cos(angle) * r + curveX;
-      const z = Math.sin(angle) * r + curveZ;
+      const x = Math.cos(angle) * r;
+      const y = Math.sin(angle) * r + curveY;
       verts.push(x, y, z);
       uvs.push(is / segs, t);
     }
@@ -863,8 +1059,8 @@ export function createSnailTentacleGeometry(): THREE.BufferGeometry {
     for (let is = 0; is < segs; is++) {
       const a = ir * (segs + 1) + is;
       const b = a + segs + 1;
-      indices.push(a, b, a + 1);
-      indices.push(b, b + 1, a + 1);
+      indices.push(a, a + 1, b);
+      indices.push(b, a + 1, b + 1);
     }
   }
 

@@ -10,6 +10,7 @@ import {
   applyTextureAnisotropy,
   createBrushedMetalTextures,
   createCoralSkeletonMaps,
+  createFloraMicroTextures,
   createMicroFaunaMaps,
   createWoodGrainTextures,
   heightFieldToNormalTexture,
@@ -17,6 +18,7 @@ import {
 } from '../src/rendering/surfaceMaps';
 import { createFishShaderMaterial } from '../src/rendering/fishShaders';
 import { createPlantShaderMaterial } from '../src/rendering/plantShaders';
+import { createPlantSplatMesh } from '../src/rendering/plantSplats';
 import { CoralEcosystem } from '../src/rendering/coralEcosystem';
 import { SeaweedEcosystem } from '../src/rendering/seaweedEcosystem';
 import { AnemoneEcosystem } from '../src/rendering/anemoneEcosystem';
@@ -132,6 +134,41 @@ describe('Procedural Bump & Tangent-Space Normal Mapping Suite', () => {
     fauna.crab.roughnessMap?.dispose();
     fauna.snail.normalMap.dispose();
     fauna.snail.roughnessMap?.dispose();
+    const flora = createFloraMicroTextures(size);
+    expect(flora.foliage.map?.colorSpace).toBe(THREE.SRGBColorSpace);
+    expect(flora.grass.map?.colorSpace).toBe(THREE.SRGBColorSpace);
+    expect(flora.stipe.map?.colorSpace).toBe(THREE.SRGBColorSpace);
+    expect(flora.foliage.map?.wrapS).toBe(THREE.RepeatWrapping);
+    expect(flora.foliage.map?.wrapT).toBe(THREE.RepeatWrapping);
+    expect(flora.grass.map?.wrapS).toBe(THREE.RepeatWrapping);
+    expect(flora.grass.map?.wrapT).toBe(THREE.RepeatWrapping);
+    expect(flora.stipe.map?.wrapS).toBe(THREE.RepeatWrapping);
+    expect(flora.stipe.map?.wrapT).toBe(THREE.RepeatWrapping);
+    assertValidTangentNormalTexture(flora.foliage.normalMap, size);
+    assertValidTangentNormalTexture(flora.grass.normalMap, size);
+    assertValidTangentNormalTexture(flora.stipe.normalMap, size);
+    expect(flora.foliage.roughnessMap?.colorSpace).toBe(THREE.NoColorSpace);
+    expect(flora.grass.roughnessMap?.colorSpace).toBe(THREE.NoColorSpace);
+    expect(flora.stipe.roughnessMap?.colorSpace).toBe(THREE.NoColorSpace);
+    expect(flora.foliage.bumpMap?.colorSpace).toBe(THREE.NoColorSpace);
+    expect(flora.grass.bumpMap?.colorSpace).toBe(THREE.NoColorSpace);
+    expect(flora.stipe.bumpMap?.colorSpace).toBe(THREE.NoColorSpace);
+    for (const tex of [
+      flora.foliage.map,
+      flora.foliage.normalMap,
+      flora.foliage.roughnessMap,
+      flora.foliage.bumpMap,
+      flora.grass.map,
+      flora.grass.normalMap,
+      flora.grass.roughnessMap,
+      flora.grass.bumpMap,
+      flora.stipe.map,
+      flora.stipe.normalMap,
+      flora.stipe.roughnessMap,
+      flora.stipe.bumpMap,
+    ]) {
+      tex?.dispose();
+    }
   });
 
   it('clamps and applies anisotropic filtering safely across texture lists', () => {
@@ -161,8 +198,34 @@ describe('Procedural Bump & Tangent-Space Normal Mapping Suite', () => {
       minY: 0,
       maxY: 1,
     });
-    expect(plantMat.fragmentShader).toContain('chronosPerturbNormal');
+    expect(plantMat.fragmentShader).toContain('voronoiPlantDome');
+    expect(plantMat.fragmentShader).toContain('fwidth(');
+    expect(plantMat.fragmentShader).not.toContain('chronosPerturbNormal(vWorldPos');
     plantMat.dispose();
+
+    const splatObj = createPlantSplatMesh({
+      splats: [
+        {
+          position: new THREE.Vector3(0, -5, 0),
+          direction: new THREE.Vector3(0, 1, 0),
+          normal: new THREE.Vector3(0, 0, 1),
+          width: 0.25,
+          length: 0.6,
+          leafType: 2,
+          curl: 0.2,
+          phyllotaxisIndex: 0,
+          ageOffset: 0.1,
+        },
+      ],
+      baseColor: new THREE.Color(0x1f5c43),
+      midColor: new THREE.Color(0x2a7a5c),
+      tipColor: new THREE.Color(0x45a37e),
+    });
+    expect(splatObj.material.fragmentShader).toContain('voronoiLeafDome');
+    expect(splatObj.material.fragmentShader).toContain('fwidth(');
+    expect(splatObj.material.fragmentShader).not.toContain('chronosPerturbNormal(vWorldPos');
+    splatObj.mesh.geometry.dispose();
+    splatObj.material.dispose();
 
     const coralMaps = createCoralSkeletonMaps(32);
     const parentGroup = new THREE.Group();
@@ -183,6 +246,28 @@ describe('Procedural Bump & Tangent-Space Normal Mapping Suite', () => {
     const seaweedGroup = new THREE.Group();
     const seaweedEco = new SeaweedEcosystem(seaweedGroup, uniforms);
     expect(seaweedEco.clumps.length).toBeGreaterThan(0);
+    expect(seaweedEco.getMicroTextures().length).toBe(12);
+    const meadowGrassMat = seaweedEco.meadowGrassMesh.material as THREE.MeshStandardMaterial;
+    const meadowMossMat = seaweedEco.meadowMossMesh.material as THREE.MeshStandardMaterial;
+    expect(meadowGrassMat.map).toBeTruthy();
+    expect(meadowGrassMat.normalMap).toBeTruthy();
+    expect(meadowGrassMat.roughnessMap).toBeTruthy();
+    expect(meadowGrassMat).not.toBe(meadowMossMat);
+    expect(meadowMossMat.map).toBeTruthy();
+    expect(meadowMossMat.normalMap).toBeTruthy();
+    expect(meadowMossMat.roughnessMap).toBeTruthy();
+    const grassSplatShader = (seaweedEco.grassSplatMesh.material as THREE.ShaderMaterial).fragmentShader;
+    const grassMainBody = grassSplatShader.split('void main()')[1] ?? '';
+    const mossSplatShader = (seaweedEco.mossSplatMesh.material as THREE.ShaderMaterial).fragmentShader;
+    const mossSplatVert = (seaweedEco.mossSplatMesh.material as THREE.ShaderMaterial).vertexShader;
+    expect(grassMainBody).toContain('flankVeins');
+    expect(grassMainBody).toContain('fwidth(');
+    expect(grassMainBody).not.toContain('discard');
+    expect(grassMainBody).not.toContain('voronoiTurf');
+    expect(grassMainBody).not.toContain('chronosPerturbNormal');
+    expect(mossSplatShader).toContain('mossRosetteHeight');
+    expect(mossSplatShader).toContain('fwidth(');
+    expect(mossSplatVert).not.toContain('camRight');
     seaweedEco.dispose();
 
     const anemoneGroup = new THREE.Group();

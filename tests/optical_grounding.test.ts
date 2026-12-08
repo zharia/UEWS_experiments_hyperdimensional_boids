@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
+import { AquariumSceneManager } from '../src/rendering/aquariumScene';
 import {
   createWaterSurfaceShaderMaterial,
   MAX_WATER_RIPPLES,
@@ -74,11 +75,64 @@ describe('Optical & Grounding Improvements', () => {
     expect(mat.uniforms.uChop.value).toBe(0);
     expect(mat.vertexShader).toContain('calcWaterDisp');
     expect(mat.vertexShader).toContain('uRipples[MAX_RIPPLES]');
+    expect(mat.vertexShader).toContain('(disp * 0.24) / (0.24 + abs(disp))');
     expect(mat.fragmentShader).toContain('isUnderwater');
     expect(mat.fragmentShader).toContain('snellCone');
     expect(mat.fragmentShader).toContain('tirColor');
+    expect(mat.fragmentShader).not.toContain('pow(max(0.0');
+    expect(mat.fragmentShader).not.toContain('pow(1.0 - NdotV');
 
     mat.dispose();
+  });
+
+  it('builds an open hollow tank_top_rim well above peak water crests so the water surface never clips the roof', () => {
+    const scene = new THREE.Scene();
+    const fakeSceneCtx: Record<string, unknown> = {
+      scene,
+      floraSim: { canvas: {} },
+      deskLampEnabled: true,
+      ownedSurfaceTextures: [],
+      ownedGlassGeos: [],
+      ownedGlassMats: [],
+    };
+
+    (AquariumSceneManager.prototype as unknown as { initAquariumGlass: () => void }).initAquariumGlass.call(
+      fakeSceneCtx
+    );
+
+    const topRim = scene.getObjectByName('tank_top_rim') as THREE.Group | undefined;
+    const waterMesh = scene.getObjectByName('water_surface') as THREE.Mesh | undefined;
+
+    expect(topRim).toBeDefined();
+    expect(waterMesh).toBeDefined();
+    expect(topRim!.children.length).toBe(4);
+
+    topRim!.updateMatrixWorld(true);
+    waterMesh!.updateMatrixWorld(true);
+
+    const waterBox = new THREE.Box3().setFromObject(waterMesh!);
+    const maxWaveHeight = waterMesh!.position.y + 0.24;
+
+    // Every rim rail must remain clear of peak displaced water height and leave the interior center open
+    for (const child of topRim!.children) {
+      const railBox = new THREE.Box3().setFromObject(child);
+      expect(railBox.min.y).toBeGreaterThan(maxWaveHeight + 0.05);
+      const overlapsCenter =
+        railBox.min.x <= 0 &&
+        railBox.max.x >= 0 &&
+        railBox.min.z <= 0 &&
+        railBox.max.z >= 0;
+      expect(overlapsCenter).toBe(false);
+    }
+
+    // Water plane stays inset inside the tank walls to avoid perimeter Z-fighting
+    expect(waterBox.max.x - waterBox.min.x).toBeLessThan(28.4);
+    expect(waterBox.max.z - waterBox.min.z).toBeLessThan(12.4);
+
+    for (const tex of fakeSceneCtx.ownedSurfaceTextures as THREE.Texture[]) tex.dispose();
+    for (const geo of fakeSceneCtx.ownedGlassGeos as THREE.BufferGeometry[]) geo.dispose();
+    for (const mat of fakeSceneCtx.ownedGlassMats as THREE.Material[]) mat.dispose();
+    (fakeSceneCtx.floraTexture as THREE.Texture | undefined)?.dispose();
   });
 
   it('configures physical refractive bubble material with NormalBlending and Fresnel meniscus shader', () => {

@@ -94,7 +94,7 @@ export function createWaterVolumeBackingMaterial(): THREE.ShaderMaterial {
         float shaftCoord = (vWorldPos.x * 0.35 + vWorldPos.z * 0.25);
         float shaftWave = sin(shaftCoord * 0.8 + uTime * 0.4 + sin(vUv.y * 4.0 + uTime * 0.2) * 1.5) * 0.5 + 0.5;
         float shaftTransmission = pow(shaftWave, 2.5) * pow(yNorm, 1.8) * uSunIntensity * 0.35;
-        vec3 sunShaftColor = mix(vec3(0.2, 0.7, 0.9), vec3(0.7, 0.95, 1.0), uClarity);
+        vec3 sunShaftColor = mix(mix(vec3(0.2, 0.7, 0.9), vec3(0.7, 0.95, 1.0), uClarity), clamp(uTopColor * 1.45, 0.0, 1.0), 0.35);
         waterColor += sunShaftColor * shaftTransmission;
 
         // Downwelling water caustics (attenuated with depth and turbidity, spatially continuous across all three walls)

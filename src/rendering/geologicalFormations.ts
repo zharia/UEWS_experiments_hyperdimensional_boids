@@ -13,6 +13,10 @@ import {
   createBrushedMetalTextures,
   createWoodGrainTextures,
 } from './surfaceMaps';
+import {
+  GpuLavaSimulation,
+  LavaSimulationDiagnostics,
+} from './gpuLavaSimulation';
 
 export interface ThermalVentTelemetry {
   id: string;
@@ -222,6 +226,8 @@ export class GeologicalFormationManager {
   private volcanoThroatMat!: THREE.ShaderMaterial;
   private volcanoFissureMat!: THREE.ShaderMaterial;
   private volcanoLight!: THREE.PointLight;
+  private lavaSim?: GpuLavaSimulation;
+  private lastLavaElapsedTime: number = -1;
   private whiteSmokerGroup!: THREE.Group;
   private whiteSmokerRimMat!: THREE.ShaderMaterial;
   private archGroup!: THREE.Group;
@@ -406,13 +412,21 @@ export class GeologicalFormationManager {
     rockBumpTexture: THREE.Texture,
     benthicUniforms: BenthicCausticUniforms,
     rockNormalTexture?: THREE.Texture,
-    rockRoughnessTexture?: THREE.Texture
+    rockRoughnessTexture?: THREE.Texture,
+    renderer?: THREE.WebGLRenderer,
+    isSoftwareGl: boolean = false
   ) {
     this.group = new THREE.Group();
     this.group.name = 'geologicalFormations';
 
     // Core 7 formations
     this.buildVolcanoCaldera(rockTexture, rockBumpTexture, benthicUniforms);
+    this.lavaSim = new GpuLavaSimulation({
+      renderer,
+      rockTexture,
+      isSoftwareGl,
+    });
+    this.volcanoGroup.add(this.lavaSim.mesh);
     this.buildWhiteSmokerChimneys(rockTexture, rockBumpTexture, benthicUniforms);
     this.buildLimestoneArch(rockTexture, rockBumpTexture, benthicUniforms);
     this.buildOverhangCavern(rockTexture, rockBumpTexture, benthicUniforms);
@@ -2652,7 +2666,21 @@ export class GeologicalFormationManager {
     this.volcanoThroatMat.uniforms.uHeat.value = throatHeat;
     this.volcanoFissureMat.uniforms.uTime.value = elapsedTime;
     this.volcanoFissureMat.uniforms.uHeat.value = throatHeat;
-    this.volcanoLight.intensity = 1.2 + 2.4 * this.blackVentHeat;
+
+    const lavaDt =
+      this.lastLavaElapsedTime >= 0
+        ? Math.max(0.001, Math.min(0.05, elapsedTime - this.lastLavaElapsedTime))
+        : 1 / 60;
+    this.lastLavaElapsedTime = elapsedTime;
+    let lavaGlowBoost = 0;
+    if (this.lavaSim) {
+      const causticDrive = Math.max(0.18, (1.0 - circadianNight * 0.6) * (0.6 + 0.4 * biome.abyssalGlow));
+      this.lavaSim.step(lavaDt, this.blackVentHeat, this.volcanoPresence, elapsedTime, biome, causticDrive);
+      const lavaDiag = this.lavaSim.getDiagnostics();
+      this.ventPool[0].plumeRadius = 1.85 + 0.35 * Math.min(1, lavaDiag.activeMoltenFraction * 6.5);
+      lavaGlowBoost = 0.48 * Math.min(1, lavaDiag.activeMoltenFraction * 5.0);
+    }
+    this.volcanoLight.intensity = 1.05 + 1.85 * this.blackVentHeat + lavaGlowBoost;
 
     this.whiteSmokerRimMat.uniforms.uTime.value = elapsedTime;
     this.whiteSmokerRimMat.uniforms.uHeat.value = 0.3 + 0.7 * this.whiteVentHeat;
@@ -2962,7 +2990,12 @@ export class GeologicalFormationManager {
     return maxTop;
   }
 
+  public getLavaDiagnostics(): LavaSimulationDiagnostics | null {
+    return this.lavaSim ? this.lavaSim.getDiagnostics() : null;
+  }
+
   public dispose(): void {
+    this.lavaSim?.dispose();
     for (let i = 0; i < this.geometries.length; i++) {
       this.geometries[i].dispose();
     }

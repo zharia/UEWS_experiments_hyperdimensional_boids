@@ -6,7 +6,6 @@
 import * as THREE from 'three';
 import { GLSL_SMOOTH_MATH } from './smoothMath';
 import { getNeutralColumnTexture } from './sandTexture';
-import { GLSL_PERTURB_NORMAL } from './surfaceMaps';
 
 export interface PlantShaderParams {
   baseColor: THREE.Color;
@@ -76,6 +75,7 @@ export function createPlantShaderMaterial(params: PlantShaderParams): THREE.Shad
     },
     vertexShader: `
       varying vec3 vWorldPos;
+      varying vec3 vLocalPos;
       varying vec3 vNormal;
       varying vec2 vUv;
       varying float vHeightNorm;
@@ -97,6 +97,7 @@ export function createPlantShaderMaterial(params: PlantShaderParams): THREE.Shad
         
         // Base vertex in local space
         vec3 localPos = position;
+        vLocalPos = localPos;
 
         // Normalized height factor along plant axis (0.0 at base to 1.0 at tip)
         float totalH = max(0.001, uHeightRange.y - uHeightRange.x);
@@ -145,6 +146,7 @@ export function createPlantShaderMaterial(params: PlantShaderParams): THREE.Shad
     `,
     fragmentShader: `
       varying vec3 vWorldPos;
+      varying vec3 vLocalPos;
       varying vec3 vNormal;
       varying vec2 vUv;
       varying float vHeightNorm;
@@ -168,7 +170,6 @@ export function createPlantShaderMaterial(params: PlantShaderParams): THREE.Shad
       uniform vec4 uTankBoundsXZ;
 
       ${GLSL_SMOOTH_MATH}
-      ${GLSL_PERTURB_NORMAL}
 
       // 3D Multi-frequency hash and noise functions
       float hash(vec3 p) {
@@ -196,39 +197,77 @@ export function createPlantShaderMaterial(params: PlantShaderParams): THREE.Shad
         float freq = 1.0;
         for (int i = 0; i < 3; i++) {
           total += noise(p * freq) * amp;
-          freq *= 2.15;
+          freq *= 2.05;
           amp *= 0.48;
         }
         return total;
+      }
+
+      // Smooth 2D Voronoi cellular parenchyma walls for close-up epidermis/bark micro-relief
+      float voronoiPlantDome(vec2 p) {
+        vec2 n = floor(p);
+        vec2 f = fract(p);
+        float d1 = 8.0;
+        float d2 = 8.0;
+        for (int j = -1; j <= 1; j++) {
+          for (int i = -1; i <= 1; i++) {
+            vec2 g = vec2(float(i), float(j));
+            vec2 o = vec2(
+              hash(vec3(n + g, 1.3)),
+              hash(vec3(n + g, 7.9))
+            );
+            vec2 r = g + (0.24 + 0.52 * o) - f;
+            float d = dot(r, r);
+            if (d < d1) {
+              d2 = d1;
+              d1 = d;
+            } else if (d < d2) {
+              d2 = d;
+            }
+          }
+        }
+        float edgeGap = max(0.0, sqrt(d2) - sqrt(d1));
+        return smoothstep(0.0, 0.28, edgeGap);
       }
 
       void main() {
         vec3 norm = normalize(vNormal);
         vec3 viewDir = normalize(cameraPosition - vWorldPos);
 
-        // 1. Multi-frequency procedural micro-details using smin & smax
-        vec3 p = vWorldPos * uNoiseScale;
-        
-        // Low-frequency macro color variegation (photosynthetic zones)
-        float nMacro = fbm(p * 1.2);
-        
-        // Mid-frequency longitudinal vascular channels (stretched along Y)
-        vec3 pVasc = vec3(p.x * 3.8, p.y * 0.7, p.z * 3.8);
-        float nVascRaw = sin(pVasc.x * 2.5 + pVasc.z * 2.5 + noise(pVasc) * 4.0) * 0.5 + 0.5;
-        // Shape vascular ribs with smin & smax
-        float nVascular = smin(nVascRaw, smax(nVascRaw, 0.25, 0.15), 0.2);
-        
-        // High-frequency cellular stippling & polyp pore micro-porosity
-        float nCellular = hash(floor(p * 16.0));
+        // 1. Tissue-locked rest-pose micro-details (zero world-sway drift, zero pixel-quad aliasing)
+        vec3 p = vLocalPos * uNoiseScale;
+        float nMacro = fbm(p * 1.4);
+
+        // Smooth longitudinal fibrous bark / vascular bundles with analytic derivatives & fwidth Nyquist fade
+        float fiberWarp = noise(vec3(p.x * 2.2, p.y * 0.8, p.z * 2.2)) * 1.1;
+        float ribPhase = vUv.x * 16.0 * 6.28318 + fiberWarp;
+        float ribFade = 1.0 - smoothstep(1.2, 2.8, fwidth(ribPhase));
+        float nVascular = mix(0.5, 0.5 + 0.5 * cos(ribPhase), ribFade);
+        float dRibDu = -sin(ribPhase) * ribFade;
+
+        // Transverse nodal stem growth rings & lenticel bands
+        float nodePhase = vUv.y * 10.0 * 6.28318 + fiberWarp * 0.35;
+        float nodeFade = 1.0 - smoothstep(1.2, 2.8, fwidth(nodePhase));
+        float nodeCos = max(0.0, 0.5 + 0.5 * cos(nodePhase));
+        float nodalRings = pow(nodeCos, 4.0) * nodeFade;
+        float dNodeDv = -2.0 * pow(nodeCos, 3.0) * sin(nodePhase) * nodeFade;
+
+        // Smooth Voronoi cortical cell domes evaluated purely in UV space with finite-difference analytic gradient
+        vec2 cellUv = vUv * vec2(10.0, 18.0);
+        float cellFade = 1.0 - smoothstep(0.35, 0.95, max(fwidth(cellUv.x), fwidth(cellUv.y)));
+        float cellCenter = voronoiPlantDome(cellUv);
+        float cellHx = voronoiPlantDome(cellUv + vec2(0.05, 0.0));
+        float cellHy = voronoiPlantDome(cellUv + vec2(0.0, 0.05));
+        float cellWall = mix(0.65, cellCenter, cellFade);
 
         // 2. Height-dependent biological color blending with sminFactor
         float h = vHeightNorm;
         float blendFactor = sminFactor(h, 0.48, 0.25);
         vec3 col = mix(uTipColor, mix(uBaseColor, uMidColor, smoothstep(0.0, 0.45, h)), blendFactor);
 
-        // Modulate color by vascular ridges and cellular grain
-        float texturePattern = (nMacro * 0.45 + nVascular * 0.38 + nCellular * 0.17);
-        col *= (0.75 + texturePattern * 0.45);
+        // Modulate color cleanly by vascular ridges, nodal rings, and smooth cortical cells
+        float texturePattern = (nMacro * 0.36 + nVascular * 0.38 + cellWall * 0.26);
+        col *= (0.78 + texturePattern * 0.42 - nodalRings * 0.09);
 
         // Sediment / biofilm clinging to lower holdfast foot (h < 0.16)
         if (h < 0.18) {
@@ -238,23 +277,32 @@ export function createPlantShaderMaterial(params: PlantShaderParams): THREE.Shad
         }
 
         // 3. Biological Lifecycle: Senescence & Chlorosis necrosis
-        // Chlorosis spreads from oldest lower tissues upward
         float senescentSpread = clamp(uChlorosis * 1.35 + (1.0 - h) * 0.5 * uChlorosis, 0.0, 1.0);
         vec3 necroticBrown = vec3(0.28, 0.18, 0.09);
         vec3 senescentCol = mix(uSenescentColor, necroticBrown, smoothstep(0.5, 1.0, senescentSpread));
         col = mix(col, senescentCol, smoothstep(0.12, 0.9, senescentSpread));
 
-        // 3b. Bump-map vascular ribs, macro tissue folds & cellular micro-pores onto surface normal
-        float plantBumpH = nVascular * 0.58 + nMacro * 0.28 + nCellular * 0.14;
-        norm = chronosPerturbNormal(vWorldPos, norm, plantBumpH, 0.048);
+        // 3b. Analytic tangent-frame bump perturbation (immune to sway & screen-quad noise)
+        vec3 upRef = abs(norm.y) > 0.94 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0);
+        vec3 T = normalize(cross(upRef, norm));
+        vec3 B = normalize(cross(norm, T));
+        float dH_T = dRibDu * 0.34 + (cellHx - cellCenter) * 4.5 * cellFade * 0.26;
+        float dH_B = dNodeDv * 0.28 + (cellHy - cellCenter) * 4.5 * cellFade * 0.26;
+        norm = normalize(norm - T * (dH_T * 0.30) - B * (dH_B * 0.24));
 
-        // 4. Lighting & Subsurface Translucency (modulated by overhead bloom & silt attenuation)
+        // 4. Lighting, Wet Cuticle Specular & Subsurface Translucency
         vec2 plantColUv = clamp((vWorldPos.xz - uTankBoundsXZ.xy) * uTankBoundsXZ.zw, 0.001, 0.999);
         vec4 plantColSample = texture2D(uColumnFieldTex, plantColUv);
         float canopyAtten = clamp(1.0 - plantColSample.r * 0.55 - plantColSample.g * 0.35, 0.25, 1.0);
 
         float NdotL = max(dot(norm, uLightDir), 0.0);
         vec3 diffuse = uLightColor * NdotL * 0.8 * canopyAtten;
+
+        // Micro-roughness-driven wet cuticle specular highlight
+        vec3 halfVec = normalize(uLightDir + viewDir);
+        float specPow = mix(42.0, 12.0, clamp(uRoughness, 0.0, 1.0));
+        float specMask = (0.45 + 0.55 * nVascular) * (1.0 - uChlorosis * 0.65);
+        float spec = pow(max(0.0, dot(norm, halfVec)), specPow) * 0.24 * specMask * canopyAtten;
 
         // Subsurface translucency (backlight transmission through chlorophyll/coral tissue)
         float backLight = max(dot(-norm, uLightDir), 0.0);
@@ -275,7 +323,7 @@ export function createPlantShaderMaterial(params: PlantShaderParams): THREE.Shad
 
         // Final Composite
         vec3 ambient = uAmbientColor * col;
-        vec3 finalColor = ambient + col * diffuse + sss + rim + vec3(caustics * 0.5) + sporeGlow;
+        vec3 finalColor = ambient + col * diffuse + sss + rim + uLightColor * spec + vec3(caustics * 0.5) + sporeGlow;
 
         gl_FragColor = vec4(finalColor, 1.0);
       }

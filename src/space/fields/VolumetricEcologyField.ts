@@ -9,6 +9,11 @@ import { Landscape4DField } from '../../landscape/Landscape4DField';
 import { Boid4D, ChronoLensState, FluidVortex, FoodPellet } from '../../types';
 import { BotanicalPlant } from '../../simulation/plantLifecycle';
 import { BiomeSample, createEmptyBiomeSample, sampleBiomeAt } from '../../biome/BiomeField4D';
+import {
+  InternalWaveField,
+  InternalWaveSample,
+  createEmptyInternalWaveSample,
+} from './InternalWaveField';
 
 export interface VolumetricVentSource {
   x: number;
@@ -44,6 +49,7 @@ export interface VolumetricStepInput {
   weatherShearBoost?: number;
   weatherBiolumBoost?: number;
   weatherBloomBoost?: number;
+  internalWaveField?: InternalWaveField;
 }
 
 export interface ErosionCrestSample {
@@ -142,6 +148,8 @@ export class VolumetricEcologyField {
   private hasCachedStaticField: boolean = false;
 
   private readonly chronoLensBiomeCache: BiomeSample = createEmptyBiomeSample();
+  private readonly defaultInternalWaveField: InternalWaveField = new InternalWaveField();
+  private readonly iwSample: InternalWaveSample = createEmptyInternalWaveSample();
 
   // Pre-allocated fluid vortex pool for interactive current painting (zero GC)
   private readonly vortexPool: FluidVortex[] = Array.from({ length: 6 }, () => ({
@@ -433,6 +441,7 @@ export class VolumetricEcologyField {
       input.landscapeField !== this.lastLandscapeField ||
       Math.abs(w - this.lastCachedFieldW) >= 0.04;
 
+    const iwField = input.internalWaveField ?? this.defaultInternalWaveField;
     const wPhase = w * ((Math.PI * 2.0) / 100.0);
 
     for (let iz = 0; iz < this.nz; iz++) {
@@ -472,8 +481,9 @@ export class VolumetricEcologyField {
           currZ = this.cachedStaticCurrZ[cIdx];
         }
 
-        const vx = currX * 0.55 + gFlowX * 1.4;
-        const vz = currZ * 0.55 + gFlowZ * 1.4;
+        const iwBed = iwField.evaluateAt(wx, -6.35, wz, elapsedTime, this.iwSample);
+        const vx = currX * 0.55 + gFlowX * 1.4 + iwBed.vx * 0.45;
+        const vz = currZ * 0.55 + gFlowZ * 1.4 + iwBed.vz * 0.45;
         const speedSq = vx * vx + vz * vz;
 
         // Shields hydraulic shear stress amplified over exposed sloping dune crests
@@ -606,10 +616,11 @@ export class VolumetricEcologyField {
             continue;
           }
 
-          // Local 3D hydrodynamic velocity
-          let vx = cachedCurrX * 0.55 + gFlowX * 1.6 + Math.sin(wy * 0.4 + elapsedTime * 0.35) * 0.12;
-          let vy = cachedCurrY * 0.4 + gFlowY * 1.2 + Math.cos(wx * 0.3 + wz * 0.3 + elapsedTime * 0.3) * 0.05;
-          let vz = cachedCurrZ * 0.55 + gFlowZ * 1.6 + Math.cos(wy * 0.35 - elapsedTime * 0.28) * 0.10;
+          // Local 3D hydrodynamic velocity + divergence-free Mode-1 Internal Wave orbital flow
+          const iw = iwField.evaluateAt(wx, wy, wz, elapsedTime, this.iwSample);
+          let vx = cachedCurrX * 0.55 + gFlowX * 1.6 + iw.vx * 0.65 + Math.sin(wy * 0.4 + elapsedTime * 0.35) * 0.12;
+          let vy = cachedCurrY * 0.4 + gFlowY * 1.2 + iw.vy * 0.65 + Math.cos(wx * 0.3 + wz * 0.3 + elapsedTime * 0.3) * 0.05;
+          let vz = cachedCurrZ * 0.55 + gFlowZ * 1.6 + iw.vz * 0.65 + Math.cos(wy * 0.35 - elapsedTime * 0.28) * 0.10;
 
           // Airstone rising bubble upwelling plume near (-8.0, -2.5)
           const airDist2 = (wx + 8.0) ** 2 + (wz + 2.5) ** 2;
@@ -808,8 +819,10 @@ export class VolumetricEcologyField {
           }
           const irradiance = Math.min(1.4, (lightIntensity * depthAtten + deskBeam) * selfShade);
 
-          // Algae/Plankton bloom logistic growth minus natural respiration/mortality
-          const localNutrient = baseNutrient * (0.55 + 0.45 * (1.0 - yNorm * 0.6));
+          // Box 2 Eq. 7: Nutrients advect vertically along deformed isopycnals (y_eq = y - eta_up),
+          // whereas Beer-Lambert solar irradiance stays strictly stationary in physical depth y (Eq. 6).
+          const eqYNorm = Math.max(0.0, Math.min(1.0, (iw.isopycnalEquilibriumY - this.minY) / Math.max(1.0, this.maxY - this.minY)));
+          const localNutrient = baseNutrient * (0.55 + 0.45 * (1.0 - eqYNorm * 0.6)) * (0.92 + iw.nutrients * 0.16);
           const weatherBloom = input.weatherBloomBoost ?? 0.0;
           const bloomGrowth = (0.115 * irradiance * localNutrient + weatherBloom * 0.06) * (1.0 - advBloom) * (0.28 + advBloom);
           const bloomDecay = 0.042 * advBloom;
@@ -825,12 +838,13 @@ export class VolumetricEcologyField {
           const siltDecay = iy === 0 ? 0.22 * advSilt : 0.14 * advSilt;
           const nextS = Math.min(0.95, Math.max(0.0, advSilt + (siltResuspension - siltDecay) * dt));
 
-          // Bioluminescent plankton glow (abyssal + circadian night + travelling Milky Sea wave + weather surge)
+          // Bioluminescent plankton glow (abyssal + circadian night + travelling Milky Sea wave + internal wave shear)
           const weatherBiolum = input.weatherBiolumBoost ?? 0.0;
           const nightDrive = Math.max(abyssalGlow, circadianNight * 0.85, weatherBiolum * 0.9);
           const milkyWave = 0.5 + 0.5 * Math.sin(wx * 0.32 + wz * 0.24 - elapsedTime * 1.35);
+          const iwShearBoost = Math.min(0.28, Math.hypot(iw.vx, iw.vy) * 0.1);
           const biolumSource =
-            (0.04 + (0.18 + weatherBiolum * 0.14) * nightDrive * (0.65 + 0.85 * milkyWave)) * (0.4 + 0.6 * nextB);
+            (0.04 + (0.18 + weatherBiolum * 0.14) * nightDrive * (0.65 + 0.85 * milkyWave) * (1.0 + iwShearBoost)) * (0.4 + 0.6 * nextB);
           const biolumDecay = 0.18 * advBiolum;
           const nextBio = Math.min(0.95, Math.max(0.0, advBiolum + (biolumSource - biolumDecay) * dt));
 

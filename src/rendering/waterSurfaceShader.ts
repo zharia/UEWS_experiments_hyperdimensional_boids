@@ -19,6 +19,10 @@ export interface WaterSurfaceUniforms {
   uSunIntensity: THREE.IUniform<number>;
   uClarity: THREE.IUniform<number>;
   uNightGlow: THREE.IUniform<number>;
+  uInternalWavePhase: THREE.IUniform<number>;
+  uInternalWaveKVec: THREE.IUniform<THREE.Vector2>;
+  uInternalWaveNonlinearity: THREE.IUniform<number>;
+  uInternalWaveSlickStrength: THREE.IUniform<number>;
 }
 
 /**
@@ -47,6 +51,10 @@ export function createWaterSurfaceShaderMaterial(): THREE.ShaderMaterial & {
     uSunIntensity: { value: 1.0 },
     uClarity: { value: 0.9 },
     uNightGlow: { value: 0.0 },
+    uInternalWavePhase: { value: 0.0 },
+    uInternalWaveKVec: { value: new THREE.Vector2(0.45, 0.06) },
+    uInternalWaveNonlinearity: { value: 0.65 },
+    uInternalWaveSlickStrength: { value: 0.72 },
   };
 
   return new THREE.ShaderMaterial({
@@ -94,7 +102,8 @@ export function createWaterSurfaceShaderMaterial(): THREE.ShaderMaterial & {
             disp += sin(phase) * r.w * envelope * exp(-dist * 0.08);
           }
         }
-        return disp;
+        // Smoothly bound combined swell + ripple crest height inside tank headroom
+        return (disp * 0.24) / (0.24 + abs(disp));
       }
 
       void main() {
@@ -126,6 +135,10 @@ export function createWaterSurfaceShaderMaterial(): THREE.ShaderMaterial & {
       uniform float uSunIntensity;
       uniform float uClarity;
       uniform float uNightGlow;
+      uniform float uInternalWavePhase;
+      uniform vec2 uInternalWaveKVec;
+      uniform float uInternalWaveNonlinearity;
+      uniform float uInternalWaveSlickStrength;
 
       varying vec3 vWorldPos;
       varying vec3 vWorldNormal;
@@ -142,10 +155,22 @@ export function createWaterSurfaceShaderMaterial(): THREE.ShaderMaterial & {
         vec3 sunDir = normalize(vec3(0.22, 0.94, 0.25));
         float sunStrength = clamp(uSunIntensity, 0.14, 1.6);
 
-        // Micro-capillary shimmer in normal space for crisp surface facets
+        // Ewing (1950a,b) internal wave surface slick banding over convergent troughs:
+        // concentrates buoyant films and dampens capillary ripples while crests remain rough.
+        float iwPhase = dot(vWorldPos.xz, uInternalWaveKVec) - uInternalWavePhase;
+        float linTrough = 0.5 - 0.5 * cos(iwPhase);
+        float halfCos = cos(iwPhase * 0.5);
+        float wnlTrough = halfCos * halfCos;
+        float troughFilm = clamp(mix(linTrough, wnlTrough, clamp(uInternalWaveNonlinearity, 0.0, 1.0)), 0.0, 1.0);
+        float slickMask = smoothstep(0.42, 0.92, troughFilm) * clamp(uInternalWaveSlickStrength, 0.0, 1.0);
+        float capillaryDamp = 1.0 - slickMask * 0.78;
+
+        // Micro-capillary shimmer in normal space (damped smoothly inside surface slick bands)
         float micro1 = sin(vWorldPos.x * 3.8 + uTime * 2.1) * cos(vWorldPos.z * 4.3 - uTime * 1.7);
         float micro2 = sin(vWorldPos.x * 7.2 - vWorldPos.z * 6.4 + uTime * 3.4);
-        vec3 microN = normalize(Nup + vec3(micro1 * 0.045, 0.0, micro2 * 0.045) * (1.0 + uChop * 0.8));
+        vec3 microN = normalize(
+          Nup + vec3(micro1 * 0.045, 0.0, micro2 * 0.045) * (1.0 + uChop * 0.8) * capillaryDamp
+        );
 
         // Edge meniscus glow along tank glass perimeter
         float edgeX = min(vPlaneUv.x, 1.0 - vPlaneUv.x);
@@ -172,7 +197,7 @@ export function createWaterSurfaceShaderMaterial(): THREE.ShaderMaterial & {
           // Total Internal Reflection (TIR) outside Snell's cone: silvered liquid mirror
           vec3 reflectRay = reflect(rayUp, microN);
           float skyBounce = clamp(0.5 + 0.5 * reflectRay.y, 0.0, 1.0);
-          float crestGlint = pow(clamp(dot(reflectRay, -sunDir), 0.0, 1.0), 18.0);
+          float crestGlint = pow(max(1e-4, clamp(dot(reflectRay, -sunDir), 0.0, 1.0)), 18.0);
           float waveSlope = clamp(length(microN.xz) * 4.2, 0.0, 1.0);
 
           vec3 tirColor = mix(uDeepColor * 1.25, uTopColor * 1.45, 0.35 + skyBounce * 0.45);
@@ -184,9 +209,11 @@ export function createWaterSurfaceShaderMaterial(): THREE.ShaderMaterial & {
 
           vec3 col = mix(tirColor, skyTransmit, snellCone) + dispersionRing;
           col += mix(uTopColor, vec3(0.62, 0.94, 1.0), 0.55) * (meniscusRim * 0.32);
+          col += uTopLightColor * (slickMask * 0.08 * (1.0 - snellCone * 0.65) * sunStrength);
 
           // Night bioluminescent tint
           col += vec3(0.04, 0.22, 0.30) * uNightGlow * (0.35 + 0.4 * (1.0 - snellCone));
+          col = max(vec3(0.0), col);
 
           // Outside Snell cone is much more opaque/mirrored than clear center window
           float alpha = mix(0.68, 0.30, snellCone);
@@ -196,17 +223,19 @@ export function createWaterSurfaceShaderMaterial(): THREE.ShaderMaterial & {
         } else {
           // Above-water surface view (e.g., Canopy preset)
           float NdotV = clamp(dot(microN, toCam), 0.0, 1.0);
-          float fresnel = 0.025 + 0.975 * pow(1.0 - NdotV, 4.2);
+          float fresnel = 0.025 + 0.975 * pow(max(1e-4, 1.0 - NdotV), 4.2);
 
           vec3 H = normalize(sunDir + toCam);
-          float spec = pow(max(0.0, dot(microN, H)), 72.0) * (1.25 * sunStrength);
-          float sparkle = pow(max(0.0, dot(microN, H)), 18.0) * 0.18 * sunStrength;
+          float NdotH = max(1e-4, dot(microN, H));
+          float spec = pow(NdotH, mix(72.0, 130.0, slickMask)) * (1.25 * sunStrength);
+          float sparkle = pow(NdotH, 18.0) * 0.18 * sunStrength * (1.0 - slickMask * 0.55);
 
           vec3 waterBody = mix(uDeepColor * 1.1, uTopColor * 1.15, 0.45 + 0.3 * NdotV);
-          vec3 skyRefl = mix(uTopColor * 1.25, uTopLightColor * 1.1, 0.65);
+          vec3 skyRefl = mix(uTopColor * 1.25, uTopLightColor * 1.1, 0.65 + slickMask * 0.18);
 
-          vec3 col = mix(waterBody, skyRefl, fresnel * 0.85) + uTopLightColor * (spec + sparkle);
+          vec3 col = mix(waterBody, skyRefl, clamp(fresnel * (0.85 + slickMask * 0.14), 0.0, 1.0)) + uTopLightColor * (spec + sparkle);
           col += mix(uTopColor, vec3(0.68, 0.95, 1.0), 0.5) * (meniscusRim * 0.28);
+          col = max(vec3(0.0), col);
 
           float alpha = clamp(0.32 + fresnel * 0.45 + meniscusRim * 0.18 + clamp(spec, 0.0, 0.3), 0.28, 0.86);
           gl_FragColor = vec4(col, alpha);

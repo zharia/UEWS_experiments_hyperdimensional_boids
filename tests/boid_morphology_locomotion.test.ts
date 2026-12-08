@@ -208,5 +208,230 @@ describe('Upgraded Boid Morphology & Locomotion', () => {
       expect(Math.abs(telem.posture.bankAngle)).toBeLessThan(0.2);
       expect(hoveringBoid.smoothBank).toBe(telem.posture.bankAngle);
     });
+
+    it('drives expressive full-spine S-wave undulation, cranial yaw recoil, pectoral sculling, and burst-vs-coast contrast', () => {
+      const glsl = MorphologicalGrammar.getGLSLGrammarFunction();
+      expect(glsl).toContain('headRecoil');
+      expect(glsl).toContain('pecRow');
+      expect(glsl).toContain('dorsalMask * sin(wavePhase');
+
+      const sig = generateMorphologicalSignature('tetra_fluid_wave', 2, 5005);
+      const cruisePosture = PostureManager.createDefaultPosture(sig);
+      cruisePosture.curvature = 0;
+      cruisePosture.twist = 0;
+      cruisePosture.propulsionTension = 0.2;
+
+      const burstPosture = PostureManager.createDefaultPosture(sig);
+      burstPosture.curvature = 0;
+      burstPosture.twist = 0;
+      burstPosture.propulsionTension = 0.92;
+
+      let cruiseTailPeak = 0;
+      let burstTailPeak = 0;
+      let burstMidPeak = 0;
+      let burstHeadPeak = 0;
+      let pecMinX = Infinity;
+      let pecMaxX = -Infinity;
+
+      for (let k = 0; k < 24; k++) {
+        const phase = (k / 24) * Math.PI * 2;
+        cruisePosture.wavePhase = phase;
+        burstPosture.wavePhase = phase;
+
+        cruiseTailPeak = Math.max(
+          cruiseTailPeak,
+          Math.abs(MorphologicalGrammar.evaluateVertex({ x: -0.78, y: 0, z: 0 }, sig, cruisePosture).z)
+        );
+        burstTailPeak = Math.max(
+          burstTailPeak,
+          Math.abs(MorphologicalGrammar.evaluateVertex({ x: -0.78, y: 0, z: 0 }, sig, burstPosture).z)
+        );
+        burstMidPeak = Math.max(
+          burstMidPeak,
+          Math.abs(MorphologicalGrammar.evaluateVertex({ x: 0.0, y: 0, z: 0 }, sig, burstPosture).z)
+        );
+        burstHeadPeak = Math.max(
+          burstHeadPeak,
+          Math.abs(MorphologicalGrammar.evaluateVertex({ x: 0.72, y: 0, z: 0 }, sig, burstPosture).z)
+        );
+
+        const pecVert = MorphologicalGrammar.evaluateVertex({ x: 0.12, y: -0.02, z: 0.20 }, sig, cruisePosture);
+        pecMinX = Math.min(pecMinX, pecVert.x);
+        pecMaxX = Math.max(pecMaxX, pecVert.x);
+      }
+
+      // Dynamic S-wave spans head recoil -> mid-trunk -> trailing caudal tail
+      expect(burstHeadPeak).toBeGreaterThan(0.06);
+      expect(burstMidPeak).toBeGreaterThan(0.16);
+      expect(burstTailPeak).toBeGreaterThan(0.38);
+      expect(burstTailPeak).toBeGreaterThan(cruiseTailPeak * 1.75);
+      // Pectoral fins row fore-and-aft during cruise
+      expect(pecMaxX - pecMinX).toBeGreaterThan(0.03);
+    });
+
+    it('produces concave turn C-bends and aligned spinal torsion twist during turns', () => {
+      const sig = generateMorphologicalSignature('turn_bend_test', 2, 5005);
+      const target = PostureManager.computeTargetPosture(
+        {
+          speed: 3.0,
+          maxSpeed: 4.8,
+          accelerationMagnitude: 2.2,
+          turnCurvature: 1.0,
+          verticalPitch: 0.0,
+          burstIntensity: 0.5,
+        },
+        sig
+      );
+
+      // Right turn (+turnCurvature) banks right (-bankAngle convention negated in renderer -> +roll around +X)
+      // Twist must share the +sign of the physical roll rather than fighting it
+      expect(target.curvature).toBeGreaterThan(0.5);
+      expect(target.bankAngle).toBeLessThan(0);
+      expect(target.twist).toBeGreaterThan(0);
+
+      const bendPosture = PostureManager.createDefaultPosture(sig);
+      bendPosture.curvature = 0.8;
+      bendPosture.twist = 0;
+      bendPosture.wavePhase = 0;
+      bendPosture.propulsionTension = 0;
+
+      const neutralPosture = { ...bendPosture, curvature: 0 };
+      const tailBendZ =
+        MorphologicalGrammar.evaluateVertex({ x: -0.78, y: 0, z: 0 }, sig, bendPosture).z -
+        MorphologicalGrammar.evaluateVertex({ x: -0.78, y: 0, z: 0 }, sig, neutralPosture).z;
+      const headBendZ =
+        MorphologicalGrammar.evaluateVertex({ x: 0.78, y: 0, z: 0 }, sig, bendPosture).z -
+        MorphologicalGrammar.evaluateVertex({ x: 0.78, y: 0, z: 0 }, sig, neutralPosture).z;
+
+      // Both tail and snout curve toward +Z into the right turn forming an organic C-arc
+      expect(tailBendZ).toBeGreaterThan(0.35);
+      expect(headBendZ).toBeGreaterThan(0.08);
+    });
+  });
+
+  describe('4. Bergmann & Iollo (2010) Fish-Like Swimming Mechanics', () => {
+    it('differentiates Thunniform (F1) vs Subcarangiform (F3) BCF envelopes along the spine (Slide 27)', () => {
+      const thunnSig = generateMorphologicalSignature('bcf_f1_titan', 0, 5005); // F1: c1=0.10, c2=0.90, lambda=1.25
+      const subSig = generateMorphologicalSignature('bcf_f3_tetra', 2, 5005);   // F3: c1=0.70, c2=0.30, lambda=0.75
+
+      expect(thunnSig.bcfC1).toBeCloseTo(0.10, 2);
+      expect(thunnSig.bcfC2).toBeCloseTo(0.90, 2);
+      expect(thunnSig.bcfWavelength).toBeCloseTo(1.25, 2);
+      expect(subSig.bcfC1).toBeCloseTo(0.70, 2);
+      expect(subSig.bcfC2).toBeCloseTo(0.30, 2);
+      expect(subSig.bcfWavelength).toBeCloseTo(0.75, 2);
+
+      // Compare mid-body vs tail oscillation ratio across one full wave cycle
+      const sampleRatio = (sig: ReturnType<typeof generateMorphologicalSignature>) => {
+        const p = PostureManager.createDefaultPosture(sig);
+        p.curvature = 0;
+        p.twist = 0;
+        p.propulsionTension = 0.9;
+        let midPeak = 0;
+        let tailPeak = 0;
+        for (let k = 0; k < 24; k++) {
+          p.wavePhase = (k / 24) * Math.PI * 2;
+          midPeak = Math.max(midPeak, Math.abs(MorphologicalGrammar.evaluateVertex({ x: 0.0, y: 0, z: 0 }, sig, p).z));
+          tailPeak = Math.max(tailPeak, Math.abs(MorphologicalGrammar.evaluateVertex({ x: -0.78, y: 0, z: 0 }, sig, p).z));
+        }
+        return midPeak / Math.max(1e-4, tailPeak);
+      };
+
+      // Subcarangiform involves significantly more mid-trunk wave energy than stiff-anterior Thunniform
+      expect(sampleRatio(subSig)).toBeGreaterThan(sampleRatio(thunnSig) * 1.15);
+    });
+
+    it('rotates cross-sections orthogonally to bent spine and conserves arc-length (Slides 25 & 54)', () => {
+      const glsl = MorphologicalGrammar.getGLSLGrammarFunction();
+      expect(glsl).toContain('bergmannRawWave');
+      expect(glsl).toContain('yawRecoilSlope');
+      expect(glsl).toContain('spineAngle');
+
+      const sig = generateMorphologicalSignature('ortho_arc_test', 2, 5005);
+      const flat = PostureManager.createDefaultPosture(sig);
+      flat.curvature = 0;
+      flat.twist = 0;
+      flat.propulsionTension = 0;
+      flat.wavePhase = 0;
+
+      const bent = { ...flat, curvature: 0.85 };
+
+      // Tail spine point moves forward (+x) due to arc-length foreshortening when bent
+      const tailFlat = MorphologicalGrammar.evaluateVertex({ x: -0.75, y: 0, z: 0 }, sig, flat);
+      const tailBent = MorphologicalGrammar.evaluateVertex({ x: -0.75, y: 0, z: 0 }, sig, bent);
+      expect(tailBent.x).toBeGreaterThan(tailFlat.x);
+
+      // Lateral flank vertex on right side (+z) shifts in x when rotated orthogonal to positive spine slope
+      const rightFlank = MorphologicalGrammar.evaluateVertex({ x: -0.35, y: 0, z: 0.14 }, sig, bent);
+      const centerFlank = MorphologicalGrammar.evaluateVertex({ x: -0.35, y: 0, z: 0.0 }, sig, bent);
+      expect(rightFlank.x).not.toBeCloseTo(centerFlank.x, 3);
+    });
+
+    it('applies Eq. 24 vision-angle turning curvature and cycles burst-and-coast phases (Slides 40 & 42)', () => {
+      const sim = new BoidSimulation4D(0, 1, 0, 2026);
+      const boid = sim.boids[0];
+      boid.x = 0; boid.y = 0; boid.z = 0; boid.w = 50;
+      boid.vx = 1.6; boid.vy = 0; boid.vz = 0;
+      boid.speed = 1.6;
+      boid.isBursting = false;
+      boid.burstIntensity = 0.1;
+
+      // Drop food off-axis at 45 degrees so Eq. 24 produces smooth decisive right-turn curvature
+      sim.addFood(4.0, 0.0, 4.0);
+      let peakTurnCurv = 0;
+      for (let step = 0; step < 30; step++) {
+        sim.update(0.016);
+        peakTurnCurv = Math.max(peakTurnCurv, Math.abs(boid.turnCurvature ?? 0));
+      }
+
+      expect(peakTurnCurv).toBeGreaterThan(0.15);
+      expect(boid.vz).toBeGreaterThan(0.2);
+
+      // Clear food and allow calm cruise oscillation to demonstrate smooth burst-and-coast transitions
+      sim.foodPellets = [];
+      let sawBurst = false;
+      let sawCoast = false;
+      for (let step = 0; step < 180; step++) {
+        sim.update(0.02);
+        if (boid.isBursting) sawBurst = true;
+        else sawCoast = true;
+      }
+      expect(sawBurst).toBe(true);
+      expect(sawCoast).toBe(true);
+    });
+
+    it('detects upstream leader wake cones, couples phase, and relieves follower effort (Slides 45-49)', () => {
+      const sim = new BoidSimulation4D(0, 2, 0, 3030);
+      const leader = sim.boids[0];
+      const follower = sim.boids[1];
+      const isolated = { ...follower, id: 'isolated_ref', x: 8.0, z: -4.0, wakeDraftFactor: 0 };
+
+      // Place follower 1.8 units directly behind leader heading +X
+      leader.x = 2.0; leader.y = 0; leader.z = 0; leader.w = 50;
+      leader.vx = 2.4; leader.vy = 0; leader.vz = 0; leader.speed = 2.4;
+      leader.speciesIndex = 2; leader.swimPhase = 1.2;
+
+      follower.x = 0.2; follower.y = 0; follower.z = 0; follower.w = 50;
+      follower.vx = 2.4; follower.vy = 0; follower.vz = 0; follower.speed = 2.4;
+      follower.speciesIndex = 2; follower.swimPhase = 0.2;
+      follower.wakeDraftFactor = 0;
+
+      for (let s = 0; s < 12; s++) {
+        sim.update(0.016);
+      }
+
+      expect(follower.wakeDraftFactor ?? 0).toBeGreaterThan(0.35);
+
+      const manager = new BoidMorphologyManager(10, 5005);
+      for (let s = 0; s < 25; s++) {
+        manager.update([follower, isolated], 0.016);
+      }
+
+      const draftingTelem = manager.getBoidTelemetry(follower.id!)!;
+      const isoTelem = manager.getBoidTelemetry('isolated_ref')!;
+      // Follower drafting in inverted von Karman wake expends measurably lower propulsion tension
+      expect(draftingTelem.posture.propulsionTension).toBeLessThan(isoTelem.posture.propulsionTension);
+    });
   });
 });
+

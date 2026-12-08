@@ -29,11 +29,19 @@ export default function App() {
   const [ecologySim] = useState(() => new EcologySimulation());
   const [sceneManager, setSceneManager] = useState<AquariumSceneManager | null>(null);
 
-  // App UI State
+  // App UI State (starts collapsed for maximum immersion)
   const [currentTool, setCurrentTool] = useState<InteractionTool>('inspect');
   const [lightingPreset, setLightingPreset] = useState<LightingPreset>('daylight');
   const [deskLampOn, setDeskLampOn] = useState<boolean>(true);
+  const [isHeaderExpanded, setIsHeaderExpanded] = useState<boolean>(false);
+  const [isControlsOpen, setIsControlsOpen] = useState<boolean>(false);
   const [isTimeToolbarExpanded, setIsTimeToolbarExpanded] = useState<boolean>(false);
+  const [isHudHidden, setIsHudHidden] = useState<boolean>(false);
+  const manualHudHiddenRef = useRef<boolean>(false);
+  const lastActivityRef = useRef<number>(typeof performance !== 'undefined' ? performance.now() : Date.now());
+  const lastPointerPosRef = useRef<{ x: number; y: number } | null>(null);
+  const isPassiveModeRef = useRef<boolean>(false);
+
   const [currentTimeW, setCurrentTimeW] = useState<number>(50.0);
   const [timeDirection, setTimeDirection] = useState<number>(1);
   const [timeSpeed, setTimeSpeed] = useState<number>(0.45);
@@ -54,6 +62,34 @@ export default function App() {
   // HUD Quick Hotkey Feedback Toast
   const [hotkeyToast, setHotkeyToast] = useState<{ key: string; label: string } | null>(null);
   const toastTimeoutRef = useRef<number | null>(null);
+
+  const anyModalOpen = showShortcuts || showBenchmark || showBotanical || showEcology || showLandscape;
+
+  // Refs synced each render so global listeners & intervals never thrash or capture stale closures
+  const currentToolRef = useRef<InteractionTool>(currentTool);
+  currentToolRef.current = currentTool;
+  const anyModalOpenRef = useRef<boolean>(anyModalOpen);
+  anyModalOpenRef.current = anyModalOpen;
+  const inspectedOrganismRef = useRef<InspectedOrganism | null>(inspectedOrganism);
+  inspectedOrganismRef.current = inspectedOrganism;
+  const timeDirectionRef = useRef<number>(timeDirection);
+  timeDirectionRef.current = timeDirection;
+  const isZenTourRef = useRef<boolean>(isZenTour);
+  isZenTourRef.current = isZenTour;
+  const modalStateRef = useRef({
+    showShortcuts,
+    showBenchmark,
+    showBotanical,
+    showEcology,
+    showLandscape,
+  });
+  modalStateRef.current = {
+    showShortcuts,
+    showBenchmark,
+    showBotanical,
+    showEcology,
+    showLandscape,
+  };
 
   const showHotkeyFeedback = (key: string, label: string) => {
     if (toastTimeoutRef.current) {
@@ -138,8 +174,9 @@ export default function App() {
         if (fireflies[i].temporalAlpha > 0.15) visible++;
       }
 
-      // Update underlying artificial ecology simulation
-      ecologySim.update(0.3, floraSim.coverage, currentTool === 'clean_glass' ? 0.6 : 0.0);
+      // Update underlying artificial ecology simulation & observer state
+      ecologySim.observer.update();
+      ecologySim.update(0.3, floraSim.coverage, currentToolRef.current === 'clean_glass' ? 0.6 : 0.0);
 
       setCurrentTimeW(boidSim.currentTimeW);
 
@@ -178,9 +215,13 @@ export default function App() {
 
     return () => {
       clearInterval(intervalId);
+      if (toastTimeoutRef.current) {
+        window.clearTimeout(toastTimeoutRef.current);
+        toastTimeoutRef.current = null;
+      }
       manager.destroy();
     };
-  }, [boidSim, floraSim]);
+  }, [boidSim, floraSim, ecologySim]);
 
   // Handlers
   const handleSelectTool = (tool: InteractionTool) => {
@@ -263,6 +304,93 @@ export default function App() {
     sceneManager?.clearInspectedOrganism();
   };
 
+  // Immersive Idle Timer: auto-hide HUD after 10s, enter slow close-up tank tour after 18s
+  useEffect(() => {
+    const HUD_AUTO_HIDE_MS = 10_000;
+    const PASSIVE_TOUR_IDLE_MS = 18_000;
+
+    const wakeUserPresence = (fromKey?: string) => {
+      lastActivityRef.current = performance.now();
+      ecologySim.observer.recordInteraction();
+
+      if (isPassiveModeRef.current) {
+        isPassiveModeRef.current = false;
+        sceneManager?.setPassiveMode(false);
+        manualHudHiddenRef.current = false;
+      }
+
+      if (!manualHudHiddenRef.current && fromKey !== 'h') {
+        setIsHudHidden(false);
+      }
+    };
+
+    const onPointerDown = () => wakeUserPresence();
+    const onWheel = () => wakeUserPresence();
+    const onTouchStart = () => wakeUserPresence();
+    const onPointerMove = (e: PointerEvent) => {
+      const prev = lastPointerPosRef.current;
+      if (!prev) {
+        lastPointerPosRef.current = { x: e.clientX, y: e.clientY };
+        return;
+      }
+      const dist = Math.hypot(e.clientX - prev.x, e.clientY - prev.y);
+      if (dist > 4) {
+        lastPointerPosRef.current = { x: e.clientX, y: e.clientY };
+        wakeUserPresence();
+      }
+    };
+    const onActivityKeyDown = (e: KeyboardEvent) => {
+      const k = (e.key || '').toLowerCase();
+      wakeUserPresence(k);
+    };
+
+    window.addEventListener('pointerdown', onPointerDown, true);
+    window.addEventListener('pointermove', onPointerMove, true);
+    window.addEventListener('wheel', onWheel, { passive: true, capture: true });
+    window.addEventListener('touchstart', onTouchStart, { passive: true, capture: true });
+    window.addEventListener('keydown', onActivityKeyDown, true);
+
+    const idleInterval = window.setInterval(() => {
+      if (anyModalOpenRef.current) {
+        lastActivityRef.current = performance.now();
+        if (isPassiveModeRef.current) {
+          isPassiveModeRef.current = false;
+          sceneManager?.setPassiveMode(false);
+        }
+        return;
+      }
+
+      const elapsed = performance.now() - lastActivityRef.current;
+
+      if (elapsed >= HUD_AUTO_HIDE_MS) {
+        setIsHeaderExpanded(false);
+        setIsControlsOpen(false);
+        setIsTimeToolbarExpanded(false);
+        setIsHudHidden(true);
+      }
+
+      if (elapsed >= PASSIVE_TOUR_IDLE_MS && sceneManager) {
+        if (inspectedOrganismRef.current) {
+          setInspectedOrganism(null);
+          sceneManager.clearInspectedOrganism();
+        }
+        if (!isPassiveModeRef.current) {
+          isPassiveModeRef.current = true;
+          sceneManager.setPassiveMode(true);
+        }
+      }
+    }, 500);
+
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown, true);
+      window.removeEventListener('pointermove', onPointerMove, true);
+      window.removeEventListener('wheel', onWheel, true);
+      window.removeEventListener('touchstart', onTouchStart, true);
+      window.removeEventListener('keydown', onActivityKeyDown, true);
+      window.clearInterval(idleInterval);
+    };
+  }, [sceneManager, ecologySim]);
+
   // Keyboard shortcuts
   useEffect(() => {
     // Ensure window has focus when mounted
@@ -288,7 +416,7 @@ export default function App() {
       // Spacebar: Play / Pause
       if (code === 'Space' || key === ' ' || key === 'spacebar') {
         e.preventDefault();
-        const nextDir = timeDirection === 0 ? 1 : 0;
+        const nextDir = timeDirectionRef.current === 0 ? 1 : 0;
         handleTogglePlay(nextDir);
         showHotkeyFeedback('SPACE', nextDir === 0 ? 'Simulation Paused' : 'Simulation Playing (1.0x)');
         if (document.activeElement instanceof HTMLElement && document.activeElement !== document.body) {
@@ -370,7 +498,7 @@ export default function App() {
 
       // Z: Zen Cinematic Tour
       if (key === 'z') {
-        const next = sceneManager?.toggleZenTour() ?? !isZenTour;
+        const next = sceneManager?.toggleZenTour() ?? !isZenTourRef.current;
         setIsZenTour(next);
         if (next) {
           setInspectedOrganism(null);
@@ -455,6 +583,17 @@ export default function App() {
         return;
       }
 
+      // H: Toggle HUD visibility manually (Cinema Mode)
+      if (key === 'h') {
+        setIsHudHidden((prev) => {
+          const next = !prev;
+          manualHudHiddenRef.current = next;
+          showHotkeyFeedback('H', next ? 'Cinema Mode: HUD Hidden' : 'HUD Overlay Restored');
+          return next;
+        });
+        return;
+      }
+
       // ? or /: Shortcuts Help
       if (key === '?' || key === '/' || code === 'Slash') {
         setShowShortcuts((prev) => !prev);
@@ -463,17 +602,18 @@ export default function App() {
 
       // Escape: Close active overlays
       if (key === 'escape' || code === 'Escape') {
-        if (inspectedOrganism) {
+        const modals = modalStateRef.current;
+        if (inspectedOrganismRef.current) {
           handleCloseDossier();
-        } else if (showShortcuts) {
+        } else if (modals.showShortcuts) {
           setShowShortcuts(false);
-        } else if (showBenchmark) {
+        } else if (modals.showBenchmark) {
           setShowBenchmark(false);
-        } else if (showBotanical) {
+        } else if (modals.showBotanical) {
           setShowBotanical(false);
-        } else if (showEcology) {
+        } else if (modals.showEcology) {
           setShowEcology(false);
-        } else if (showLandscape) {
+        } else if (modals.showLandscape) {
           setShowLandscape(false);
         }
       }
@@ -481,7 +621,7 @@ export default function App() {
 
     window.addEventListener('keydown', handleKeyDown, true);
     return () => window.removeEventListener('keydown', handleKeyDown, true);
-  }, [timeDirection, sceneManager, isZenTour, inspectedOrganism, showShortcuts, showBenchmark, showBotanical, showEcology, showLandscape]);
+  }, [sceneManager, floraSim]);
 
   return (
     <main
@@ -503,60 +643,72 @@ export default function App() {
         currentTool={currentTool}
         floraSim={floraSim}
         sceneManager={sceneManager}
+        isHudHidden={isHudHidden && !anyModalOpen}
       />
 
-      {/* Top Header & Telemetry Badges */}
-      <DeskHeader
-        stats={stats}
-        currentPhase={ecologySim.phaseEngine.currentPhase}
-        isZenTour={isZenTour}
-        cameraPresetName={CAMERA_PRESETS[activeCameraPreset]?.name}
-        onCycleCameraPreset={handleCycleCameraPreset}
-        onToggleZenTour={handleToggleZenTour}
-        onCaptureSnapshot={handleCaptureSnapshot}
-        onOpenShortcuts={() => setShowShortcuts(true)}
-        onOpenBenchmark={() => setShowBenchmark(true)}
-        onOpenBotanical={() => setShowBotanical(true)}
-        onOpenEcology={() => setShowEcology(true)}
-        onOpenLandscape={() => setShowLandscape(true)}
-      />
+      {/* Immersive HUD Chrome Wrapper (collapsed on load, auto-hides during inactivity) */}
+      <div
+        className={`absolute inset-0 z-20 pointer-events-none transition-opacity duration-700 ${
+          isHudHidden && !anyModalOpen ? 'opacity-0 [&_*]:!pointer-events-none' : 'opacity-100'
+        }`}
+      >
+        {/* Top Header & Telemetry Badges */}
+        <DeskHeader
+          stats={stats}
+          currentPhase={ecologySim.phaseEngine.currentPhase}
+          isZenTour={isZenTour}
+          cameraPresetName={CAMERA_PRESETS[activeCameraPreset]?.name}
+          isExpanded={isHeaderExpanded}
+          onToggleExpanded={setIsHeaderExpanded}
+          onCycleCameraPreset={handleCycleCameraPreset}
+          onToggleZenTour={handleToggleZenTour}
+          onCaptureSnapshot={handleCaptureSnapshot}
+          onOpenShortcuts={() => setShowShortcuts(true)}
+          onOpenBenchmark={() => setShowBenchmark(true)}
+          onOpenBotanical={() => setShowBotanical(true)}
+          onOpenEcology={() => setShowEcology(true)}
+          onOpenLandscape={() => setShowLandscape(true)}
+        />
 
-      {/* Interactive Controls & Settings */}
-      <AquariumControls
-        currentTool={currentTool}
-        onSelectTool={handleSelectTool}
-        lightingPreset={lightingPreset}
-        onSelectLighting={handleSelectLighting}
-        deskLampOn={deskLampOn}
-        onToggleDeskLamp={handleToggleDeskLamp}
-        boidSim={boidSim}
-        floraSim={floraSim}
-        sceneManager={sceneManager}
-      />
+        {/* Interactive Controls & Settings */}
+        <AquariumControls
+          currentTool={currentTool}
+          onSelectTool={handleSelectTool}
+          lightingPreset={lightingPreset}
+          onSelectLighting={handleSelectLighting}
+          deskLampOn={deskLampOn}
+          onToggleDeskLamp={handleToggleDeskLamp}
+          boidSim={boidSim}
+          floraSim={floraSim}
+          sceneManager={sceneManager}
+          isOpen={isControlsOpen}
+          onToggleOpen={setIsControlsOpen}
+        />
 
-      {/* Bottom 4D Temporal Timeline (Collapsed by default) */}
-      <TemporalTimeline
-        boidSim={boidSim}
-        currentTimeW={currentTimeW}
-        timeDirection={timeDirection}
-        timeSpeed={timeSpeed}
-        showEchoes={showEchoes}
-        onScrubTime={handleScrubTime}
-        onTogglePlay={handleTogglePlay}
-        onSetSpeed={handleSetSpeed}
-        onToggleEchoes={handleToggleEchoes}
-        isExpanded={isTimeToolbarExpanded}
-        onToggleExpanded={setIsTimeToolbarExpanded}
-      />
+        {/* Bottom 4D Temporal Timeline (Collapsed by default) */}
+        <TemporalTimeline
+          boidSim={boidSim}
+          currentTimeW={currentTimeW}
+          timeDirection={timeDirection}
+          timeSpeed={timeSpeed}
+          showEchoes={showEchoes}
+          onScrubTime={handleScrubTime}
+          onTogglePlay={handleTogglePlay}
+          onSetSpeed={handleSetSpeed}
+          onToggleEchoes={handleToggleEchoes}
+          isExpanded={isTimeToolbarExpanded}
+          onToggleExpanded={setIsTimeToolbarExpanded}
+        />
 
-      {/* Live Organism Dossier Card HUD */}
-      <OrganismDossierCard
-        organism={inspectedOrganism}
-        onClose={handleCloseDossier}
-        isTrackingCamera={isTrackingCamera}
-        onToggleTrackingCamera={handleToggleTrackingCamera}
-        sceneManager={sceneManager}
-      />
+        {/* Live Organism Dossier Card HUD */}
+        <OrganismDossierCard
+          organism={inspectedOrganism}
+          onClose={handleCloseDossier}
+          isTrackingCamera={isTrackingCamera}
+          onToggleTrackingCamera={handleToggleTrackingCamera}
+          sceneManager={sceneManager}
+        />
+      </div>
 
       {/* Keyboard Shortcuts & Controls Modal */}
       <ShortcutsHelpModal
@@ -601,7 +753,7 @@ export default function App() {
       {/* Floating HUD Hotkey Confirmation Toast */}
       {hotkeyToast && (
         <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-50 pointer-events-none animate-in fade-in slide-in-from-bottom-2 duration-150">
-          <div className="flex items-center gap-2.5 px-4 py-2 rounded-xl bg-slate-900/90 backdrop-blur-md border border-cyan-500/40 shadow-[0_0_24px_rgba(6,182,212,0.3)] text-white text-xs font-medium">
+          <div className="flex items-center gap-2.5 px-4 py-2 rounded-xl bg-slate-900/95 border border-cyan-500/40 shadow-[0_0_24px_rgba(6,182,212,0.3)] text-white text-xs font-medium">
             <span className="px-2 py-0.5 rounded bg-cyan-950 text-cyan-300 border border-cyan-700/60 font-mono text-[11px] font-bold">
               {hotkeyToast.key}
             </span>
