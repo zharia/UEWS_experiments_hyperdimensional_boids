@@ -32,7 +32,7 @@ jobs:
       - name: Build simulation and Astro site
         run: npm run build
         env:
-          VITE_BASE_PATH: ${{ steps.pages.outputs.base_path }}simulation/
+          VITE_BASE_PATH: ${{ steps.pages.outputs.base_path }}/simulation/
           ASTRO_BASE_PATH: ${{ steps.pages.outputs.base_path }}
       - name: Verify generated site and simulation
         run: |
