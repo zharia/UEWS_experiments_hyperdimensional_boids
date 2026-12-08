@@ -12,6 +12,10 @@ This directory provides deep technical documentation of the mathematical models,
 | **[04. GPU Bingham Lava Solver, HDR Post-Processing & Rendering](04-gpu-lava-and-rendering-pipeline.md)** | 4-pass `GPUComputationRenderer` shallow-water Bingham plastic lava & crust solidification, FP16-safe Kelvin encoding, dual-phase bounded flowmaps, tank-bounded Beer-Lambert raymarching, NaN-safe HDR bloom, and away-mode auto zoom-focus vignette | `gpuLavaSimulation.ts`, `screenSpaceDisplacement.ts`, `tankTourDirector.ts`, `surfaceMaps.ts`, `aquariumScene.ts` |
 | **[05. Domain Ontology, Cognitive Ecology, Phases & Web Audio](05-cognitive-ecology-ontology-and-audio.md)** | Acyclic taxonomic/trophic knowledge graph, bounded-perception cognitive agents, strict 1:1 identity bridge, emergent antic detection, succession epochs, observer presence model, and 6-layer procedural Web Audio synthesis | `AquariumOntology.ts`, `src/agents/`, `src/antics/`, `src/phases/`, `ObserverModel.ts`, `AcousticSoundscapeEngine.ts` |
 
+## Development Programme
+
+The staged evolution plan is maintained in **[Development Roadmap](DEVELOPMENT_ROADMAP.md)**. It defines eight milestones (M0–M7), each divided into bounded sprints with explicit deliverables and acceptance criteria. **[Gemini Development Instructions](../GEMINI.md)** defines the one-sprint-at-a-time execution protocol for Google AI Studio.
+
 ## Scientific & Literature References
 
 - **Garwood, J. C., Musgrave, R. C., & Lucas, A. J. (2020)** — *Life in Internal Waves*, Oceanography 33(3):38–49 ([`reference/33-3_garwood-Life in Internal Waves.pdf`](../reference/33-3_garwood-Life%20in%20Internal%20Waves.pdf))
