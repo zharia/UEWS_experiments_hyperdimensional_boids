@@ -1,0 +1,359 @@
+# Chronos Aquarium — Evolution Roadmap
+
+Purpose: evolve Chronos Aquarium into a reproducible, inspectable laboratory for emergent behaviour in higher-dimensional artificial ecosystems.
+
+Execution model: milestones contain bounded sprints. Gemini executes one sprint at a time, validates it, updates documentation, reports evidence, and stops. This is not permission for a wholesale rewrite.
+
+## Strategic direction
+
+The repository already documents substantial systems for continuous 4D space, toroidal w-distance, biome transitions, cognitive agents, metabolic drives, trophic ontology, succession phases, environmental fields, causal episodes, and advanced rendering. The next stage is not feature-count inflation. It is to establish that these systems are coherent, causally coupled, measurable, reproducible, and scientifically interrogable.
+
+The intended result is a living laboratory for emergent behaviour in higher-dimensional systems, with the real-time aquarium as its instrument panel.
+
+## Non-negotiable principles
+
+1. Audit before implementation. Classify each capability as implemented and tested, implemented but weakly tested, partial, visual-only, or absent.
+2. Simulation state is authoritative; rendering is a projection. HUD visibility, camera state, rendering quality, and frame rate must not silently alter ecological outcomes.
+3. Keep w (fourth spatial coordinate), simulation time (integration clock), and wall-clock time (external scheduling input) distinct.
+4. Every equation must identify variables, units or normalized scales, boundary conditions, numerical method, and testable consequences. Label heuristics as heuristics.
+5. Measure before optimizing. Profile before introducing workers, GPU compute, data-oriented rewrites, or dependencies.
+6. Treat seeded runs, explicit configuration, state capture, and experiment metadata as core capabilities.
+7. Preserve existing controls, visual identity, and GitHub Pages deployment unless a sprint explicitly justifies a change.
+8. One sprint at a time. Do not create feature branches or pull requests unless explicitly requested; respect the established branch strategy.
+9. Do not adopt speculative dependencies. OpenVDB is a native sparse-volume technology, not a drop-in browser TypeScript dependency. Browser field work should first evaluate sparse typed-array bricks or another web-compatible representation. Consider OpenVDB only for a justified native/offline pipeline.
+
+## Milestone map
+
+| ID | Milestone | Outcome | Depends on |
+|---|---|---|---|
+| M0 | Establish the Baseline | Verified inventory and performance/scientific baseline | — |
+| M1 | Dimensional & Numerical Integrity | Verified 4D metric, clock separation, integration invariants | M0 |
+| M2 | Observatory & 4D Inspection | Inspect slices, trajectories, interactions, and system state | M1 |
+| M3 | Ecological Causality & Evolution | Coupled ecology with measurable feedback and heritable variation | M0–M2 |
+| M4 | Environmental Memory & Field Coupling | Persistent fields influence organisms and habitat through tested mechanisms | M1, M3 |
+| M5 | Scalable Simulation Architecture | Evidence-led scaling of spatial queries, field solvers, and rendering | M0–M4 |
+| M6 | Reproducible Experiment Laboratory | Save, restore, replay, compare, and export experiments | M1–M5 |
+| M7 | Research Validation & Public Observatory | Documented experiments, regression suites, public research narratives | M2–M6 |
+
+Milestones are sequential where dependencies require it. Independent audit, test, or documentation work may proceed earlier. Do not begin a later milestone merely because its feature is visually attractive.
+
+---
+
+# M0 — Establish the Baseline
+
+Goal: determine what the repository actually does and establish repeatable quality and performance measurements.
+
+### Sprint M0.1 — Repository and system inventory
+- Map the lifecycle from initialization through stepping, state mutation, event generation, and rendering.
+- Trace ownership of boid state, cognitive-agent state, ontology, ecology fields, w-coordinate, simulation clock, and persistence.
+- Inventory tests and identify untested critical paths.
+- Audit README and monograph claims against executable code.
+- Produce docs/architecture/system-inventory.md with a capability matrix: tested / weakly tested / partial / visual-only / absent.
+
+Acceptance: every major subsystem has a source of truth, update owner, interfaces, and test status. Contradictions between documentation and code are recorded.
+
+### Sprint M0.2 — Baseline profiling and workload fixtures
+- Define repeatable small, nominal, and stress population fixtures.
+- Measure simulation-step time, render time, frame-time percentiles, memory growth, allocations/GC where observable, and neighbour-query cost.
+- Record browser, device class, build mode, seed, population, and duration.
+- Add a benchmark harness that does not contaminate production timing.
+
+Acceptance: baseline results are reproducible from documented configuration; optimization claims require before/after measurements.
+
+### Sprint M0.3 — Scientific and numerical audit
+- Identify equations, constants, normalizations, clamps, approximations, and integration methods.
+- Record units or dimensionless scales and boundary conditions.
+- Identify scripted behaviours presented as emergent.
+- Check numerical stability, finite values, and balance properties where applicable.
+
+Acceptance: docs/research/model-register.md links each important model to code, assumptions, numerical method, limitations, and tests.
+
+---
+
+# M1 — Dimensional & Numerical Integrity
+
+Goal: make the 4D model mathematically explicit and verify that geometry and clocks remain coherent.
+
+### Sprint M1.1 — Canonical 4D metric and boundary semantics
+- Audit toroidal w-distance and all spatial-neighbour calculations.
+- Define one canonical metric contract for (x,y,z,w), including scale factor lambda, periodicity, wrap behaviour, and degenerate cases.
+- Verify that systems claiming 4D awareness use compatible distance semantics.
+- Add property/parameterized tests for wrap boundaries, symmetry, identity, and continuity.
+
+Acceptance: no subsystem silently substitutes 3D distance where 4D distance is required; intentional projections are explicitly named and documented.
+
+### Sprint M1.2 — Separate world coordinate, simulation clock, and wall clock
+- Trace every use of w, delta time, elapsed simulation time, and wall-clock time.
+- Specify whether w is static per entity, advected, or otherwise evolved; do not assume it is elapsed time.
+- Define pause, reverse/scrub, background-tab throttling, and idle catch-up semantics.
+- Test that hiding the renderer does not cause accidental ecological time drift.
+
+Acceptance: the three notions of time are documented and tested; UI actions affect authoritative state only through explicit simulation commands.
+
+### Sprint M1.3 — Integration and numerical invariants
+- Document integration order and update cadence for agents, boids, fields, succession, and event detection.
+- Test finite state, bounded variables, deterministic boundaries, and timestep sensitivity.
+- Add stability tests for high velocities, dense populations, and extreme environmental values.
+- State source/sink terms where conservation is not expected.
+
+Acceptance: critical state invariants are executable tests and known numerical limitations are recorded.
+
+---
+
+# M2 — Observatory & 4D Inspection
+
+Goal: make higher-dimensional structure inspectable, not merely visible.
+
+### Sprint M2.1 — Projection and slice inspection
+- Audit existing Chrono-Lens and temporal-echo features before extending them.
+- Define projection modes: current 3D slice, adjacent-w slices, multi-slice comparison, and diagnostic w representation.
+- Expose slice position, thickness/selection rule, and w-scale.
+- Distinguish true 4D proximity from visual projection overlap.
+
+Acceptance: users can diagnose why organisms that appear close do not interact, or separated organisms do interact.
+
+### Sprint M2.2 — Trajectory and state inspector
+- Add bounded trajectory history with configurable sampling.
+- Display x,y,z,w, velocity, heading, energy/metabolic state, drives, perception radius, and behavioural mode where available.
+- Distinguish observed from derived values.
+
+Acceptance: inspector reads authoritative state; sampling does not mutate the simulation or create unbounded allocations.
+
+### Sprint M2.3 — Interaction graph and causal explanation
+- Visualize local perception links and relevant ecological relations.
+- Connect event-ledger episodes to involved organisms and environmental conditions.
+- Explain actual gates: distance, field threshold, state, cooldown, or other implemented conditions.
+- Do not invent causal explanations absent from the code.
+
+Acceptance: one complete interaction can be traced from perception through decision and state change to a recorded event.
+
+### Sprint M2.4 — Population and field diagnostics
+- Add population counts by taxon/guild, biomass/energy distributions, diversity, succession state, and field summaries where supported.
+- Visualize existing nutrient, oxygen, silt, and other field channels.
+- Ensure overlays can be disabled without changing simulation results.
+
+Acceptance: diagnostics match independent test fixtures and have negligible disabled overhead.
+
+---
+
+# M3 — Ecological Causality & Evolution
+
+Goal: strengthen the existing ecology so population patterns arise from explicit, testable mechanisms.
+
+### Sprint M3.1 — Causal coupling audit
+- Trace ontology relations to runtime behaviours.
+- Classify each relation as metadata-only, behaviourally active, or partial.
+- Prioritize complete causal loops such as resource → foraging → energy → survival/reproduction → population change.
+- Add integration tests.
+
+Acceptance: documentation distinguishes declared relationships from relationships that demonstrably affect outcomes.
+
+### Sprint M3.2 — Energy and resource accounting
+- Audit energy gain, expenditure, starvation, growth, and feeding.
+- Define budgets and rates in consistent or normalized units.
+- Ensure availability constrains consumption and regeneration has explicit rules.
+- Add telemetry for births, deaths, feeding, energy inflow/outflow, and resource depletion.
+
+Acceptance: controlled scenarios produce expected directional changes; energy sources and sinks are accounted for.
+
+### Sprint M3.3 — Reproduction, inheritance, and population dynamics
+- Audit existing lifecycle/reproduction before adding anything.
+- Define eligibility, cost, offspring initialization, inheritance, mutation bounds, and population limits.
+- Begin with a few meaningful heritable traits (e.g. perception range, locomotion efficiency, metabolic demand).
+- Add deterministic inheritance and mutation tests.
+
+Acceptance: seeded experiments produce reproducible lineage records and measurable trait distributions over generations.
+
+### Sprint M3.4 — Selection and evolutionary experiments
+- Design controlled experiments isolating selection pressure: resource scarcity, predation, habitat gradients, or w-dependent conditions.
+- Compare treatment and control populations from the same initial state and seed.
+- Measure trait distributions and survival/reproductive outcomes; cosmetic phenotype changes alone are not evidence of evolution.
+
+Acceptance: two controlled experiments demonstrate measurable heritable change, or document why the model does not yet support that claim.
+
+### Sprint M3.5 — Temporal phase coupling (research track)
+- Establish whether existing Kuramoto oscillators and temporal effects already cover the intended behaviour.
+- If justified, model organism phase as explicit state with a documented coupling function.
+- Treat phase coupling as a hypothesis/heuristic, not biological fact.
+- Test synchronisation, phase separation, and sensitivity to coupling/noise.
+
+Acceptance: phase effects can be disabled, measured independently, and traced to behaviour.
+
+---
+
+# M4 — Environmental Memory & Field Coupling
+
+Goal: give the environment persistent spatial memory that feeds back into organisms and habitats.
+
+### Sprint M4.1 — Existing field solver audit
+- Inventory VolumetricEcologyField, resource grids, internal-wave fields, weather, and terrain coupling.
+- Record resolution, coordinate frame, update frequency, interpolation, boundaries, transport/reaction terms, and memory footprint.
+- Identify persistent state versus visual effects.
+
+Acceptance: each field channel has a producer, consumer, lifetime, solver, and test strategy.
+
+### Sprint M4.2 — Persistent traces and decay
+- Select one bounded use case first: nutrient deposition, alarm/chemical trace, or disturbance memory.
+- Define source, transport, decay/clearance, boundaries, and concentration bounds.
+- Implement one trace channel with source, transport, decay, and stability tests.
+
+Acceptance: trace persists after its source leaves, decays according to the model, and measurably influences an agent or ecological process.
+
+### Sprint M4.3 — Field-mediated behaviour
+- Add bounded perception of the selected field to appropriate agents.
+- Define response gradients and decision thresholds.
+- Test attraction, avoidance, aggregation, or habitat selection without renderer-only cues.
+
+Acceptance: behaviour is observable in seeded headless tests and consistent across render quality settings.
+
+### Sprint M4.4 — Sparse field representation decision
+- Benchmark dense grids against sparse-brick/active-region representations.
+- Evaluate typed-array bricks, hierarchical grids, and WebGPU-compatible layouts.
+- Consider OpenVDB only for native/offline tooling or interchange; do not add a native dependency to the browser build without a proven integration path.
+- Write an architecture decision record before migration.
+
+Acceptance: change representation only when measured savings justify complexity; otherwise retain current design and document the result.
+
+---
+
+# M5 — Scalable Simulation Architecture
+
+Goal: scale population and field complexity without sacrificing determinism or maintainability.
+
+### Sprint M5.1 — Neighbour-query correctness and profiling
+- Audit spatial-grid handling of periodic w.
+- Compare indexed results with brute-force 4D queries on randomized fixtures.
+- Profile cell sizing, density skew, query radius, and update cost.
+- Add correctness tests before optimization.
+
+Acceptance: indexed and brute-force results agree within defined tolerance, including wrap boundaries and adversarial distributions.
+
+### Sprint M5.2 — Simulation/rendering boundary
+- Verify that the kernel advances without a Three.js scene or React component tree.
+- Extract only seams needed for headless tests and benchmarks.
+- Keep rendering interpolation and effects outside authoritative state mutation.
+- Avoid broad rewrites if current separation already suffices.
+
+Acceptance: a headless test runs a seeded scenario and produces state/telemetry without constructing the renderer.
+
+### Sprint M5.3 — Workload scaling experiments
+- Establish target population and frame-time budgets from baseline.
+- Evaluate batching, typed arrays, workers, and WebGPU against representative workloads.
+- Define ownership/synchronization before moving state across workers or GPU boundaries.
+- Preserve a CPU reference path.
+
+Acceptance: adopted optimizations demonstrate repeatable gains and parity with reference invariants.
+
+### Sprint M5.4 — Performance regression gates
+- Add stable benchmark fixtures and conservative thresholds.
+- Separate correctness CI from noisy browser performance measurements where necessary.
+- Record runtime/browser/device context.
+
+Acceptance: regressions are detectable without flaky CI or pretending one machine's timings are universal.
+
+---
+
+# M6 — Reproducible Experiment Laboratory
+
+Goal: make experiments saveable, repeatable, comparable, and exportable.
+
+### Sprint M6.1 — Seed and configuration contract
+- Inventory random sources, including rendering-only randomness.
+- Consolidate seeded random streams for authoritative simulation.
+- Define versioned configuration: seed, initial population, parameters, feature flags.
+- Separate visual randomness where it need not affect outcomes.
+
+Acceptance: same configuration reproduces authoritative outcomes within documented determinism limits.
+
+### Sprint M6.2 — Snapshot and restore
+- Define versioned snapshot schema for agents, boids, fields, world w, simulation clock, event state, and RNG state.
+- Add validation, migration/version rejection, and corruption handling.
+- Exclude renderer objects and DOM state.
+
+Acceptance: restored runs continue with matching subsequent state under the supported determinism contract.
+
+### Sprint M6.3 — Replay and experiment comparison
+- Implement event/command replay or another architecture-appropriate replay mechanism.
+- Support paired runs from the same initial snapshot with controlled parameter differences.
+- Compare population, energy, traits, fields, and event metrics over simulation time.
+
+Acceptance: users can reproduce runs and compare treatments without relying on visual memory.
+
+### Sprint M6.4 — Export and experiment manifests
+- Export machine-readable telemetry and a human-readable manifest.
+- Include code/schema version, seed, configuration, duration, and nondeterministic factors.
+- Bound export sizes and provide clear feedback.
+
+Acceptance: exported experiments contain enough metadata for meaningful reproduction and interpretation.
+
+---
+
+# M7 — Research Validation & Public Observatory
+
+Goal: make the implementation a credible research and education platform.
+
+### Sprint M7.1 — Model validation suite
+- Create analytical fixtures with known expected behaviour.
+- Add sensitivity tests for timestep, density, field resolution, and key parameters.
+- Document numerical error and model limitations.
+- Distinguish verification (correct implementation) from validation (adequacy for intended phenomenon).
+
+Acceptance: core claims link to tests, reproducible experiments, or explicit limitations.
+
+### Sprint M7.2 — Research recipes and experiment catalogue
+- Publish controlled experiment recipes with hypotheses, parameters, methods, observations, and caveats.
+- Include negative or inconclusive results where useful.
+- Provide downloadable manifests and data.
+
+Acceptance: readers can reproduce each published experiment.
+
+### Sprint M7.3 — Public Observatory integration
+- Integrate Observatory and experiment catalogue into Astro without compromising the live simulation landing experience.
+- Explain w-coordinate versus simulation clock, and projection versus true 4D relationships.
+- Add accessible controls, responsive layouts, and reduced-motion handling.
+
+Acceptance: existing GitHub Actions deployment remains functional and the simulation remains runnable at its documented route.
+
+### Sprint M7.4 — Release hardening
+- Run tests, type-check, production build, and deployment verification.
+- Audit performance, browser compatibility, accessibility, and documentation links.
+- Publish release notes with shipped capabilities and limitations.
+
+Acceptance: main branch is green, Pages deployment is verified, and roadmap claims match shipped behaviour.
+
+---
+
+## Sprint execution protocol
+
+1. Read the current branch/status and inspect relevant source, tests, and documentation.
+2. Reconcile the sprint against existing implementation; mark already-complete work as verified rather than rebuilding it.
+3. Plan files, design decisions, risks, and measurable acceptance criteria.
+4. Implement the smallest coherent change.
+5. Add unit, property, integration, or benchmark tests appropriate to the change.
+6. Run relevant tests, type-check, and production build. Report exact commands and outcomes.
+7. Update relevant monographs, inventory/model register, and this roadmap's status.
+8. Report changed files, decisions, test results, limitations, and the next sprint.
+9. Stop and await instruction.
+
+## Definition of done
+
+- Acceptance criteria met or explicitly blocked with evidence.
+- Tests cover new behaviour and important regressions.
+- Type-check and production build pass, or pre-existing failures are separated.
+- Documentation matches implementation.
+- No unrelated refactor or dependency creep.
+- No unbounded memory growth, hidden state mutation, or renderer-to-simulation coupling.
+- Completion report is suitable for human review.
+
+## Research discipline
+
+- Distinguish observation, model-derived expectation, and interpretation.
+- Complexity of appearance is not proof of emergence; identify local rules and demonstrate global behaviour.
+- Do not call w physical time unless explicitly defined and justified.
+- Biological analogies are modelling inspiration, not evidence of biological fidelity.
+- Prefer falsifiable experiments and negative controls over impressive screenshots.
+- Record rejected approaches and why they were rejected.
+
+## Initial status
+
+All milestones start as **Not started** until M0 audits the repository and records verified status. Older documentation is not proof that a capability is complete or correct.
