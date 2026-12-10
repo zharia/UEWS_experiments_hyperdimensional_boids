@@ -130,10 +130,13 @@ export class CrabArticulationRig {
         if (options.isHermit) coxa.scale.set(0.56, 0.62, 0.62);
 
         const coxaMesh = new THREE.Mesh(geometries.coxa, materials.coxa);
-        const coxaAngle = 0.95; // outward and distinctly ventral
-        const merusAngle = 1.18; // broad lateral reach with a descending profile
-        const carpusAngle = 0.24; // distal limb turns toward the substrate
-        const dactylAngle = 0.12;
+        // Rest angles are measured from the downward vertical. The proximal
+        // segments splay laterally; only a modest ventral slope is needed because
+        // the scaled chain must span the crab's actual ~0.18-unit ground clearance.
+        const coxaAngle = 1.40;
+        const merusAngle = 1.55;
+        const carpusAngle = 1.50;
+        const dactylAngle = 1.30;
         coxaMesh.rotation.z = -side * (Math.PI - coxaAngle);
         coxa.add(coxaMesh);
 

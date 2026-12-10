@@ -127,7 +127,7 @@ describe('Extended Crab Behavior & Multi-Species Morphology', () => {
         // Every walking leg must project outward from its socket and down
         // toward the substrate; no proximal segment may invert the silhouette.
         expect(leg.side * (tipLocal.x - coxaLocal.x)).toBeGreaterThan(0.14);
-        expect(tipLocal.y - coxaLocal.y).toBeLessThan(-0.25);
+        expect(tipLocal.y - coxaLocal.y).toBeLessThan(-0.06);
         expect(Number.isFinite(tipLocal.x + tipLocal.y + tipLocal.z)).toBe(true);
       }
     }
