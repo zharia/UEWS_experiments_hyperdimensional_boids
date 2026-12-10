@@ -55,6 +55,32 @@ function wrapUnitPhase(value: number): number {
   return ((value % 1) + 1) % 1;
 }
 
+export interface CrabLegGaitProfile {
+  phaseOffset: number;
+  strideScale: number;
+  swingScale: number;
+  swingFraction: number;
+}
+
+/** Stable gait staggering and restrained limb-to-limb variation. */
+export function getCrabLegGaitProfile(
+  entityId: string,
+  side: -1 | 1,
+  pairIndex: number,
+  isHermit: boolean,
+  baseSwingFraction: number
+): CrabLegGaitProfile {
+  const variation = crabLegVariation(entityId, side, pairIndex);
+  const pairProgression = pairIndex * (isHermit ? 0.22 : 0.16);
+  const contralateralOffset = side > 0 ? 0.43 : 0;
+  return {
+    phaseOffset: wrapUnitPhase(pairProgression + contralateralOffset + (variation - 0.5) * 0.08),
+    strideScale: 0.92 + variation * 0.16,
+    swingScale: 0.88 + variation * 0.24,
+    swingFraction: THREE.MathUtils.clamp(baseSwingFraction * (0.92 + variation * 0.16), 0.28, 0.44),
+  };
+}
+
 export const CRAB_WALKING_LEG_ANATOMY: SkeletalAnatomyDefinition = {
   id: 'decapod-walking-leg-v1',
   species: 'shore_crab|hermit_crab',
@@ -238,8 +264,14 @@ export class CrabArticulationRig {
         const baseIndex = this.bones.length;
         this.bones.push(...bones);
         const homeLocal = new THREE.Vector3();
-        // Pair-to-pair metachronal progression; contralateral legs alternate.
-        const phaseOffset = (pairIndex * (options.isHermit ? 0.22 : 0.16) + (side > 0 ? 0.5 : 0)) % 1;
+        // Each limb receives a stable phase and amplitude; no frame-random noise.
+        const gaitProfile = getCrabLegGaitProfile(
+          entity.id,
+          side as -1 | 1,
+          pairIndex,
+          options.isHermit,
+          this.swingFraction
+        );
 
         this.legs.push({
           coxaGroup: coxa,
@@ -256,7 +288,7 @@ export class CrabArticulationRig {
           homeLocal,
           scratchWorld: new THREE.Vector3(),
           scratchLocal: new THREE.Vector3(),
-          phaseOffset,
+          ...gaitProfile,
           chainName: `leg.${side}.${pairIndex}`,
           previousPose: [coxa, merus, knee, ankle].map((bone) => bone.quaternion.clone()),
         });
@@ -403,10 +435,10 @@ export class CrabArticulationRig {
       }
 
       const phase = ((gait / (Math.PI * 2) + leg.phaseOffset) % 1 + 1) % 1;
-      const inSwing = phase < this.swingFraction;
+      const inSwing = phase < leg.swingFraction;
       if (inSwing) {
-        const progress = phase / this.swingFraction;
-        const zOffset = (progress - 0.5) * stride;
+        const progress = phase / leg.swingFraction;
+        const zOffset = (progress - 0.5) * stride * leg.strideScale;
         const xOffset = leg.side * (0.035 + crouch * 0.05);
         const lift = Math.pow(Math.sin(progress * Math.PI), 0.85) * this.swingHeight * leg.swingScale * this.root.scale.y;
         this.setGroundTarget(leg, leg.homeLocal.x + xOffset, leg.homeLocal.z + zOffset, lift);

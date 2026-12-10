@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { validateSkeletalAnatomy } from '../src/articulation/Anatomy';
-import { CRAB_HINGE_LIMITS, CRAB_REST_ANGLES, CRAB_WALKING_LEG_ANATOMY, getCrabHingeConstraint } from '../src/articulation/CrabLegArticulation';
+import { CRAB_HINGE_LIMITS, CRAB_REST_ANGLES, CRAB_WALKING_LEG_ANATOMY, getCrabHingeConstraint, getCrabLegGaitProfile } from '../src/articulation/CrabLegArticulation';
 import { applyShrimpPereiopodPose, SHRIMP_PEREIOPOD_ANATOMY } from '../src/articulation/ShrimpArticulation';
 import { createIKSolver } from '../src/articulation/IKSolverFactory';
 import { TerrainContactIndex } from '../src/articulation/TerrainContact';
@@ -24,6 +24,28 @@ describe('Reusable skeletal articulation architecture', () => {
     expect(() => applyShrimpPereiopodPose(joints.slice(0, 2), { coxa: 0, merus: 0, dactylus: 0 })).toThrow(RangeError);
   });
 
+
+  it('assigns deterministic, staggered gait profiles to individual crab legs', () => {
+    const profiles = [-1, 1].flatMap((side) =>
+      [0, 1, 2, 3].map((pairIndex) =>
+        getCrabLegGaitProfile('crab-test', side as -1 | 1, pairIndex, false, 0.36)
+      )
+    );
+    const repeated = getCrabLegGaitProfile('crab-test', -1, 0, false, 0.36);
+    expect(repeated).toEqual(profiles[0]);
+    expect(new Set(profiles.map((profile) => profile.phaseOffset)).size).toBe(8);
+    expect(new Set(profiles.map((profile) => profile.strideScale)).size).toBeGreaterThan(1);
+    for (const profile of profiles) {
+      expect(profile.phaseOffset).toBeGreaterThanOrEqual(0);
+      expect(profile.phaseOffset).toBeLessThan(1);
+      expect(profile.strideScale).toBeGreaterThanOrEqual(0.92);
+      expect(profile.strideScale).toBeLessThanOrEqual(1.08);
+      expect(profile.swingScale).toBeGreaterThanOrEqual(0.88);
+      expect(profile.swingScale).toBeLessThanOrEqual(1.12);
+      expect(profile.swingFraction).toBeGreaterThanOrEqual(0.28);
+      expect(profile.swingFraction).toBeLessThanOrEqual(0.44);
+    }
+  });
 
   it('validates the project-owned crab anatomy independently of render geometry', () => {
     expect(validateSkeletalAnatomy(CRAB_WALKING_LEG_ANATOMY)).toEqual([]);
