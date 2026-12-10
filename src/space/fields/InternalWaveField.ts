@@ -163,14 +163,17 @@ export class InternalWaveField {
 
   /**
    * Evaluates internal wave kinematics and environmental anomalies at (x, y, z, time).
-   * Zero-allocation via pre-allocated `out` sample object.
+   * Zero-allocation via pre-allocated `out` sample object. Pass `false` for
+   * includeThermodynamics when a transport kernel only needs kinematics and nutrients;
+   * thermodynamic output fields are then set to zero.
    */
   public evaluateAt(
     x: number,
     y: number,
     z: number,
     time: number,
-    out: InternalWaveSample = createEmptyInternalWaveSample()
+    out: InternalWaveSample = createEmptyInternalWaveSample(),
+    includeThermodynamics: boolean = true
   ): InternalWaveSample {
     const H = this.waterDepth;
     const depthNorm = Math.max(0.0, Math.min(1.0, (this.maxY - y) / H));
@@ -255,11 +258,15 @@ export class InternalWaveField {
 
     // Box 2 Eqs. 6 & 7
     const eqY = Math.max(this.minY, Math.min(this.maxY, y - etaUp));
-    const irradiance = this.sampleUnperturbedIrradiance(y);
-    const unperturbedTemp = this.sampleUnperturbedTemperature(y);
-    const temperature = this.sampleUnperturbedTemperature(eqY);
+    // The volumetric transport solver needs wave kinematics and along-isopycnal
+    // nutrients, but not optical/thermal/oxygen diagnostics. Avoid evaluating
+    // those independent profiles (including exp/pow calls) on its 4,704-voxel
+    // inner loop. The default path remains the complete scientific sample.
+    const irradiance = includeThermodynamics ? this.sampleUnperturbedIrradiance(y) : 0;
+    const unperturbedTemp = includeThermodynamics ? this.sampleUnperturbedTemperature(y) : 0;
+    const temperature = includeThermodynamics ? this.sampleUnperturbedTemperature(eqY) : 0;
     const nutrients = this.sampleUnperturbedNutrients(eqY);
-    const oxygen = this.sampleUnperturbedOxygen(eqY);
+    const oxygen = includeThermodynamics ? this.sampleUnperturbedOxygen(eqY) : 0;
 
     out.etaUp = etaUp;
     out.uProp = uProp;
