@@ -405,6 +405,7 @@ All remaining milestones stay **Not started** until explicitly executed and veri
 - The complete `evaluateAt()` result remains the default for all other callers.
 - Regression test compares full and lean kinematic/nutrient outputs across linear, weakly nonlinear and soliton modes.
 - Performance benefit remains unquantified pending a comparable benchmark run.
+- Grid inverse spans, interpolation bounds, Z stride and weather source strengths are hoisted out of the per-voxel/per-column loops; the numerical stencil and update order are unchanged.
 
 ### Acceptance criteria
 - All spatial queries match brute-force results for randomized and adversarial fixtures, including tank edges and toroidal-`w` wrap.
