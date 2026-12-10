@@ -91,4 +91,15 @@ describe('SpatialHash3D', () => {
     expect(index.queryInto({ x: Number.NaN, y: 0, z: 0 }, 1, buffer)).toEqual([]);
   });
 
+
+  it('rebuilds membership without retaining stale candidates', () => {
+    const first: Item[] = [{ id: 1, position: { x: 0, y: 0, z: 0 } }];
+    const second: Item[] = [{ id: 2, position: { x: 20, y: 20, z: 20 } }];
+    const index = new SpatialHash3D(first, 2);
+    index.rebuild(second);
+
+    expect(index.query({ x: 0, y: 0, z: 0 }, 1)).toEqual([]);
+    expect(index.query({ x: 20, y: 20, z: 20 }, 1).map((item) => item.id)).toEqual([2]);
+  });
+
 });
