@@ -29,7 +29,7 @@ import { TankBounds3D } from '../agents/locomotion/SteeringSubstrate';
 import { Antic } from '../antics/antic/Antic';
 import { PopulationManager } from '../population/PopulationManager';
 import { HabitatManager } from '../ecology/habitats/HabitatManager';
-import { EcologicalEventLedger } from '../history/EcologicalEventLedger';
+import { EcologicalEventLedger, CausalGateCheck } from '../history/EcologicalEventLedger';
 import { SpeciesRegistry } from '../species/Species';
 import { EnvironmentalWorldManager } from '../ecology/environment/EnvironmentalWorldManager';
 import { EnvironmentalSignature } from '../ecology/environment/EnvironmentalState';
@@ -37,6 +37,11 @@ import { AcousticField } from '../ecology/acoustic/AcousticField';
 import { AcousticDerivation } from '../ecology/acoustic/AcousticDerivation';
 import { AcousticProjection } from '../ecology/acoustic/AcousticProjection';
 import { AcousticEvent, AcousticTelemetry } from '../ecology/acoustic/AcousticState';
+import {
+  CANONICAL_PERCEPTION_W_RADIUS,
+  toroidalDistanceW,
+  toroidalMidpointW,
+} from '../space/Metric4D';
 
 export interface EcologyTelemetry {
   currentPhase: string;
@@ -242,7 +247,7 @@ export class EcologySimulation {
       offspringId,
       parentA.species,
       spawnPos,
-      (parentA.latentState.temporalW + parentB.latentState.temporalW) * 0.5,
+      toroidalMidpointW(parentA.latentState.temporalW, parentB.latentState.temporalW),
       new Vector3D((this.random.next() - 0.5) * 1.0, (this.random.next() - 0.5) * 0.5, (this.random.next() - 0.5) * 1.0)
     );
 
@@ -260,19 +265,85 @@ export class EcologySimulation {
     this.agents.push(offspring);
     this.populations.recordBirth(offspring.species, offspring.id, simTime);
 
+    const parentDist = parentA.position.distanceTo(parentB.position);
+    const parentDeltaW = toroidalDistanceW(parentA.latentState.temporalW, parentB.latentState.temporalW);
+    const parentRel = parentA.relationships.getRelationship(parentB.id);
+    const repSpec = sp.traits.reproduction;
+    const habitat = this.habitats.getHabitatAt(spawnPos);
+
     this.eventLedger.recordEvent({
       eventType: 'REPRODUCTION',
       timestamp: simTime,
       participants: [parentA.id, parentB.id, offspring.id],
       location: spawnPos,
+      habitatId: habitat?.id ?? parentA.currentHabitatId,
       phase: this.phaseEngine.currentPhase,
       significance: 0.85,
       description: `New ${offspring.species} offspring [${offspring.id}] born to parents [${parentA.id}] and [${parentB.id}].`,
-      cause: { description: 'Successful courtship display and reproductive spawning ritual' },
+      cause: {
+        description: 'Successful courtship display and reproductive spawning ritual',
+        rule: 'AnticCandidateGenerator:COURTSHIP_DISPLAY -> REPRODUCTIVE_SPAWNING',
+      },
       effects: { offspringId: offspring.id, generation: offspring.generation },
+      causalTrace: {
+        perception: {
+          summary: `Conspecific pairing between ${parentA.id} and ${parentB.id} at d3=${parentDist.toFixed(2)}m, Δw=${parentDeltaW.toFixed(1)}w`,
+          distance: parentDist,
+          deltaW: parentDeltaW,
+        },
+        decision: {
+          behaviour: 'COURTSHIP_DISPLAY -> REPRODUCTIVE_SPAWNING',
+          reason: `Mutual affinity ${parentRel.affinity.toFixed(2)} >= ${repSpec.minPartnerAffinity.toFixed(2)}`,
+        },
+        stateChange: {
+          summary: `Spawned ${offspring.id} (Gen ${offspring.generation}); deducted reproductive energy cost ${repSpec.energyCost.toFixed(1)}% per parent`,
+        },
+        environment: this.sampleEnvironmentSnapshot(spawnPos, habitat?.id ?? parentA.currentHabitatId),
+        gates: [
+          {
+            gate: 'courtship_distance',
+            label: 'Pair physical proximity',
+            passed: parentDist < 6.0,
+            observed: `${parentDist.toFixed(2)}m`,
+            threshold: '< 6.00m',
+          },
+          {
+            gate: 'courtship_delta_w',
+            label: 'Toroidal 4D w slice radius',
+            passed: parentDeltaW <= CANONICAL_PERCEPTION_W_RADIUS,
+            observed: `${parentDeltaW.toFixed(1)}w`,
+            threshold: `<= ${CANONICAL_PERCEPTION_W_RADIUS.toFixed(1)}w`,
+          },
+          {
+            gate: 'partner_affinity',
+            label: 'Mutual social affinity',
+            passed: parentRel.affinity >= repSpec.minPartnerAffinity,
+            observed: parentRel.affinity.toFixed(2),
+            threshold: `>= ${repSpec.minPartnerAffinity.toFixed(2)}`,
+          },
+          {
+            gate: 'recovery_interval',
+            label: 'Parental recovery cooldown',
+            passed: true,
+            observed: `${repSpec.recoveryInterval.toFixed(0)}s cooldown reset`,
+            threshold: `>= ${repSpec.recoveryInterval.toFixed(0)}s`,
+          },
+        ],
+      },
     });
 
     return offspring;
+  }
+
+  private sampleEnvironmentSnapshot(pos: { x: number; y: number; z: number }, habitatId?: string) {
+    return {
+      habitatId,
+      nutrients: this.fields.sample(pos.x, pos.y, pos.z, 'nutrients'),
+      oxygen: this.fields.sample(pos.x, pos.y, pos.z, 'oxygen'),
+      temperature: this.fields.sample(pos.x, pos.y, pos.z, 'temperature'),
+      illumination: this.fields.sample(pos.x, pos.y, pos.z, 'illumination'),
+      turbidity: this.environment.water.turbidity,
+    };
   }
 
   /**
@@ -285,7 +356,9 @@ export class EcologySimulation {
     completedAntics: Antic[];
     acousticEvents: AcousticEvent[];
   } {
-    const { simDt, triggers } = this.clock.advance(rawDt);
+    const safeAlgae = Number.isFinite(algaeCoverage) ? Math.max(0, Math.min(100, algaeCoverage)) : 20.0;
+    const safeDisturb = Number.isFinite(disturbanceStrength) ? Math.max(0, Math.min(1, disturbanceStrength)) : 0.0;
+    const { simDt, triggers, channelDts } = this.clock.advance(rawDt);
     const simTime = this.clock.simulationTime;
     let newAntics: Antic[] = [];
     let completedAntics: Antic[] = [];
@@ -340,7 +413,7 @@ export class EcologySimulation {
         }
 
         // Collect perceived agents within non-omniscient sensory radius
-        const perceivedOtherAgents = this.agents
+        const perceivedAgentCheckPairs = this.agents
           .filter((other) => other.id !== agent.id && other.lifecycle !== 'dead')
           .map((other) => {
             const check = agent.perception.canPerceive(
@@ -355,21 +428,22 @@ export class EcologySimulation {
               check,
             };
           })
-          .filter((item) => item.check.perceivable)
-          .map((item) => {
-            const rel = agent.relationships.getRelationship(item.other.id);
-            return {
-              id: item.other.id,
-              species: item.other.species,
-              position: item.other.position,
-              velocity: item.other.velocity,
-              distance: item.check.distance,
-              apparentSize: 1.0,
-              affinity: rel.affinity,
-              fear: rel.fear,
-              isConspecific: item.other.species === agent.species,
-            };
-          });
+          .filter((item) => item.check.perceivable);
+
+        const perceivedOtherAgents = perceivedAgentCheckPairs.map((item) => {
+          const rel = agent.relationships.getRelationship(item.other.id);
+          return {
+            id: item.other.id,
+            species: item.other.species,
+            position: item.other.position,
+            velocity: item.other.velocity,
+            distance: item.check.distance,
+            apparentSize: 1.0,
+            affinity: rel.affinity,
+            fear: rel.fear,
+            isConspecific: item.other.species === agent.species,
+          };
+        });
 
         // Collect perceived resources
         const perceivedRes = this.resources.resources
@@ -406,6 +480,37 @@ export class EcologySimulation {
         );
         agent.registerAcousticStimulation(perceivedAcoustics, acousticSensoryState, simTime);
 
+        const canReproNow = agent.canReproduce(simTime);
+        agent.lastPerceptionSummary = {
+          simTime,
+          turbidityUsed: 0,
+          perceivedAgents: perceivedAgentCheckPairs.map((item) => ({
+            id: item.other.id,
+            kind: 'agent',
+            speciesOrType: item.other.species,
+            distance: item.check.distance,
+            salience: item.check.salience,
+            deltaW: toroidalDistanceW(agent.latentState.temporalW, item.other.latentState.temporalW),
+            channel:
+              item.check.distance <= agent.perception.config.auditoryRadius
+                ? 'lateral_line'
+                : 'vision',
+          })),
+          perceivedResources: perceivedRes.map((r) => ({
+            id: r.id,
+            kind: 'resource',
+            speciesOrType: r.type,
+            distance: r.distance,
+            salience: r.salience,
+            channel:
+              r.distance <= agent.perception.config.auditoryRadius
+                ? 'lateral_line'
+                : 'vision',
+          })),
+          perceivedAcousticsCount: perceivedAcoustics.length,
+          canReproduce: canReproNow,
+        };
+
         // Behaviour candidates generation
         const candidates = agent.behaviour.generateCandidates(
           agent.id,
@@ -415,10 +520,10 @@ export class EcologySimulation {
           agent.relationships,
           perceivedOtherAgents,
           perceivedRes,
-          disturbanceStrength > 0.4 ? [{ id: 'disturb', type: 'disturbance', position: new Vector3D(0, 0, 0), distance: 5, threatLevel: disturbanceStrength }] : [],
+          safeDisturb > 0.4 ? [{ id: 'disturb', type: 'disturbance', position: new Vector3D(0, 0, 0), distance: 5, threatLevel: safeDisturb }] : [],
           simTime,
           migrationTarget,
-          agent.canReproduce(simTime),
+          canReproNow,
           perceivedAcoustics,
           acousticSensoryState
         );
@@ -427,20 +532,22 @@ export class EcologySimulation {
       }
     }
 
-    // 3. Behaviour, Drives, and Lifecycle (~2Hz)
+    // 3. Behaviour, Drives, and Lifecycle (~2Hz, using true accumulated interval channelDts.behaviour)
     let feedingCountThisTick = 0;
     if (triggers.behaviour) {
+      const behaviourDt = channelDts.behaviour > 0 ? channelDts.behaviour : simDt;
       for (let i = this.agents.length - 1; i >= 0; i--) {
         const agent = this.agents[i];
 
-        agent.updateDrives(simDt * 5.0);
-        agent.updateMemory(simDt * 5.0);
+        agent.updateDrives(behaviourDt);
+        agent.updateMemory(behaviourDt);
 
         // Advance lifecycle
-        const lifeResult = agent.advanceLifecycle(simDt * 5.0);
+        const lifeResult = agent.advanceLifecycle(behaviourDt);
         if (lifeResult.transitioned) {
           if (lifeResult.currentStage === 'dead') {
-            const causeStr = agent.health <= 0 ? 'Starvation and metabolic collapse' : 'Senescence and old age';
+            const isStarvation = agent.health <= 0;
+            const causeStr = isStarvation ? 'Starvation and metabolic collapse' : 'Senescence and old age';
             this.populations.recordDeath(agent.species, causeStr, simTime);
 
             // Decompose body into detritus biomass
@@ -456,22 +563,75 @@ export class EcologySimulation {
               timestamp: simTime,
               participants: [agent.id],
               location: agent.position,
+              habitatId: agent.currentHabitatId,
               phase: this.phaseEngine.currentPhase,
               significance: 0.8,
               description: `Organism [${agent.id}] (${agent.species}) perished. Cause: ${causeStr}. Biomass returned to detritus pool.`,
-              cause: { description: causeStr },
+              cause: {
+                description: causeStr,
+                rule: isStarvation ? 'EcologicalAgent:health<=0' : 'EcologicalAgent:ageSeconds>=maxLifespan',
+              },
               effects: { detritusId: detritus.id, ageSeconds: agent.ageSeconds },
+              causalTrace: {
+                stateChange: {
+                  summary: `Lifecycle ${lifeResult.previousStage} -> dead; spawned detritus ${detritus.id} (${detritus.quantity.toFixed(2)}u)`,
+                  energyBefore: agent.energy,
+                  energyAfter: agent.energy,
+                },
+                environment: this.sampleEnvironmentSnapshot(agent.position, agent.currentHabitatId),
+                gates: [
+                  {
+                    gate: 'starvation_health',
+                    label: 'Health collapse gate',
+                    passed: isStarvation,
+                    observed: `${agent.health.toFixed(1)}%`,
+                    threshold: '<= 0.0%',
+                  },
+                  {
+                    gate: 'lifespan_limit',
+                    label: 'Max lifespan gate',
+                    passed: agent.ageSeconds >= agent.speciesTraits.traits.lifespan.maxLifespan,
+                    observed: `${agent.ageSeconds.toFixed(1)}s`,
+                    threshold: `>= ${agent.speciesTraits.traits.lifespan.maxLifespan.toFixed(1)}s`,
+                  },
+                ],
+              },
             });
           } else {
+            const spLife = agent.speciesTraits.traits.lifespan;
             this.eventLedger.recordEvent({
               eventType: 'LIFECYCLE_TRANSITION',
               timestamp: simTime,
               participants: [agent.id],
               location: agent.position,
+              habitatId: agent.currentHabitatId,
               phase: this.phaseEngine.currentPhase,
               significance: 0.45,
               description: `Organism [${agent.id}] transitioned from ${lifeResult.previousStage} to ${lifeResult.currentStage}.`,
+              cause: {
+                description: `Age ${agent.ageSeconds.toFixed(1)}s, energy ${agent.energy.toFixed(1)}%, health ${agent.health.toFixed(1)}%`,
+                rule: 'EcologicalAgent:advanceLifecycle',
+              },
               effects: { newStage: lifeResult.currentStage },
+              causalTrace: {
+                stateChange: {
+                  summary: `Lifecycle stage ${lifeResult.previousStage} -> ${lifeResult.currentStage}`,
+                  energyAfter: agent.energy,
+                },
+                environment: this.sampleEnvironmentSnapshot(agent.position, agent.currentHabitatId),
+                gates: [
+                  {
+                    gate: 'age_threshold',
+                    label: 'Stage age progression',
+                    passed: true,
+                    observed: `${agent.ageSeconds.toFixed(1)}s`,
+                    threshold:
+                      lifeResult.currentStage === 'mature'
+                        ? `>= ${spLife.juvenileDuration.toFixed(1)}s`
+                        : `>= ${(spLife.juvenileDuration + spLife.matureDuration).toFixed(1)}s or health < 40%`,
+                  },
+                ],
+              },
             });
           }
         }
@@ -486,21 +646,121 @@ export class EcologySimulation {
         if (agent.behaviour.currentBehaviour.type === 'feed' && agent.lifecycle !== 'dead') {
           for (const res of this.resources.resources) {
             const allowed = agent.speciesTraits.traits.resourceRequirements.preferredFoodTypes;
-            if (allowed.includes(res.type) && agent.position.distanceTo(res.position) < 1.4) {
+            const distToRes = agent.position.distanceTo(res.position);
+            if (allowed.includes(res.type) && distToRes < 1.4) {
+              const energyBefore = agent.energy;
+              const hungerBefore = agent.drives.get('hunger');
               const taken = this.resources.consume(res.id, 0.5, this.fields);
               if (taken > 0) {
                 agent.consumeFood(taken, simTime);
+                const energyAfter = agent.energy;
+                const hungerAfter = agent.drives.get('hunger');
                 feedingCountThisTick++;
+
+                const perceivedEntry = agent.lastPerceptionSummary?.perceivedResources.find(
+                  (r) => r.id === res.id
+                );
+                const perceptionCheck = agent.perception.canPerceive(
+                  agent.position,
+                  agent.velocity,
+                  agent.latentState,
+                  res.position
+                );
+                const decisionTrace = agent.behaviour.lastDecisionTrace;
+                const perceptionChannel: 'vision' | 'lateral_line' =
+                  perceivedEntry?.channel ??
+                  (perceptionCheck.distance <= agent.perception.config.auditoryRadius
+                    ? 'lateral_line'
+                    : 'vision');
+
+                const gates: CausalGateCheck[] = [
+                  {
+                    gate: 'perception_boundary',
+                    label: 'Sensory perception gate',
+                    passed: Boolean(perceivedEntry) || perceptionCheck.perceivable,
+                    observed: `${distToRes.toFixed(2)}m (${perceptionChannel})`,
+                    threshold: `<= max(${agent.perception.config.visualRadius.toFixed(1)}m vis, ${agent.perception.config.auditoryRadius.toFixed(1)}m aud)`,
+                  },
+                  {
+                    gate: 'hunger_motivation',
+                    label: 'Feeding hunger threshold',
+                    passed: hungerBefore > 0.25,
+                    observed: hungerBefore.toFixed(2),
+                    threshold: '> 0.25 (visual) / > 0.40 (memory)',
+                  },
+                  {
+                    gate: 'behaviour_mode',
+                    label: 'Selected behaviour state',
+                    passed: true,
+                    observed: decisionTrace
+                      ? `feed (${decisionTrace.selectedScore.toFixed(2)})`
+                      : 'feed',
+                    threshold: decisionTrace?.runnerUpBehaviour
+                      ? `> ${decisionTrace.runnerUpBehaviour} (${(decisionTrace.runnerUpScore ?? 0).toFixed(2)})`
+                      : 'highest candidate score',
+                  },
+                  {
+                    gate: 'diet_preference',
+                    label: 'Species preferred diet',
+                    passed: true,
+                    observed: res.type,
+                    threshold: allowed.join(', '),
+                  },
+                  {
+                    gate: 'consumption_reach',
+                    label: 'Contact consumption distance',
+                    passed: distToRes < 1.4,
+                    observed: `${distToRes.toFixed(2)}m`,
+                    threshold: '< 1.40m',
+                  },
+                ];
 
                 this.eventLedger.recordEvent({
                   eventType: 'FEEDING',
                   timestamp: simTime,
                   participants: [agent.id],
                   location: agent.position,
+                  habitatId: agent.currentHabitatId,
                   phase: this.phaseEngine.currentPhase,
                   significance: 0.35,
                   description: `Organism [${agent.id}] consumed ${taken.toFixed(2)} units of ${res.type}.`,
-                  effects: { resourceId: res.id, consumedAmount: taken },
+                  cause: {
+                    description: `${agent.behaviour.currentBehaviour.reason}; contact distance ${distToRes.toFixed(2)}m < 1.40m`,
+                    rule: 'BehaviourSystem:feed & ResourceProximity<1.4m',
+                  },
+                  effects: {
+                    resourceId: res.id,
+                    resourceType: res.type,
+                    consumedAmount: taken,
+                    energyDelta: energyAfter - energyBefore,
+                    hungerDelta: hungerAfter - hungerBefore,
+                  },
+                  causalTrace: {
+                    perception: {
+                      summary: `Sensed ${res.type} (${res.id}) via ${perceptionChannel} at ${distToRes.toFixed(2)}m (salience ${(perceivedEntry?.salience ?? perceptionCheck.salience).toFixed(2)})`,
+                      channel: perceptionChannel,
+                      distance: distToRes,
+                      salience: perceivedEntry?.salience ?? perceptionCheck.salience,
+                    },
+                    decision: {
+                      behaviour: 'feed',
+                      score: decisionTrace?.selectedScore,
+                      runnerUpBehaviour: decisionTrace?.runnerUpBehaviour,
+                      runnerUpScore: decisionTrace?.runnerUpScore,
+                      hysteresisHeld: decisionTrace?.hysteresisHeld,
+                      reason: agent.behaviour.currentBehaviour.reason,
+                    },
+                    stateChange: {
+                      summary: `Energy ${energyBefore.toFixed(1)}% -> ${energyAfter.toFixed(1)}% (+${(energyAfter - energyBefore).toFixed(1)}%), Hunger ${hungerBefore.toFixed(2)} -> ${hungerAfter.toFixed(2)}, Resource -${taken.toFixed(2)}u`,
+                      energyBefore,
+                      energyAfter,
+                      hungerBefore,
+                      hungerAfter,
+                      resourceDelta: -taken,
+                    },
+                    environment: this.sampleEnvironmentSnapshot(res.position, agent.currentHabitatId),
+                    gates,
+                  },
                 });
               }
             }
@@ -560,11 +820,12 @@ export class EcologySimulation {
       }
     }
 
-    // 5. Environmental Fields & Habitat Cycling (~0.1Hz)
+    // 5. Environmental Fields & Habitat Cycling (~0.1Hz, using true accumulated interval channelDts.ecology)
     if (triggers.ecology) {
-      this.fields.update(simDt * 10.0, simTime);
-      this.resources.update(simDt * 10.0, simTime, this.fields);
-      this.habitats.update(this.agents, this.fields, this.resources.resources, simDt * 10.0);
+      const ecologyDt = channelDts.ecology > 0 ? channelDts.ecology : simDt;
+      this.fields.update(ecologyDt, simTime);
+      this.resources.update(ecologyDt, simTime, this.fields);
+      this.habitats.update(this.agents, this.fields, this.resources.resources, ecologyDt);
       this.populations.synchronize(this.agents, simTime);
 
       const speeds = this.agents.map((a) => a.velocity.length());
@@ -578,8 +839,8 @@ export class EcologySimulation {
         this.agents,
         this.resources,
         this.fields,
-        algaeCoverage,
-        disturbanceStrength
+        safeAlgae,
+        safeDisturb
       );
       const prevPhase = this.phaseEngine.currentPhase;
       this.phaseEngine.evaluateTransitions(metrics, simTime);
@@ -591,8 +852,26 @@ export class EcologySimulation {
           phase: this.phaseEngine.currentPhase,
           significance: 0.95,
           description: `Ecological succession phase changed from ${prevPhase} to ${this.phaseEngine.currentPhase}.`,
-          cause: { description: `Biomass: ${metrics.totalBiomass.toFixed(1)}, Biodiversity: ${metrics.biodiversityIndex.toFixed(2)}` },
+          cause: {
+            description: `Biomass: ${metrics.totalBiomass.toFixed(1)}, Biodiversity: ${metrics.biodiversityIndex.toFixed(2)}`,
+            rule: 'PhaseTransitionEngine:evaluateTransitions',
+          },
           effects: { newPhase: this.phaseEngine.currentPhase, oldPhase: prevPhase },
+          causalTrace: {
+            stateChange: {
+              summary: `Succession phase ${prevPhase} -> ${this.phaseEngine.currentPhase}`,
+            },
+            environment: this.sampleEnvironmentSnapshot({ x: 0, y: 0, z: 0 }),
+            gates: [
+              {
+                gate: 'succession_metrics',
+                label: 'Macro-ecological phase transition',
+                passed: true,
+                observed: `Biomass ${metrics.totalBiomass.toFixed(1)}, Diversity ${metrics.biodiversityIndex.toFixed(2)}`,
+                threshold: 'PhaseTransitionEngine hysteresis met',
+              },
+            ],
+          },
         });
       }
     }
@@ -616,15 +895,26 @@ export class EcologySimulation {
     const pellet = this.resources.addFoodPellet(new Vector3D(x, y, z), this.clock.simulationTime, nutrition);
     this.observer.recordInteraction();
     this.environment.applyFeedingDisturbance(pellet.position, nutrition);
+    const habitat = this.habitats.getHabitatAt(pellet.position);
 
     this.eventLedger.recordEvent({
       eventType: 'RESOURCE_REGENERATION',
       timestamp: this.clock.simulationTime,
       location: pellet.position,
+      habitatId: habitat?.id,
       phase: this.phaseEngine.currentPhase,
       significance: 0.5,
       description: `External nourishment introduced into water column at (${x.toFixed(1)}, ${y.toFixed(1)}, ${z.toFixed(1)}).`,
+      cause: { description: 'Observer nourishment drop applied water disturbance & food pellet', rule: 'EcologySimulation:dropFood' },
       effects: { resourceId: pellet.id, nutrition },
+      causalTrace: {
+        stateChange: {
+          summary: `Spawned food_pellet ${pellet.id} (+${nutrition.toFixed(2)} nutrition)`,
+          resourceDelta: nutrition,
+        },
+        environment: this.sampleEnvironmentSnapshot(pellet.position, habitat?.id),
+        gates: [],
+      },
     });
   }
 
@@ -639,18 +929,53 @@ export class EcologySimulation {
     this.eventLedger.recordEvent({
       eventType: 'PERTURBATION',
       timestamp: this.clock.simulationTime,
+      participants: this.agents.filter((a) => a.lifecycle !== 'dead').map((a) => a.id),
       phase: this.phaseEngine.currentPhase,
       significance: 0.75,
       description: `Environmental hydrodynamic disturbance ripple detected (strength: ${strength.toFixed(2)}).`,
+      cause: { description: `Hydrodynamic disturbance pulse (${strength.toFixed(2)}) added fear (+${(strength * 0.6).toFixed(2)})`, rule: 'EcologySimulation:triggerDisturbance' },
       effects: { disturbanceStrength: strength },
+      causalTrace: {
+        stateChange: {
+          summary: `Applied disturbance ${strength.toFixed(2)}; fear +${(strength * 0.6).toFixed(2)} & burst swimming`,
+        },
+        environment: this.sampleEnvironmentSnapshot({ x: 0, y: 0, z: 0 }),
+        gates: [],
+      },
     });
+  }
+
+  public pause(): void {
+    this.clock.pause();
+  }
+
+  public resume(): void {
+    this.clock.resume();
+  }
+
+  public setPaused(paused: boolean): boolean {
+    return this.clock.setPaused(paused);
+  }
+
+  public togglePaused(): boolean {
+    return this.clock.togglePaused();
+  }
+
+  public setTimeScale(scale: number): number {
+    return this.clock.setTimeScale(scale);
+  }
+
+  public reset(): void {
+    this.clock.reset(0, 1.0);
+    this.initializeDefaultPopulation();
+    this.phaseEngine.currentPhase = 'COLONISATION';
   }
 
   /**
    * Fast-forwards simulation during offline idle intervals
    */
   public catchUpIdleTime(elapsedWallSeconds: number): void {
-    if (elapsedWallSeconds <= 2) return;
+    if (this.clock.isPaused || !Number.isFinite(elapsedWallSeconds) || elapsedWallSeconds <= 2) return;
     const maxCatchUp = 1800; // max 30 minutes simulated
     const clamped = Math.min(elapsedWallSeconds, maxCatchUp);
     const targetSimTime = this.clock.simulationTime + clamped;
@@ -659,7 +984,7 @@ export class EcologySimulation {
     for (let s = 0; s < steps; s++) {
       this.update(0.2);
     }
-    this.clock.simulationTime = targetSimTime;
+    this.clock.setSimulationTime(targetSimTime);
 
     // Reconstruct present acoustic state at current simulation time
     this.acousticDerivation.update(

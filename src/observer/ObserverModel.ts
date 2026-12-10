@@ -1,12 +1,12 @@
 /**
- * Observer Model.
+ * Observer Model (Wall-Clock Presence Boundary Adapter).
  *
- * Implements observer presence abstraction:
- *  - ABSENT: no user watching; simulation continues independently at full fidelity
+ * Implements observer presence abstraction using real wall-clock user-idle timing:
+ *  - ABSENT: tab hidden / blurred; simulation pauses background rendering without ecological drift
  *  - PRESENT: user tab is open or window in background
  *  - WATCHING: active viewport focus and camera gaze
  *  - INTERACTING: user is feeding, cleaning glass, stirring water, or tapping
- *  - INACTIVE: user idle for extended duration
+ *  - INACTIVE: user idle in wall-clock time for extended duration (> _idleTimeoutSeconds)
  */
 
 import { ObserverState } from '../antics/salience/AnticSalience';
@@ -34,9 +34,9 @@ export class ObserverModel {
     this._state = s;
   }
 
-  public recordInteraction(): void {
+  public recordInteraction(nowWallSeconds: number = Date.now() / 1000): void {
     this._state = 'INTERACTING';
-    this._lastInteractionTimestamp = Date.now() / 1000;
+    this._lastInteractionTimestamp = nowWallSeconds;
   }
 
   public recordFocus(): void {
@@ -49,9 +49,8 @@ export class ObserverModel {
     this._state = 'ABSENT';
   }
 
-  public update(): void {
-    const now = Date.now() / 1000;
-    const idleSeconds = now - this._lastInteractionTimestamp;
+  public update(nowWallSeconds: number = Date.now() / 1000): void {
+    const idleSeconds = Math.max(0, nowWallSeconds - this._lastInteractionTimestamp);
 
     if (this._state === 'INTERACTING' && idleSeconds > 5.0) {
       this._state = 'WATCHING';

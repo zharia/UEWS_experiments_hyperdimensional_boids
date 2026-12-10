@@ -65,6 +65,28 @@ export interface ActiveBehaviour {
   reason: string;
 }
 
+export interface DecisionTraceCandidate {
+  type: BehaviourType;
+  score: number;
+  urgency: number;
+  targetEntityId?: string;
+  reason: string;
+}
+
+export interface DecisionTraceSnapshot {
+  simTime: number;
+  selectedBehaviour: BehaviourType;
+  selectedScore: number;
+  topCandidateBehaviour: BehaviourType;
+  topCandidateScore: number;
+  runnerUpBehaviour?: BehaviourType;
+  runnerUpScore?: number;
+  hysteresisHeld: boolean;
+  hysteresisThreshold: number;
+  hysteresisWindowRemaining: number;
+  candidates: DecisionTraceCandidate[];
+}
+
 export class BehaviourSystem {
   public currentBehaviour: ActiveBehaviour = {
     type: 'wander',
@@ -72,6 +94,7 @@ export class BehaviourSystem {
     startTime: 0,
     reason: 'Initial default wander',
   };
+  public lastDecisionTrace?: DecisionTraceSnapshot;
 
   /**
    * Generates scored candidate behaviours based on internal motivations and external perceptions
@@ -335,16 +358,41 @@ export class BehaviourSystem {
     }
 
     const best = candidates[0];
+    const runnerUp = candidates[1];
 
     // If current behaviour is still active and best isn't significantly better, persist
     const currentStillValid = candidates.find((c) => c.type === this.currentBehaviour.type);
-    if (
+    const elapsedInCurrent = simTime - this.currentBehaviour.startTime;
+    const hysteresisHeld = Boolean(
       currentStillValid &&
       currentStillValid.type !== 'flee' &&
       best.type !== 'flee' &&
       best.score < currentStillValid.score + hysteresisThreshold &&
-      simTime - this.currentBehaviour.startTime < 2.5
-    ) {
+      elapsedInCurrent < 2.5
+    );
+
+    const topCandidates: DecisionTraceCandidate[] = candidates.slice(0, 5).map((c) => ({
+      type: c.type,
+      score: c.score,
+      urgency: c.urgency,
+      targetEntityId: c.targetEntityId,
+      reason: c.reason,
+    }));
+
+    if (hysteresisHeld && currentStillValid) {
+      this.lastDecisionTrace = {
+        simTime,
+        selectedBehaviour: this.currentBehaviour.type,
+        selectedScore: currentStillValid.score,
+        topCandidateBehaviour: best.type,
+        topCandidateScore: best.score,
+        runnerUpBehaviour: best.type !== this.currentBehaviour.type ? best.type : runnerUp?.type,
+        runnerUpScore: best.type !== this.currentBehaviour.type ? best.score : runnerUp?.score,
+        hysteresisHeld: true,
+        hysteresisThreshold,
+        hysteresisWindowRemaining: Math.max(0, 2.5 - elapsedInCurrent),
+        candidates: topCandidates,
+      };
       return this.currentBehaviour;
     }
 
@@ -369,6 +417,20 @@ export class BehaviourSystem {
       desiredSpeedMultiplier: speedMult,
       startTime: simTime,
       reason: best.reason,
+    };
+
+    this.lastDecisionTrace = {
+      simTime,
+      selectedBehaviour: this.currentBehaviour.type,
+      selectedScore: best.score,
+      topCandidateBehaviour: best.type,
+      topCandidateScore: best.score,
+      runnerUpBehaviour: runnerUp?.type,
+      runnerUpScore: runnerUp?.score,
+      hysteresisHeld: false,
+      hysteresisThreshold,
+      hysteresisWindowRemaining: 2.5,
+      candidates: topCandidates,
     };
 
     return this.currentBehaviour;

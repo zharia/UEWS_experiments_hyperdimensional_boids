@@ -146,17 +146,19 @@ export class EnvironmentalWorldManager {
    * Continuous environmental evolution with multi-timescale integration and hysteresis.
    */
   public update(simDt: number, simTime: number): void {
-    if (simDt <= 0) return;
+    if (!Number.isFinite(simDt) || simDt <= 0) return;
+    const safeDt = Math.min(200.0, simDt);
+    const safeTime = Number.isFinite(simTime) ? simTime : 0;
 
     // 1. Fast Scale: Fluid current inertia and turbulence micro-fluctuations
-    const fluidAlpha = 1.0 - Math.exp(-simDt / this.FLOW_RESPONSE_TIME);
+    const fluidAlpha = 1.0 - Math.exp(-safeDt / this.FLOW_RESPONSE_TIME);
     this.water.flow.x += (this._targetFlow.x - this.water.flow.x) * fluidAlpha;
     this.water.flow.y += (this._targetFlow.y - this.water.flow.y) * fluidAlpha;
     this.water.flow.z += (this._targetFlow.z - this.water.flow.z) * fluidAlpha;
 
     // Gentle pseudo-convective oscillating drift
-    const waveSin = Math.sin(simTime * 0.45);
-    const waveCos = Math.cos(simTime * 0.32);
+    const waveSin = Math.sin(safeTime * 0.45);
+    const waveCos = Math.cos(safeTime * 0.32);
     const convectiveFlow = new Vector3D(
       this.water.flow.x + waveSin * 0.03,
       this.water.flow.y + waveCos * 0.015,
@@ -167,12 +169,13 @@ export class EnvironmentalWorldManager {
     this.particles.drift.copy(convectiveFlow);
 
     // Turbulence hysteresis
-    const turbAlpha = 1.0 - Math.exp(-simDt / 3.0);
+    const turbAlpha = 1.0 - Math.exp(-safeDt / 3.0);
     this.water.turbulence += (this._targetTurbulence - this.water.turbulence) * turbAlpha;
+    this.water.turbulence = Math.max(0.0, Math.min(1.0, this.water.turbulence));
 
     // Disturbance exponential decay
     if (this.disturbance > 0.001) {
-      this.disturbance *= Math.exp(-this.DISTURBANCE_DECAY_RATE * simDt);
+      this.disturbance *= Math.exp(-this.DISTURBANCE_DECAY_RATE * safeDt);
       if (this.disturbance < 0.001) this.disturbance = 0.0;
     }
     this.substrate.disturbance = this.disturbance;
@@ -185,19 +188,20 @@ export class EnvironmentalWorldManager {
     this._targetTurbidity = Math.max(0.04, 0.06 + disturbanceTurbidityLift + substrateTurbidityLift + activityTurbidity);
 
     // Gradual turbidity adaptation (hysteresis prevents instant jumps)
-    const turbidAlpha = 1.0 - Math.exp(-simDt / this.TURBIDITY_RESPONSE_TIME);
+    const turbidAlpha = 1.0 - Math.exp(-safeDt / this.TURBIDITY_RESPONSE_TIME);
     this.water.turbidity += (this._targetTurbidity - this.water.turbidity) * turbidAlpha;
     this.water.turbidity = Math.max(0.02, Math.min(0.95, this.water.turbidity));
     this.water.clarity = Math.max(0.05, 1.0 - this.water.turbidity);
 
     // Sediment settling: unsettled sediment slowly consolidates onto benthic substrate
     if (this.substrate.sediment > 0.08) {
-      this.substrate.sediment = Math.max(0.08, this.substrate.sediment - this.SEDIMENT_SETTLING_RATE * simDt);
+      this.substrate.sediment = Math.max(0.08, this.substrate.sediment - this.SEDIMENT_SETTLING_RATE * safeDt);
     }
 
     // Ecological activity smoothing
-    const actAlpha = 1.0 - Math.exp(-simDt / 5.0);
+    const actAlpha = 1.0 - Math.exp(-safeDt / 5.0);
     this.ecologicalActivity += (this._targetEcologicalActivity - this.ecologicalActivity) * actAlpha;
+    this.ecologicalActivity = Math.max(0.0, Math.min(1.0, this.ecologicalActivity));
 
     // Dynamic suspended particle count tracks turbidity
     this.particles.density = Math.round(70 + this.water.turbidity * 180 + this.ecologicalActivity * 50);
@@ -205,20 +209,21 @@ export class EnvironmentalWorldManager {
     // 3. Slow Scale: Illumination circadian advance & temperature stability
     // 60-second default full circadian period
     const dayPeriod = 60.0;
-    this.illumination.temporal_phase = (simTime / dayPeriod) % 1.0;
+    this.illumination.temporal_phase = (((safeTime / dayPeriod) % 1.0) + 1.0) % 1.0;
 
     // Diurnal sunlight intensity (bell curve centered at noon phase=0.25)
     const noonPhaseDist = Math.abs(this.illumination.temporal_phase - 0.25);
     const dayFactor = Math.max(0, 1.0 - noonPhaseDist * 3.2);
     this.illumination.intensity = 0.15 + 0.85 * Math.pow(dayFactor, 1.4);
 
-    // Water temperature has high thermal inertia
+    // Water temperature exponential thermal relaxation (stable at arbitrarily large simDt)
     const targetTemp = 24.2 + dayFactor * 1.2;
-    this.water.temperature += (targetTemp - this.water.temperature) * (simDt / 200.0);
+    const tempAlpha = 1.0 - Math.exp(-safeDt / 200.0);
+    this.water.temperature += (targetTemp - this.water.temperature) * tempAlpha;
 
     // Slow vegetative growth & health maintenance
     if (this.vegetation.health < 0.95 && this.water.clarity > 0.4) {
-      this.vegetation.health = Math.min(1.0, this.vegetation.health + 0.0005 * simDt);
+      this.vegetation.health = Math.min(1.0, this.vegetation.health + 0.0005 * safeDt);
     }
   }
 
@@ -234,24 +239,31 @@ export class EnvironmentalWorldManager {
     if (agentVelocities.length === 0) return;
 
     let totalSpeed = 0;
+    let validCount = 0;
     for (let i = 0; i < agentVelocities.length; i++) {
-      totalSpeed += agentVelocities[i];
+      const v = agentVelocities[i];
+      if (Number.isFinite(v)) {
+        totalSpeed += Math.min(50.0, Math.max(0, v));
+        validCount++;
+      }
     }
-    const avgSpeed = totalSpeed / agentVelocities.length;
+    const avgSpeed = validCount > 0 ? totalSpeed / validCount : 0;
 
     // High velocity swimming induces micro-turbulence and bulk flow variation
     this._targetTurbulence = Math.min(0.85, 0.12 + (avgSpeed / 4.0) * 0.45);
     this._targetFlow.x = 0.08 + Math.sin(avgSpeed) * 0.05;
 
     // Derived aggregate activity index
+    const safeFeed = Number.isFinite(feedingEventsCount) ? Math.max(0, feedingEventsCount) : 0;
+    const safeBiomass = Number.isFinite(totalBiomass) ? Math.max(0, totalBiomass) : 0;
     this._targetEcologicalActivity = Math.min(
       1.0,
-      (avgSpeed / 3.0) * 0.4 + (feedingEventsCount * 0.15) + (totalBiomass / 100.0) * 0.3
+      (avgSpeed / 3.0) * 0.4 + (safeFeed * 0.15) + (safeBiomass / 100.0) * 0.3
     );
 
     // If active feeding occurred, gently raise benthic sediment
-    if (feedingEventsCount > 0) {
-      this.substrate.sediment = Math.min(0.9, this.substrate.sediment + feedingEventsCount * 0.04);
+    if (safeFeed > 0) {
+      this.substrate.sediment = Math.min(0.9, this.substrate.sediment + safeFeed * 0.04);
     }
   }
 
@@ -259,6 +271,7 @@ export class EnvironmentalWorldManager {
    * External or ecological disturbance ripple (e.g. tap glass, predator dart, water stir).
    */
   public applyDisturbance(strength: number): void {
+    if (!Number.isFinite(strength)) return;
     const clamped = Math.max(0.05, Math.min(1.0, strength));
     this.disturbance = Math.min(1.0, this.disturbance + clamped);
     this.substrate.disturbance = this.disturbance;

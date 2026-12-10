@@ -31,7 +31,9 @@ import {
   Vector4D,
 } from './types';
 
-const W_PERIOD = 100.0;
+import { CANONICAL_W_PERIOD, signedDeltaW, wrapW } from '../space/Metric4D';
+
+const W_PERIOD = CANONICAL_W_PERIOD;
 const W_STEP = (Math.PI * 2.0) / W_PERIOD;
 
 function evaluateToroidalWRange(
@@ -41,13 +43,12 @@ function evaluateToroidalWRange(
 ): { inRange: boolean; sliceProgress: number; isFullCycle: boolean } {
   const wSpan = Math.max(0.001, wMax - wMin);
   if (wSpan >= W_PERIOD) {
-    const wrapped = ((w % W_PERIOD) + W_PERIOD) % W_PERIOD;
+    const wrapped = wrapW(w, 0, W_PERIOD);
     return { inRange: true, sliceProgress: wrapped / W_PERIOD, isFullCycle: true };
   }
   const wCenter = (wMin + wMax) * 0.5;
   const halfSpan = wSpan * 0.5;
-  const rawDelta = w - wCenter;
-  const deltaW = ((((rawDelta + W_PERIOD * 0.5) % W_PERIOD) + W_PERIOD) % W_PERIOD) - W_PERIOD * 0.5;
+  const deltaW = signedDeltaW(wCenter, w, W_PERIOD);
   const inRange = Math.abs(deltaW) <= halfSpan;
   const sliceProgress = inRange ? (deltaW + halfSpan) / wSpan : deltaW < 0 ? 0 : 1;
   return { inRange, sliceProgress, isFullCycle: false };
@@ -579,9 +580,7 @@ export class GeologicalFormation4DFeature implements ILandscapeFeature {
   }
 
   private getDeltaW(w: number, cw: number): number {
-    const PERIOD_W = 100.0;
-    const rawDeltaW = w - cw;
-    return ((((rawDeltaW + PERIOD_W * 0.5) % PERIOD_W) + PERIOD_W) % PERIOD_W) - PERIOD_W * 0.5;
+    return signedDeltaW(cw, w, W_PERIOD);
   }
 
   public evaluate(

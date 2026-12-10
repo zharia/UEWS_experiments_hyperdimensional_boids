@@ -104,6 +104,7 @@ export class PlantLifecycleSimulation {
   public plants: BotanicalPlant[] = [];
   public globalSpeedMultiplier: number = 1.0;
   public isPaused: boolean = false;
+  public simulationTime: number = 0;
   public maxTotalPlants: number = 14;
   public colonizationEnabled: boolean = true;
   public totalColonizations: number = 0;
@@ -184,6 +185,11 @@ export class PlantLifecycleSimulation {
     return removed;
   }
 
+  public setPaused(paused: boolean): boolean {
+    this.isPaused = paused;
+    return this.isPaused;
+  }
+
   /**
    * Main simulation step for plant lifecycles and spore colonization.
    */
@@ -193,9 +199,10 @@ export class PlantLifecycleSimulation {
     waterFlow?: { x: number; y: number; z: number },
     currentTimeW?: number
   ) {
-    if (this.isPaused || dt <= 0) return;
+    if (this.isPaused || !Number.isFinite(dt) || dt <= 0) return;
 
     const effectiveDt = Math.min(0.2, dt) * this.globalSpeedMultiplier * (timeSpeedFactor > 0 ? 1.0 : 0.0);
+    this.simulationTime += effectiveDt;
     if (this.colonizationCooldown > 0) {
       this.colonizationCooldown = Math.max(0, this.colonizationCooldown - effectiveDt);
     }

@@ -3,6 +3,9 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import type { SliceBandRole, SliceProjectionMode } from './space/Projection4D';
+import type { OrganismInspectionTelemetry } from './inspection/TrajectoryInspector';
+
 export type SpeciesType =
   | 'titan_discus'
   | 'celestial_ray'
@@ -81,6 +84,11 @@ export interface Boid4D {
   turnCurvature?: number; // Signed Eq. 24 vision-angle spine curvature kappa(theta_f)
   targetSpeedRatio?: number; // Normalized cruise/burst velocity ratio U / U_max
   internalWaveTroughBias?: number; // [0..1] reactive attraction to internal-wave prey slicks (Kingsford & Choat 1986)
+
+  // Non-authoritative slice & projection inspection metadata (Sprint M2.1)
+  physicalSliceAlpha?: number;
+  projectionBand?: SliceBandRole;
+  projectionCue?: number;
 }
 
 export type PlanktonGuild = 'passive' | 'depth_keeping';
@@ -111,6 +119,8 @@ export interface FireflyBoid4D {
   exposedTempDelta?: number;
   /** Cumulative horizontal Stokes drift excursion along wave propagation axis */
   stokesDriftAccumX?: number;
+  projectionBand?: SliceBandRole;
+  projectionCue?: number;
 }
 
 export interface FoodPellet {
@@ -125,6 +135,8 @@ export interface FoodPellet {
   radius: number;
   nutrition: number;
   createdAt: number;
+  /** Elapsed simulation seconds since pellet dropped (decouples expiry from wall clock) */
+  ageSeconds?: number;
 }
 
 export type LightingPreset = 'daylight' | 'sunset' | 'bioluminescent' | 'midnight';
@@ -345,6 +357,8 @@ export interface SimulationStats {
   weatherLabel: string;
   weatherIntensity: number;
   weatherAutoCycle: boolean;
+  projectionMode?: SliceProjectionMode;
+  sliceThicknessW?: number;
 }
 
 export interface InspectedOrganism {
@@ -364,6 +378,9 @@ export interface InspectedOrganism {
   vz: number;
   speed: number;
   w?: number;
+  temporalAlpha?: number;
+  projectionBand?: SliceBandRole;
+  sliceDeltaW?: number;
   scale: number;
   state: string;
   energy: number; // 0 - 100
@@ -372,6 +389,7 @@ export interface InspectedOrganism {
   perceivedAcousticDb?: number;
   acousticSensorySummary?: string;
   isAcousticallyStartled?: boolean;
+  telemetry?: OrganismInspectionTelemetry;
   morphology?: {
     aspect: number;
     bodyDepth: number;

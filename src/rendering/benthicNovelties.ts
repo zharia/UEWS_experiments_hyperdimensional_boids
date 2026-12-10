@@ -8,6 +8,7 @@ import { BoidSimulation4D } from '../simulation/boids4D';
 import { LandscapeProjection } from '../landscape/LandscapeProjection';
 import { BiomeSample, createEmptyBiomeSample, sampleBiomeAt } from '../biome/BiomeField4D';
 import { GLSL_PERTURB_NORMAL } from './surfaceMaps';
+import { toroidalDistanceW } from '../space/Metric4D';
 
 interface BenthicAnchor {
   x: number;
@@ -763,8 +764,7 @@ export class BenthicAndPelagicNoveltiesManager {
     for (let i = 0; i < this.combJellies.length; i++) {
       const cj = this.combJellies[i];
       const localW = boidSim.evaluateLocalTimeW(cj.x, cj.y, cj.z, wSpan);
-      let dw = Math.abs(cj.w - localW);
-      if (dw > wSpan * 0.5) dw = wSpan - dw;
+      const dw = toroidalDistanceW(cj.w, localW, wSpan);
       if (dw < boidSim.temporalWindow * 1.4) {
         const ratio = dw / (boidSim.temporalWindow * 1.4);
         cj.temporalAlpha = Math.max(0.2, 1.0 - ratio * ratio);

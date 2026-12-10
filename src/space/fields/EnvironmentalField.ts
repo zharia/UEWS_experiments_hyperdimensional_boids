@@ -72,6 +72,10 @@ export class DiscreteEnvironmentalFieldGrid implements ISpatialFieldProvider {
   private _currentY: Float32Array;
   private _currentZ: Float32Array;
 
+  // Scratch copy buffers reused during diffusion steps (zero per-step allocation)
+  private _nutrientCopy: Float32Array;
+  private _foodCopy: Float32Array;
+
   public readonly internalWaveField: InternalWaveField;
   private readonly iwSample: InternalWaveSample = createEmptyInternalWaveSample();
 
@@ -105,6 +109,9 @@ export class DiscreteEnvironmentalFieldGrid implements ISpatialFieldProvider {
     this._currentX = new Float32Array(this.totalCells);
     this._currentY = new Float32Array(this.totalCells);
     this._currentZ = new Float32Array(this.totalCells);
+
+    this._nutrientCopy = new Float32Array(this.totalCells);
+    this._foodCopy = new Float32Array(this.totalCells);
 
     this.internalWaveField = new InternalWaveField({
       minY: this.minY,
@@ -144,9 +151,15 @@ export class DiscreteEnvironmentalFieldGrid implements ISpatialFieldProvider {
   }
 
   private worldToGrid(x: number, y: number, z: number): { gx: number; gy: number; gz: number } {
-    const u = Math.max(0, Math.min(1, (x - this.minX) / (this.maxX - this.minX)));
-    const v = Math.max(0, Math.min(1, (y - this.minY) / (this.maxY - this.minY)));
-    const w = Math.max(0, Math.min(1, (z - this.minZ) / (this.maxZ - this.minZ)));
+    const sx = Number.isFinite(x) ? x : 0;
+    const sy = Number.isFinite(y) ? y : 0;
+    const sz = Number.isFinite(z) ? z : 0;
+    const spanX = Math.max(1e-6, this.maxX - this.minX);
+    const spanY = Math.max(1e-6, this.maxY - this.minY);
+    const spanZ = Math.max(1e-6, this.maxZ - this.minZ);
+    const u = Math.max(0, Math.min(1, (sx - this.minX) / spanX));
+    const v = Math.max(0, Math.min(1, (sy - this.minY) / spanY));
+    const w = Math.max(0, Math.min(1, (sz - this.minZ) / spanZ));
 
     const gx = Math.min(this.resX - 1, Math.floor(u * this.resX));
     const gy = Math.min(this.resY - 1, Math.floor(v * this.resY));
@@ -178,12 +191,14 @@ export class DiscreteEnvironmentalFieldGrid implements ISpatialFieldProvider {
   }
 
   public set(x: number, y: number, z: number, field: EnvironmentalFieldType, value: number): void {
+    if (!Number.isFinite(value)) return;
     const { gx, gy, gz } = this.worldToGrid(x, y, z);
     const buf = this.getBuffer(field);
     buf[this.getIndex(gx, gy, gz)] = value;
   }
 
   public add(x: number, y: number, z: number, field: EnvironmentalFieldType, delta: number): void {
+    if (!Number.isFinite(delta)) return;
     const { gx, gy, gz } = this.worldToGrid(x, y, z);
     const buf = this.getBuffer(field);
     const idx = this.getIndex(gx, gy, gz);
@@ -194,37 +209,46 @@ export class DiscreteEnvironmentalFieldGrid implements ISpatialFieldProvider {
    * Environmental field diffusion, natural decay, and circadian illumination cycling
    */
   public update(simDt: number, simTime: number): void {
-    const diffusionRate = 0.05 * simDt;
-    const decayRate = 0.02 * simDt;
+    if (!Number.isFinite(simDt) || simDt <= 0) return;
+    const safeDt = Math.min(200.0, simDt);
+    const safeTime = Number.isFinite(simTime) ? simTime : 0;
 
-    // Simple 6-neighbor discrete Laplacian diffusion for nutrients and food
-    const nutrientCopy = new Float32Array(this._nutrients);
-    const foodCopy = new Float32Array(this._food);
+    // Sub-step explicit 6-neighbor diffusion so CFL/convex weight <= 0.85 holds unconditionally
+    const subSteps = Math.min(25, Math.max(1, Math.ceil(safeDt / 2.0)));
+    const subDt = safeDt / subSteps;
+    const diffusionRate = Math.min(0.85, 0.05 * subDt);
+    const foodDecay = 0.02 * subDt * 0.1;
 
-    for (let x = 1; x < this.resX - 1; x++) {
-      for (let y = 1; y < this.resY - 1; y++) {
-        for (let z = 1; z < this.resZ - 1; z++) {
-          const idx = this.getIndex(x, y, z);
-          
-          // Nutrients diffusion
-          const nNeighbors = (
-            nutrientCopy[this.getIndex(x + 1, y, z)] +
-            nutrientCopy[this.getIndex(x - 1, y, z)] +
-            nutrientCopy[this.getIndex(x, y + 1, z)] +
-            nutrientCopy[this.getIndex(x, y - 1, z)] +
-            nutrientCopy[this.getIndex(x, y, z + 1)] +
-            nutrientCopy[this.getIndex(x, y, z - 1)]
-          ) / 6.0;
+    for (let step = 0; step < subSteps; step++) {
+      this._nutrientCopy.set(this._nutrients);
+      this._foodCopy.set(this._food);
 
-          this._nutrients[idx] += (nNeighbors - nutrientCopy[idx]) * diffusionRate;
-          // Nutrients settle slightly toward benthic floor
-          if (y > 0 && Math.random() < 0.05) {
-            this._nutrients[idx] *= 0.998;
-          }
+      for (let x = 1; x < this.resX - 1; x++) {
+        for (let y = 1; y < this.resY - 1; y++) {
+          for (let z = 1; z < this.resZ - 1; z++) {
+            const idx = this.getIndex(x, y, z);
 
-          // Dissolved food diffusion & bacterial consumption
-          if (foodCopy[idx] > 0.001) {
-            this._food[idx] = Math.max(0, this._food[idx] - decayRate * 0.1);
+            // Nutrients 6-neighbor isotropic diffusion (convex blend guarantees positivity & max principle)
+            const nNeighbors = (
+              this._nutrientCopy[this.getIndex(x + 1, y, z)] +
+              this._nutrientCopy[this.getIndex(x - 1, y, z)] +
+              this._nutrientCopy[this.getIndex(x, y + 1, z)] +
+              this._nutrientCopy[this.getIndex(x, y - 1, z)] +
+              this._nutrientCopy[this.getIndex(x, y, z + 1)] +
+              this._nutrientCopy[this.getIndex(x, y, z - 1)]
+            ) / 6.0;
+
+            const diffusedN = this._nutrientCopy[idx] + (nNeighbors - this._nutrientCopy[idx]) * diffusionRate;
+            this._nutrients[idx] = Math.max(0, diffusedN);
+            // Nutrients settle slightly toward benthic floor
+            if (y > 0 && Math.random() < 0.05) {
+              this._nutrients[idx] *= 0.998;
+            }
+
+            // Dissolved food diffusion & bacterial consumption
+            if (this._foodCopy[idx] > 0.001) {
+              this._food[idx] = Math.max(0, this._foodCopy[idx] - foodDecay);
+            }
           }
         }
       }
@@ -232,14 +256,14 @@ export class DiscreteEnvironmentalFieldGrid implements ISpatialFieldProvider {
 
     // Circadian illumination fluctuation based on simulation time (stationary in depth, Box 2 Eq. 6)
     // and along-isopycnal temperature, oxygen, and velocity field coupling (Box 1 & 2 Eq. 7).
-    const dayCycle = (Math.sin(simTime * 0.05) + 1.0) * 0.5; // 0 to 1
+    const dayCycle = (Math.sin(safeTime * 0.05) + 1.0) * 0.5; // 0 to 1
     const spanX = this.maxX - this.minX;
     const spanY = this.maxY - this.minY;
     const spanZ = this.maxZ - this.minZ;
     const denomX = Math.max(1, this.resX - 1);
     const denomY = Math.max(1, this.resY - 1);
     const denomZ = Math.max(1, this.resZ - 1);
-    const relaxAlpha = 1.0 - Math.exp(-Math.max(0.01, simDt) * 0.65);
+    const relaxAlpha = 1.0 - Math.exp(-Math.max(0.01, safeDt) * 0.65);
 
     for (let x = 0; x < this.resX; x++) {
       const wx = this.minX + (x / denomX) * spanX;
@@ -255,7 +279,7 @@ export class DiscreteEnvironmentalFieldGrid implements ISpatialFieldProvider {
 
           this._illumination[idx] = 0.05 + dayCycle * (0.2 + yNorm * 0.75);
 
-          const iw = this.internalWaveField.evaluateAt(wx, wy, wz, simTime, this.iwSample);
+          const iw = this.internalWaveField.evaluateAt(wx, wy, wz, safeTime, this.iwSample);
           this._temperature[idx] += (iw.temperature - this._temperature[idx]) * relaxAlpha;
           this._oxygen[idx] += (iw.oxygen - this._oxygen[idx]) * relaxAlpha;
           this._currentX[idx] = baseCurrX + iw.vx * 0.45;

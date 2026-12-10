@@ -44,6 +44,7 @@ Milestones are sequential where dependencies require it. Independent audit, test
 Goal: determine what the repository actually does and establish repeatable quality and performance measurements.
 
 ### Sprint M0.1 — Repository and system inventory
+- **Status**: **Completed (verified 2026-12-08)** — see [`docs/architecture/system-inventory.md`](architecture/system-inventory.md).
 - Map the lifecycle from initialization through stepping, state mutation, event generation, and rendering.
 - Trace ownership of boid state, cognitive-agent state, ontology, ecology fields, w-coordinate, simulation clock, and persistence.
 - Inventory tests and identify untested critical paths.
@@ -53,6 +54,7 @@ Goal: determine what the repository actually does and establish repeatable quali
 Acceptance: every major subsystem has a source of truth, update owner, interfaces, and test status. Contradictions between documentation and code are recorded.
 
 ### Sprint M0.2 — Baseline profiling and workload fixtures
+- **Status**: **Completed (CPU/memory/neighbor baseline verified 2026-12-09; browser WebGL2 GPU profiling via opt-in `B` HUD)** — see [`docs/architecture/baseline-profile.md`](architecture/baseline-profile.md).
 - Define repeatable small, nominal, and stress population fixtures.
 - Measure simulation-step time, render time, frame-time percentiles, memory growth, allocations/GC where observable, and neighbour-query cost.
 - Record browser, device class, build mode, seed, population, and duration.
@@ -61,6 +63,7 @@ Acceptance: every major subsystem has a source of truth, update owner, interface
 Acceptance: baseline results are reproducible from documented configuration; optimization claims require before/after measurements.
 
 ### Sprint M0.3 — Scientific and numerical audit
+- **Status**: **Completed (verified 2026-12-09)** — see [`docs/research/model-register.md`](research/model-register.md) and [`tests/model_register_audit.test.ts`](../tests/model_register_audit.test.ts).
 - Identify equations, constants, normalizations, clamps, approximations, and integration methods.
 - Record units or dimensionless scales and boundary conditions.
 - Identify scripted behaviours presented as emergent.
@@ -75,6 +78,7 @@ Acceptance: docs/research/model-register.md links each important model to code, 
 Goal: make the 4D model mathematically explicit and verify that geometry and clocks remain coherent.
 
 ### Sprint M1.1 — Canonical 4D metric and boundary semantics
+- **Status**: **Completed (verified 2026-12-09)** — see [`src/space/Metric4D.ts`](../src/space/Metric4D.ts), [`docs/01-4d-spacetime-and-terrain.md`](01-4d-spacetime-and-terrain.md), and [`tests/metric_4d.test.ts`](../tests/metric_4d.test.ts).
 - Audit toroidal w-distance and all spatial-neighbour calculations.
 - Define one canonical metric contract for (x,y,z,w), including scale factor lambda, periodicity, wrap behaviour, and degenerate cases.
 - Verify that systems claiming 4D awareness use compatible distance semantics.
@@ -83,6 +87,7 @@ Goal: make the 4D model mathematically explicit and verify that geometry and clo
 Acceptance: no subsystem silently substitutes 3D distance where 4D distance is required; intentional projections are explicitly named and documented.
 
 ### Sprint M1.2 — Separate world coordinate, simulation clock, and wall clock
+- **Status**: **Completed (verified 2026-12-09)** — see [`src/core/clock/SimulationClock.ts`](../src/core/clock/SimulationClock.ts), [`src/rendering/aquariumScene.ts`](../src/rendering/aquariumScene.ts), [`docs/01-4d-spacetime-and-terrain.md`](01-4d-spacetime-and-terrain.md), and [`tests/clock_separation.test.ts`](../tests/clock_separation.test.ts).
 - Trace every use of w, delta time, elapsed simulation time, and wall-clock time.
 - Specify whether w is static per entity, advected, or otherwise evolved; do not assume it is elapsed time.
 - Define pause, reverse/scrub, background-tab throttling, and idle catch-up semantics.
@@ -91,6 +96,7 @@ Acceptance: no subsystem silently substitutes 3D distance where 4D distance is r
 Acceptance: the three notions of time are documented and tested; UI actions affect authoritative state only through explicit simulation commands.
 
 ### Sprint M1.3 — Integration and numerical invariants
+- **Status**: **Completed (verified 2026-12-10)** — see [`docs/research/model-register.md`](research/model-register.md), [`docs/01-4d-spacetime-and-terrain.md`](01-4d-spacetime-and-terrain.md), and [`tests/integration_invariants.test.ts`](../tests/integration_invariants.test.ts).
 - Document integration order and update cadence for agents, boids, fields, succession, and event detection.
 - Test finite state, bounded variables, deterministic boundaries, and timestep sensitivity.
 - Add stability tests for high velocities, dense populations, and extreme environmental values.
@@ -105,6 +111,7 @@ Acceptance: critical state invariants are executable tests and known numerical l
 Goal: make higher-dimensional structure inspectable, not merely visible.
 
 ### Sprint M2.1 — Projection and slice inspection
+- **Status**: **Completed (verified 2026-12-10)** — see [`src/space/Projection4D.ts`](../src/space/Projection4D.ts), [`src/rendering/aquariumScene.ts`](../src/rendering/aquariumScene.ts), [`src/components/TemporalTimeline.tsx`](../src/components/TemporalTimeline.tsx), [`docs/01-4d-spacetime-and-terrain.md`](01-4d-spacetime-and-terrain.md), and [`tests/projection_slice_inspection.test.ts`](../tests/projection_slice_inspection.test.ts).
 - Audit existing Chrono-Lens and temporal-echo features before extending them.
 - Define projection modes: current 3D slice, adjacent-w slices, multi-slice comparison, and diagnostic w representation.
 - Expose slice position, thickness/selection rule, and w-scale.
@@ -113,6 +120,7 @@ Goal: make higher-dimensional structure inspectable, not merely visible.
 Acceptance: users can diagnose why organisms that appear close do not interact, or separated organisms do interact.
 
 ### Sprint M2.2 — Trajectory and state inspector
+- **Status**: **Completed (verified 2026-12-10)** — see [`src/inspection/TrajectoryInspector.ts`](../src/inspection/TrajectoryInspector.ts), [`src/rendering/aquariumScene.ts`](../src/rendering/aquariumScene.ts), [`src/components/OrganismDossierCard.tsx`](../src/components/OrganismDossierCard.tsx), [`src/components/EcosystemInspectorModal.tsx`](../src/components/EcosystemInspectorModal.tsx), [`docs/05-cognitive-ecology-ontology-and-audio.md`](05-cognitive-ecology-ontology-and-audio.md), and [`tests/trajectory_state_inspector.test.ts`](../tests/trajectory_state_inspector.test.ts).
 - Add bounded trajectory history with configurable sampling.
 - Display x,y,z,w, velocity, heading, energy/metabolic state, drives, perception radius, and behavioural mode where available.
 - Distinguish observed from derived values.
@@ -120,6 +128,7 @@ Acceptance: users can diagnose why organisms that appear close do not interact, 
 Acceptance: inspector reads authoritative state; sampling does not mutate the simulation or create unbounded allocations.
 
 ### Sprint M2.3 — Interaction graph and causal explanation
+- **Status**: **Completed (verified 2026-12-10)** — see [`src/inspection/InteractionGraph.ts`](../src/inspection/InteractionGraph.ts), [`src/history/EcologicalEventLedger.ts`](../src/history/EcologicalEventLedger.ts), [`src/agents/behaviour/BehaviourSystem.ts`](../src/agents/behaviour/BehaviourSystem.ts), [`src/simulation/EcologySimulation.ts`](../src/simulation/EcologySimulation.ts), [`src/antics/scheduler/AnticScheduler.ts`](../src/antics/scheduler/AnticScheduler.ts), [`src/components/InteractionGraphPanel.tsx`](../src/components/InteractionGraphPanel.tsx), [`src/components/EcosystemInspectorModal.tsx`](../src/components/EcosystemInspectorModal.tsx), [`src/components/OrganismDossierCard.tsx`](../src/components/OrganismDossierCard.tsx), [`src/rendering/aquariumScene.ts`](../src/rendering/aquariumScene.ts), [`docs/05-cognitive-ecology-ontology-and-audio.md`](05-cognitive-ecology-ontology-and-audio.md), and [`tests/interaction_graph_causal_trace.test.ts`](../tests/interaction_graph_causal_trace.test.ts).
 - Visualize local perception links and relevant ecological relations.
 - Connect event-ledger episodes to involved organisms and environmental conditions.
 - Explain actual gates: distance, field threshold, state, cooldown, or other implemented conditions.
@@ -354,6 +363,10 @@ Acceptance: main branch is green, Pages deployment is verified, and roadmap clai
 - Prefer falsifiable experiments and negative controls over impressive screenshots.
 - Record rejected approaches and why they were rejected.
 
-## Initial status
+## Status tracking
 
-All milestones start as **Not started** until M0 audits the repository and records verified status. Older documentation is not proof that a capability is complete or correct.
+- **M0.1 — Repository and system inventory**: **Completed** (`docs/architecture/system-inventory.md`). Verified dual update loops, authoritative state split between `BoidSimulation4D` and `EcologySimulation`, renderer-hosted `VolumetricEcologyField` / `UnderwaterWeatherSystem` / `LandscapeEvolutionSystem`, 40 Vitest test suites, untested critical paths, and documentation-vs-code discrepancies.
+- **M0.2 — Baseline profiling and workload fixtures**: **Not started** (next incomplete sprint).
+- **M0.3 & M1–M7**: **Not started**.
+
+All remaining milestones stay **Not started** until explicitly executed and verified. Older documentation is not proof that a capability is complete or correct.

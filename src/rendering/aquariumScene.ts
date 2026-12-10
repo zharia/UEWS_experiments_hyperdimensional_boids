@@ -63,6 +63,16 @@ import {
 } from './waterSurfaceShader';
 import { ContactShadowManager } from './contactShadows';
 import { SandMemoryTraceTracker } from './sandTexture';
+import {
+  MAX_TRAJECTORY_CAPACITY,
+  TrajectoryInspector,
+} from '../inspection/TrajectoryInspector';
+import {
+  AgentInteractionGraphSnapshot,
+  buildAgentInteractionGraph,
+} from '../inspection/InteractionGraph';
+import { toroidalDistanceW } from '../space/Metric4D';
+import { SliceProjectionMode } from '../space/Projection4D';
 import { BioluminescentSparkWakeSystem } from './biolumSparkWakes';
 import {
   createVolumetricSunbeams,
@@ -374,11 +384,40 @@ export class AquariumSceneManager {
   private clock: THREE.Clock = new THREE.Clock();
   private animFrameId: number = 0;
   private isDestroyed: boolean = false;
+  private isTabHidden: boolean = typeof document !== 'undefined' ? document.visibilityState === 'hidden' : false;
+  private simElapsedTime: number = 0;
+  private ecologyDisturbanceStrength: number = 0;
   private currentPreset: LightingPreset = 'daylight';
   private deskLampEnabled: boolean = true;
   public currentFps: number = 60;
   private frameCount: number = 0;
   private lastFpsTime: number = performance.now();
+
+  public get elapsedSimulationTime(): number {
+    return this.simElapsedTime;
+  }
+
+  public setEcologyDisturbance(strength: number): void {
+    this.ecologyDisturbanceStrength = Number.isFinite(strength)
+      ? Math.max(0, Math.min(1, strength))
+      : 0;
+  }
+
+  private readonly onVisibilityChange = () => {
+    const hidden = typeof document !== 'undefined' && document.visibilityState === 'hidden';
+    this.isTabHidden = hidden;
+    // Discard accumulated background-tab delta so returning to focus never triggers catch-up spikes
+    this.clock.getDelta();
+    this.frameCount = 0;
+    this.lastFpsTime = performance.now();
+
+    if (hidden) {
+      this.ecologySim?.observer.recordBlur();
+    } else {
+      this.ecologySim?.observer.recordFocus();
+      this.ecologySim?.clock.resetWallAnchor();
+    }
+  };
 
   // Organism Inspection & Cinematic Camera Modes
   public isZenTour: boolean = false;
@@ -415,7 +454,29 @@ export class AquariumSceneManager {
   private tmpRotMat: THREE.Matrix4 = new THREE.Matrix4();
 
   // Instanced buffer attributes for GPU fish shader (packed to stay <= 15 WebGL slots)
-  private attrBoidState!: THREE.InstancedBufferAttribute; // vec4: speed, temporalAlpha, speciesIndex, bioluminescence
+  private attrBoidState!: THREE.InstancedBufferAttribute; // vec4: projectionCue, temporalAlpha, speciesIndex, bioluminescence
+
+  // Pre-allocated diagnostic proximity pair overlay (zero-GC)
+  private diagnosticPrimaryRing!: THREE.Mesh;
+  private diagnosticPartnerRing!: THREE.Mesh;
+  private diagnosticConnectorLine!: THREE.Line;
+  private diagnosticLinePositions: Float32Array = new Float32Array(6);
+  private diagnosticPairIds: { idA: string; idB: string } | null = null;
+
+  // Bounded trajectory inspector & pre-allocated 3D trail ribbon (Sprint M2.2, zero-GC)
+  public readonly trajectoryInspector: TrajectoryInspector = new TrajectoryInspector();
+  public showTrajectoryTrail: boolean = true;
+  private trajectoryLine!: THREE.Line;
+  private trajectoryLinePositions: Float32Array = new Float32Array(MAX_TRAJECTORY_CAPACITY * 3);
+
+  // Pre-allocated 3D perception & ecological link overlay for tracked organism (Sprint M2.3, zero-GC)
+  public showPerceptionLinks: boolean = true;
+  private static readonly MAX_PERCEPTION_LINKS = 24;
+  private perceptionLinksLine!: THREE.LineSegments;
+  private perceptionLinkPositions: Float32Array = new Float32Array(24 * 2 * 3);
+  private perceptionLinkColors: Float32Array = new Float32Array(24 * 2 * 3);
+  private perceptionLinkLastEvalTime: number = -1;
+  private perceptionLinkLastAgentId: string | null = null;
 
   // Procedural Morphological & Posture Manager (Task 005 + Option 3)
   public morphologyManager: BoidMorphologyManager = new BoidMorphologyManager(1000);
@@ -841,9 +902,12 @@ export class AquariumSceneManager {
       this.spawnMicroBubblesAt(x, y, z);
     };
 
-    // 5. Event listeners for 2.5D optical parallax and resize
+    // 5. Event listeners for 2.5D optical parallax, resize, and tab visibility gating
     window.addEventListener('resize', this.onResize);
     window.addEventListener('pointermove', this.onPointerMove);
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', this.onVisibilityChange);
+    }
 
     // 6. Start render loop
     this.render = this.render.bind(this);
@@ -1345,6 +1409,95 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
 
     this.fishMesh.count = this.boidSim.boids.length;
     this.scene.add(this.fishMesh);
+    this.initDiagnosticPairOverlay();
+  }
+
+  private initDiagnosticPairOverlay() {
+    const primaryGeo = new THREE.RingGeometry(0.95, 1.16, 32);
+    const primaryMat = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.92,
+      side: THREE.DoubleSide,
+      depthTest: false,
+    });
+    this.diagnosticPrimaryRing = new THREE.Mesh(primaryGeo, primaryMat);
+    this.diagnosticPrimaryRing.visible = false;
+    this.diagnosticPrimaryRing.renderOrder = 22;
+    this.scene.add(this.diagnosticPrimaryRing);
+
+    const partnerGeo = new THREE.RingGeometry(0.95, 1.16, 32);
+    const partnerMat = new THREE.MeshBasicMaterial({
+      color: 0xf59e0b,
+      transparent: true,
+      opacity: 0.92,
+      side: THREE.DoubleSide,
+      depthTest: false,
+    });
+    this.diagnosticPartnerRing = new THREE.Mesh(partnerGeo, partnerMat);
+    this.diagnosticPartnerRing.visible = false;
+    this.diagnosticPartnerRing.renderOrder = 22;
+    this.scene.add(this.diagnosticPartnerRing);
+
+    const lineGeo = new THREE.BufferGeometry();
+    const posAttr = new THREE.BufferAttribute(this.diagnosticLinePositions, 3);
+    posAttr.setUsage(THREE.DynamicDrawUsage);
+    lineGeo.setAttribute('position', posAttr);
+    const lineMat = new THREE.LineBasicMaterial({
+      color: 0xf59e0b,
+      transparent: true,
+      opacity: 0.85,
+      depthTest: false,
+    });
+    this.diagnosticConnectorLine = new THREE.Line(lineGeo, lineMat);
+    this.diagnosticConnectorLine.visible = false;
+    this.diagnosticConnectorLine.renderOrder = 21;
+    this.diagnosticConnectorLine.frustumCulled = false;
+    this.scene.add(this.diagnosticConnectorLine);
+
+    const trailGeo = new THREE.BufferGeometry();
+    const trailPosAttr = new THREE.BufferAttribute(this.trajectoryLinePositions, 3);
+    trailPosAttr.setUsage(THREE.DynamicDrawUsage);
+    trailGeo.setAttribute('position', trailPosAttr);
+    trailGeo.setDrawRange(0, 0);
+    const trailMat = new THREE.LineBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.82,
+      depthTest: false,
+    });
+    this.trajectoryLine = new THREE.Line(trailGeo, trailMat);
+    this.trajectoryLine.visible = false;
+    this.trajectoryLine.renderOrder = 20;
+    this.trajectoryLine.frustumCulled = false;
+    this.scene.add(this.trajectoryLine);
+
+    const percGeo = new THREE.BufferGeometry();
+    const percPosAttr = new THREE.BufferAttribute(this.perceptionLinkPositions, 3);
+    percPosAttr.setUsage(THREE.DynamicDrawUsage);
+    const percColAttr = new THREE.BufferAttribute(this.perceptionLinkColors, 3);
+    percColAttr.setUsage(THREE.DynamicDrawUsage);
+    percGeo.setAttribute('position', percPosAttr);
+    percGeo.setAttribute('color', percColAttr);
+    percGeo.setDrawRange(0, 0);
+    const percMat = new THREE.LineBasicMaterial({
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.72,
+      depthTest: false,
+    });
+    this.perceptionLinksLine = new THREE.LineSegments(percGeo, percMat);
+    this.perceptionLinksLine.visible = false;
+    this.perceptionLinksLine.renderOrder = 19;
+    this.perceptionLinksLine.frustumCulled = false;
+    this.scene.add(this.perceptionLinksLine);
+  }
+
+  private projectionModeToUniform(mode: SliceProjectionMode): number {
+    if (mode === 'adjacent_slices') return 1.0;
+    if (mode === 'multi_slice_comparison') return 2.0;
+    if (mode === 'diagnostic_w') return 3.0;
+    return 0.0;
   }
 
   private initFireflyInstancing() {
@@ -1563,10 +1716,18 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
     if (this.isDestroyed) return;
     this.animFrameId = requestAnimationFrame(this.render);
 
+    if (this.isTabHidden) {
+      this.clock.getDelta();
+      return;
+    }
+
     try {
       benchmarkEngine.beginFrame();
-      const dt = Math.min(this.clock.getDelta(), 0.05);
-      const elapsedTime = this.clock.getElapsedTime();
+      const dt = Math.min(Math.max(0, this.clock.getDelta()), 0.05);
+      const isSimPaused = this.boidSim.isPaused || (this.ecologySim?.clock.isPaused ?? false);
+      const simDt = isSimPaused ? 0 : dt;
+      this.simElapsedTime += simDt;
+      const elapsedTime = this.simElapsedTime;
 
       // 1. Camera Viewport Motion (Parallax, Zen/Passive Close-Up Tour, or Organism Tracking)
       const targetPassive = this.isPassiveMode ? 1.0 : 0.0;
@@ -1647,8 +1808,8 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
       );
 
       // Gentle passive-mode ambient vitality pulse so unattended tank stays dynamic & graceful
-      if (this.isPassiveMode) {
-        this.passiveEddyCooldown -= dt;
+      if (this.isPassiveMode && simDt > 0) {
+        this.passiveEddyCooldown -= simDt;
         if (this.passiveEddyCooldown <= 0) {
           this.passiveEddyCooldown = 22.0;
           const ex = Math.sin(elapsedTime * 0.37) * 7.5;
@@ -1659,9 +1820,17 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
         }
       }
 
+      // 1a. Update Observer wall-clock idle tracking & step EcologySimulation on simulation dt
+      if (this.ecologySim) {
+        this.ecologySim.observer.update();
+        if (simDt > 0) {
+          this.ecologySim.update(simDt, this.floraSim.coverage, this.ecologyDisturbanceStrength);
+        }
+      }
+
       // 1b. Update Dynamic Underwater Weather Engine & Modulate Mode-1 Internal Wave Climate
-      const weather = this.weatherSystem.update(dt, elapsedTime);
-      if (weather.thunderJustTriggered) {
+      const weather = this.weatherSystem.update(simDt, elapsedTime);
+      if (simDt > 0 && weather.thunderJustTriggered) {
         aquariumAudio.playDistantThunder(weather.intensityScale);
       }
 
@@ -1693,24 +1862,26 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
       this.tmpWeatherBoidFlow.x = (envFlow ? envFlow.x : 0) + weather.surgeFlowX;
       this.tmpWeatherBoidFlow.y = (envFlow ? envFlow.y : 0) + weather.surgeFlowY;
       this.tmpWeatherBoidFlow.z = (envFlow ? envFlow.z : 0) + weather.surgeFlowZ;
-      this.boidSim.update(dt, this.tmpWeatherBoidFlow);
+      if (simDt > 0) {
+        this.boidSim.update(simDt, this.tmpWeatherBoidFlow);
+      }
 
       // 2b. Advance Gentle Circadian Day-Night Cycle if auto-cycle is enabled
-      if (this.dayNightCycle.enabled && this.dayNightCycle.periodSeconds > 0) {
+      if (simDt > 0 && this.dayNightCycle.enabled && this.dayNightCycle.periodSeconds > 0) {
         this.dayNightCycle.currentPhase =
-          (this.dayNightCycle.currentPhase + dt / this.dayNightCycle.periodSeconds) % 1.0;
+          (this.dayNightCycle.currentPhase + simDt / this.dayNightCycle.periodSeconds) % 1.0;
         this.applyCircadianLighting(this.dayNightCycle.currentPhase);
       }
       benchmarkEngine.markStage('boidsPhysics');
 
       // 3. Update Procedural Micro-Flora canvas (only upload to GPU texture when canvas is redrawn!)
-      if (this.floraSim.update(dt) && this.floraTexture) {
+      this.floraSim.setPaused(isSimPaused);
+      if (simDt > 0 && this.floraSim.update(simDt) && this.floraTexture) {
         this.floraTexture.needsUpdate = true;
       }
       benchmarkEngine.markStage('floraSim');
 
       // 3b. Synchronize Dynamic 4D Landscape Evolution with authoritative boidSim.currentTimeW (Task 007 & BiomeField4D)
-      this.landscapeSim.time4D = this.boidSim.currentTimeW;
       const landscapeWChanged =
         this.lastLandscapeSyncW === -999999 ||
         Math.abs(this.boidSim.currentTimeW - this.lastLandscapeSyncW) >= 0.025;
@@ -1764,10 +1935,10 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
 
     // Update procedural morphological posture dynamics with multi-scalar hysteresis & biome eco-plasticity
     const flowVec = this.ecologySim?.environment?.water?.flow;
-    this.morphologyManager.update(boids, dt, flowVec, biome.abyssalGlow);
+    this.morphologyManager.update(boids, simDt, flowVec, biome.abyssalGlow);
 
     const stateArr = this.attrBoidState.array as Float32Array;
-    const clampedOrientDt = Math.max(0.001, Math.min(0.05, dt));
+    const clampedOrientDt = Math.max(0.001, Math.min(0.05, simDt));
     const mesoHeadingAlpha = 1.0 - Math.exp(-6.8 * clampedOrientDt);
     const macroHeadingAlpha = 1.0 - Math.exp(-4.2 * clampedOrientDt);
 
@@ -1832,11 +2003,14 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
 
       // Packed attributes for GPU shader
       const i4 = i * 4;
-      stateArr[i4 + 0] = b.speed;
+      stateArr[i4 + 0] = b.projectionCue ?? 0.0;
       stateArr[i4 + 1] = b.temporalAlpha;
       stateArr[i4 + 2] = b.speciesIndex;
       stateArr[i4 + 3] = b.bioluminescence;
     }
+
+    const projModeUniform = this.projectionModeToUniform(this.boidSim.projectionConfig.mode);
+    this.fishMaterial.uniforms.uProjectionMode.value = projModeUniform;
 
     this.fishMesh.instanceMatrix.needsUpdate = true;
     this.attrBoidState.needsUpdate = true;
@@ -1859,6 +2033,7 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
     const ffFlashArr = this.fireflySystem.attrFlashIntensity.array as Float32Array;
     const ffAlphaArr = this.fireflySystem.attrTemporalAlpha.array as Float32Array;
     const ffColorArr = this.fireflySystem.attrColorType.array as Float32Array;
+    const ffCueArr = this.fireflySystem.attrProjectionCue.array as Float32Array;
 
     for (let i = 0; i < ffCount; i++) {
       const ff = fireflies[i];
@@ -1871,14 +2046,21 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
       ffFlashArr[i] = ff.flashIntensity;
       ffAlphaArr[i] = ff.temporalAlpha;
       ffColorArr[i] = ff.colorType;
+      ffCueArr[i] = ff.projectionCue ?? 0.0;
     }
 
     this.fireflySystem.mesh.instanceMatrix.needsUpdate = true;
     this.fireflySystem.attrFlashIntensity.needsUpdate = true;
     this.fireflySystem.attrTemporalAlpha.needsUpdate = true;
     this.fireflySystem.attrColorType.needsUpdate = true;
+    this.fireflySystem.attrProjectionCue.needsUpdate = true;
     this.fireflySystem.material.uniforms.uTime.value = elapsedTime;
+    this.fireflySystem.material.uniforms.uProjectionMode.value = projModeUniform;
     benchmarkEngine.markStage('instancedFireflies');
+
+    this.updateDiagnosticPairOverlay();
+    this.updateTrackedOrganismTrajectory();
+    this.updateTrackedOrganismPerceptionLinks();
 
     // 4. Update Dynamic Lighting responding to boid flocking movement
     const sc = this.boidSim.schoolCenter;
@@ -2053,14 +2235,14 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
         : Math.round(biome.particleDensity);
       const opacity = proj ? proj.particles.opacity : 0.48;
       const sizeScale = proj ? proj.particles.sizeScale : 1.0;
-      this.particleSystem.update(dt, elapsedTime, effectiveFlow, effectiveTurb, count, opacity, sizeScale, weather);
+      this.particleSystem.update(simDt, elapsedTime, effectiveFlow, effectiveTurb, count, opacity, sizeScale, weather);
     }
 
     // Update Benthic Sediment & Erosion Plumes (+ weather silt squall saltation wisps)
     if (this.sedimentSystem) {
       this.sedimentSystem.setBiomeTint(biome.sandTint);
-      if (weather.siltEmitRate > 0.15) {
-        this.weatherSiltAccumulator += dt * weather.siltEmitRate;
+      if (simDt > 0 && weather.siltEmitRate > 0.15) {
+        this.weatherSiltAccumulator += simDt * weather.siltEmitRate;
         while (this.weatherSiltAccumulator >= 1.0) {
           this.weatherSiltAccumulator -= 1.0;
           const sx = (Math.random() - 0.5) * 24.0;
@@ -2076,7 +2258,7 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
           );
         }
       }
-      this.sedimentSystem.update(dt, effectiveFlow);
+      this.sedimentSystem.update(simDt, effectiveFlow);
     }
 
     // Update plant materials with biome light/flow/turbulence, optical shadow map, and abyssal + circadian night glow
@@ -2109,14 +2291,15 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
 
     // 5b. Update Botanical Plant Lifecycle (Biome presence along w, Spore Colonization, Senescence, Detritus & Rebirth)
     if (this.coralObjects && this.coralObjects.plantLifecycleSim) {
+      this.coralObjects.plantLifecycleSim.setPaused(isSimPaused);
       this.coralObjects.plantLifecycleSim.activeBiomeContext = {
         w: biome.w,
         aliennessBias: biome.aliennessBias,
         preferredLineages: biome.preferredLineages,
       };
       this.coralObjects.plantLifecycleSim.update(
-        dt,
-        this.boidSim.timeSpeed,
+        simDt,
+        isSimPaused ? 0.0 : 1.0,
         effectiveFlow,
         this.boidSim.currentTimeW
       );
@@ -2139,8 +2322,8 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
 
     // 5d. Step Coupled 3D Bio-Geomorphological Volumetric Field at ~30 Hz (Blooms, Sand Erosion, Vents, Bioluminescence)
     if (this.volumetricField) {
-      this.volumetricAccumDt += dt;
-      if (this.volumetricAccumDt >= 1.0 / 30.0) {
+      this.volumetricAccumDt += simDt;
+      if (simDt > 0 && this.volumetricAccumDt >= 1.0 / 30.0) {
         const stepDt = Math.min(0.1, this.volumetricAccumDt);
         this.volumetricAccumDt = 0;
         const canopyLightNorm = this.topAquariumLight ? this.topAquariumLight.intensity / 2.4 : 1.0;
@@ -2175,8 +2358,8 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
       }
 
       // Emit continuous bedload erosion wisps from active high-shear dune crests
-      this.erosionEmitAccumulator += dt;
-      if (this.sedimentSystem && this.erosionEmitAccumulator >= 0.14) {
+      this.erosionEmitAccumulator += simDt;
+      if (simDt > 0 && this.sedimentSystem && this.erosionEmitAccumulator >= 0.14) {
         this.erosionEmitAccumulator = 0;
         const crestCount = this.volumetricField.getTopErosionCrests(this.erosionCrestPool, 0.34);
         if (crestCount > 0) {
@@ -2193,8 +2376,8 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
       }
 
       // Emit hydrothermal black-smoker / white-smoker smoke wisps & subtle thermal audio pulses
-      this.ventEmitAccumulator += dt;
-      if (this.sedimentSystem && activeVentCount > 0 && this.ventEmitAccumulator >= 0.10) {
+      this.ventEmitAccumulator += simDt;
+      if (simDt > 0 && this.sedimentSystem && activeVentCount > 0 && this.ventEmitAccumulator >= 0.10) {
         this.ventEmitAccumulator = 0;
         for (let v = 0; v < activeVentCount; v++) {
           const vt = this.ventTelemetryPool[v];
@@ -2231,7 +2414,7 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
       this.coralObjects.anemoneEcosystem.tentacleMaterial.uniforms.uCausticStrength.value =
         this.coralObjects.benthicCausticUniforms.uCausticStrength.value;
       this.coralObjects.anemoneEcosystem.update(
-        dt,
+        simDt,
         elapsedTime,
         this.landscapeProjection,
         this.coralObjects.reefMap,
@@ -2271,44 +2454,46 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
     }
 
     // 7. Update Rising Micro-Bubbles (Airstone + Benthic Gas Seep + White-Smoker Seep) & Surface Pop Ripples
-    this.bubbleRippleCooldown = Math.max(0, this.bubbleRippleCooldown - dt);
-    this.fishBreachRippleCooldown = Math.max(0, this.fishBreachRippleCooldown - dt);
+    this.bubbleRippleCooldown = Math.max(0, this.bubbleRippleCooldown - simDt);
+    this.fishBreachRippleCooldown = Math.max(0, this.fishBreachRippleCooldown - simDt);
 
     if (this.coralObjects && this.coralObjects.bubblePositions) {
       const pos = this.coralObjects.bubblePositions;
       const vel = this.coralObjects.bubbleVelocities;
       const count = pos.length / 3;
 
-      for (let i = 0; i < count; i++) {
-        pos[i * 3 + 1] += vel[i * 3 + 1] * dt;
-        pos[i * 3] += Math.sin(elapsedTime * 5.0 + i) * 0.02;
+      if (simDt > 0) {
+        for (let i = 0; i < count; i++) {
+          pos[i * 3 + 1] += vel[i * 3 + 1] * simDt;
+          pos[i * 3] += Math.sin(elapsedTime * 5.0 + i) * 0.02;
 
-        // Bubble pops at water surface
-        if (pos[i * 3 + 1] > 6.7) {
-          if (this.bubbleRippleCooldown <= 0) {
-            this.bubbleRippleCooldown = 0.28;
-            this.addWaterRipple(pos[i * 3], pos[i * 3 + 2], 0.20);
-          }
+          // Bubble pops at water surface
+          if (pos[i * 3 + 1] > 6.7) {
+            if (this.bubbleRippleCooldown <= 0) {
+              this.bubbleRippleCooldown = 0.28;
+              this.addWaterRipple(pos[i * 3], pos[i * 3 + 2], 0.20);
+            }
 
-          if (i >= count - 28 && i < count - 12) {
-            // BUBBLE_FIELD_NEXUS_01 benthic gas seep
-            pos[i * 3 + 1] = -6.4;
-            pos[i * 3] = -1.0 + (Math.random() - 0.5) * 0.65;
-            pos[i * 3 + 2] = -2.2 + (Math.random() - 0.5) * 0.65;
-          } else if (i >= count - 12 && this.ventTelemetryPool[1]) {
-            // White-smoker hydrothermal gas seep
-            const ws = this.ventTelemetryPool[1];
-            pos[i * 3 + 1] = ws.y;
-            pos[i * 3] = ws.x + (Math.random() - 0.5) * 0.4;
-            pos[i * 3 + 2] = ws.z + (Math.random() - 0.5) * 0.4;
-          } else {
-            pos[i * 3 + 1] = -6.5;
-            pos[i * 3] = -8.0 + (Math.random() - 0.5) * 0.8;
-            pos[i * 3 + 2] = -2.5 + (Math.random() - 0.5) * 0.8;
+            if (i >= count - 28 && i < count - 12) {
+              // BUBBLE_FIELD_NEXUS_01 benthic gas seep
+              pos[i * 3 + 1] = -6.4;
+              pos[i * 3] = -1.0 + (Math.random() - 0.5) * 0.65;
+              pos[i * 3 + 2] = -2.2 + (Math.random() - 0.5) * 0.65;
+            } else if (i >= count - 12 && this.ventTelemetryPool[1]) {
+              // White-smoker hydrothermal gas seep
+              const ws = this.ventTelemetryPool[1];
+              pos[i * 3 + 1] = ws.y;
+              pos[i * 3] = ws.x + (Math.random() - 0.5) * 0.4;
+              pos[i * 3 + 2] = ws.z + (Math.random() - 0.5) * 0.4;
+            } else {
+              pos[i * 3 + 1] = -6.5;
+              pos[i * 3] = -8.0 + (Math.random() - 0.5) * 0.8;
+              pos[i * 3 + 2] = -2.5 + (Math.random() - 0.5) * 0.8;
+            }
           }
         }
+        this.coralObjects.bubbleSystem.geometry.attributes.position.needsUpdate = true;
       }
-      this.coralObjects.bubbleSystem.geometry.attributes.position.needsUpdate = true;
 
       const bMat = this.coralObjects.bubbleSystem.material;
       if (bMat instanceof THREE.ShaderMaterial && bMat.uniforms) {
@@ -2326,7 +2511,7 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
     }
 
     // Subtle near-surface fish wake capillary ripples
-    if (this.fishBreachRippleCooldown <= 0) {
+    if (simDt > 0 && this.fishBreachRippleCooldown <= 0) {
       for (let i = 0; i < boidCount; i++) {
         const b = boids[i];
         if (b.temporalAlpha > 0.35 && b.y > 5.85 && b.speed > 0.7) {
@@ -2340,8 +2525,8 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
     // 7b. Update GPU Water Surface Meniscus, Snell's Window & Active Ripples
     if (this.waterSurfaceMesh && this.waterSurfaceMat) {
       // Spawn overhead raindrop ripples during Surface Squall
-      if (weather.rainRippleRate > 0.05) {
-        this.rainRippleAccumulator += dt * weather.rainRippleRate;
+      if (simDt > 0 && weather.rainRippleRate > 0.05) {
+        this.rainRippleAccumulator += simDt * weather.rainRippleRate;
         while (this.rainRippleAccumulator >= 1.0) {
           this.rainRippleAccumulator -= 1.0;
           if (this.activeSurfaceRipples.length < 22) {
@@ -2359,12 +2544,14 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
       }
 
       // Advance active ripple fronts
-      for (let rIdx = this.activeSurfaceRipples.length - 1; rIdx >= 0; rIdx--) {
-        const r = this.activeSurfaceRipples[rIdx];
-        r.radius += r.speed * dt;
-        r.amplitude *= Math.exp(-r.decay * dt);
-        if (r.amplitude < 0.002 || r.radius > r.maxRadius) {
-          this.activeSurfaceRipples.splice(rIdx, 1);
+      if (simDt > 0) {
+        for (let rIdx = this.activeSurfaceRipples.length - 1; rIdx >= 0; rIdx--) {
+          const r = this.activeSurfaceRipples[rIdx];
+          r.radius += r.speed * simDt;
+          r.amplitude *= Math.exp(-r.decay * simDt);
+          if (r.amplitude < 0.002 || r.radius > r.maxRadius) {
+            this.activeSurfaceRipples.splice(rIdx, 1);
+          }
         }
       }
 
@@ -2443,17 +2630,20 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
     benchmarkEngine.markStage('ambientObjects');
 
     // 9. Update Micro-Fauna (Crabs, Snails, Ghost Shrimp, Hydromedusae)
-    this.microFaunaSim.update(dt, this.dayNightCycle.currentPhase);
+    this.microFaunaSim.setPaused(isSimPaused);
+    if (simDt > 0) {
+      this.microFaunaSim.update(simDt, this.dayNightCycle.currentPhase);
+    }
     benchmarkEngine.markStage('microFaunaSim');
 
-    this.microFaunaRenderer.update(dt);
+    this.microFaunaRenderer.update(simDt);
     benchmarkEngine.markStage('microFaunaRender');
 
     // 9a. Update Benthic/Pelagic Novelties, Spark Wakes, Phase Rings, Sand 4D Memory Traces & Taxonomic Orders
     if (this.noveltiesManager || this.ordersManager) {
       const effectiveNightGlow = Math.max(circadianNight, biome.abyssalGlow);
       this.noveltiesManager?.update(
-        dt,
+        simDt,
         elapsedTime,
         this.boidSim,
         this.landscapeProjection,
@@ -2464,7 +2654,7 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
         this.boidSim.bubbleRingTargets = this.noveltiesManager.activeBubbleRingTargets;
       }
       this.ordersManager?.update(
-        dt,
+        simDt,
         elapsedTime,
         this.boidSim,
         this.landscapeProjection,
@@ -2472,7 +2662,7 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
         effectiveNightGlow
       );
       this.sparkWakeSystem?.update(
-        dt,
+        simDt,
         elapsedTime,
         this.boidSim,
         effectiveFlow,
@@ -2480,9 +2670,9 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
         this.deskLampEnabled,
         weather.biolumBoost
       );
-      this.phaseShiftEffects?.update(dt, elapsedTime, this.boidSim, this.camera);
+      this.phaseShiftEffects?.update(simDt, elapsedTime, this.boidSim, this.camera);
       this.sandMemoryTracker.update(
-        dt,
+        simDt,
         this.boidSim.currentTimeW,
         this.boidSim.chronoLens,
         this.boidSim.macroBoidsCache,
@@ -2502,15 +2692,17 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
     });
 
     // Periodic gentle surface raindrop ripples
-    this.raindropCooldown -= dt;
-    if (this.raindropCooldown <= 0) {
-      this.raindropCooldown = 2.0 + ((Math.sin(elapsedTime * 7.3) * 0.5 + 0.5) * 1.8);
-      const rx = Math.sin(elapsedTime * 4.13) * 10.5;
-      const rz = Math.cos(elapsedTime * 5.71) * 4.2;
-      this.addWaterRipple(rx, rz, 0.28);
-    }
-    if (this.vortexAudioCooldown > 0) {
-      this.vortexAudioCooldown = Math.max(0, this.vortexAudioCooldown - dt);
+    if (simDt > 0) {
+      this.raindropCooldown -= simDt;
+      if (this.raindropCooldown <= 0) {
+        this.raindropCooldown = 2.0 + ((Math.sin(elapsedTime * 7.3) * 0.5 + 0.5) * 1.8);
+        const rx = Math.sin(elapsedTime * 4.13) * 10.5;
+        const rz = Math.cos(elapsedTime * 5.71) * 4.2;
+        this.addWaterRipple(rx, rz, 0.28);
+      }
+      if (this.vortexAudioCooldown > 0) {
+        this.vortexAudioCooldown = Math.max(0, this.vortexAudioCooldown - simDt);
+      }
     }
 
     // 9b. Update Authoritative Acoustic Soundscape Projection (Task 004)
@@ -2884,9 +3076,14 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
 
     // 1. Check Boid School & Pelagic Leviathans
     const boids = this.boidSim.boids;
+    const wSpan = this.boidSim.bounds.maxW - this.boidSim.bounds.minW;
+    const pickFloor =
+      this.boidSim.showTemporalEchoes || this.boidSim.projectionConfig.mode !== 'current_slice'
+        ? 0.04
+        : 0.15;
     for (let i = 0; i < boids.length; i++) {
       const b = boids[i];
-      if (b.temporalAlpha < 0.15) continue;
+      if (b.temporalAlpha < pickFloor) continue;
       tmpPt.set(b.x, b.y, b.z);
       const distToRay = ray.distanceToPoint(tmpPt);
       const maxDist = Math.max(1.5, b.scale * 1.6);
@@ -2919,6 +3116,9 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
             vz: b.vz,
             speed: parseFloat(speed.toFixed(2)),
             w: parseFloat(b.w.toFixed(1)),
+            temporalAlpha: parseFloat(b.temporalAlpha.toFixed(2)),
+            projectionBand: b.projectionBand,
+            sliceDeltaW: parseFloat(toroidalDistanceW(b.w, this.boidSim.currentTimeW, wSpan).toFixed(1)),
             scale: parseFloat(b.scale.toFixed(2)),
             state,
             energy: Math.min(100, Math.round(65 + Math.sin(b.swimPhase) * 20)),
@@ -3139,6 +3339,20 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
         acousticSensorySummary = `Hearing ${nearbyEvent.source.replace(/_/g, ' ')} (${dist.toFixed(1)}m away)`;
       }
 
+      const wSpan = this.boidSim.bounds.maxW - this.boidSim.bounds.minW;
+      const linkedAgentId = b.ecologicalAgentId || b.id || id;
+      const linkedAgent = this.ecologySim?.agents.find((a) => a.id === linkedAgentId) ?? null;
+      const telemetry = this.trajectoryInspector.inspectBoidState(id, b, {
+        simulationTime: this.boidSim.simulationTime,
+        currentTimeW: this.boidSim.currentTimeW,
+        wPeriod: wSpan,
+        neighborRadius: this.boidSim.neighborRadius,
+        separationRadius: this.boidSim.separationRadius,
+        foodSenseRadius: this.boidSim.foodSenseRadius,
+        waterTurbidity: this.ecologySim?.environment?.water?.turbidity ?? 0,
+        linkedAgent,
+      });
+
       return {
         id,
         type: 'boid',
@@ -3156,6 +3370,9 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
         vz: b.vz,
         speed: parseFloat(speed.toFixed(2)),
         w: parseFloat(b.w.toFixed(1)),
+        temporalAlpha: parseFloat(b.temporalAlpha.toFixed(2)),
+        projectionBand: b.projectionBand,
+        sliceDeltaW: parseFloat(toroidalDistanceW(b.w, this.boidSim.currentTimeW, wSpan).toFixed(1)),
         scale: parseFloat(b.scale.toFixed(2)),
         state,
         energy: b.energyLevel !== undefined
@@ -3166,6 +3383,7 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
         perceivedAcousticDb: parseFloat(perceivedAcousticDb.toFixed(1)),
         acousticSensorySummary,
         isAcousticallyStartled: b.isBursting,
+        telemetry,
         morphology: (() => {
           const telem = this.morphologyManager.getBoidTelemetry(b.id || id);
           if (!telem) return undefined;
@@ -3222,6 +3440,11 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
       const signature = this.ecologySim?.acousticField.getSignature();
       const perceivedAcousticDb = signature ? signature.estimated_loudness_db + ((localAcoustic?.ambient_gain ?? 0.25) - 0.25) * 10.0 : -40.0;
 
+      const telemetry = this.trajectoryInspector.inspectMicroFaunaState(entity, {
+        simulationTime: this.microFaunaSim.simulationTime,
+        waterTurbidity: this.ecologySim?.environment?.water?.turbidity ?? 0,
+      });
+
       return {
         id: entity.id,
         type: 'microfauna',
@@ -3245,6 +3468,7 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
         perceivedAcousticDb: parseFloat(perceivedAcousticDb.toFixed(1)),
         acousticSensorySummary: entity.alertness > 0.6 ? 'Vibration: alert to substrate shock' : 'Substrate vibration sensing: calm',
         isAcousticallyStartled: entity.alertness > 0.6,
+        telemetry,
       };
     }
   }
@@ -3293,11 +3517,288 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
 
   public selectOrganism(org: InspectedOrganism | null) {
     this.trackedOrganism = org;
-    this.onOrganismSelect?.(org);
+    this.updateTrackedOrganismTrajectory();
+    if (org) {
+      const refreshed = this.getInspectedOrganismLiveData(org.id) ?? org;
+      this.trackedOrganism = refreshed;
+      this.onOrganismSelect?.(refreshed);
+    } else {
+      this.onOrganismSelect?.(null);
+    }
+  }
+
+  public inspectOrganismById(id: string): InspectedOrganism | null {
+    const live = this.getInspectedOrganismLiveData(id);
+    if (live) {
+      this.selectOrganism(live);
+    }
+    return live;
+  }
+
+  public setTrajectorySampleInterval(intervalSeconds: number): number {
+    return this.trajectoryInspector.setSampleIntervalSeconds(intervalSeconds);
+  }
+
+  public setTrajectoryCapacity(capacity: number): number {
+    const next = this.trajectoryInspector.setCapacity(capacity);
+    this.updateTrackedOrganismTrajectory();
+    return next;
+  }
+
+  public setShowTrajectoryTrail(show: boolean): boolean {
+    this.showTrajectoryTrail = Boolean(show);
+    if (!this.showTrajectoryTrail && this.trajectoryLine) {
+      this.trajectoryLine.visible = false;
+    } else {
+      this.updateTrackedOrganismTrajectory();
+    }
+    return this.showTrajectoryTrail;
+  }
+
+  public clearTrajectoryHistory(id?: string): void {
+    this.trajectoryInspector.clear(id);
+    if (this.trajectoryLine) {
+      this.trajectoryLine.geometry.setDrawRange(0, 0);
+      this.trajectoryLine.visible = false;
+    }
+  }
+
+  private updateTrackedOrganismTrajectory(): void {
+    const org = this.trackedOrganism;
+    if (!org) {
+      if (this.trajectoryLine) {
+        this.trajectoryLine.visible = false;
+      }
+      return;
+    }
+
+    if (org.type === 'boid') {
+      const b =
+        this.boidSim.boids.find((item) => item.id === org.id) ||
+        (org.id.startsWith('boid_') ? this.boidSim.boids[parseInt(org.id.replace('boid_', ''), 10)] : undefined);
+      if (b) {
+        const linkedId = b.ecologicalAgentId || b.id || org.id;
+        const linkedAgent = this.ecologySim?.agents.find((a) => a.id === linkedId) ?? null;
+        this.trajectoryInspector.sampleBoidIfDue(org.id, b, this.boidSim.simulationTime, linkedAgent);
+      }
+    } else if (org.type === 'microfauna') {
+      const entity = this.microFaunaSim.entities.find((e) => e.id === org.id);
+      if (entity) {
+        this.trajectoryInspector.sampleMicroFaunaIfDue(entity, this.microFaunaSim.simulationTime);
+      }
+    }
+
+    if (!this.trajectoryLine) return;
+    if (!this.showTrajectoryTrail || (org.type !== 'boid' && org.type !== 'microfauna')) {
+      this.trajectoryLine.visible = false;
+      return;
+    }
+
+    const vertCount = this.trajectoryInspector.copyTrailPositions3D(org.id, this.trajectoryLinePositions);
+    if (vertCount >= 2) {
+      this.trajectoryLine.geometry.setDrawRange(0, vertCount);
+      const posAttr = this.trajectoryLine.geometry.getAttribute('position') as THREE.BufferAttribute;
+      posAttr.needsUpdate = true;
+      this.trajectoryLine.visible = true;
+    } else {
+      this.trajectoryLine.visible = false;
+    }
+  }
+
+  public setShowPerceptionLinks(show: boolean): boolean {
+    this.showPerceptionLinks = Boolean(show);
+    this.perceptionLinkLastEvalTime = -1;
+    if (!this.showPerceptionLinks && this.perceptionLinksLine) {
+      this.perceptionLinksLine.geometry.setDrawRange(0, 0);
+      this.perceptionLinksLine.visible = false;
+    } else {
+      this.updateTrackedOrganismPerceptionLinks();
+    }
+    return this.showPerceptionLinks;
+  }
+
+  public getTrackedPerceptionGraph(organismId?: string): AgentInteractionGraphSnapshot | null {
+    if (!this.ecologySim) return null;
+    const targetId = organismId ?? this.trackedOrganism?.id;
+    if (!targetId) return null;
+    const b =
+      this.boidSim.boids.find((item) => item.id === targetId) ||
+      (targetId.startsWith('boid_')
+        ? this.boidSim.boids[parseInt(targetId.replace('boid_', ''), 10)]
+        : undefined);
+    const linkedId = b?.ecologicalAgentId || b?.id || targetId;
+    const agent = this.ecologySim.agents.find((a) => a.id === linkedId);
+    if (!agent) return null;
+    return buildAgentInteractionGraph(
+      agent,
+      this.ecologySim.agents,
+      this.ecologySim.resources.resources,
+      AquariumOntology,
+      this.ecologySim.clock.simulationTime
+    );
+  }
+
+  private updateTrackedOrganismPerceptionLinks(): void {
+    if (!this.perceptionLinksLine) return;
+    if (!this.showPerceptionLinks || !this.trackedOrganism || !this.ecologySim) {
+      this.perceptionLinksLine.visible = false;
+      this.perceptionLinksLine.geometry.setDrawRange(0, 0);
+      return;
+    }
+
+    const org = this.trackedOrganism;
+    const linkedId = org.telemetry?.observed.ecologicalAgentId ?? org.id;
+    const simTime = this.ecologySim.clock.simulationTime;
+    if (
+      this.perceptionLinkLastAgentId === linkedId &&
+      this.perceptionLinkLastEvalTime >= 0 &&
+      Math.abs(simTime - this.perceptionLinkLastEvalTime) < 0.1
+    ) {
+      return;
+    }
+
+    const agent = this.ecologySim.agents.find((a) => a.id === linkedId);
+    if (!agent) {
+      this.perceptionLinksLine.visible = false;
+      this.perceptionLinksLine.geometry.setDrawRange(0, 0);
+      return;
+    }
+
+    this.perceptionLinkLastAgentId = linkedId;
+    this.perceptionLinkLastEvalTime = simTime;
+
+    const graph = buildAgentInteractionGraph(
+      agent,
+      this.ecologySim.agents,
+      this.ecologySim.resources.resources,
+      AquariumOntology,
+      simTime,
+      { maxPeerNodes: 14, maxResourceNodes: 10 }
+    );
+
+    const maxSegs = AquariumSceneManager.MAX_PERCEPTION_LINKS;
+    let segCount = 0;
+    for (let i = 0; i < graph.perceptionLinks.length && segCount < maxSegs; i++) {
+      const link = graph.perceptionLinks[i];
+      const base = segCount * 6;
+      this.perceptionLinkPositions[base] = agent.position.x;
+      this.perceptionLinkPositions[base + 1] = agent.position.y;
+      this.perceptionLinkPositions[base + 2] = agent.position.z;
+      this.perceptionLinkPositions[base + 3] = link.targetPosition.x;
+      this.perceptionLinkPositions[base + 4] = link.targetPosition.y;
+      this.perceptionLinkPositions[base + 5] = link.targetPosition.z;
+
+      let r = 0.22;
+      let g = 0.74;
+      let b = 0.97;
+      if (link.channel === 'lateral_line') {
+        r = 0.18;
+        g = 0.83;
+        b = 0.75;
+      } else if (link.channel === 'blocked_w') {
+        r = 0.75;
+        g = 0.52;
+        b = 0.99;
+      } else if (link.channel === 'blocked_fov' || link.channel === 'blocked_range') {
+        r = 0.96;
+        g = 0.62;
+        b = 0.04;
+      }
+      this.perceptionLinkColors[base] = r;
+      this.perceptionLinkColors[base + 1] = g;
+      this.perceptionLinkColors[base + 2] = b;
+      this.perceptionLinkColors[base + 3] = r;
+      this.perceptionLinkColors[base + 4] = g;
+      this.perceptionLinkColors[base + 5] = b;
+      segCount++;
+    }
+
+    if (segCount > 0) {
+      this.perceptionLinksLine.geometry.setDrawRange(0, segCount * 2);
+      (this.perceptionLinksLine.geometry.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
+      (this.perceptionLinksLine.geometry.getAttribute('color') as THREE.BufferAttribute).needsUpdate = true;
+      this.perceptionLinksLine.visible = true;
+    } else {
+      this.perceptionLinksLine.geometry.setDrawRange(0, 0);
+      this.perceptionLinksLine.visible = false;
+    }
+  }
+
+  public setDiagnosticHighlightPair(idA: string | null, idB: string | null): void {
+    if (!idA || !idB) {
+      this.clearDiagnosticHighlightPair();
+      return;
+    }
+    this.diagnosticPairIds = { idA, idB };
+    this.updateDiagnosticPairOverlay();
+  }
+
+  public clearDiagnosticHighlightPair(): void {
+    this.diagnosticPairIds = null;
+    if (this.diagnosticPrimaryRing) this.diagnosticPrimaryRing.visible = false;
+    if (this.diagnosticPartnerRing) this.diagnosticPartnerRing.visible = false;
+    if (this.diagnosticConnectorLine) this.diagnosticConnectorLine.visible = false;
+  }
+
+  private updateDiagnosticPairOverlay(): void {
+    if (!this.diagnosticPairIds || !this.diagnosticPrimaryRing || !this.diagnosticPartnerRing || !this.diagnosticConnectorLine) {
+      return;
+    }
+    const { idA, idB } = this.diagnosticPairIds;
+    const a = this.boidSim.boids.find((item, idx) => (item.id ?? `boid_${idx}`) === idA);
+    const b = this.boidSim.boids.find((item, idx) => (item.id ?? `boid_${idx}`) === idB);
+    if (!a || !b) {
+      this.clearDiagnosticHighlightPair();
+      return;
+    }
+
+    const diag = this.boidSim.diagnosePair(idA, idB);
+    const colorHex =
+      diag?.kind === 'visual_overlap_non_interacting'
+        ? 0xf59e0b
+        : diag?.kind === 'separated_but_interacting'
+        ? 0xc084fc
+        : diag?.kind === 'interacting_4d'
+        ? 0x34d399
+        : 0x94a3b8;
+
+    const ringScaleA = Math.max(0.7, a.scale * 0.85);
+    this.diagnosticPrimaryRing.visible = true;
+    this.diagnosticPrimaryRing.position.set(a.x, a.y, a.z);
+    this.diagnosticPrimaryRing.quaternion.copy(this.camera.quaternion);
+    this.diagnosticPrimaryRing.scale.set(ringScaleA, ringScaleA, ringScaleA);
+
+    const ringScaleB = Math.max(0.7, b.scale * 0.85);
+    this.diagnosticPartnerRing.visible = true;
+    this.diagnosticPartnerRing.position.set(b.x, b.y, b.z);
+    this.diagnosticPartnerRing.quaternion.copy(this.camera.quaternion);
+    this.diagnosticPartnerRing.scale.set(ringScaleB, ringScaleB, ringScaleB);
+    (this.diagnosticPartnerRing.material as THREE.MeshBasicMaterial).color.setHex(colorHex);
+
+    this.diagnosticLinePositions[0] = a.x;
+    this.diagnosticLinePositions[1] = a.y;
+    this.diagnosticLinePositions[2] = a.z;
+    this.diagnosticLinePositions[3] = b.x;
+    this.diagnosticLinePositions[4] = b.y;
+    this.diagnosticLinePositions[5] = b.z;
+    const posAttr = this.diagnosticConnectorLine.geometry.getAttribute('position') as THREE.BufferAttribute;
+    posAttr.needsUpdate = true;
+    (this.diagnosticConnectorLine.material as THREE.LineBasicMaterial).color.setHex(colorHex);
+    this.diagnosticConnectorLine.visible = true;
   }
 
   public clearInspectedOrganism() {
     this.trackedOrganism = null;
+    this.perceptionLinkLastAgentId = null;
+    this.perceptionLinkLastEvalTime = -1;
+    this.clearDiagnosticHighlightPair();
+    if (this.trajectoryLine) {
+      this.trajectoryLine.visible = false;
+    }
+    if (this.perceptionLinksLine) {
+      this.perceptionLinksLine.geometry.setDrawRange(0, 0);
+      this.perceptionLinksLine.visible = false;
+    }
     this.onOrganismSelect?.(null);
   }
 
@@ -3464,6 +3965,9 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
     cancelAnimationFrame(this.animFrameId);
     window.removeEventListener('resize', this.onResize);
     window.removeEventListener('pointermove', this.onPointerMove);
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', this.onVisibilityChange);
+    }
     this.microFaunaRenderer.destroy();
     this.particleSystem.destroy(this.scene);
     this.sedimentSystem.destroy(this.scene);
@@ -3490,6 +3994,16 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
     this.fishMaterial?.dispose();
     this.fireflySystem?.mesh?.geometry?.dispose();
     this.fireflySystem?.material?.dispose();
+    this.diagnosticPrimaryRing?.geometry?.dispose();
+    (this.diagnosticPrimaryRing?.material as THREE.Material | undefined)?.dispose();
+    this.diagnosticPartnerRing?.geometry?.dispose();
+    (this.diagnosticPartnerRing?.material as THREE.Material | undefined)?.dispose();
+    this.diagnosticConnectorLine?.geometry?.dispose();
+    (this.diagnosticConnectorLine?.material as THREE.Material | undefined)?.dispose();
+    this.trajectoryLine?.geometry?.dispose();
+    (this.trajectoryLine?.material as THREE.Material | undefined)?.dispose();
+    this.perceptionLinksLine?.geometry?.dispose();
+    (this.perceptionLinksLine?.material as THREE.Material | undefined)?.dispose();
     this.coralObjects?.anemoneEcosystem?.dispose();
     this.coralObjects?.coralEcosystem?.dispose();
     this.coralObjects?.seaweedEcosystem?.dispose();

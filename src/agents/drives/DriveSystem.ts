@@ -51,7 +51,8 @@ export class DriveSystem {
 
   public registerDrive(name: string, config: DriveConfig, initialValue: number = 0): void {
     this._configs.set(name, config);
-    this._drives.set(name, Math.max(0, Math.min(1, initialValue)));
+    const safeInit = Number.isFinite(initialValue) ? initialValue : 0;
+    this._drives.set(name, Math.max(0, Math.min(1, safeInit)));
   }
 
   public get(name: DriveType | string): number {
@@ -59,20 +60,24 @@ export class DriveSystem {
   }
 
   public set(name: DriveType | string, val: number): void {
+    if (!Number.isFinite(val)) return;
     this._drives.set(name, Math.max(0, Math.min(1, val)));
   }
 
   public add(name: DriveType | string, delta: number): void {
+    if (!Number.isFinite(delta)) return;
     const curr = this.get(name);
     this.set(name, curr + delta);
   }
 
   public satisfy(name: DriveType | string, amount: number): void {
+    if (!Number.isFinite(amount)) return;
     const curr = this.get(name);
     this.set(name, curr - amount);
   }
 
   public update(simDt: number): void {
+    if (!Number.isFinite(simDt) || simDt <= 0) return;
     for (const [name, config] of this._configs.entries()) {
       let val = this._drives.get(name) ?? 0;
       val += config.accumulationRate * simDt;
@@ -109,6 +114,7 @@ export class DriveSystem {
   public fromJSON(data: IDrivesJSON): void {
     if (!data?.values) return;
     for (const [k, v] of Object.entries(data.values)) {
+      if (!Number.isFinite(v)) continue;
       this._drives.set(k, Math.max(0, Math.min(1, v)));
     }
   }

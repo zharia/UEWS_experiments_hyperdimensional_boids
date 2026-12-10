@@ -127,6 +127,7 @@ export function createFishShaderMaterial(): THREE.ShaderMaterial {
       uWaterColor: { value: new THREE.Color(0x0c3b52) },
       uCausticStrength: { value: 0.8 },
       uSchoolCenter: { value: new THREE.Vector3(0, 0, 0) },
+      uProjectionMode: { value: 0.0 },
       uSpeciesBodyColors: { value: speciesBodyColors },
       uSpeciesStripeColors: { value: speciesStripeColors },
       uSpeciesFinColors: { value: speciesFinColors },
@@ -138,7 +139,7 @@ export function createFishShaderMaterial(): THREE.ShaderMaterial {
       attribute vec4 aSignature;  // x: flexibility, y: posteriorExpression, z: surfaceComplexity, w: asymmetryBias
       attribute vec4 aPosture;    // x: curvature, y: compression, z: twist, w: propulsionTension
       attribute float aWavePhase;
-      attribute vec4 aBoidState;  // x: speed, y: temporalAlpha, z: speciesIndex, w: bioluminescence
+      attribute vec4 aBoidState;  // x: projectionCue, y: temporalAlpha, z: speciesIndex, w: bioluminescence
       attribute vec4 aBauplan;    // x: lateralWingFlare, y: dorsalVentralKeel, z: locomotionRegime, w: allometryFilament
       attribute vec4 aGielis;     // x: m, y: n1, z: n2, w: n3
       attribute vec4 aEidonomy;   // x: pattern + turingFreq*0.01, y: iridescenceBase, z: chromatophoreFlush, w: photophoreBase
@@ -146,6 +147,7 @@ export function createFishShaderMaterial(): THREE.ShaderMaterial {
       varying vec3 vNormal;
       varying vec3 vWorldPosition;
       varying vec3 vViewPosition;
+      varying float vProjectionCue;
       varying float vTemporalAlpha;
       varying float vSpeciesIndex;
       varying float vBioluminescence;
@@ -161,6 +163,7 @@ export function createFishShaderMaterial(): THREE.ShaderMaterial {
       ${grammarGLSL}
 
       void main() {
+        vProjectionCue = aBoidState.x;
         vTemporalAlpha = aBoidState.y;
         vSpeciesIndex = aBoidState.z;
         vBioluminescence = aBoidState.w;
@@ -213,6 +216,7 @@ export function createFishShaderMaterial(): THREE.ShaderMaterial {
       varying vec3 vNormal;
       varying vec3 vWorldPosition;
       varying vec3 vViewPosition;
+      varying float vProjectionCue;
       varying float vTemporalAlpha;
       varying float vSpeciesIndex;
       varying float vBioluminescence;
@@ -230,6 +234,7 @@ export function createFishShaderMaterial(): THREE.ShaderMaterial {
       uniform vec3 uWaterColor;
       uniform float uCausticStrength;
       uniform vec3 uSchoolCenter;
+      uniform float uProjectionMode;
 
       uniform vec3 uSpeciesBodyColors[6];
       uniform vec3 uSpeciesStripeColors[6];
@@ -467,6 +472,34 @@ export function createFishShaderMaterial(): THREE.ShaderMaterial {
           finalColor.r += phaseFactor * 0.16 * sin(uTime * 7.0 + vWorldPosition.y * 3.0);
           finalColor.b += phaseFactor * 0.22 * cos(uTime * 7.0 + vWorldPosition.x * 3.0);
           finalColor += vec3(0.08, 0.20, 0.28) * fresnel * phaseFactor;
+        }
+
+        // Slice & Diagnostic-W projection shading (modes 1-3; mode 0 stays untouched)
+        if (uProjectionMode > 0.5) {
+          float cue = clamp(vProjectionCue, -1.0, 1.0);
+          vec3 pastTint = vec3(0.95, 0.36, 0.56);
+          vec3 zeroTint = vec3(0.26, 0.85, 0.98);
+          vec3 futureTint = vec3(0.98, 0.72, 0.20);
+          if (uProjectionMode >= 2.5) {
+            // Mode 3: Continuous diverging diagnostic w-colormap preserving form shading
+            vec3 diagCol = cue < 0.0
+              ? mix(zeroTint, pastTint, clamp(-cue * 1.25, 0.0, 1.0))
+              : mix(zeroTint, futureTint, clamp(cue * 1.25, 0.0, 1.0));
+            float luma = dot(finalColor, vec3(0.299, 0.587, 0.114));
+            vec3 shadedDiag = diagCol * (0.42 + 0.85 * luma) + fresnel * diagCol * 0.26;
+            finalColor = mix(finalColor, shadedDiag, 0.62);
+          } else {
+            // Modes 1 & 2: Adjacent slices & Multi-slice comparison preserve primary slice pigment
+            if (cue < -0.35) {
+              finalColor = mix(finalColor, pastTint * (0.55 + 0.5 * NdotL) + fresnel * pastTint * 0.25, 0.54);
+            } else if (cue > 0.35) {
+              vec3 compTint = vec3(0.18, 0.90, 0.78);
+              finalColor = mix(finalColor, compTint * (0.55 + 0.5 * NdotL) + fresnel * compTint * 0.25, 0.54);
+            } else if (abs(cue) > 0.12) {
+              vec3 overlapTint = mix(vec3(0.56, 0.42, 0.96), vec3(0.28, 0.85, 0.95), step(0.0, cue));
+              finalColor = mix(finalColor, overlapTint * (0.55 + 0.45 * NdotL), 0.34);
+            }
+          }
         }
 
         // Soft hue-preserving highlight ceiling so fish keep rich pigment and never clip white or bloom

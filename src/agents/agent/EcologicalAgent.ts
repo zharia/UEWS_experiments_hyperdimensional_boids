@@ -53,6 +53,25 @@ export interface IAgentJSON {
   currentHabitatId?: string;
 }
 
+export interface AgentPerceivedEntitySummary {
+  id: string;
+  kind: 'agent' | 'resource';
+  speciesOrType: string;
+  distance: number;
+  salience: number;
+  deltaW?: number;
+  channel: 'vision' | 'lateral_line';
+}
+
+export interface AgentPerceptionSummary {
+  simTime: number;
+  turbidityUsed: number;
+  perceivedAgents: AgentPerceivedEntitySummary[];
+  perceivedResources: AgentPerceivedEntitySummary[];
+  perceivedAcousticsCount: number;
+  canReproduce: boolean;
+}
+
 export class EcologicalAgent {
   public readonly id: string;
   public readonly species: string;
@@ -90,6 +109,7 @@ export class EcologicalAgent {
   public lastPerceivedAcousticEvents: PerceivedAcousticEvent[] = [];
   public lastAcousticSensoryState?: PerceivedAcousticSensoryState;
   public startleCooldown: number = 0; // seconds remaining in startle state
+  public lastPerceptionSummary?: AgentPerceptionSummary;
 
   constructor(
     id: string,
@@ -128,8 +148,9 @@ export class EcologicalAgent {
   }
 
   public updateDrives(simDt: number): void {
-    if (this.lifecycle === 'dead') return;
+    if (this.lifecycle === 'dead' || !Number.isFinite(simDt) || simDt <= 0) return;
 
+    const safeDt = Math.min(30.0, simDt);
     const sp = this.speciesTraits;
     const baseMetabolism = sp.traits.resourceRequirements.metabolicRate;
 
@@ -138,25 +159,25 @@ export class EcologicalAgent {
     // Senescent organisms burn energy slightly less efficiently
     const senescenceFactor = this.lifecycle === 'senescent' || this.lifecycle === 'elder' ? 1.25 : 1.0;
     const burnRate = (baseMetabolism + speed * 0.04) * senescenceFactor;
-    this.energy = Math.max(0, this.energy - burnRate * simDt);
+    this.energy = Math.max(0, this.energy - burnRate * safeDt);
 
     // Starvation dynamics
     if (this.energy <= 0.05) {
-      this.health = Math.max(0, this.health - 2.5 * simDt);
+      this.health = Math.max(0, this.health - 2.5 * safeDt);
     } else if (this.energy > sp.traits.resourceRequirements.starvationThreshold && this.health < 100.0) {
-      this.health = Math.min(100.0, this.health + 0.8 * simDt);
+      this.health = Math.min(100.0, this.health + 0.8 * safeDt);
     }
 
     // Hunger drive rises when energy drops
     if (this.energy < 60.0) {
-      this.drives.add('hunger', (1.0 - this.energy / 60.0) * 0.045 * simDt);
+      this.drives.add('hunger', (1.0 - this.energy / 60.0) * 0.045 * safeDt);
     }
 
     if (this.startleCooldown > 0) {
-      this.startleCooldown = Math.max(0, this.startleCooldown - simDt);
+      this.startleCooldown = Math.max(0, this.startleCooldown - safeDt);
     }
 
-    this.drives.update(simDt);
+    this.drives.update(safeDt);
 
     // Sync drives to latent state channels for hyperdimensional query
     this.latentState.set(LatentState.DIM_HUNGER, this.drives.get('hunger'));
@@ -205,12 +226,12 @@ export class EcologicalAgent {
    * Advances lifecycle stages dynamically based on age, energy, and health.
    */
   public advanceLifecycle(simDt: number): { transitioned: boolean; previousStage: LifecycleStage; currentStage: LifecycleStage } {
-    if (this.lifecycle === 'dead') {
-      return { transitioned: false, previousStage: 'dead', currentStage: 'dead' };
+    if (this.lifecycle === 'dead' || !Number.isFinite(simDt) || simDt <= 0) {
+      return { transitioned: false, previousStage: this.lifecycle, currentStage: this.lifecycle };
     }
 
     const prevStage = this.lifecycle;
-    this.ageSeconds += simDt;
+    this.ageSeconds += Math.min(30.0, simDt);
     const sp = this.speciesTraits;
     const { juvenileDuration, matureDuration, maxLifespan } = sp.traits.lifespan;
 
@@ -256,13 +277,25 @@ export class EcologicalAgent {
   }
 
   public applySteering(bounds: TankBounds3D, simDt: number, randomDelta?: number): void {
+    if (!Number.isFinite(simDt) || simDt <= 0) return;
+    const safeDt = Math.min(0.25, simDt);
+
+    if (!Number.isFinite(this.position.x) || !Number.isFinite(this.position.y) || !Number.isFinite(this.position.z)) {
+      this.position.set(0, 0, 0);
+    }
+    if (!Number.isFinite(this.velocity.x) || !Number.isFinite(this.velocity.y) || !Number.isFinite(this.velocity.z)) {
+      this.velocity.set(0, 0, 0);
+    }
+
     if (this.lifecycle === 'dead') {
       // Dead agent sinks passively to the benthic substrate
       if (this.position.y > bounds.minY + 0.3) {
+        const sinkDrag = Math.exp(-5.0 * safeDt);
         this.velocity.y = -0.5;
-        this.velocity.x *= 0.92;
-        this.velocity.z *= 0.92;
-        this.position.addScaled(this.velocity, simDt);
+        this.velocity.x *= sinkDrag;
+        this.velocity.z *= sinkDrag;
+        this.position.addScaled(this.velocity, safeDt);
+        this.position.y = Math.max(bounds.minY + 0.3, this.position.y);
       }
       return;
     }
@@ -289,15 +322,19 @@ export class EcologicalAgent {
 
     // 3. Acceleration and velocity integration
     this.acceleration.copy(force);
-    this.velocity.addScaled(this.acceleration, simDt);
+    this.velocity.addScaled(this.acceleration, safeDt);
 
-    // Drag & burst-and-coast kinematics
+    // Timestep-invariant exponential drag & burst-and-coast speed clamping
     const maxSpeed = this.steering.maxSpeed * (active.desiredSpeedMultiplier || 1.0);
     this.velocity.clampLength(maxSpeed);
-    this.velocity.multiplyScalar(this.steering.dragCoefficient);
+    const dragFactor = Math.pow(
+      Math.max(0.05, Math.min(1.0, this.steering.dragCoefficient)),
+      safeDt * 60.0
+    );
+    this.velocity.multiplyScalar(dragFactor);
 
     // Position integration
-    this.position.addScaled(this.velocity, simDt);
+    this.position.addScaled(this.velocity, safeDt);
 
     // Keep within strict hard bounds
     this.position.x = Math.max(bounds.minX, Math.min(bounds.maxX, this.position.x));

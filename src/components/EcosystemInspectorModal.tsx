@@ -12,7 +12,7 @@
  *  - Versioned World State Persistence (v0.2 Save/Load/Reset with idle-time simulation)
  */
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   X,
   Play,
@@ -47,6 +47,12 @@ import { generateMorphologicalSignature } from '../morphology/MorphologicalSigna
 import { SPECIES_CONFIGS } from '../simulation/species';
 import { AquariumOntology, OntologyNode } from '../ontology';
 import { BIOME_DEFINITIONS, BiomeId } from '../biome/BiomeField4D';
+import { TrajectoryInspector } from '../inspection/TrajectoryInspector';
+import {
+  buildAgentInteractionGraph,
+  buildLedgerEpisodeExplanation,
+} from '../inspection/InteractionGraph';
+import { InteractionGraphPanel } from './InteractionGraphPanel';
 
 interface EcosystemInspectorModalProps {
   isOpen: boolean;
@@ -67,13 +73,46 @@ export const EcosystemInspectorModal: React.FC<EcosystemInspectorModalProps> = (
   const [ontologyQuery, setOntologyQuery] = useState<string>('');
   const [persistenceFeedback, setPersistenceFeedback] = useState<string>('');
   const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
+  const [, setUiTick] = useState<number>(0);
+  const agentTrajectoryInspector = useMemo(
+    () => new TrajectoryInspector({ capacity: 120, sampleIntervalSeconds: 0.25 }),
+    []
+  );
+  const [agentSampleInterval, setAgentSampleInterval] = useState<number>(0.25);
+  const [agentTrajectoryCapacity, setAgentTrajectoryCapacity] = useState<number>(120);
 
   if (!isOpen) return null;
 
   const telemetry = ecologySim.getTelemetry();
   const selectedAgent = ecologySim.agents.find((a) => a.id === selectedAgentId) || ecologySim.agents[0];
+  if (activeTab === 'agents' && selectedAgent) {
+    agentTrajectoryInspector.sampleAgentIfDue(selectedAgent, telemetry.simulationTime);
+  }
+  const selectedAgentInspection =
+    activeTab === 'agents' && selectedAgent
+      ? agentTrajectoryInspector.inspectAgentState(selectedAgent, {
+          simulationTime: telemetry.simulationTime,
+          waterTurbidity: ecologySim.environment.water.turbidity,
+        })
+      : null;
+  const selectedAgentGraph =
+    activeTab === 'agents' && selectedAgent
+      ? buildAgentInteractionGraph(
+          selectedAgent,
+          ecologySim.agents,
+          ecologySim.resources.resources,
+          AquariumOntology,
+          telemetry.simulationTime
+        )
+      : null;
   const allEvents = ecologySim.eventLedger.getAllEvents().slice(-50).reverse();
-  const causalChain = selectedEventId ? ecologySim.eventLedger.traceCausalChain(selectedEventId) : [];
+  const selectedEvent = selectedEventId
+    ? ecologySim.eventLedger.getEventById(selectedEventId)
+    : undefined;
+  const selectedEpisodeContext = selectedEvent
+    ? buildLedgerEpisodeExplanation(selectedEvent, ecologySim)
+    : null;
+  const causalChain = selectedEpisodeContext ? selectedEpisodeContext.causalChain : [];
 
   const handleSave = async () => {
     const success = await ecologySim.save();
@@ -88,9 +127,8 @@ export const EcosystemInspectorModal: React.FC<EcosystemInspectorModalProps> = (
   };
 
   const handleReset = () => {
-    ecologySim.initializeDefaultPopulation();
-    ecologySim.phaseEngine.currentPhase = 'COLONISATION';
-    ecologySim.clock.simulationTime = 0;
+    ecologySim.reset();
+    setUiTick((n) => n + 1);
     setPersistenceFeedback('Ecosystem re-seeded to initial colonisation state.');
     setTimeout(() => setPersistenceFeedback(''), 3500);
   };
@@ -138,7 +176,10 @@ export const EcosystemInspectorModal: React.FC<EcosystemInspectorModalProps> = (
             {/* Simulation Clock Quick Controls */}
             <div className="flex items-center gap-1.5 p-1 bg-slate-800/80 rounded-lg border border-slate-700/60">
               <button
-                onClick={() => { ecologySim.clock.isPaused = !ecologySim.clock.isPaused; }}
+                onClick={() => {
+                  ecologySim.togglePaused();
+                  setUiTick((n) => n + 1);
+                }}
                 className="p-1.5 rounded hover:bg-slate-700 text-slate-300 transition-colors"
                 title={ecologySim.clock.isPaused ? "Resume Clock" : "Pause Clock"}
               >
@@ -147,7 +188,10 @@ export const EcosystemInspectorModal: React.FC<EcosystemInspectorModalProps> = (
               {[1.0, 2.0, 5.0].map((scale) => (
                 <button
                   key={scale}
-                  onClick={() => { ecologySim.clock.timeScale = scale; }}
+                  onClick={() => {
+                    ecologySim.setTimeScale(scale);
+                    setUiTick((n) => n + 1);
+                  }}
                   className={`px-2 py-1 text-xs font-mono rounded transition-colors ${
                     ecologySim.clock.timeScale === scale
                       ? 'bg-teal-700 text-white font-semibold'
@@ -418,31 +462,205 @@ export const EcosystemInspectorModal: React.FC<EcosystemInspectorModalProps> = (
                 )}
               </div>
 
-              {/* Causal Chain Trace Panel */}
-              {selectedEventId && causalChain.length > 0 && (
-                <div className="p-4 rounded-xl bg-teal-950/30 border border-teal-800/60">
-                  <div className="flex items-center gap-2 text-xs font-mono font-semibold text-teal-300 mb-2">
-                    <GitBranch className="w-4 h-4" />
-                    Causal Historical Chain ({causalChain.length} steps):
+              {/* Causal Episode Inspector & Chain Trace Panel */}
+              {selectedEpisodeContext && (
+                <div className="p-4 rounded-xl bg-slate-950/85 border border-teal-800/60 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
+                    <div className="flex items-center gap-2 text-xs font-mono font-semibold text-teal-300">
+                      <GitBranch className="w-4 h-4" />
+                      <span>
+                        Episode Causal Trace · [{selectedEpisodeContext.event.eventType}] at T+
+                        {selectedEpisodeContext.event.timestamp.toFixed(1)}s
+                      </span>
+                    </div>
+                    <span className="text-[11px] font-mono text-slate-400">
+                      Phase: {selectedEpisodeContext.event.phase} · Coord (
+                      {selectedEpisodeContext.event.location.x.toFixed(1)},{' '}
+                      {selectedEpisodeContext.event.location.y.toFixed(1)},{' '}
+                      {selectedEpisodeContext.event.location.z.toFixed(1)})
+                    </span>
                   </div>
-                  <div className="space-y-2">
-                    {causalChain.map((evt, idx) => (
-                      <div key={evt.id} className="flex items-start gap-3 p-2.5 rounded bg-slate-900/90 border border-teal-800/40 text-xs font-mono">
-                        <span className="px-2 py-0.5 rounded bg-teal-900/60 text-teal-300 font-bold">Step {idx + 1}</span>
-                        <div className="flex-1">
-                          <div className="flex items-center justify-between">
-                            <span className="font-semibold text-white">[{evt.eventType}] {evt.description}</span>
-                            <span className="text-slate-400">T+{evt.timestamp.toFixed(1)}s</span>
-                          </div>
-                          {evt.cause && (
-                            <div className="text-[11px] text-amber-300/90 mt-1">
-                              Cause: {evt.cause.description}
-                            </div>
-                          )}
+
+                  {/* 5-Stage Trace Pipeline */}
+                  <div className="grid grid-cols-1 md:grid-cols-5 gap-2 text-xs font-mono">
+                    {selectedEpisodeContext.stages.map((st) => (
+                      <div
+                        key={st.stage}
+                        className={`p-2.5 rounded-lg border ${
+                          st.available
+                            ? 'bg-slate-900 border-slate-700 text-slate-200'
+                            : 'bg-slate-900/40 border-slate-800/70 text-slate-500'
+                        }`}
+                      >
+                        <div className="text-[10px] font-semibold uppercase tracking-wider text-teal-300 mb-1">
+                          {st.title}
                         </div>
+                        <div className="text-[11px] leading-snug">{st.summary}</div>
                       </div>
                     ))}
                   </div>
+
+                  {/* Involved Organisms + Environmental Context */}
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 text-xs font-mono">
+                    <div className="p-3 rounded-lg bg-slate-900 border border-slate-800 space-y-2">
+                      <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-300">
+                        Involved Organisms ({selectedEpisodeContext.involvedAgents.length})
+                      </div>
+                      {selectedEpisodeContext.involvedAgents.length === 0 ? (
+                        <div className="text-[11px] text-slate-400">
+                          System / abiotic event (no individual agent participant).
+                        </div>
+                      ) : (
+                        <div className="flex flex-wrap gap-2">
+                          {selectedEpisodeContext.involvedAgents.slice(0, 12).map((p) => (
+                            <button
+                              key={p.agentId}
+                              type="button"
+                              disabled={p.status === 'missing_removed'}
+                              onClick={() => {
+                                setSelectedAgentId(p.agentId);
+                                setActiveTab('agents');
+                              }}
+                              className={`px-2.5 py-1.5 rounded border text-left text-[11px] transition-colors ${
+                                p.status === 'missing_removed'
+                                  ? 'bg-slate-950 border-slate-800 text-slate-500 cursor-not-allowed'
+                                  : 'bg-slate-950 hover:border-teal-500 border-slate-700 text-slate-200 cursor-pointer'
+                              }`}
+                            >
+                              <div className="font-semibold text-teal-300">{p.agentId}</div>
+                              <div className="text-[10px] text-slate-400 tabular-nums">
+                                {p.status === 'missing_removed'
+                                  ? 'removed / archived'
+                                  : `${p.species} · ${p.lifecycle} · E ${p.energy?.toFixed(0)}% · ${p.behaviour}`}
+                              </div>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="p-3 rounded-lg bg-slate-900 border border-slate-800 space-y-2 tabular-nums">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-300">
+                          Environmental Conditions
+                        </span>
+                        <span className="text-[10px] text-slate-400">
+                          {selectedEpisodeContext.environmentSnapshot.source === 'recorded_at_event'
+                            ? 'Recorded at event tick'
+                            : 'Sampled current at coords'}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-teal-300">
+                        Habitat:{' '}
+                        {selectedEpisodeContext.environmentSnapshot.habitatName ??
+                          selectedEpisodeContext.environmentSnapshot.habitatId ??
+                          'Open Water Column'}
+                      </div>
+                      <div className="grid grid-cols-3 sm:grid-cols-5 gap-2 text-[10px]">
+                        <div className="p-1.5 rounded bg-slate-950 border border-slate-800">
+                          <span className="text-slate-400 block">Nutrients</span>
+                          <span className="text-emerald-300 font-semibold">
+                            {selectedEpisodeContext.environmentSnapshot.nutrients.toFixed(2)}
+                          </span>
+                        </div>
+                        <div className="p-1.5 rounded bg-slate-950 border border-slate-800">
+                          <span className="text-slate-400 block">Oxygen</span>
+                          <span className="text-sky-300 font-semibold">
+                            {selectedEpisodeContext.environmentSnapshot.oxygen.toFixed(2)}
+                          </span>
+                        </div>
+                        <div className="p-1.5 rounded bg-slate-950 border border-slate-800">
+                          <span className="text-slate-400 block">Temp</span>
+                          <span className="text-amber-300 font-semibold">
+                            {selectedEpisodeContext.environmentSnapshot.temperature.toFixed(1)}°C
+                          </span>
+                        </div>
+                        <div className="p-1.5 rounded bg-slate-950 border border-slate-800">
+                          <span className="text-slate-400 block">Light</span>
+                          <span className="text-slate-200 font-semibold">
+                            {selectedEpisodeContext.environmentSnapshot.illumination.toFixed(2)}
+                          </span>
+                        </div>
+                        <div className="p-1.5 rounded bg-slate-950 border border-slate-800">
+                          <span className="text-slate-400 block">Turbidity</span>
+                          <span className="text-slate-200 font-semibold">
+                            {selectedEpisodeContext.environmentSnapshot.turbidity.toFixed(2)}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Gate Checks Recorded for Episode */}
+                  {selectedEpisodeContext.event.causalTrace?.gates &&
+                    selectedEpisodeContext.event.causalTrace.gates.length > 0 && (
+                      <div className="p-3 rounded-lg bg-slate-900 border border-slate-800 space-y-2 text-xs font-mono tabular-nums">
+                        <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-300">
+                          Evaluated Gate Conditions at Episode Trigger
+                        </div>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                          {selectedEpisodeContext.event.causalTrace.gates.map((g) => (
+                            <div
+                              key={g.gate}
+                              className="p-2 rounded bg-slate-950 border border-slate-800 text-[11px]"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-slate-200">{g.label}</span>
+                                <span
+                                  className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border ${
+                                    g.passed
+                                      ? 'bg-emerald-950/60 text-emerald-300 border-emerald-800'
+                                      : 'bg-rose-950/60 text-rose-300 border-rose-800'
+                                  }`}
+                                >
+                                  {g.passed ? 'PASS' : 'BLOCK'}
+                                </span>
+                              </div>
+                              <div className="text-[10px] text-slate-400 mt-0.5">
+                                Observed {g.observed} · Threshold {g.threshold}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                  {/* Upstream Causal Chain Steps */}
+                  {causalChain.length > 0 && (
+                    <div className="space-y-1.5">
+                      <div className="text-[11px] font-mono font-semibold text-teal-300">
+                        Causal Lineage Chain ({causalChain.length} linked events):
+                      </div>
+                      {causalChain.map((evt, idx) => (
+                        <button
+                          key={evt.id}
+                          type="button"
+                          onClick={() => setSelectedEventId(evt.id)}
+                          className="w-full text-left flex items-start gap-3 p-2.5 rounded bg-slate-900/90 hover:bg-slate-900 border border-teal-800/40 text-xs font-mono cursor-pointer"
+                        >
+                          <span className="px-2 py-0.5 rounded bg-teal-900/60 text-teal-300 font-bold shrink-0">
+                            Step {idx + 1}
+                          </span>
+                          <div className="flex-1">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-semibold text-white">
+                                [{evt.eventType}] {evt.description}
+                              </span>
+                              <span className="text-slate-400 shrink-0">
+                                T+{evt.timestamp.toFixed(1)}s
+                              </span>
+                            </div>
+                            {evt.cause && (
+                              <div className="text-[11px] text-amber-300/90 mt-1">
+                                Cause: {evt.cause.description}
+                                {evt.cause.rule ? ` (${evt.cause.rule})` : ''}
+                              </div>
+                            )}
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -623,11 +841,116 @@ export const EcosystemInspectorModal: React.FC<EcosystemInspectorModalProps> = (
 
                     {/* Current Behavior */}
                     <div className="mt-4 p-3 rounded-lg bg-slate-900 border border-slate-800">
-                      <div className="text-xs font-mono text-slate-400">Active Behavioural Mode:</div>
+                      <div className="text-xs font-mono text-slate-400">Active Behavioural Mode (Observed):</div>
                       <div className="text-sm font-mono font-semibold text-teal-300 mt-1">
                         [{selectedAgent.behaviour.currentBehaviour.type.toUpperCase()}] {selectedAgent.behaviour.currentBehaviour.reason}
                       </div>
                     </div>
+
+                    {/* Observed vs Derived Kinematics, Perception & Bounded Trajectory */}
+                    {selectedAgentInspection && (
+                      <div className="mt-4 p-3 rounded-lg bg-slate-900/90 border border-slate-800 space-y-3 text-xs font-mono">
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">
+                          <span className="text-[11px] uppercase tracking-wider font-semibold text-slate-200">
+                            Authoritative State &amp; Trajectory (Observed vs Derived)
+                          </span>
+                          <div className="flex items-center gap-1.5 text-[10px]">
+                            <select
+                              aria-label="Agent trajectory sample interval"
+                              value={agentSampleInterval}
+                              onChange={(e) => {
+                                const applied = agentTrajectoryInspector.setSampleIntervalSeconds(Number(e.target.value));
+                                setAgentSampleInterval(applied);
+                              }}
+                              className="bg-slate-950 border border-slate-700 rounded px-1.5 py-0.5 text-slate-200"
+                            >
+                              <option value={0.1}>dt 0.10s</option>
+                              <option value={0.25}>dt 0.25s</option>
+                              <option value={0.5}>dt 0.50s</option>
+                              <option value={1}>dt 1.00s</option>
+                            </select>
+                            <select
+                              aria-label="Agent trajectory buffer capacity"
+                              value={agentTrajectoryCapacity}
+                              onChange={(e) => {
+                                const applied = agentTrajectoryInspector.setCapacity(Number(e.target.value));
+                                setAgentTrajectoryCapacity(applied);
+                              }}
+                              className="bg-slate-950 border border-slate-700 rounded px-1.5 py-0.5 text-slate-200"
+                            >
+                              <option value={60}>60 pts</option>
+                              <option value={120}>120 pts</option>
+                              <option value={240}>240 pts</option>
+                            </select>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                agentTrajectoryInspector.clear(selectedAgent.id);
+                                setUiTick((n) => n + 1);
+                              }}
+                              className="px-2 py-0.5 rounded bg-slate-950 border border-slate-700 text-slate-300 hover:text-rose-300 cursor-pointer"
+                            >
+                              Clear
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 tabular-nums">
+                          <div className="p-2.5 rounded bg-slate-950/70 border border-slate-800 space-y-1">
+                            <div className="text-[10px] uppercase tracking-wider text-emerald-300 font-semibold">
+                              Observed State (Stored)
+                            </div>
+                            <div className="text-[11px] text-slate-300">
+                              Pos (x,y,z,w): ({selectedAgentInspection.observed.position.x.toFixed(2)},{' '}
+                              {selectedAgentInspection.observed.position.y.toFixed(2)},{' '}
+                              {selectedAgentInspection.observed.position.z.toFixed(2)},{' '}
+                              {selectedAgentInspection.observed.position.w?.toFixed(1) ?? 'N/A'})
+                            </div>
+                            <div className="text-[11px] text-slate-300">
+                              Vel (vx,vy,vz): ({selectedAgentInspection.observed.velocity.vx.toFixed(2)},{' '}
+                              {selectedAgentInspection.observed.velocity.vy.toFixed(2)},{' '}
+                              {selectedAgentInspection.observed.velocity.vz.toFixed(2)}) u/s
+                            </div>
+                            <div className="text-[11px] text-slate-300">
+                              Perception: Vis {selectedAgentInspection.observed.perception.visualRadius?.toFixed(1)}m · Aud{' '}
+                              {selectedAgentInspection.observed.perception.auditoryRadius?.toFixed(1)}m · FOV{' '}
+                              {selectedAgentInspection.observed.perception.fieldOfViewDeg?.toFixed(0)}&deg;
+                            </div>
+                            <div className="text-[11px] text-slate-400">
+                              Basal Metabolism: {selectedAgentInspection.observed.energy.basalMetabolicRate?.toFixed(3)} /s
+                            </div>
+                          </div>
+
+                          <div className="p-2.5 rounded bg-slate-950/70 border border-slate-800 space-y-1">
+                            <div className="text-[10px] uppercase tracking-wider text-cyan-300 font-semibold">
+                              Derived Metrics (Computed)
+                            </div>
+                            <div className="text-[11px] text-slate-300">
+                              Speed |v|: {selectedAgentInspection.derived.speed3D.toFixed(2)} u/s · Mean{' '}
+                              {selectedAgentInspection.derived.trajectory.meanSpeed.toFixed(2)} u/s
+                            </div>
+                            <div className="text-[11px] text-slate-300">
+                              Heading: ({selectedAgentInspection.derived.heading.hx.toFixed(2)},{' '}
+                              {selectedAgentInspection.derived.heading.hy.toFixed(2)},{' '}
+                              {selectedAgentInspection.derived.heading.hz.toFixed(2)}) ·{' '}
+                              {selectedAgentInspection.derived.heading.azimuthDeg.toFixed(0)}&deg; /{' '}
+                              {selectedAgentInspection.derived.heading.pitchDeg.toFixed(0)}&deg;
+                            </div>
+                            <div className="text-[11px] text-teal-300">
+                              Eff. Visual Radius (turb={ecologySim.environment.water.turbidity.toFixed(2)}):{' '}
+                              {selectedAgentInspection.derived.effectiveVisualRadius?.toFixed(2)}m · w-Cut{' '}
+                              {selectedAgentInspection.derived.effectiveWeightedWCutoff?.toFixed(1)}w
+                            </div>
+                            <div className="text-[11px] text-amber-300">
+                              Trajectory ({selectedAgentInspection.derived.trajectory.sampleCount}/
+                              {selectedAgentInspection.derived.trajectory.capacity}): Path{' '}
+                              {selectedAgentInspection.derived.trajectory.pathLength3D.toFixed(2)}m · Net{' '}
+                              {selectedAgentInspection.derived.trajectory.netDisplacement3D.toFixed(2)}m
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    )}
                   </div>
 
                   {/* Drives & Motivations */}
@@ -836,6 +1159,61 @@ export const EcosystemInspectorModal: React.FC<EcosystemInspectorModalProps> = (
                             </span>
                           </div>
                         </div>
+                      </div>
+                    );
+                  })()}
+
+                  {/* Local Perception Graph, Gates & Ontology Relations (Sprint M2.3) */}
+                  {selectedAgentGraph && (
+                    <InteractionGraphPanel
+                      graph={selectedAgentGraph}
+                      decisionTrace={selectedAgent.behaviour.lastDecisionTrace}
+                      onSelectAgent={(id) => setSelectedAgentId(id)}
+                    />
+                  )}
+
+                  {/* Linked Event Ledger Episodes for Selected Agent */}
+                  {(() => {
+                    const agentEvents = ecologySim.eventLedger.getEventsInvolvingAgent(
+                      selectedAgent.id,
+                      5
+                    );
+                    return (
+                      <div className="p-4 rounded-xl bg-slate-950/70 border border-slate-800 space-y-2 text-xs font-mono">
+                        <div className="flex items-center justify-between">
+                          <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
+                            Recorded Ledger Episodes ({agentEvents.length})
+                          </h4>
+                          <span className="text-[10px] text-slate-400">
+                            Click to inspect causal pipeline in Ledger
+                          </span>
+                        </div>
+                        {agentEvents.length === 0 ? (
+                          <div className="text-[11px] text-slate-400">
+                            No ledger events recorded for {selectedAgent.id} yet.
+                          </div>
+                        ) : (
+                          <div className="space-y-1.5">
+                            {agentEvents.map((evt) => (
+                              <button
+                                key={evt.id}
+                                type="button"
+                                onClick={() => {
+                                  setSelectedEventId(evt.id);
+                                  setActiveTab('history');
+                                }}
+                                className="w-full text-left p-2 rounded bg-slate-900 hover:border-teal-500 border border-slate-800 flex items-center justify-between gap-2 cursor-pointer"
+                              >
+                                <span className="truncate text-slate-200">
+                                  [{evt.eventType}] {evt.description}
+                                </span>
+                                <span className="text-[11px] text-teal-400 shrink-0">
+                                  T+{evt.timestamp.toFixed(1)}s
+                                </span>
+                              </button>
+                            ))}
+                          </div>
+                        )}
                       </div>
                     );
                   })()}

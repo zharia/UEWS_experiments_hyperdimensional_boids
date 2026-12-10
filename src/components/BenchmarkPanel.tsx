@@ -79,10 +79,11 @@ export const BenchmarkPanel: React.FC<BenchmarkPanelProps> = ({ isOpen, onClose 
   const [logConsole, setLogConsole] = useState<boolean>(benchmarkEngine.logToConsoleOnHitch);
   const sparklineCanvasRef = useRef<HTMLCanvasElement>(null);
 
-  // Subscribe to benchmark engine stream
+  // Subscribe to benchmark engine stream (opt-in while open)
   useEffect(() => {
     if (!isOpen) return;
 
+    setSnapshot(benchmarkEngine.getSnapshot());
     const unsubscribe = benchmarkEngine.subscribe((newSnapshot) => {
       setSnapshot(newSnapshot);
     });

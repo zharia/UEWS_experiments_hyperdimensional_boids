@@ -181,17 +181,58 @@ export class AnticScheduler {
           this.activeScenes.push(antic.generateScene());
         }
 
-        if (eventLedger && antic.isManifest) {
-          eventLedger.recordEvent({
-            eventType: 'ANTIC_MANIFESTED',
-            timestamp: simTime,
-            participants: antic.participants.map((p) => p.agentId),
-            location: antic.location,
-            phase: 'ACTIVE',
-            significance: antic.significance,
-            description: `Manifested antic [${antic.type}] observed: ${antic.trigger}`,
-            cause: antic.causeEventId ? { eventId: antic.causeEventId, description: 'Chained from preceding event' } : undefined,
-          });
+        const manifestEvt = eventLedger && antic.isManifest
+          ? eventLedger.recordEvent({
+              eventType: 'ANTIC_MANIFESTED',
+              timestamp: simTime,
+              participants: antic.participants.map((p) => p.agentId),
+              location: antic.location,
+              phase: 'ACTIVE',
+              significance: antic.significance,
+              description: `Manifested antic [${antic.type}] observed: ${antic.trigger}`,
+              cause: antic.causeEventId
+                ? { eventId: antic.causeEventId, description: 'Chained from preceding event', rule: 'AnticScheduler:step' }
+                : { description: antic.trigger, rule: 'AnticScheduler:saliencePromotion' },
+              causalTrace: {
+                decision: {
+                  behaviour: antic.type,
+                  score: item.finalScore,
+                  reason: antic.trigger,
+                },
+                environment: {
+                  nutrients: fields.sample(antic.location.x, antic.location.y, antic.location.z, 'nutrients'),
+                  oxygen: fields.sample(antic.location.x, antic.location.y, antic.location.z, 'oxygen'),
+                  temperature: fields.sample(antic.location.x, antic.location.y, antic.location.z, 'temperature'),
+                  illumination: fields.sample(antic.location.x, antic.location.y, antic.location.z, 'illumination'),
+                },
+                gates: [
+                  {
+                    gate: 'candidate_score',
+                    label: 'Post-suppression candidate score',
+                    passed: item.finalScore > 0.4,
+                    observed: item.finalScore.toFixed(2),
+                    threshold: '> 0.40',
+                  },
+                  {
+                    gate: 'participants_available',
+                    label: 'Participants free of active antics',
+                    passed: true,
+                    observed: `${antic.participants.length} free`,
+                    threshold: 'currentAnticId === undefined',
+                  },
+                  {
+                    gate: 'observer_salience',
+                    label: `Observer promotion (${observerState})`,
+                    passed: evalResult.shouldManifest,
+                    observed: evalResult.salience.toFixed(2),
+                    threshold: 'salience threshold met',
+                  },
+                ],
+              },
+            })
+          : undefined;
+        if (manifestEvt && !antic.causeEventId) {
+          antic.causeEventId = manifestEvt.id;
         }
 
         this.activeAntics.push(antic);
@@ -304,6 +345,7 @@ export class AnticScheduler {
     }
 
     if (eventLedger) {
+      const parentCauseId = antic.causeEventId || antic.chainedFromAnticId;
       eventLedger.recordEvent({
         eventType: 'ANTIC_COMPLETED',
         timestamp: simTime,
@@ -312,7 +354,37 @@ export class AnticScheduler {
         phase: 'ACTIVE',
         significance: antic.significance,
         description: `Antic [${antic.type}] completed: ${antic.trigger}`,
-        cause: antic.chainedFromAnticId ? { eventId: antic.chainedFromAnticId, description: 'Chained succession' } : undefined,
+        cause: parentCauseId
+          ? {
+              eventId: parentCauseId,
+              description: antic.chainedFromAnticId ? 'Chained succession' : 'Resolved manifested antic',
+              rule: 'AnticScheduler:applyAnticConsequences',
+            }
+          : { description: antic.trigger, rule: 'AnticScheduler:applyAnticConsequences' },
+        causalTrace: {
+          decision: {
+            behaviour: antic.type,
+            reason: antic.trigger,
+          },
+          stateChange: {
+            summary: `Applied ${antic.stateEffects.length} agent state effects upon completion`,
+          },
+          environment: {
+            nutrients: fields.sample(antic.location.x, antic.location.y, antic.location.z, 'nutrients'),
+            oxygen: fields.sample(antic.location.x, antic.location.y, antic.location.z, 'oxygen'),
+            temperature: fields.sample(antic.location.x, antic.location.y, antic.location.z, 'temperature'),
+            illumination: fields.sample(antic.location.x, antic.location.y, antic.location.z, 'illumination'),
+          },
+          gates: [
+            {
+              gate: 'antic_duration',
+              label: 'Episodic phase completion',
+              passed: antic.status === 'completed',
+              observed: `${antic.status} (${(antic.progress * 100).toFixed(0)}%)`,
+              threshold: 'progress >= 100%',
+            },
+          ],
+        },
       });
     }
   }

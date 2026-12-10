@@ -8,6 +8,7 @@ import {
   heightFieldToNormalTexture,
   scalarFieldToDataTexture,
 } from './surfaceMaps';
+import { CANONICAL_W_PERIOD, toroidalDistanceW } from '../space/Metric4D';
 
 /**
  * Procedural Multi-Frequency Sand Texture Generator.
@@ -215,7 +216,8 @@ export class SandMemoryTraceTracker {
     }
 
     this.emitCooldown = Math.max(0, this.emitCooldown - clampedDt);
-    const deltaW = this.lastTimeW < -500 ? 0 : Math.abs(currentTimeW - this.lastTimeW);
+    const deltaW =
+      this.lastTimeW < -500 ? 0 : toroidalDistanceW(currentTimeW, this.lastTimeW, CANONICAL_W_PERIOD);
     this.lastTimeW = currentTimeW;
 
     if (this.emitCooldown > 0) return;

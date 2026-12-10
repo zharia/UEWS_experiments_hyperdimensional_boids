@@ -13,17 +13,32 @@ Every mobile organism, habitat, benthic formation, and terrain harmonic mode liv
 - $z \in [-6.1, +6.1]$ (front-to-back depth)
 - $w \in [0, 100)$ (circular temporal continuum with period $W = 100$)
 
-The observation glass acts as a moving 3D hyperplane $\Sigma_t^3$ intersecting the 4D ocean at $w = \text{currentTimeW}$. Toroidal wrapping guarantees $C^\infty$ periodicity across the $w = 100 \leftrightarrow 0$ boundary:
+The observation glass acts as a moving 3D hyperplane $\Sigma_t^3$ intersecting the 4D ocean at $w = \text{currentTimeW}$. Toroidal wrapping strictly enforces $w \in [0, 100)$ via `wrapW` in [`src/space/Metric4D.ts`](../src/space/Metric4D.ts), guaranteeing $C^\infty$ periodicity across the $w = 100 \leftrightarrow 0$ boundary:
 
-$$\Delta w_{\text{torus}}(w_1, w_2) = \left((w_1 - w_2 + 50) \bmod 100\right) - 50$$
+$$\Delta w_{\text{signed}}(w_{\text{from}}, w_{\text{to}}) \in (-50, +50], \qquad \Delta w_{\text{torus}}(w_1, w_2) = |\Delta w_{\text{signed}}(w_1, w_2)| \in [0, 50]$$
 
-### 4D Distance Metric & Temporal Echoes (`src/simulation/boids4D.ts`)
+### Canonical 4D Metric Contract (`src/space/Metric4D.ts`)
 
-Flocking, predation, and feeding use a weighted 4D Euclidean metric:
+All 4D-coupled subsystems share one canonical weighted $\mathbb{R}^3 \times S^1$ metric with period $L_w = 100.0$ (`CANONICAL_W_PERIOD`) and scale weight $\lambda_w = 0.8$ (`CANONICAL_LAMBDA_W` / `temporalWeight`):
 
-$$d_{4D}^2 = \Delta x^2 + \Delta y^2 + \Delta z^2 + \gamma_w \, \Delta w_{\text{torus}}^2$$
+$$d_{4}^2(p, q) = (x_p - x_q)^2 + (y_p - y_q)^2 + (z_p - z_q)^2 + \lambda_w \, \Delta w_{\text{torus}}(w_p, w_q)^2$$
 
-Organism opacity (`temporalAlpha`) decays smoothly via a Gaussian window centered on `currentTimeW`. When **Temporal Echoes** are toggled on (`showTemporalEchoes = true`), organisms outside the present $w$-slice remain visible as low-alpha iridescent ghosts. When the **4D Chrono-Lens** (`D`) is active, a spatial cylinder around $(x_{\text{lens}}, y_{\text{lens}})$ applies a local temporal shift $w_{\text{local}} = (w + \Delta w_{\text{offset}}) \bmod 100$, materializing organisms and geological landmarks from past or future slices inside the lens aperture.
+Contract invariants and degenerate handling:
+- **Domain & Wrap**: `wrapW` maps finite coordinates onto half-open $[0, 100)$ without `-0` or `100.0` seam spikes; invalid spans or non-finite inputs clamp safely to `minW`.
+- **Signed Displacement & Geodesic Midpoint**: `signedDeltaW` chooses `+50` deterministically at exact antipodes ($\Delta w = 50$). Boid cohesion unfolds neighbor coordinates in the focal boid's tangent chart ($w_i + \Delta w_{\text{signed}}(w_i, w_j)$) and biological reproduction uses `toroidalMidpointW` so seam-straddling clusters never pull toward the $w = 50$ antipode.
+- **Degenerate Guards**: Non-positive periods yield $\Delta w = 0$; $\lambda_w < 0$ clamps to $0$ (pure $\mathbb{R}^3$ pseudometric); non-finite coordinates fail closed as `Infinity` in `distanceSq4D` / `distance4D` so proximity radii return `false` without `NaN` propagation.
+- **Temporal Echoes & Chrono-Lens**: Organism opacity (`temporalSliceAlpha`) decays quadratically over `temporalWindow`. Inside the **4D Chrono-Lens** (`D`), `evaluateLocalTimeW` shifts and wraps local $w$ cleanly onto $[0, 100)$ to reveal past/future animals and flora.
+
+### 4D-Coupled Subsystems vs. Intentional 3D Projections
+
+| Subsystem | Metric Role | Semantics |
+| :--- | :--- | :--- |
+| `BoidSimulation4D` (flocking, macro–meso flight/symbiosis, food attraction, firefly wake dispersal, temporal slice alpha) | **Canonical 4D** | Weighted $d_4^2$ with $\lambda_w = 0.8$, tangent-unfolded cohesion, and `toroidalDistanceW` slice gating |
+| `PerceptionSystem`, `EcologySimulation` reproduction, `AnticCandidateGenerator` | **Canonical 4D** | Physical sensory radius gated by $\Delta w_{\text{torus}} \cdot \text{latentSensitivity} \le 14.0$ (`<= 17.5` w-units); geodesic `toroidalMidpointW` offspring inheritance |
+| `BiomeField4D`, `Landscape4DField`, `LandscapeFeature`, `AnemoneEcosystem`, `SandMemoryTraceTracker`, `MicroFauna` medusa wake check | **Canonical 4D** | Period-100 harmonic/toroidal presence, `toroidalDistanceW` scrub detection, and slice-visibility gating (`temporalAlpha > 0.15`) |
+| Tank glass enclosure, seabed heightfield collisions, rock/coral obstacles, arch/shelter zones, fluid vortices | **Intentional 3D Projection** | Physical $\mathbb{R}^3$ tank bounds evaluated at the current projection slice |
+| `VolumetricEcologyField`, `DiscreteEnvironmentalFieldGrid`, `InternalWaveField`, `AcousticField`, `ResourceSystem` | **Intentional 3D Projection** | Shared $\mathbb{R}^3$ water-column Eulerian grids, internal-wave fields, acoustic propagation, and physical food/detritus items without a per-entity $w$ coordinate |
+| `EcologicalAgent` 3D steering, `GpuLavaSimulation`, Verlet tentacles | **Intentional 3D Projection** | Physical $\mathbb{R}^3$ / $\mathbb{R}^2$ tank-slice solvers whose visual emergence scales smoothly by landmark 4D presence |
 
 ---
 
@@ -84,3 +99,82 @@ Updating a $65 \times 33$ terrain mesh + vertex normals every frame directly fro
 Sixteen procedural landmarks (*Volcanic Caldera*, *Black/White Smoker Thermal Vents*, *Limestone Cleaning-Station Arch*, *Cavern Shelter*, *Basalt Columns*, *Brine Pool Trench*, *Crystal Rift*, *Travertine Terrace*, *Sea Stack*, *Karst Hoodoo*, *Obsidian Fissure*, *Methane Hydrate Spire*, *Sunken Temple Ruins*, *Moai Statue*, *Shipwreck Hull*, and *Pagoda Shrine*) emerge and submerge smoothly across $w$ using `smoothstep` emergence curves.
 
 Landmarks export live 3D obstacle bounds into `BoidSimulation4D` (so fish steer around rock pillars and swim through the Limestone Arch), feed hydrothermal updrafts and heat telemetry (`ThermalVentTelemetry`) into `VolumetricEcologyField` and `GpuLavaSimulation`, and anchor benthic anemones and corals flush onto rock slopes.
+
+---
+
+## 7. Three-Clock Architecture & Update Semantics (Sprint M1.2)
+
+Chronos Aquarium strictly separates three distinct quantities that previously leaked into each other:
+
+| Quantity | Symbol / State Fields | Domain & Topology | Authoritative Owner(s) | Evolves During Pause? |
+| :--- | :--- | :--- | :--- | :--- |
+| **Fourth Spatial Coordinate** | `currentTimeW`, `b.w`, `fb.w`, `latentState.temporalW`, `time4D` | Periodic $S^1$, $w \in [0, 100)$ | `BoidSimulation4D` (slice & boids/fireflies), `EcologySimulation.agents`, `LandscapeEvolutionSystem` | **Only via explicit scrub** (`scrubTimeW`), never automatically |
+| **Simulation Clock** | `SimulationClock.simulationTime`, `boidSim.simulationTime`, `floraSim.simulationTime`, `microFaunaSim.simulationTime`, `plantLifecycleSim.simulationTime`, `AquariumSceneManager.elapsedSimulationTime` | Monotonic $\mathbb{R}_{\ge 0}$ ($\text{s}_{\text{sim}}$) | `SimulationClock` (`EcologySimulation`) + synchronized scene `simDt` | **No** (`simDt = 0` when paused) |
+| **Wall Clock** | `performance.now()`, `Date.now()`, `clock.lastWallTimeMs`, `ObserverModel` timestamps | Real-world $\text{ms}$ / $\text{s}$ | Browser `requestAnimationFrame`, `SimulationClock` wall-anchor fallback, `ObserverModel` presence adapter, WebGL GPU texture upload throttle, Web Audio synth debounce | **Yes** (real-time presence, FPS metering, audio/render pacing only) |
+
+### 7.1 How $w$ Evolves (Not Elapsed Time)
+
+- **Observation Hyperplane (`BoidSimulation4D.currentTimeW`)**: Advances according to `currentTimeW = wrapW(currentTimeW + timeFlowDirection * timeSpeed * simDt, 0, 100)`. Setting `timeFlowDirection = 0` anchors the $w$-slice while `simDt > 0` continues biological locomotion, feeding, and ecology; setting `timeFlowDirection = -1` traverses $w$ backward while `simulationTime` still increases forward.
+- **Mobile Organism $w$ (`Boid4D.w`, `FireflyBoid4D.w`)**: Individual organisms carry an independent periodic coordinate advected by their 4D drift velocity (`w = wrapW(w + vw * simDt, 0, 100)`) and constrained by slice attraction/flocking forces.
+- **Cognitive Agent $w$ (`EcologicalAgent.latentState.temporalW`)**: Assigned at spawn and inherited across reproduction via geodesic `toroidalMidpointW`; cognitive agents do not conflate `temporalW` with `clock.simulationTime`.
+- **Geological Landmarks & Benthic Reefs (`preferredW`)**: Placed at fixed anchors along $w \in [0, 100)$ with smooth emergence envelopes (`computeWPresence`).
+
+### 7.2 Operational Semantics
+
+1. **Pause (`ecologySim.pause()` / `setPaused(true)` / `togglePaused()`, synced to `boidSim`, `floraSim`, `microFaunaSim`, `plantLifecycleSim`)**:
+   - `AquariumSceneManager.render()` computes `simDt = isSimPaused ? 0 : dt`.
+   - `elapsedSimulationTime`, `simulationTime`, `currentTimeW` (automatic traversal), organism kinematics, biological timers (pellet TTL `35 s`, biofilm growth `3.5 s`, snail grazing cooldown `1.2 s`, medusa pulse, diurnal/weather oscillation), and `VolumetricEcologyField` freeze with zero drift regardless of wall-clock passage.
+   - Interactive camera orbit, close-up tour framing projection, and explicit `scrubTimeW(w)` inspection remain responsive so researchers can inspect the frozen 4D slice.
+2. **Reverse & Scrub (`setTimeFlowDirection(-1 | 0 | 1)`, `scrubTimeW(w)`)**:
+   - Reversing $w$-flow moves the hyperplane backward through $[0, 100)$ without reversing monotonic metabolic, aging, or food-decay `simulationTime`.
+   - Scrubbing wraps onto $[0, 100)$ via `wrapW`, immediately refreshes slice alphas (`refreshSliceVisibility()`), and updates terrain projection (`setRenderTime4D`) without advancing `simulationTime` or stepping physics.
+3. **Background-Tab Throttling (`visibilitychange` & Delta Clamping)**:
+   - `AquariumSceneManager` listens to `document` `visibilitychange`. While `document.visibilityState === 'hidden'`, rendering and simulation stepping skip frames (`isTabHidden`), `THREE.Clock` backlog is discarded via `clock.getDelta()`, `SimulationClock.resetWallAnchor()` prevents stale wall deltas, and `observer.recordBlur()` transitions presence to `'ABSENT'`.
+   - Active frame deltas are bounded by `dt <= 0.05 s` in `AquariumSceneManager` and `MAX_RAW_DT_SECONDS = 0.2 s` (`MAX_WALL_FALLBACK_DT_SECONDS = 0.1 s`) in `SimulationClock`.
+   - `EcologySimulation.update()` executes exclusively on the synchronized scene `simDt` rather than a wall-clock `setInterval` (`App.tsx` interval is read-only telemetry).
+4. **Idle Catch-Up (`EcologySimulation.catchUpIdleTime(elapsedWallSeconds)`)**:
+   - Explicitly bounded to at most `1800` simulation seconds (`30` minutes) stepped in fixed `0.1 s` chunks, and returns immediately with zero steps if `clock.isPaused` is `true` or input is non-finite/non-positive.
+5. **Detached Renderer Guarantee**:
+   - Constructing simulation modules (`BoidSimulation4D`, `EcologySimulation`, `ProceduralFloraSimulation`, `MicroFaunaSimulation`, `PlantLifecycleSimulation`) without running `AquariumSceneManager.render()` produces zero ecological time drift when `performance.now()` or `Date.now()` advances.
+6. **UI Command Boundary**:
+   - React HUD and modal components mutate authoritative state exclusively through typed command methods (`scrubTimeW`, `setTimeFlowDirection`, `setTimeSpeed`, `setTemporalEchoes`, `setKuramotoEnabled`, `setKuramotoCoupling`, `setChronoLens`, `setAutoCleaning`, `pause`/`resume`/`togglePaused`/`setTimeScale`/`reset`, `setConformalStrength`/`setQuasiConformalStrength`/`setCurvatureStrength`/`toggleModeActive`, `setEcologyDisturbance`).
+
+### 7.3 Multi-Scalar Integration Order & Numerical Bounds (Sprint M1.3)
+
+- **Channel Intervals (`channelDts`)**: `SimulationClock.advance()` reports exact consumed channel deltas (`locomotion` $60\,\text{Hz}$, `perception` $10\,\text{Hz}$, `behaviour` $2\,\text{Hz}$, `antics` $1\,\text{Hz}$, `ecology` $0.1\,\text{Hz}$, `succession` $0.02\,\text{Hz}$) so `EcologySimulation` advances organism aging, drives, and coarse nutrient/oxygen grids linearly with elapsed simulation time regardless of display frame rate or `timeScale`.
+- **Timestep-Invariant Damping & Sub-Stepped Diffusion**: Kinematic `vw`, food pellets, fireflies, agent steering/sinking drag, and thermal relaxation use continuous exponential factors (`exp(-c * dt)`), while `DiscreteEnvironmentalFieldGrid` sub-steps explicit 6-neighbor diffusion (`diffusionRate <= 0.85`) to preserve strict positivity and the discrete maximum principle at arbitrary `simDt`.
+- **Order, Bounds & Accounting**: The complete frame update sequence (`BoidSimulation4D` $\to$ `VolumetricEcologyField` $\to$ Flora/MicroFauna/Lava $\to$ `EcologySimulation` $\to$ `PhaseTransitionEngine` $\to$ `AcousticDerivation`) and open source/sink non-conservation terms are documented in [`docs/research/model-register.md`](research/model-register.md) and verified by [`tests/integration_invariants.test.ts`](../tests/integration_invariants.test.ts).
+
+---
+
+## 8. Projection & Slice Inspection Observatory (Sprint M2.1)
+
+Because the aquarium glass projects 4D coordinates $(x, y, z, w)$ onto a 3D viewport, apparent spatial proximity ($d_3$) does not imply 4D ecological or flocking coupling ($d_4 < R$). [`src/space/Projection4D.ts`](../src/space/Projection4D.ts) formalizes slice inspection strictly on the **projection layer** without altering organism kinematics.
+
+### 8.1 Chrono-Lens & Temporal-Echo Audit
+
+1. **Chrono-Lens (`D`)**: `BoidSimulation4D.evaluateLocalTimeW(x, y, z)` shifts only the local observation hyperplane inside the lens radius (`refW = wrapW(currentTimeW + offsetW)`), altering visual `temporalAlpha` and bioluminescent highlight without modifying physical `b.w` or neighbor distance $d_4$. Co-visible `revealedFish` and `phasedOutFish` (`alpha >= 0.15`) intentionally create visual overlap across distinct $w$ strata.
+2. **Temporal Echoes (`showTemporalEchoes`)**: Defaults to `false` with echo opacity floor `0.06` (`0.05` for fireflies). In `AquariumSceneManager.raycastOrganism`, echo picking activates down to `temporalAlpha >= 0.04` whenever echoes or non-default projection modes are active so faint/ghosted organisms can still be clicked and inspected.
+3. **Physics Isolation**: Authoritative simulation rules (school center coherence, arch cleaning-station grazing, desk-lamp phototaxis, bubble-ring play, and micro-fauna predator reaction) read `b.physicalSliceAlpha` (computed strictly against `currentTimeW` at canonical `W = 18.0`) rather than visual `temporalAlpha`. Switching projection modes, selection rules, or slice thickness produces zero trajectory divergence.
+
+### 8.2 Projection Modes, Rules & $w$-Scale
+
+| Control | Parameter / Type | Semantics & Bounds |
+| :--- | :--- | :--- |
+| **Projection Modes** | `SliceProjectionMode` (`current_slice`, `adjacent_slices`, `multi_slice_comparison`, `diagnostic_w`) | `current_slice`: primary slice at `currentTimeW`. `adjacent_slices`: primary flanked by past (`w - adjacentStepW`) and future (`w + adjacentStepW`) bands. `multi_slice_comparison`: primary overlaid with offset slice `w + comparisonOffsetW` (revealing cross-slice overlap). `diagnostic_w`: keeps all $w \in [0, 100)$ legible (`alpha >= 0.5`) with a continuous diverging rose $\leftarrow$ cyan $\rightarrow$ amber colormap along signed $\Delta w / 50$. |
+| **Slice Position & Thickness** | `currentTimeW` $\in [0, 100)$, `sliceThicknessW` (`temporalWindow`) $\in [1, 50]$ | Center and half-width $W$ passed through typed commands `scrubTimeW` and `setTemporalWindow`. |
+| **Selection Rules** | `SliceSelectionRule` (`quadratic`, `gaussian`, `hard_band`) | `quadratic`: $\max(0, 1 - (\Delta w / W)^2)$. `gaussian`: $\exp(-\frac{1}{2}(\Delta w / (0.45W))^2)$ inside $W$. `hard_band`: step indicator $\mathbf{1}_{\Delta w < W}$. |
+| **$w$-Scale** | `temporalWeight` ($\lambda_w \in [0, 4]$, canonical $0.8$) | Sets maximum interacting $w$-separation $|\Delta w|_{\max} = R / \sqrt{\lambda_w}$ (`4.7w` meso, `6.7w` macro at $\lambda_w = 0.8$), compared live in the UI against visual thickness $W$ and cognitive perception cutoff (`17.5w`). |
+
+### 8.3 True 4D Proximity vs. Visual Projection Overlap (`diagnoseBoidPairProximity`)
+
+For any pair $(A, B)$ with interaction cutoff $R$ (`4.2` meso–meso, `6.0` macro–macro, `5.4` macro–meso clearance), `diagnoseBoidPairProximity` and `scanProjectionMismatches` separate visual appearance from true coupling:
+
+- **`visual_overlap_non_interacting`**: $d_3 \le R$ and both visually co-present ($\alpha_A, \alpha_B \ge 0.15$), yet $\sqrt{\lambda_w}\,\Delta w_{\text{torus}}$ pushes $d_4 \ge R$. Explains why animals overlapping in wide slices, Chrono-Lens beams, or `multi_slice_comparison` pass through one another without flocking.
+- **`separated_but_interacting`**: $d_4 < R$, yet visually mismatched either by tight slice-edge fading ($\alpha < 0.35$) or a naive $S^1$ wrap seam ($|w_B - w_A| > 50$ while geodesic $\Delta w_{\text{torus}} \le |\Delta w|_{\max}$).
+- **`interacting_4d` / `non_interacting`**: Direct coupled neighbors ($d_4 < R$ and co-visible) vs. separated non-interacting pairs.
+
+Linked verification: [`tests/projection_slice_inspection.test.ts`](../tests/projection_slice_inspection.test.ts).
+
+
+

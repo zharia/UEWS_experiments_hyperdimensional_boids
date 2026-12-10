@@ -24,6 +24,51 @@ export type EcologicalEventType =
   | 'ENVIRONMENTAL_SHIFT'
   | 'PERTURBATION';
 
+export interface CausalGateCheck {
+  gate: string;
+  label: string;
+  passed: boolean;
+  observed: string;
+  threshold: string;
+  detail?: string;
+}
+
+export interface CausalTraceSnapshot {
+  perception?: {
+    summary: string;
+    channel?: 'vision' | 'lateral_line' | 'acoustic_event' | 'memory' | 'none';
+    distance?: number;
+    deltaW?: number;
+    fovDot?: number;
+    salience?: number;
+  };
+  decision?: {
+    behaviour: string;
+    score?: number;
+    runnerUpBehaviour?: string;
+    runnerUpScore?: number;
+    hysteresisHeld?: boolean;
+    reason: string;
+  };
+  stateChange?: {
+    summary: string;
+    energyBefore?: number;
+    energyAfter?: number;
+    hungerBefore?: number;
+    hungerAfter?: number;
+    resourceDelta?: number;
+  };
+  environment?: {
+    habitatId?: string;
+    nutrients?: number;
+    oxygen?: number;
+    temperature?: number;
+    illumination?: number;
+    turbidity?: number;
+  };
+  gates: CausalGateCheck[];
+}
+
 export interface EventCause {
   eventId?: string; // Optional direct reference to predecessor event
   description: string;
@@ -40,6 +85,7 @@ export interface EcologicalEvent {
   phase: string;
   cause?: EventCause;
   effects: Record<string, any>;
+  causalTrace?: CausalTraceSnapshot;
   significance: number; // 0 to 1
   description: string;
 }
@@ -66,6 +112,7 @@ export class EcologicalEventLedger {
     phase: string;
     cause?: EventCause;
     effects?: Record<string, any>;
+    causalTrace?: CausalTraceSnapshot;
     significance?: number;
     description: string;
     id?: string;
@@ -80,6 +127,7 @@ export class EcologicalEventLedger {
       phase: config.phase,
       cause: config.cause,
       effects: config.effects || {},
+      causalTrace: config.causalTrace,
       significance: Math.min(1.0, Math.max(0.0, config.significance ?? 0.5)),
       description: config.description,
     };

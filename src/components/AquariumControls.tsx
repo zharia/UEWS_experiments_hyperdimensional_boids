@@ -38,6 +38,7 @@ import { AquariumSceneManager, CameraPreset, CAMERA_PRESETS } from '../rendering
 import { BoidSimulation4D } from '../simulation/boids4D';
 import { SPECIES_CONFIGS } from '../simulation/species';
 import { sampleBiomeAt } from '../biome/BiomeField4D';
+import { wrapW } from '../space/Metric4D';
 import {
   UNDERWATER_WEATHER_ORDER,
   UNDERWATER_WEATHER_PROFILES,
@@ -106,12 +107,12 @@ export const AquariumControls: React.FC<AquariumControlsProps> = ({
   };
 
   const handleToggleKuramoto = () => {
-    boidSim.kuramotoEnabled = !boidSim.kuramotoEnabled;
+    boidSim.setKuramotoEnabled(!boidSim.kuramotoEnabled);
     forceUpdate();
   };
 
   const handleCouplingChange = (val: number) => {
-    boidSim.kuramotoCoupling = val;
+    boidSim.setKuramotoCoupling(val);
     forceUpdate();
   };
 
@@ -384,14 +385,14 @@ export const AquariumControls: React.FC<AquariumControlsProps> = ({
               {currentTool === 'chrono_lens' && 'Hover across the aquarium to locally bend 4D time (w + Δw) and solidify hidden echoes.'}
             </p>
             {currentTool === 'chrono_lens' && (() => {
-              const targetW = (((boidSim.currentTimeW + boidSim.chronoLens.offsetW) % 100) + 100) % 100;
+              const targetW = wrapW(boidSim.currentTimeW + boidSim.chronoLens.offsetW);
               const targetBiome = sampleBiomeAt(targetW);
               const lensStats = boidSim.chronoLensStats;
               return (
                 <div className="mt-2 p-2.5 rounded-xl bg-violet-950/40 border border-violet-800/60 space-y-2">
                   <div className="flex items-center justify-between text-[11px] font-mono text-violet-200">
                     <span>Lens Temporal Shift (Δw)</span>
-                    <span className="font-semibold text-cyan-300">
+                    <span className="font-semibold text-cyan-300 tabular-nums">
                       {boidSim.chronoLens.offsetW >= 0 ? '+' : ''}
                       {boidSim.chronoLens.offsetW.toFixed(0)}w ({targetW.toFixed(0)}w)
                     </span>
@@ -403,18 +404,26 @@ export const AquariumControls: React.FC<AquariumControlsProps> = ({
                     step={1}
                     value={boidSim.chronoLens.offsetW}
                     onChange={(e) => {
-                      boidSim.chronoLens.offsetW = Number(e.target.value);
-                      boidSim.chronoLens.active = true;
+                      boidSim.setChronoLens(
+                        true,
+                        boidSim.chronoLens.x,
+                        boidSim.chronoLens.y,
+                        boidSim.chronoLens.z,
+                        Number(e.target.value)
+                      );
                       forceUpdate();
                     }}
                     className="w-full accent-violet-400 cursor-pointer"
                   />
                   <div className="flex items-center justify-between text-[10px] font-mono text-slate-300">
                     <span className="text-violet-300 truncate">{targetBiome.primary.name}</span>
-                    <span className="text-cyan-300">
+                    <span className="text-cyan-300 tabular-nums">
                       +{lensStats.revealedFish}🐟 +{lensStats.revealedFireflies}✨ · {lensStats.phasedOutFish} phased
                     </span>
                   </div>
+                  <p className="text-[10px] leading-snug text-slate-400">
+                    Visual projection only: revealed echoes stay non-interacting with organisms in another w-coordinate.
+                  </p>
                   <div className="grid grid-cols-3 gap-1 pt-0.5">
                     {[
                       { label: '-35w Past', val: -35 },
@@ -424,8 +433,13 @@ export const AquariumControls: React.FC<AquariumControlsProps> = ({
                       <button
                         key={preset.label}
                         onClick={() => {
-                          boidSim.chronoLens.offsetW = preset.val;
-                          boidSim.chronoLens.active = true;
+                          boidSim.setChronoLens(
+                            true,
+                            boidSim.chronoLens.x,
+                            boidSim.chronoLens.y,
+                            boidSim.chronoLens.z,
+                            preset.val
+                          );
                           forceUpdate();
                         }}
                         className={`py-1 px-1.5 rounded text-[10px] font-mono border transition-all ${
@@ -1237,7 +1251,7 @@ export const AquariumControls: React.FC<AquariumControlsProps> = ({
             <div className="flex items-center gap-2 mt-1">
               <button
                 onClick={() => {
-                  floraSim.isAutoCleaning = !floraSim.isAutoCleaning;
+                  floraSim.setAutoCleaning(!floraSim.isAutoCleaning);
                   forceUpdate();
                 }}
                 className={`flex-1 py-1.5 px-2 rounded-lg border text-[11px] transition-all ${

@@ -19,6 +19,12 @@ import { ShortcutsHelpModal } from './components/ShortcutsHelpModal';
 import { EcologySimulation } from './simulation/EcologySimulation';
 import { AquariumSceneManager, CameraPreset, CAMERA_PRESETS } from './rendering/aquariumScene';
 import { InspectedOrganism, InteractionTool, LightingPreset, SimulationStats } from './types';
+import {
+  DEFAULT_PROJECTION_CONFIG,
+  SliceProjectionMode,
+  SliceSelectionRule,
+} from './space/Projection4D';
+import { CANONICAL_LAMBDA_W } from './space/Metric4D';
 
 export default function App() {
   const canvasContainerRef = useRef<HTMLDivElement>(null);
@@ -46,6 +52,12 @@ export default function App() {
   const [timeDirection, setTimeDirection] = useState<number>(1);
   const [timeSpeed, setTimeSpeed] = useState<number>(0.45);
   const [showEchoes, setShowEchoes] = useState<boolean>(false);
+  const [projectionMode, setProjectionMode] = useState<SliceProjectionMode>(DEFAULT_PROJECTION_CONFIG.mode);
+  const [sliceRule, setSliceRule] = useState<SliceSelectionRule>(DEFAULT_PROJECTION_CONFIG.selectionRule);
+  const [sliceThicknessW, setSliceThicknessW] = useState<number>(DEFAULT_PROJECTION_CONFIG.sliceThicknessW);
+  const [adjacentStepW, setAdjacentStepW] = useState<number>(DEFAULT_PROJECTION_CONFIG.adjacentStepW);
+  const [comparisonOffsetW, setComparisonOffsetW] = useState<number>(DEFAULT_PROJECTION_CONFIG.comparisonOffsetW);
+  const [lambdaW, setLambdaW] = useState<number>(CANONICAL_LAMBDA_W);
   const [showBenchmark, setShowBenchmark] = useState<boolean>(false);
   const [showBotanical, setShowBotanical] = useState<boolean>(false);
   const [showEcology, setShowEcology] = useState<boolean>(false);
@@ -174,10 +186,6 @@ export default function App() {
         if (fireflies[i].temporalAlpha > 0.15) visible++;
       }
 
-      // Update underlying artificial ecology simulation & observer state
-      ecologySim.observer.update();
-      ecologySim.update(0.3, floraSim.coverage, currentToolRef.current === 'clean_glass' ? 0.6 : 0.0);
-
       setCurrentTimeW(boidSim.currentTimeW);
 
       setStats({
@@ -210,6 +218,8 @@ export default function App() {
         weatherLabel: manager.weatherSystem.snapshot.label,
         weatherIntensity: manager.weatherSystem.snapshot.intensityScale,
         weatherAutoCycle: manager.weatherSystem.snapshot.autoCycle,
+        projectionMode: boidSim.projectionConfig.mode,
+        sliceThicknessW: boidSim.temporalWindow,
       });
     }, 300);
 
@@ -226,6 +236,7 @@ export default function App() {
   // Handlers
   const handleSelectTool = (tool: InteractionTool) => {
     setCurrentTool(tool);
+    sceneManager?.setEcologyDisturbance(tool === 'clean_glass' ? 0.6 : 0.0);
     if (tool === 'chrono_lens') {
       sceneManager?.setChronoLensAtScreen(window.innerWidth * 0.45, window.innerHeight * 0.5, true);
     } else {
@@ -248,27 +259,56 @@ export default function App() {
   };
 
   const handleScrubTime = (val: number) => {
-    boidSim.currentTimeW = val;
-    setCurrentTimeW(val);
+    const wrapped = boidSim.scrubTimeW(val);
+    setCurrentTimeW(wrapped);
     if (sceneManager) {
-      sceneManager.landscapeSim.setTime4D(val);
+      sceneManager.landscapeSim.setTime4D(wrapped);
     }
   };
 
   const handleTogglePlay = (dir: number) => {
-    boidSim.timeFlowDirection = dir;
-    setTimeDirection(dir);
+    const nextDir = boidSim.setTimeFlowDirection(dir);
+    setTimeDirection(nextDir);
   };
 
   const handleSetSpeed = (speed: number) => {
-    boidSim.timeSpeed = speed;
-    setTimeSpeed(speed);
+    const clamped = boidSim.setTimeSpeed(speed);
+    setTimeSpeed(clamped);
   };
 
   const handleToggleEchoes = () => {
-    const next = !showEchoes;
-    boidSim.showTemporalEchoes = next;
+    const next = boidSim.setTemporalEchoes(!showEchoes);
     setShowEchoes(next);
+  };
+
+  const handleProjectionModeChange = (mode: SliceProjectionMode) => {
+    setProjectionMode(boidSim.setProjectionMode(mode));
+  };
+
+  const handleSliceRuleChange = (rule: SliceSelectionRule) => {
+    setSliceRule(boidSim.setSliceSelectionRule(rule));
+  };
+
+  const handleSliceThicknessChange = (thicknessW: number) => {
+    setSliceThicknessW(boidSim.setTemporalWindow(thicknessW));
+  };
+
+  const handleAdjacentStepChange = (stepW: number) => {
+    setAdjacentStepW(boidSim.setAdjacentStepW(stepW));
+  };
+
+  const handleComparisonOffsetChange = (offsetW: number) => {
+    setComparisonOffsetW(boidSim.setComparisonOffsetW(offsetW));
+  };
+
+  const handleLambdaWChange = (nextLambda: number) => {
+    setLambdaW(boidSim.setTemporalWeight(nextLambda));
+  };
+
+  const handleInspectMismatchPair = (idA: string, idB: string) => {
+    if (!sceneManager) return;
+    sceneManager.inspectOrganismById(idA);
+    sceneManager.setDiagnosticHighlightPair(idA, idB);
   };
 
   const handleToggleZenTour = () => {
@@ -428,6 +468,7 @@ export default function App() {
       // I: Inspect Tool
       if (key === 'i') {
         setCurrentTool('inspect');
+        sceneManager?.setEcologyDisturbance(0.0);
         sceneManager?.setChronoLensAtScreen(0, 0, false);
         showHotkeyFeedback('I', 'Tool: Organism Inspector');
         return;
@@ -436,6 +477,7 @@ export default function App() {
       // F: Feed Flakes Tool + Spawn Flakes
       if (key === 'f') {
         setCurrentTool('feed');
+        sceneManager?.setEcologyDisturbance(0.0);
         sceneManager?.setChronoLensAtScreen(0, 0, false);
         if (sceneManager) {
           sceneManager.dropFoodAtScreen(window.innerWidth / 2, window.innerHeight * 0.35);
@@ -447,6 +489,7 @@ export default function App() {
       // W: Substrate Wafer Tool + Drop Wafer
       if (key === 'w') {
         setCurrentTool('wafer');
+        sceneManager?.setEcologyDisturbance(0.0);
         sceneManager?.setChronoLensAtScreen(0, 0, false);
         if (sceneManager) {
           sceneManager.dropSubstrateWafer(0, 0);
@@ -458,6 +501,7 @@ export default function App() {
       // C: Clean Glass Tool
       if (key === 'c') {
         setCurrentTool('clean_glass');
+        sceneManager?.setEcologyDisturbance(0.6);
         sceneManager?.setChronoLensAtScreen(0, 0, false);
         floraSim.cleanRadius(floraSim.width / 2, floraSim.height / 2, 80);
         showHotkeyFeedback('C', 'Clean Glass Scrubber');
@@ -467,6 +511,7 @@ export default function App() {
       // S: Stir Water Tool + Agitate Currents
       if (key === 's') {
         setCurrentTool('stir_water');
+        sceneManager?.setEcologyDisturbance(0.0);
         sceneManager?.setChronoLensAtScreen(0, 0, false);
         if (sceneManager) {
           sceneManager.stirWaterAtScreen(window.innerWidth / 2, window.innerHeight / 2);
@@ -478,6 +523,7 @@ export default function App() {
       // D: 4D Chrono-Lens Spatial Time Window
       if (key === 'd') {
         setCurrentTool('chrono_lens');
+        sceneManager?.setEcologyDisturbance(0.0);
         if (sceneManager) {
           sceneManager.setChronoLensAtScreen(window.innerWidth * 0.45, window.innerHeight * 0.5, true);
         }
@@ -696,6 +742,19 @@ export default function App() {
           onTogglePlay={handleTogglePlay}
           onSetSpeed={handleSetSpeed}
           onToggleEchoes={handleToggleEchoes}
+          projectionMode={projectionMode}
+          sliceRule={sliceRule}
+          sliceThicknessW={sliceThicknessW}
+          adjacentStepW={adjacentStepW}
+          comparisonOffsetW={comparisonOffsetW}
+          lambdaW={lambdaW}
+          onSetProjectionMode={handleProjectionModeChange}
+          onSetSliceRule={handleSliceRuleChange}
+          onSetSliceThicknessW={handleSliceThicknessChange}
+          onSetAdjacentStepW={handleAdjacentStepChange}
+          onSetComparisonOffsetW={handleComparisonOffsetChange}
+          onSetLambdaW={handleLambdaWChange}
+          onInspectMismatchPair={handleInspectMismatchPair}
           isExpanded={isTimeToolbarExpanded}
           onToggleExpanded={setIsTimeToolbarExpanded}
         />
@@ -707,6 +766,7 @@ export default function App() {
           isTrackingCamera={isTrackingCamera}
           onToggleTrackingCamera={handleToggleTrackingCamera}
           sceneManager={sceneManager}
+          onHighlightPair={(idA, idB) => sceneManager?.setDiagnosticHighlightPair(idA, idB)}
         />
       </div>
 

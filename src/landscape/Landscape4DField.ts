@@ -7,6 +7,7 @@
  */
 
 import { SeededRandom } from '../core/random/SeededRandom';
+import { CANONICAL_W_PERIOD, signedDeltaW } from '../space/Metric4D';
 
 export interface HarmonicMode4D {
   kx: number;
@@ -239,9 +240,7 @@ export class Landscape4DField {
    * Computes smooth periodic 4D coordinate distance along w across geological epochs.
    */
   public getDeltaW(w: number, cw: number): number {
-    const PERIOD_W = 100.0;
-    const rawDeltaW = w - cw;
-    return ((((rawDeltaW + PERIOD_W * 0.5) % PERIOD_W) + PERIOD_W) % PERIOD_W) - PERIOD_W * 0.5;
+    return signedDeltaW(cw, w, CANONICAL_W_PERIOD);
   }
 
   /**

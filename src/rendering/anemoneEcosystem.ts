@@ -8,6 +8,7 @@ import { BoidSimulation4D } from '../simulation/boids4D';
 import { LandscapeProjection } from '../landscape/LandscapeProjection';
 import { InspectedOrganism } from '../types';
 import { GLSL_PERTURB_NORMAL } from './surfaceMaps';
+import { toroidalDistanceW } from '../space/Metric4D';
 
 export type AnemoneMorphology =
   | 'bubble_tip'
@@ -1987,7 +1988,7 @@ export class AnemoneEcosystem {
 
     const refreshAnchors =
       Boolean(landscapeProjection) &&
-      (!this.anchorsInitialized || Math.abs(currentW - this.lastAnchorW) >= 0.03);
+      (!this.anchorsInitialized || toroidalDistanceW(currentW, this.lastAnchorW, wSpan) >= 0.03);
     const snapAnchors = !this.anchorsInitialized || clampedDt === 0;
     const anchorDamp = snapAnchors ? 1.0 : 1.0 - Math.exp(-16.0 * clampedDt);
 
@@ -2063,8 +2064,7 @@ export class AnemoneEcosystem {
       // 2. Cyclical 4D Tau (W) phenotype bloom modulation
       const prevExp = ind.expansion;
       const prevRet = ind.retract;
-      let dw = Math.abs(currentW - spec.preferredW);
-      if (dw > wSpan * 0.5) dw = wSpan - dw;
+      const dw = toroidalDistanceW(currentW, spec.preferredW, wSpan);
       const normW = dw / Math.max(1, spec.wBandwidth);
       const targetExpansion = Math.max(0.32, Math.exp(-normW * normW * 0.95));
       ind.expansion += (targetExpansion - ind.expansion) * Math.min(1.0, clampedDt * 2.5 + (clampedDt === 0 ? 1.0 : 0.0));
@@ -2078,6 +2078,7 @@ export class AnemoneEcosystem {
       if (!startled && macros) {
         for (let m = 0; m < macros.length; m++) {
           const macro = macros[m];
+          if (macro.temporalAlpha <= 0.15) continue;
           const d2 = (ind.worldX - macro.x) ** 2 + (ind.worldY - macro.y) ** 2 + (ind.worldZ - macro.z) ** 2;
           if (d2 < 8.5) {
             startled = true;

@@ -81,22 +81,19 @@ export const LandscapeInspectorModal: React.FC<LandscapeInspectorModalProps> = (
   };
 
   const handleConformalChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    landscapeSim.conformalStrength = parseFloat(e.target.value);
+    landscapeSim.setConformalStrength(parseFloat(e.target.value));
   };
 
   const handleQuasiConformalChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    landscapeSim.quasiConformalStrength = parseFloat(e.target.value);
+    landscapeSim.setQuasiConformalStrength(parseFloat(e.target.value));
   };
 
   const handleCurvatureChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    landscapeSim.curvatureStrength = parseFloat(e.target.value);
+    landscapeSim.setCurvatureStrength(parseFloat(e.target.value));
   };
 
   const handleToggleMode = (modeId: string) => {
-    const mode = state.evolution.modes.find((m) => m.id === modeId);
-    if (mode) {
-      mode.active = !mode.active;
-    }
+    landscapeSim.toggleModeActive(modeId);
   };
 
   return (

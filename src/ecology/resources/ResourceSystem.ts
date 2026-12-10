@@ -116,21 +116,28 @@ export class ResourceSystem {
   }
 
   public update(simDt: number, simTime: number, fields?: ISpatialFieldProvider): void {
+    if (!Number.isFinite(simDt) || simDt <= 0) return;
+    const safeDt = Math.min(200.0, simDt);
+    const safeTime = Number.isFinite(simTime) ? simTime : 0;
+
     for (let i = this.resources.length - 1; i >= 0; i--) {
       const res = this.resources[i];
 
-      // Sinking dynamics for food pellets & detritus
+      // Sinking dynamics for food pellets & detritus (clamped at benthic substrate -6.5)
       if (res.type === 'food_pellet' || res.type === 'detritus') {
         if (res.position.y > -6.5) {
-          res.position.y -= (res.type === 'food_pellet' ? 0.65 : 0.4) * simDt;
-        }
-        
-        // Dissolve into water column if left unconsumed
-        if (fields && Math.random() < 0.2) {
-          fields.add(res.position.x, res.position.y, res.position.z, 'food', 0.01 * simDt);
+          res.position.y = Math.max(
+            -6.5,
+            res.position.y - (res.type === 'food_pellet' ? 0.65 : 0.4) * safeDt
+          );
         }
 
-        if (simTime - res.createdAt > res.decayTimeSeconds) {
+        // Dissolve into water column if left unconsumed
+        if (fields && Math.random() < 0.2) {
+          fields.add(res.position.x, res.position.y, res.position.z, 'food', Math.min(0.5, 0.01 * safeDt));
+        }
+
+        if (safeTime - res.createdAt > res.decayTimeSeconds) {
           // Decomposes into organic nutrients & consumes oxygen
           if (fields) {
             fields.add(res.position.x, res.position.y, res.position.z, 'nutrients', res.type === 'detritus' ? 0.35 : 0.15);
@@ -152,10 +159,10 @@ export class ResourceSystem {
 
           // Photosynthetic oxygen generation
           if (res.type === 'vegetation_frond' || res.type === 'biofilm_patch') {
-            fields.add(res.position.x, res.position.y, res.position.z, 'oxygen', 0.02 * light * simDt);
+            fields.add(res.position.x, res.position.y, res.position.z, 'oxygen', Math.min(1.0, 0.02 * light * safeDt));
           }
         }
-        res.quantity = Math.min(res.maxQuantity, res.quantity + res.regenerationRate * boost * simDt);
+        res.quantity = Math.min(res.maxQuantity, Math.max(0, res.quantity + res.regenerationRate * boost * safeDt));
       }
     }
   }

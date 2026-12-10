@@ -9,6 +9,7 @@ import { Vector3D } from '../../space/physical/Vector3D';
 import { EcologicalAgent } from '../../agents/agent/EcologicalAgent';
 import { EcologicalResource } from '../../ecology/resources/ResourceSystem';
 import { Antic, AnticType, AnticParticipant } from '../antic/Antic';
+import { CANONICAL_PERCEPTION_W_RADIUS, toroidalDistanceW } from '../../space/Metric4D';
 
 export interface AnticCandidate {
   antic: Antic;
@@ -33,9 +34,13 @@ export class AnticCandidateGenerator {
     for (const agent of availableAgents) {
       const curiosity = agent.drives.get('curiosity');
       if (curiosity > 0.45 && agent.drives.get('fear') < 0.3) {
-        // Look for another stationary or resting agent or resource
+        // Look for another stationary or resting agent within physical & toroidal 4D perceptual slice
         const targetAgent = availableAgents.find(
-          (other) => other.id !== agent.id && agent.position.distanceTo(other.position) < 7.0
+          (other) =>
+            other.id !== agent.id &&
+            toroidalDistanceW(agent.latentState.temporalW, other.latentState.temporalW) <=
+              CANONICAL_PERCEPTION_W_RADIUS &&
+            agent.position.distanceTo(other.position) < 7.0
         );
 
         if (targetAgent) {
@@ -128,6 +133,12 @@ export class AnticCandidateGenerator {
         const t2 = a2.drives.get('territoriality');
         if (t2 < 0.4) continue;
 
+        if (
+          toroidalDistanceW(a1.latentState.temporalW, a2.latentState.temporalW) >
+          CANONICAL_PERCEPTION_W_RADIUS
+        ) {
+          continue;
+        }
         const dist = a1.position.distanceTo(a2.position);
         if (dist < 3.5) {
           const antic = new Antic({
@@ -166,9 +177,17 @@ export class AnticCandidateGenerator {
     }
 
     // 4. COOPERATIVE_SCHOOLING Candidates
-    const schoolingCandidates = availableAgents.filter(
+    const rawSchoolingCandidates = availableAgents.filter(
       (a) => a.drives.get('socialisation') > 0.4 && a.drives.get('fear') < 0.3
     );
+    const schoolingSeed = rawSchoolingCandidates[0];
+    const schoolingCandidates = schoolingSeed
+      ? rawSchoolingCandidates.filter(
+          (a) =>
+            toroidalDistanceW(schoolingSeed.latentState.temporalW, a.latentState.temporalW) <=
+            CANONICAL_PERCEPTION_W_RADIUS
+        )
+      : [];
     if (schoolingCandidates.length >= 3) {
       const participants: AnticParticipant[] = schoolingCandidates.slice(0, 6).map((a, idx) => ({
         agentId: a.id,
@@ -263,6 +282,12 @@ export class AnticCandidateGenerator {
         if (a2.species !== a1.species) continue;
         if (!a2.canReproduce(simTime)) continue;
 
+        if (
+          toroidalDistanceW(a1.latentState.temporalW, a2.latentState.temporalW) >
+          CANONICAL_PERCEPTION_W_RADIUS
+        ) {
+          continue;
+        }
         const dist = a1.position.distanceTo(a2.position);
         if (dist < 6.0) {
           const rel = a1.relationships.getRelationship(a2.id);

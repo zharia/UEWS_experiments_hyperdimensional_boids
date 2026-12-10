@@ -15,7 +15,33 @@ import {
 } from '../types';
 import { SPECIES_CONFIGS } from './species';
 import { SeededRandom } from '../core/random/SeededRandom';
-import { getSpeciesBiomeCenter, normalizeW } from '../biome/BiomeField4D';
+import { getSpeciesBiomeCenter } from '../biome/BiomeField4D';
+import {
+  CANONICAL_LAMBDA_W,
+  CANONICAL_PERCEPTION_WEIGHTED_W_CUTOFF,
+  CANONICAL_W_PERIOD,
+  signedDeltaW,
+  temporalSliceAlpha,
+  toroidalDistanceW,
+  wrapW,
+} from '../space/Metric4D';
+import {
+  clampAdjacentStepW,
+  clampComparisonOffsetW,
+  clampSliceThicknessW,
+  DEFAULT_PROJECTION_CONFIG,
+  diagnoseBoidPairProximity,
+  diagnoseOrganismNeighborhood,
+  evaluateSliceProjection,
+  MismatchScanResult,
+  PairProximityDiagnosis,
+  ProjectionConfig,
+  scanProjectionMismatches,
+  SliceProjectionMode,
+  SliceProjectionSample,
+  SliceProjectionSummary,
+  SliceSelectionRule,
+} from '../space/Projection4D';
 import { generateMorphologicalSignature, SPECIES_BAUPLAN_PRIORS } from '../morphology/MorphologicalSignature';
 import {
   createEmptyInternalWaveSample,
@@ -88,13 +114,23 @@ export class BoidSimulation4D {
     maxCount: 240, // Peak bloom swarm
   };
 
-  // 4D Temporal parameters
+  // 4D Temporal parameters (w coordinate, simulation clock, and pause state)
+  public simulationTime: number = 0;
+  public isPaused: boolean = false;
   public currentTimeW: number = 50.0;
-  public timeFlowDirection: number = 1.0; // 1 = forward, -1 = reverse, 0 = paused
+  public timeFlowDirection: number = 1.0; // 1 = forward, -1 = reverse, 0 = paused w-traversal
   public timeSpeed: number = 0.45; // W units per second (~55s per biome at 1x)
   public temporalWindow: number = 18.0; // Visibility window around currentTimeW
   public showTemporalEchoes: boolean = false; // Show faint ghosts of past/future boids (user toggle)
   public biomeFireflyMultiplier: number = 1.0; // Modulated by 4D BiomeField
+  public projectionConfig: ProjectionConfig = { ...DEFAULT_PROJECTION_CONFIG };
+  private readonly projectionSampleTmp: SliceProjectionSample = {
+    alpha: 0,
+    band: 'outside',
+    signedDwPrimary: 0,
+    dwPrimary: 0,
+    visualCue: 0,
+  };
 
   // Flocking weights
   public separationWeight: number = 2.4;
@@ -102,7 +138,7 @@ export class BoidSimulation4D {
   public cohesionWeight: number = 1.1;
   public boundaryWeight: number = 3.5;
   public foodWeight: number = 4.8;
-  public temporalWeight: number = 0.8; // Influence of 4th dimension in distance metric
+  public temporalWeight: number = CANONICAL_LAMBDA_W; // Influence of 4th dimension in distance metric
 
   // Perception radii
   public neighborRadius: number = 4.2;
@@ -223,12 +259,255 @@ export class BoidSimulation4D {
     offsetW?: number,
     radius?: number
   ) {
-    this.chronoLens.active = active;
-    this.chronoLens.x = x;
-    this.chronoLens.y = y;
-    this.chronoLens.z = z;
-    if (offsetW !== undefined) this.chronoLens.offsetW = offsetW;
-    if (radius !== undefined) this.chronoLens.radius = Math.max(1.5, radius);
+    this.chronoLens.active = Boolean(active);
+    if (Number.isFinite(x)) this.chronoLens.x = x;
+    if (Number.isFinite(y)) this.chronoLens.y = y;
+    if (Number.isFinite(z)) this.chronoLens.z = z;
+    if (offsetW !== undefined && Number.isFinite(offsetW)) {
+      this.chronoLens.offsetW = Math.max(-100, Math.min(100, offsetW));
+    }
+    if (radius !== undefined && Number.isFinite(radius)) {
+      this.chronoLens.radius = Math.max(1.5, radius);
+    }
+  }
+
+  public pause(): void {
+    this.isPaused = true;
+  }
+
+  public resume(): void {
+    this.isPaused = false;
+  }
+
+  public setPaused(paused: boolean): boolean {
+    this.isPaused = Boolean(paused);
+    return this.isPaused;
+  }
+
+  public togglePaused(): boolean {
+    this.isPaused = !this.isPaused;
+    return this.isPaused;
+  }
+
+  public scrubTimeW(w: number): number {
+    if (Number.isFinite(w)) {
+      this.currentTimeW = wrapW(w, this.bounds.minW, this.bounds.maxW);
+      this.refreshSliceVisibility();
+    }
+    return this.currentTimeW;
+  }
+
+  public setTimeFlowDirection(direction: number): number {
+    if (!Number.isFinite(direction)) return this.timeFlowDirection;
+    this.timeFlowDirection = direction > 0 ? 1 : direction < 0 ? -1 : 0;
+    return this.timeFlowDirection;
+  }
+
+  public setTimeSpeed(speed: number): number {
+    if (!Number.isFinite(speed)) return this.timeSpeed;
+    this.timeSpeed = Math.max(0, Math.min(20, speed));
+    return this.timeSpeed;
+  }
+
+  public setTemporalEchoes(show: boolean): boolean {
+    this.showTemporalEchoes = Boolean(show);
+    this.refreshSliceVisibility();
+    return this.showTemporalEchoes;
+  }
+
+  public setProjectionMode(mode: SliceProjectionMode): SliceProjectionMode {
+    this.projectionConfig.mode = mode;
+    this.refreshSliceVisibility();
+    return this.projectionConfig.mode;
+  }
+
+  public setSliceSelectionRule(rule: SliceSelectionRule): SliceSelectionRule {
+    this.projectionConfig.selectionRule = rule;
+    this.refreshSliceVisibility();
+    return this.projectionConfig.selectionRule;
+  }
+
+  public setTemporalWindow(windowW: number): number {
+    const clamped = clampSliceThicknessW(windowW);
+    this.temporalWindow = clamped;
+    this.projectionConfig.sliceThicknessW = clamped;
+    this.refreshSliceVisibility();
+    return clamped;
+  }
+
+  public setAdjacentStepW(stepW: number): number {
+    const clamped = clampAdjacentStepW(stepW);
+    this.projectionConfig.adjacentStepW = clamped;
+    this.refreshSliceVisibility();
+    return clamped;
+  }
+
+  public setComparisonOffsetW(offsetW: number): number {
+    const clamped = clampComparisonOffsetW(offsetW);
+    this.projectionConfig.comparisonOffsetW = clamped;
+    this.refreshSliceVisibility();
+    return clamped;
+  }
+
+  public setTemporalWeight(lambdaW: number): number {
+    if (!Number.isFinite(lambdaW)) return this.temporalWeight;
+    this.temporalWeight = Math.max(0.0, Math.min(4.0, lambdaW));
+    return this.temporalWeight;
+  }
+
+  public updateProjectionConfig(partial: Partial<ProjectionConfig>): ProjectionConfig {
+    if (partial.mode) this.projectionConfig.mode = partial.mode;
+    if (partial.selectionRule) this.projectionConfig.selectionRule = partial.selectionRule;
+    if (partial.sliceThicknessW !== undefined) {
+      const clamped = clampSliceThicknessW(partial.sliceThicknessW);
+      this.temporalWindow = clamped;
+      this.projectionConfig.sliceThicknessW = clamped;
+    }
+    if (partial.adjacentStepW !== undefined) {
+      this.projectionConfig.adjacentStepW = clampAdjacentStepW(partial.adjacentStepW);
+    }
+    if (partial.comparisonOffsetW !== undefined) {
+      this.projectionConfig.comparisonOffsetW = clampComparisonOffsetW(partial.comparisonOffsetW);
+    }
+    this.refreshSliceVisibility();
+    return { ...this.projectionConfig };
+  }
+
+  public getProjectionSummary(): SliceProjectionSummary {
+    const wSpan = this.bounds.maxW - this.bounds.minW || CANONICAL_W_PERIOD;
+    const thickness = clampSliceThicknessW(this.temporalWindow);
+    this.projectionConfig.sliceThicknessW = thickness;
+    const primaryW = wrapW(this.currentTimeW, this.bounds.minW, this.bounds.minW + wSpan);
+    const compOffset = clampComparisonOffsetW(this.projectionConfig.comparisonOffsetW);
+    const adjStep = clampAdjacentStepW(this.projectionConfig.adjacentStepW);
+    const comparisonW = wrapW(primaryW + compOffset, this.bounds.minW, this.bounds.minW + wSpan);
+    const adjacentPastW = wrapW(primaryW - adjStep, this.bounds.minW, this.bounds.minW + wSpan);
+    const adjacentFutureW = wrapW(primaryW + adjStep, this.bounds.minW, this.bounds.minW + wSpan);
+
+    let primaryCount = 0;
+    let secondaryCount = 0;
+    let echoCount = 0;
+
+    for (let i = 0; i < this.boids.length; i++) {
+      const band = this.boids[i].projectionBand;
+      if (band === 'primary' || band === 'overlap') primaryCount++;
+      else if (band === 'past_adjacent' || band === 'future_adjacent' || band === 'comparison' || band === 'diagnostic_all') secondaryCount++;
+      else if (band === 'echo') echoCount++;
+    }
+    for (let i = 0; i < this.fireflies.length; i++) {
+      const band = this.fireflies[i].projectionBand;
+      if (band === 'primary' || band === 'overlap') primaryCount++;
+      else if (band === 'past_adjacent' || band === 'future_adjacent' || band === 'comparison' || band === 'diagnostic_all') secondaryCount++;
+      else if (band === 'echo') echoCount++;
+    }
+
+    const mismatch = this.scanProjectionMismatches(12);
+    const safeLambda = this.temporalWeight > 0 ? this.temporalWeight : 0;
+    const maxFlockDeltaWMeso = safeLambda > 0 ? this.neighborRadius / Math.sqrt(safeLambda) : wSpan * 0.5;
+    const maxFlockDeltaWMacro = safeLambda > 0 ? 6.0 / Math.sqrt(safeLambda) : wSpan * 0.5;
+    const perceptionMaxDeltaW = CANONICAL_PERCEPTION_WEIGHTED_W_CUTOFF / CANONICAL_LAMBDA_W;
+
+    return {
+      mode: this.projectionConfig.mode,
+      selectionRule: this.projectionConfig.selectionRule,
+      primaryW,
+      comparisonW,
+      adjacentPastW,
+      adjacentFutureW,
+      sliceThicknessW: thickness,
+      lambdaW: this.temporalWeight,
+      maxFlockDeltaWMeso,
+      maxFlockDeltaWMacro,
+      perceptionMaxDeltaW,
+      primaryCount,
+      secondaryCount,
+      echoCount,
+      visualOverlapNonInteractingCount: mismatch.visualOverlapNonInteracting.length,
+      separatedButInteractingCount: mismatch.separatedButInteracting.length,
+    };
+  }
+
+  public diagnosePair(idA: string, idB: string): PairProximityDiagnosis | null {
+    const a = this.boids.find((b, idx) => (b.id ?? `boid_${idx}`) === idA);
+    const b = this.boids.find((item, idx) => (item.id ?? `boid_${idx}`) === idB);
+    if (!a || !b) return null;
+    return diagnoseBoidPairProximity(a, b, {
+      lambdaW: this.temporalWeight,
+      periodW: this.bounds.maxW - this.bounds.minW || CANONICAL_W_PERIOD,
+      mesoNeighborRadius: this.neighborRadius,
+    });
+  }
+
+  public diagnoseOrganism(id: string): PairProximityDiagnosis[] {
+    const focal = this.boids.find((b, idx) => (b.id ?? `boid_${idx}`) === id);
+    if (!focal) return [];
+    return diagnoseOrganismNeighborhood(focal, this.boids, {
+      lambdaW: this.temporalWeight,
+      periodW: this.bounds.maxW - this.bounds.minW || CANONICAL_W_PERIOD,
+      mesoNeighborRadius: this.neighborRadius,
+    });
+  }
+
+  public scanProjectionMismatches(maxPairsPerCategory: number = 6): MismatchScanResult {
+    return scanProjectionMismatches(this.boids, {
+      lambdaW: this.temporalWeight,
+      periodW: this.bounds.maxW - this.bounds.minW || CANONICAL_W_PERIOD,
+      mesoNeighborRadius: this.neighborRadius,
+      maxPairsPerCategory,
+    });
+  }
+
+  public setKuramotoEnabled(enabled: boolean): boolean {
+    this.kuramotoEnabled = Boolean(enabled);
+    return this.kuramotoEnabled;
+  }
+
+  public setKuramotoCoupling(coupling: number): number {
+    if (!Number.isFinite(coupling)) return this.kuramotoCoupling;
+    this.kuramotoCoupling = Math.max(0, Math.min(10, coupling));
+    return this.kuramotoCoupling;
+  }
+
+  public refreshSliceVisibility(): void {
+    const wSpan = this.bounds.maxW - this.bounds.minW;
+    this.projectionConfig.sliceThicknessW = clampSliceThicknessW(this.temporalWindow);
+    const sample = this.projectionSampleTmp;
+
+    for (let i = 0; i < this.boids.length; i++) {
+      const b = this.boids[i];
+      const localW = this.evaluateLocalTimeW(b.x, b.y, b.z, wSpan);
+      evaluateSliceProjection(
+        b.w,
+        localW,
+        this.projectionConfig,
+        this.showTemporalEchoes,
+        0.06,
+        wSpan,
+        sample
+      );
+      b.temporalAlpha = sample.alpha;
+      b.projectionBand = sample.band;
+      b.projectionCue = sample.visualCue;
+
+      const dwPhys = toroidalDistanceW(b.w, this.currentTimeW, wSpan);
+      b.physicalSliceAlpha = temporalSliceAlpha(dwPhys, 18.0, 0.0);
+    }
+    for (let i = 0; i < this.fireflies.length; i++) {
+      const fb = this.fireflies[i];
+      const localW = this.evaluateLocalTimeW(fb.x, fb.y, fb.z, wSpan);
+      evaluateSliceProjection(
+        fb.w,
+        localW,
+        this.projectionConfig,
+        this.showTemporalEchoes,
+        0.05,
+        wSpan,
+        sample
+      );
+      fb.temporalAlpha = sample.alpha;
+      fb.projectionBand = sample.band;
+      fb.projectionCue = sample.visualCue;
+    }
   }
 
   public addFluidVortex(
@@ -299,14 +578,16 @@ export class BoidSimulation4D {
    * Resolves effective local 4D time coordinate at (x, y, z), smoothly shifted inside active Chrono-Lens.
    */
   public evaluateLocalTimeW(x: number, y: number, z: number, wSpan: number): number {
+    const safeMaxW = this.bounds.minW + wSpan;
     const blend = this.getChronoLensBlend(x, y, z);
     if (blend <= 0.001) {
-      return this.currentTimeW;
+      return wrapW(this.currentTimeW, this.bounds.minW, safeMaxW);
     }
-    let localW = this.currentTimeW + this.chronoLens.offsetW * blend;
-    while (localW > this.bounds.maxW) localW -= wSpan;
-    while (localW < this.bounds.minW) localW += wSpan;
-    return localW;
+    return wrapW(
+      this.currentTimeW + this.chronoLens.offsetW * blend,
+      this.bounds.minW,
+      safeMaxW
+    );
   }
 
   private initSpatialGrid() {
@@ -338,7 +619,7 @@ export class BoidSimulation4D {
       const z = (this.random.next() - 0.5) * 8.0;
       const biomeCenter = getSpeciesBiomeCenter(speciesIndex);
       const spread = (this.random.next() - 0.5 + (this.random.next() - 0.5)) * 26.0;
-      const w = normalizeW(biomeCenter + spread);
+      const w = wrapW(biomeCenter + spread, this.bounds.minW, this.bounds.maxW);
 
       const theta = this.random.next() * Math.PI * 2;
       const speed = 1.6 + this.random.next() * 0.5;
@@ -392,7 +673,7 @@ export class BoidSimulation4D {
       const z = this.bounds.minZ + this.random.next() * (this.bounds.maxZ - this.bounds.minZ);
       const biomeCenter = getSpeciesBiomeCenter(speciesIndex);
       const spread = (this.random.next() - 0.5 + (this.random.next() - 0.5)) * 28.0;
-      const w = normalizeW(biomeCenter + spread);
+      const w = wrapW(biomeCenter + spread, this.bounds.minW, this.bounds.maxW);
 
       const theta = this.random.next() * Math.PI * 2;
       const phi = (this.random.next() - 0.5) * Math.PI * 0.42;
@@ -634,7 +915,8 @@ export class BoidSimulation4D {
       vz: (Math.random() - 0.5) * 0.3,
       radius: 0.22,
       nutrition: 1.0,
-      createdAt: performance.now(),
+      createdAt: this.simulationTime,
+      ageSeconds: 0,
     });
   }
 
@@ -648,17 +930,30 @@ export class BoidSimulation4D {
   }
 
   public update(dt: number, flowVector?: { x: number; y: number; z: number }) {
+    if (this.isPaused || !Number.isFinite(dt) || dt < 0) {
+      return;
+    }
+    if (dt === 0) {
+      this.refreshSliceVisibility();
+      for (let i = 0; i < this.fireflies.length; i++) {
+        const fb = this.fireflies[i];
+        const sinPhase = Math.max(0.0, Math.sin(fb.flashPhase));
+        fb.flashIntensity = Math.min(
+          1.45,
+          Math.max(0.06, Math.pow(sinPhase, 12.0) * this.biomeFireflyMultiplier)
+        );
+      }
+      return;
+    }
+
     const clampedDt = Math.min(dt, 0.05);
+    this.simulationTime += clampedDt;
     this.waveElapsedTime += clampedDt;
 
-    // 1. Advance tank observation time
+    // 1. Advance 4D hyperplane slice coordinate w along the tank's cyclic [minW, maxW) dimension
     this.currentTimeW += this.timeFlowDirection * this.timeSpeed * clampedDt;
     const wSpan = this.bounds.maxW - this.bounds.minW;
-    if (this.currentTimeW >= this.bounds.maxW) {
-      this.currentTimeW = this.bounds.minW + (this.currentTimeW - this.bounds.maxW) % wSpan;
-    } else if (this.currentTimeW < this.bounds.minW) {
-      this.currentTimeW = this.bounds.maxW - (this.bounds.minW - this.currentTimeW) % wSpan;
-    }
+    this.currentTimeW = wrapW(this.currentTimeW, this.bounds.minW, this.bounds.maxW);
 
     // 1b. Advance Separate Firefly Quantity Cycle (Biological Bloom & Ebb)
     if (this.fireflyCycle.enabled && this.fireflyCycle.periodSeconds > 0) {
@@ -682,8 +977,9 @@ export class BoidSimulation4D {
 
       food.vx += (Math.random() - 0.5) * 0.2 * clampedDt;
       food.vz += (Math.random() - 0.5) * 0.2 * clampedDt;
-      food.vx *= 0.98;
-      food.vz *= 0.98;
+      const pelletDamp = Math.exp(-1.2 * clampedDt);
+      food.vx *= pelletDamp;
+      food.vz *= pelletDamp;
 
       // Check if food pellet hits tank substrate floor
       if (food.y < this.bounds.minY + 0.3) {
@@ -720,7 +1016,8 @@ export class BoidSimulation4D {
         }
       }
 
-      if (performance.now() - food.createdAt > 35000) {
+      food.ageSeconds = (food.ageSeconds ?? 0) + clampedDt;
+      if (food.ageSeconds > 35.0) {
         this.foodPellets.splice(i, 1);
       }
     }
@@ -753,7 +1050,7 @@ export class BoidSimulation4D {
     let sumX = 0, sumY = 0, sumZ = 0;
     let visibleCount = 0;
     let totalKinetic = 0;
-    const nowSec = performance.now() * 0.001;
+    const nowSec = this.simulationTime;
 
     const boidCount = this.boids.length;
     const neighborDistSq = this.neighborRadius * this.neighborRadius;
@@ -792,22 +1089,29 @@ export class BoidSimulation4D {
       const hydroDrag = b.hydroDragCoeff;
 
       // 4D temporal distance (locally warped when inside active 4D Chrono-Lens)
+      this.projectionConfig.sliceThicknessW = clampSliceThicknessW(this.temporalWindow);
       const lensBlend = this.getChronoLensBlend(b.x, b.y, b.z);
       const localTimeW = this.evaluateLocalTimeW(b.x, b.y, b.z, wSpan);
-      let dw = Math.abs(b.w - localTimeW);
-      if (dw > wSpan * 0.5) dw = wSpan - dw;
+      const projSample = this.projectionSampleTmp;
+      evaluateSliceProjection(
+        b.w,
+        localTimeW,
+        this.projectionConfig,
+        this.showTemporalEchoes,
+        0.06,
+        wSpan,
+        projSample
+      );
+      const dw = projSample.dwPrimary;
+      b.temporalAlpha = projSample.alpha;
+      b.projectionBand = projSample.band;
+      b.projectionCue = projSample.visualCue;
 
-      // Temporal alpha fade
-      if (dw < this.temporalWindow) {
-        const ratio = dw / this.temporalWindow;
-        b.temporalAlpha = Math.max(0, 1.0 - ratio * ratio);
-      } else {
-        b.temporalAlpha = this.showTemporalEchoes ? 0.06 : 0.0;
-      }
+      const dwNow = toroidalDistanceW(b.w, this.currentTimeW, wSpan);
+      const physicalAlpha = temporalSliceAlpha(dwNow, 18.0, 0.0);
+      b.physicalSliceAlpha = physicalAlpha;
 
       if (lensBlend > 0.15) {
-        let dwNow = Math.abs(b.w - this.currentTimeW);
-        if (dwNow > wSpan * 0.5) dwNow = wSpan - dwNow;
         const wasHiddenNow = dwNow >= this.temporalWindow * 0.85;
         if (dw < this.temporalWindow && wasHiddenNow) {
           // Materialize hidden past/future fish brightly inside Chrono-Lens!
@@ -816,12 +1120,14 @@ export class BoidSimulation4D {
           this.chronoLensStats.revealedFish++;
         } else if (dw >= this.temporalWindow && !wasHiddenNow) {
           // Present-time fish visibly phase into ghostly temporal echoes inside the lens
-          b.temporalAlpha = Math.max(0.14, b.temporalAlpha);
+          if (this.projectionConfig.mode === 'current_slice') {
+            b.temporalAlpha = Math.max(0.14, b.temporalAlpha);
+          }
           this.chronoLensStats.phasedOutFish++;
         }
       }
 
-      if (b.temporalAlpha > 0.15) {
+      if (physicalAlpha > 0.15) {
         sumX += b.x;
         sumY += b.y;
         sumZ += b.z;
@@ -855,13 +1161,20 @@ export class BoidSimulation4D {
           const mdy = b.y - macro.y;
           const mdz = b.z - macro.z;
           const distSq = mdx * mdx + mdy * mdy + mdz * mdz;
+          const macroDw = toroidalDistanceW(b.w, macro.w, wSpan);
+          const distSq4D = distSq + gammaW * macroDw * macroDw;
 
           let isCleaningSymbiosis = false;
           if (archPortal) {
             const madx = macro.x - archPortal.x;
             const mady = macro.y - archPortal.y;
             const madz = macro.z - archPortal.z;
-            if (madx * madx + mady * mady + madz * madz < 11.5 && distSq < 13.0 && distSq > 0.2) {
+            if (
+              madx * madx + mady * mady + madz * madz < 11.5 &&
+              macroDw < 18.0 &&
+              distSq4D < 13.0 &&
+              distSq > 0.2
+            ) {
               // Cleaning Station Mutualism: meso cleaner orbits macro giant gently instead of fleeing
               isCleaningSymbiosis = true;
               const dist = Math.sqrt(distSq);
@@ -877,7 +1190,7 @@ export class BoidSimulation4D {
 
           if (!isCleaningSymbiosis) {
             const clearanceRadius = 5.4;
-            if (distSq < clearanceRadius * clearanceRadius && distSq > 0.001) {
+            if (distSq4D < clearanceRadius * clearanceRadius && distSq > 0.001) {
               const dist = Math.sqrt(distSq);
               const repelStrength = (clearanceRadius - dist) * 8.2;
               // Radial pushback
@@ -1071,9 +1384,7 @@ export class BoidSimulation4D {
               const dz = other.z - b.z;
               if (dz > nRadius || dz < -nRadius) continue;
 
-              let deltaW = other.w - b.w;
-              if (deltaW > wSpan * 0.5) deltaW -= wSpan;
-              if (deltaW < -wSpan * 0.5) deltaW += wSpan;
+              const deltaW = signedDeltaW(b.w, other.w, wSpan);
               if (deltaW * deltaW * gammaW > neighborDistSq) continue;
 
               const distSq4D = dx * dx + dy * dy + dz * dz + gammaW * (deltaW * deltaW);
@@ -1116,7 +1427,7 @@ export class BoidSimulation4D {
                 centerX += other.x;
                 centerY += other.y;
                 centerZ += other.z;
-                centerW += other.w;
+                centerW += b.w + deltaW;
 
                 neighborCount++;
                 if (neighborCount >= maxNeighbors) break cellLoop;
@@ -1157,9 +1468,11 @@ export class BoidSimulation4D {
         ax += (centerX - b.x) * cohesWt * 0.15 * turnAuth;
         ay += (centerY - b.y) * cohesWt * 0.15 * turnAuth;
         az += (centerZ - b.z) * cohesWt * 0.15 * turnAuth;
-        let cdw = centerW - b.w;
-        if (cdw > wSpan * 0.5) cdw -= wSpan;
-        if (cdw < -wSpan * 0.5) cdw += wSpan;
+        const cdw = signedDeltaW(
+          b.w,
+          wrapW(centerW, this.bounds.minW, this.bounds.maxW),
+          wSpan
+        );
         aw += cdw * cohesWt * 0.08;
 
         ax += sepX * sepWt * turnAuth;
@@ -1184,8 +1497,7 @@ export class BoidSimulation4D {
         const fdx = food.x - b.x;
         const fdy = food.y - b.y;
         const fdz = food.z - b.z;
-        let fdw = Math.abs(food.w - b.w);
-        if (fdw > wSpan * 0.5) fdw = wSpan - fdw;
+        const fdw = toroidalDistanceW(b.w, food.w, wSpan);
 
         const fDistSq = fdx * fdx + fdy * fdy + fdz * fdz + gammaW * (fdw * fdw);
         if (fDistSq < minFoodDistSq) {
@@ -1219,14 +1531,12 @@ export class BoidSimulation4D {
         ay += (fdy / fdist) * steerStrength;
         az += (fdz / fdist) * steerStrength;
 
-        let fdw = closestFood.w - b.w;
-        if (fdw > wSpan * 0.5) fdw -= wSpan;
-        if (fdw < -wSpan * 0.5) fdw += wSpan;
+        const fdw = signedDeltaW(b.w, closestFood.w, wSpan);
         aw += fdw * 0.8;
       }
 
       // Interactive Phototaxis: Diurnal species gather gently near warm Desk Lamp pool; Nocturnal Tangs prefer shaded water until lamp clicks off
-      if (this.deskLampState.active && !closestFood && !this.disturbance && b.temporalAlpha > 0.25) {
+      if (this.deskLampState.active && !closestFood && !this.disturbance && physicalAlpha > 0.25) {
         const ldx = this.deskLampState.x - b.x;
         const ldy = this.deskLampState.y - b.y;
         const ldz = this.deskLampState.z - b.z;
@@ -1258,7 +1568,7 @@ export class BoidSimulation4D {
         (b.speciesIndex === 2 || b.speciesIndex === 3) &&
         !closestFood &&
         !this.disturbance &&
-        b.temporalAlpha > 0.35 &&
+        physicalAlpha > 0.35 &&
         this.bubbleRingTargets.length > 0 &&
         !(b.cleaningTimer && b.cleaningTimer > 0)
       ) {
@@ -1467,8 +1777,7 @@ export class BoidSimulation4D {
       }
 
       // Temporal boundaries
-      if (b.w < this.bounds.minW) b.w += wSpan;
-      if (b.w > this.bounds.maxW) b.w -= wSpan;
+      b.w = wrapW(b.w, this.bounds.minW, this.bounds.maxW);
 
       // Disturbance avoidance (Macro is resilient, Meso executes dynamic flash expansion)
       if (this.disturbance && !isMacro) {
@@ -1698,11 +2007,28 @@ export class BoidSimulation4D {
         }
       }
 
-      // Mass inertia division
-      ax /= b.mass;
-      ay /= b.mass;
-      az /= b.mass;
-      aw /= b.mass;
+      // Sanitize pre-integration velocity and safe mass
+      if (!Number.isFinite(b.vx) || !Number.isFinite(b.vy) || !Number.isFinite(b.vz)) {
+        b.vx = 0; b.vy = 0; b.vz = 0;
+      }
+      if (!Number.isFinite(b.vw)) b.vw = 0;
+      const safeMass = Number.isFinite(b.mass) && b.mass > 0.1 ? b.mass : 1.0;
+
+      // Mass inertia division & bounded acceleration guard
+      ax = Number.isFinite(ax) ? Math.max(-120, Math.min(120, ax / safeMass)) : 0;
+      ay = Number.isFinite(ay) ? Math.max(-120, Math.min(120, ay / safeMass)) : 0;
+      az = Number.isFinite(az) ? Math.max(-120, Math.min(120, az / safeMass)) : 0;
+      aw = Number.isFinite(aw) ? Math.max(-60, Math.min(60, aw / safeMass)) : 0;
+
+      // Clamp incoming extreme speeds prior to quadratic drag step to avoid sign-flip/overflow
+      const maxIntegrationSpeed = cfg.maxSpeed * 4.0;
+      const rawInSpeed = Math.hypot(b.vx, b.vy, b.vz);
+      if (rawInSpeed > maxIntegrationSpeed) {
+        const preScale = maxIntegrationSpeed / rawInSpeed;
+        b.vx *= preScale;
+        b.vy *= preScale;
+        b.vz *= preScale;
+      }
 
       // Velocity integration
       b.vx += ax * clampedDt;
@@ -1710,32 +2036,38 @@ export class BoidSimulation4D {
       b.vz += az * clampedDt;
       b.vw += aw * clampedDt;
 
-      b.vw *= 0.98;
+      // Timestep-invariant exponential damping on 4D velocity vw (matches 0.98 per 1/60s frame)
+      b.vw *= Math.exp(-1.212 * clampedDt);
       b.vw += Math.sin(b.x * 0.2 + b.z * 0.2 + nowSec) * 0.25 * clampedDt;
+      b.vw = Math.max(-25.0, Math.min(25.0, b.vw));
 
       // Speed clamping (allows gentle low-speed hovering while inspecting coral/glass or at cleaner-shrimp station)
       const isBeingCleaned = (b.cleaningTimer ?? 0) > 0;
       const newSpeed = Math.sqrt(b.vx * b.vx + b.vy * b.vy + b.vz * b.vz);
       const targetMax = isBeingCleaned ? 0.52 : cfg.maxSpeed * (closestFood ? 1.35 : 1.0);
       const minSpeed = isMacro ? 0.88 : isBeingCleaned ? 0.14 : (isInspectingClose ? 0.26 : 0.55);
-      if (newSpeed > targetMax) {
+      if (!Number.isFinite(newSpeed) || newSpeed <= 1e-6) {
+        b.vx = minSpeed;
+        b.vy = 0;
+        b.vz = 0;
+      } else if (newSpeed > targetMax) {
         const scale = targetMax / newSpeed;
         b.vx *= scale;
         b.vy *= scale;
         b.vz *= scale;
       } else if (newSpeed < minSpeed) {
-        const scale = minSpeed / (newSpeed || 1);
+        const scale = minSpeed / newSpeed;
         b.vx *= scale;
         b.vy *= scale;
         b.vz *= scale;
       }
-      b.speed = Math.max(minSpeed, Math.min(newSpeed, targetMax));
+      b.speed = Math.max(minSpeed, Math.min(Number.isFinite(newSpeed) ? newSpeed : minSpeed, targetMax));
 
       // Position integration
       b.x += b.vx * clampedDt;
       b.y += b.vy * clampedDt;
       b.z += b.vz * clampedDt;
-      b.w += b.vw * clampedDt;
+      b.w = wrapW(b.w + b.vw * clampedDt, this.bounds.minW, this.bounds.maxW);
 
       // Smooth tangential tank-glass & water-surface deflection (prevents sharp 180-deg wall bounce snaps)
       if (b.x < this.bounds.minX) {
@@ -1869,28 +2201,34 @@ export class BoidSimulation4D {
     const meanPhase = Math.atan2(meanSin, meanCos);
     this.kuramotoSync = orderR;
     const K = this.kuramotoEnabled ? this.kuramotoCoupling : 0;
-    const nowSec = performance.now() * 0.001;
+    const gammaW = this.temporalWeight;
+    const nowSec = this.simulationTime;
     this.chronoLensStats.revealedFireflies = 0;
 
+    const ffSample = this.projectionSampleTmp;
     for (let i = 0; i < fireflyCount; i++) {
       const fb = this.fireflies[i];
 
       // 4D temporal distance (locally warped inside active Chrono-Lens)
       const lensBlend = this.getChronoLensBlend(fb.x, fb.y, fb.z);
       const localFireflyTimeW = this.evaluateLocalTimeW(fb.x, fb.y, fb.z, wSpan);
-      let dw = Math.abs(fb.w - localFireflyTimeW);
-      if (dw > wSpan * 0.5) dw = wSpan - dw;
-      if (dw < this.temporalWindow) {
-        const ratio = dw / this.temporalWindow;
-        fb.temporalAlpha = Math.max(0, 1.0 - ratio * ratio);
-      } else {
-        fb.temporalAlpha = this.showTemporalEchoes ? 0.05 : 0.0;
-      }
+      evaluateSliceProjection(
+        fb.w,
+        localFireflyTimeW,
+        this.projectionConfig,
+        this.showTemporalEchoes,
+        0.05,
+        wSpan,
+        ffSample
+      );
+      const dw = ffSample.dwPrimary;
+      fb.temporalAlpha = ffSample.alpha;
+      fb.projectionBand = ffSample.band;
+      fb.projectionCue = ffSample.visualCue;
 
       let lensFlashBoost = 0;
       if (lensBlend > 0.15 && dw < this.temporalWindow) {
-        let dwNow = Math.abs(fb.w - this.currentTimeW);
-        if (dwNow > wSpan * 0.5) dwNow = wSpan - dwNow;
+        const dwNow = toroidalDistanceW(fb.w, this.currentTimeW, wSpan);
         if (dwNow >= this.temporalWindow * 0.85) {
           fb.temporalAlpha = Math.max(fb.temporalAlpha, 0.92 * lensBlend);
           lensFlashBoost = 0.72 * lensBlend;
@@ -1919,15 +2257,17 @@ export class BoidSimulation4D {
       // Forces on micro-firefly
       let ax = 0, ay = 0, az = 0;
 
-      // 1. Hydrodynamic Wake Dispersal (macro giants + local spatial cell fish)
+      // 1. Hydrodynamic Wake Dispersal (macro giants + local spatial cell fish, 4D-gated)
       for (let m = 0; m < this.macroBoidsCache.length; m++) {
         const macro = this.macroBoidsCache[m];
         const fdx = fb.x - macro.x;
         const fdy = fb.y - macro.y;
         const fdz = fb.z - macro.z;
         const fDistSq = fdx * fdx + fdy * fdy + fdz * fdz;
+        const fdw = toroidalDistanceW(fb.w, macro.w, wSpan);
+        const fDistSq4D = fDistSq + gammaW * fdw * fdw;
         const wakeRadius = 4.2;
-        if (fDistSq < wakeRadius * wakeRadius && fDistSq > 0.001) {
+        if (fDistSq4D < wakeRadius * wakeRadius && fDistSq > 0.001) {
           const fDist = Math.sqrt(fDistSq);
           const pushForce = (1.0 - fDist / wakeRadius) * 8.5;
           ax += (fdx / fDist) * pushForce;
@@ -1950,8 +2290,10 @@ export class BoidSimulation4D {
           const fdy = fb.y - fish.y;
           const fdz = fb.z - fish.z;
           const fDistSq = fdx * fdx + fdy * fdy + fdz * fdz;
+          const fdw = toroidalDistanceW(fb.w, fish.w, wSpan);
+          const fDistSq4D = fDistSq + gammaW * fdw * fdw;
           const wakeRadius = 2.0;
-          if (fDistSq < wakeRadius * wakeRadius && fDistSq > 0.001) {
+          if (fDistSq4D < wakeRadius * wakeRadius && fDistSq > 0.001) {
             const fDist = Math.sqrt(fDistSq);
             const pushForce = (1.0 - fDist / wakeRadius) * 4.5;
             ax += (fdx / fDist) * pushForce;
@@ -2056,11 +2398,29 @@ export class BoidSimulation4D {
         }
       }
 
-      // Velocity integration with micro-fluidic viscous damping
-      fb.vx = (fb.vx + ax * clampedDt) * Math.pow(0.92, clampedDt * 60);
-      fb.vy = (fb.vy + ay * clampedDt) * Math.pow(0.92, clampedDt * 60);
-      fb.vz = (fb.vz + az * clampedDt) * Math.pow(0.92, clampedDt * 60);
-      fb.vw = (fb.vw + (Math.random() - 0.5) * 0.3 * clampedDt) * 0.96;
+      // Velocity integration with micro-fluidic viscous exponential damping & bounded speeds
+      if (!Number.isFinite(fb.vx) || !Number.isFinite(fb.vy) || !Number.isFinite(fb.vz)) {
+        fb.vx = 0; fb.vy = 0; fb.vz = 0;
+      }
+      if (!Number.isFinite(fb.vw)) fb.vw = 0;
+      const safeAx = Number.isFinite(ax) ? Math.max(-80, Math.min(80, ax)) : 0;
+      const safeAy = Number.isFinite(ay) ? Math.max(-80, Math.min(80, ay)) : 0;
+      const safeAz = Number.isFinite(az) ? Math.max(-80, Math.min(80, az)) : 0;
+      const fDrag = Math.pow(0.92, clampedDt * 60);
+      fb.vx = (fb.vx + safeAx * clampedDt) * fDrag;
+      fb.vy = (fb.vy + safeAy * clampedDt) * fDrag;
+      fb.vz = (fb.vz + safeAz * clampedDt) * fDrag;
+      const fSpeed = Math.hypot(fb.vx, fb.vy, fb.vz);
+      if (fSpeed > 15.0) {
+        const fScale = 15.0 / fSpeed;
+        fb.vx *= fScale;
+        fb.vy *= fScale;
+        fb.vz *= fScale;
+      }
+      fb.vw = Math.max(
+        -25.0,
+        Math.min(25.0, (fb.vw + (Math.random() - 0.5) * 0.3 * clampedDt) * Math.exp(-2.45 * clampedDt))
+      );
 
       // Position update
       fb.x += fb.vx * clampedDt;
@@ -2092,8 +2452,7 @@ export class BoidSimulation4D {
         }
       }
 
-      if (fb.w < this.bounds.minW) fb.w += wSpan;
-      if (fb.w > this.bounds.maxW) fb.w -= wSpan;
+      fb.w = wrapW(fb.w, this.bounds.minW, this.bounds.maxW);
     }
 
     // Compute Kuramoto Order Parameter: r = |(1/N) * sum(e^(i*theta_j))|

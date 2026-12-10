@@ -274,6 +274,35 @@ export class LandscapeEvolutionSystem {
     this.traversalVelocity = -Math.abs(this.traversalVelocity || 0.22);
   }
 
+  public setConformalStrength(strength: number): void {
+    if (!Number.isFinite(strength)) return;
+    this.conformalStrength = Math.max(0, Math.min(2, strength));
+  }
+
+  public setQuasiConformalStrength(strength: number): void {
+    if (!Number.isFinite(strength)) return;
+    this.quasiConformalStrength = Math.max(0, Math.min(2, strength));
+  }
+
+  public setCurvatureStrength(strength: number): void {
+    if (!Number.isFinite(strength)) return;
+    this.curvatureStrength = Math.max(0, Math.min(2, strength));
+  }
+
+  public setModeActive(modeId: string, active: boolean): void {
+    const mode = this.modes.find((m) => m.id === modeId);
+    if (mode) {
+      mode.active = Boolean(active);
+    }
+  }
+
+  public toggleModeActive(modeId: string): boolean | undefined {
+    const mode = this.modes.find((m) => m.id === modeId);
+    if (!mode) return undefined;
+    mode.active = !mode.active;
+    return mode.active;
+  }
+
   /**
    * Resolves authoritative surface elevation, normal, curvature, gradient,
    * and full 3D spatial flow displacement (dx, dy, dz) at coordinates (x, z).

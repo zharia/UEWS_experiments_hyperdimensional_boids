@@ -33,6 +33,7 @@ export interface BenchmarkSnapshot {
   meanFrameMs: number;
   minFrameMs: number;
   maxFrameMs: number;
+  p50FrameMs: number;
   p95FrameMs: number;
   p99FrameMs: number;
   jitterMs: number;
@@ -63,6 +64,7 @@ export class PerformanceBenchmarkEngine {
 
   // Pre-allocated ring buffers for zero GC pressure
   private frameTimesRing: Float32Array = new Float32Array(RING_BUFFER_SIZE);
+  private sortedScratch: Float32Array = new Float32Array(RING_BUFFER_SIZE);
   private ringIndex: number = 0;
   private ringCount: number = 0;
 
@@ -110,7 +112,8 @@ export class PerformanceBenchmarkEngine {
   // Listeners
   private listeners: Set<(snapshot: BenchmarkSnapshot) => void> = new Set();
   private lastBroadcast: number = 0;
-  public enabled: boolean = true;
+  // Opt-in by default so production rendering pays only a single boolean check when diagnostics are closed.
+  public enabled: boolean = false;
   public logToConsoleOnHitch: boolean = false;
 
   private constructor() {
@@ -125,10 +128,31 @@ export class PerformanceBenchmarkEngine {
   }
 
   /**
+   * Returns true only when profiling is explicitly enabled or a diagnostic subscriber is attached.
+   */
+  public isActive(): boolean {
+    return this.enabled || this.listeners.size > 0;
+  }
+
+  /**
+   * Explicitly enables or disables live frame profiling.
+   */
+  public setEnabled(active: boolean): void {
+    const wasActive = this.isActive();
+    this.enabled = active;
+    if (!wasActive && this.isActive()) {
+      const now = performance.now();
+      this.lastFrameTimestamp = now;
+      this.frameStartTimestamp = now;
+      this.currentStageStart = now;
+    }
+  }
+
+  /**
    * Marks the start of a new animation frame.
    */
   public beginFrame() {
-    if (!this.enabled) return;
+    if (!this.isActive()) return;
     const now = performance.now();
     const frameInterval = now - this.lastFrameTimestamp;
     this.lastFrameTimestamp = now;
@@ -150,7 +174,7 @@ export class PerformanceBenchmarkEngine {
    * Records execution time for a specific subsystem stage.
    */
   public markStage(stage: BenchmarkStage) {
-    if (!this.enabled) return;
+    if (!this.isActive()) return;
     const now = performance.now();
     const duration = Math.max(0, now - this.currentStageStart);
     this.currentStages[stage] = duration;
@@ -164,7 +188,7 @@ export class PerformanceBenchmarkEngine {
    * Concludes the frame timing, checks for hitches, and updates diagnostics.
    */
   public endFrame(drawCalls: number = 0, triangles: number = 0) {
-    if (!this.enabled) return;
+    if (!this.isActive()) return;
     const now = performance.now();
     const renderCpuMs = now - this.frameStartTimestamp;
     this.drawCalls = drawCalls;
@@ -287,6 +311,7 @@ export class PerformanceBenchmarkEngine {
         meanFrameMs: 16.6,
         minFrameMs: 16.6,
         maxFrameMs: 16.6,
+        p50FrameMs: 16.6,
         p95FrameMs: 16.6,
         p99FrameMs: 16.6,
         jitterMs: 0,
@@ -308,7 +333,7 @@ export class PerformanceBenchmarkEngine {
     let sum = 0;
     let min = Infinity;
     let max = -Infinity;
-    const sorted = new Float32Array(count);
+    const sorted = this.sortedScratch.subarray(0, count);
     const recent: number[] = [];
 
     for (let i = 0; i < count; i++) {
@@ -324,8 +349,9 @@ export class PerformanceBenchmarkEngine {
     const mean = sum / count;
     sorted.sort();
 
-    const p95 = sorted[Math.floor(count * 0.95)] || mean;
-    const p99 = sorted[Math.floor(count * 0.99)] || max;
+    const p50 = sorted[Math.floor((count - 1) * 0.5)] || mean;
+    const p95 = sorted[Math.floor((count - 1) * 0.95)] || mean;
+    const p99 = sorted[Math.floor((count - 1) * 0.99)] || max;
 
     // Jitter (Standard Deviation)
     let varianceSum = 0;
@@ -376,6 +402,7 @@ export class PerformanceBenchmarkEngine {
       meanFrameMs: Math.round(mean * 10) / 10,
       minFrameMs: Math.round(min * 10) / 10,
       maxFrameMs: Math.round(max * 10) / 10,
+      p50FrameMs: Math.round(p50 * 10) / 10,
       p95FrameMs: Math.round(p95 * 10) / 10,
       p99FrameMs: Math.round(p99 * 10) / 10,
       jitterMs: Math.round(jitter * 10) / 10,
@@ -385,6 +412,8 @@ export class PerformanceBenchmarkEngine {
           this.currentStages.instancedFish +
           this.currentStages.instancedFireflies +
           this.currentStages.ambientObjects +
+          this.currentStages.plantLifecycle +
+          this.currentStages.landscapeEvolution +
           this.currentStages.microFaunaSim +
           this.currentStages.microFaunaRender +
           this.currentStages.webglRender) *
@@ -411,13 +440,24 @@ export class PerformanceBenchmarkEngine {
     this.hitchCounter = 0;
     this.activeHitch = null;
     this.stageSampleCount = 0;
+    const now = performance.now();
+    this.lastFrameTimestamp = now;
+    this.frameStartTimestamp = now;
+    this.currentStageStart = now;
     for (const key of Object.keys(this.stageAccumulators)) {
       this.stageAccumulators[key as BenchmarkStage] = 0;
     }
   }
 
   public subscribe(listener: (snapshot: BenchmarkSnapshot) => void): () => void {
+    const wasActive = this.isActive();
     this.listeners.add(listener);
+    if (!wasActive && this.isActive()) {
+      const now = performance.now();
+      this.lastFrameTimestamp = now;
+      this.frameStartTimestamp = now;
+      this.currentStageStart = now;
+    }
     return () => {
       this.listeners.delete(listener);
     };
@@ -425,15 +465,19 @@ export class PerformanceBenchmarkEngine {
 
   public generateReport(): string {
     const s = this.getSnapshot();
+    const nav = typeof navigator !== 'undefined' ? navigator : null;
+    const hardwareConcurrency = nav && 'hardwareConcurrency' in nav ? nav.hardwareConcurrency : undefined;
+    const deviceMemory = nav && 'deviceMemory' in nav ? (nav as unknown as { deviceMemory?: number }).deviceMemory : undefined;
     const lines = [
       '# Chronos Aquarium Performance & Diagnostic Report',
-      `Generated at: ${new Date().toLocaleTimeString()}`,
+      `Generated at: ${new Date().toISOString()}`,
+      `Runtime: ${nav ? nav.userAgent : `Node ${typeof process !== 'undefined' ? process.version : 'unknown'}`}`,
+      `Hardware Concurrency: ${hardwareConcurrency ?? 'N/A'} | Device Memory (GB): ${deviceMemory ?? 'N/A'}`,
       '',
       '## Frame Rate & Latency Profile',
       `- Smooth FPS: ${s.smoothFps} FPS (Instant: ${s.fps} FPS)`,
       `- Mean Frame Time: ${s.meanFrameMs} ms (60 FPS budget: 16.6 ms)`,
-      `- 95th Percentile (P95): ${s.p95FrameMs} ms`,
-      `- 99th Percentile (P99): ${s.p99FrameMs} ms`,
+      `- Median (P50): ${s.p50FrameMs} ms | P95: ${s.p95FrameMs} ms | P99: ${s.p99FrameMs} ms`,
       `- Max Frame Hitch: ${s.maxFrameMs} ms`,
       `- Frame Jitter (StdDev): ${s.jitterMs} ms`,
       `- Total Hitch Count (>25ms): ${s.totalHitches} (Recent in last 5s: ${s.recentHitches})`,
@@ -445,7 +489,10 @@ export class PerformanceBenchmarkEngine {
       `- Instanced Fish Buffers: ${s.stageAverages.instancedFish.toFixed(2)} ms`,
       `- Instanced Firefly Photophores: ${s.stageAverages.instancedFireflies.toFixed(2)} ms`,
       `- Micro-Flora Canvas & GPU Upload: ${s.stageAverages.floraSim.toFixed(2)} ms`,
+      `- 4D Landscape Evolution & Projection: ${s.stageAverages.landscapeEvolution.toFixed(2)} ms`,
+      `- Botanical Lifecycle & Splats: ${s.stageAverages.plantLifecycle.toFixed(2)} ms`,
       `- Ambient Objects & Shader Uniforms: ${s.stageAverages.ambientObjects.toFixed(2)} ms`,
+      `- Screen Space Displacement: ${s.stageAverages.screenSpaceDisplacement.toFixed(2)} ms`,
       `- Three.js WebGL Render: ${s.stageAverages.webglRender.toFixed(2)} ms`,
       '',
       '## GPU & Memory Profile',

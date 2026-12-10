@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Activity,
   Compass,
@@ -12,7 +12,9 @@ import {
   Fish,
   Layers,
   Leaf,
+  Route,
   Sparkles,
+  Trash2,
   Video,
   Volume2,
   Waves,
@@ -22,6 +24,11 @@ import {
 import { InspectedOrganism } from '../types';
 import { AquariumSceneManager } from '../rendering/aquariumScene';
 import { AquariumOntology } from '../ontology';
+import {
+  DEFAULT_SAMPLE_INTERVAL_SECONDS,
+  DEFAULT_TRAJECTORY_CAPACITY,
+  TrajectorySample,
+} from '../inspection/TrajectoryInspector';
 
 interface OrganismDossierCardProps {
   organism: InspectedOrganism | null;
@@ -29,6 +36,7 @@ interface OrganismDossierCardProps {
   isTrackingCamera: boolean;
   onToggleTrackingCamera: () => void;
   sceneManager: AquariumSceneManager | null;
+  onHighlightPair?: (idA: string, idB: string) => void;
 }
 
 export const OrganismDossierCard: React.FC<OrganismDossierCardProps> = ({
@@ -37,8 +45,74 @@ export const OrganismDossierCard: React.FC<OrganismDossierCardProps> = ({
   isTrackingCamera,
   onToggleTrackingCamera,
   sceneManager,
+  onHighlightPair,
 }) => {
+  const [trailVisible, setTrailVisible] = useState<boolean>(
+    () => sceneManager?.showTrajectoryTrail ?? true
+  );
+  const [perceptionLinksVisible, setPerceptionLinksVisible] = useState<boolean>(
+    () => sceneManager?.showPerceptionLinks ?? true
+  );
+  const [sampleInterval, setSampleInterval] = useState<number>(
+    () =>
+      sceneManager?.trajectoryInspector?.getSampleIntervalSeconds() ??
+      DEFAULT_SAMPLE_INTERVAL_SECONDS
+  );
+  const [bufferCapacity, setBufferCapacity] = useState<number>(
+    () =>
+      sceneManager?.trajectoryInspector?.getCapacity() ??
+      DEFAULT_TRAJECTORY_CAPACITY
+  );
+  const [, setLocalActionTick] = useState<number>(0);
+
+  useEffect(() => {
+    if (!sceneManager) return;
+    setTrailVisible(sceneManager.showTrajectoryTrail);
+    setPerceptionLinksVisible(sceneManager.showPerceptionLinks);
+    setSampleInterval(sceneManager.trajectoryInspector.getSampleIntervalSeconds());
+    setBufferCapacity(sceneManager.trajectoryInspector.getCapacity());
+  }, [sceneManager, organism?.id]);
+
   if (!organism) return null;
+
+  const telemetry = organism.telemetry;
+  const trajectorySamples: TrajectorySample[] =
+    sceneManager?.trajectoryInspector?.getSamples(organism.id) ?? [];
+  const perceptionGraph = sceneManager?.getTrackedPerceptionGraph?.(organism.id) ?? null;
+
+  const handleToggleTrail = () => {
+    if (!sceneManager) return;
+    const next = sceneManager.setShowTrajectoryTrail(!trailVisible);
+    setTrailVisible(next);
+  };
+
+  const handleTogglePerceptionLinks = () => {
+    if (!sceneManager) return;
+    const next = sceneManager.setShowPerceptionLinks(!perceptionLinksVisible);
+    setPerceptionLinksVisible(next);
+  };
+
+  const handleChangeInterval = (nextInterval: number) => {
+    if (!sceneManager) return;
+    const applied = sceneManager.setTrajectorySampleInterval(nextInterval);
+    setSampleInterval(applied);
+    setLocalActionTick((t) => t + 1);
+  };
+
+  const handleChangeCapacity = (nextCap: number) => {
+    if (!sceneManager) return;
+    const applied = sceneManager.setTrajectoryCapacity(nextCap);
+    setBufferCapacity(applied);
+    sceneManager.inspectOrganismById(organism.id);
+    setLocalActionTick((t) => t + 1);
+  };
+
+  const handleClearTrail = () => {
+    if (!sceneManager) return;
+    sceneManager.clearTrajectoryHistory(organism.id);
+    sceneManager.inspectOrganismById(organism.id);
+    setLocalActionTick((t) => t + 1);
+  };
 
   const handleFeedNearby = () => {
     if (!sceneManager) return;
@@ -66,7 +140,7 @@ export const OrganismDossierCard: React.FC<OrganismDossierCardProps> = ({
     <div
       role="region"
       aria-label="Inspected Organism Dossier"
-      className="absolute bottom-24 left-4 z-20 w-80 sm:w-88 bg-slate-900/95 border border-slate-700/80 rounded-2xl p-4 shadow-2xl text-slate-200 pointer-events-auto transition-all animate-in fade-in slide-in-from-bottom-3 duration-200"
+      className="absolute bottom-24 left-4 z-20 w-80 sm:w-96 max-h-[78vh] overflow-y-auto bg-slate-900/95 border border-slate-700/80 rounded-2xl p-4 shadow-2xl text-slate-200 pointer-events-auto transition-all animate-in fade-in slide-in-from-bottom-3 duration-200"
     >
       {/* Header bar */}
       <div className="flex items-start justify-between gap-2 pb-3 border-b border-slate-800">
@@ -237,11 +311,97 @@ export const OrganismDossierCard: React.FC<OrganismDossierCardProps> = ({
         </div>
       </div>
 
-      {/* Vitality / Energy bar */}
+      {/* 4D Slice Visibility & Proximity vs Visual Overlap Diagnosis (M2.1) */}
+      {organism.type === 'boid' && sceneManager && (() => {
+        const neighbors = sceneManager.boidSim.diagnoseOrganism(organism.id).slice(0, 3);
+        const alphaVal = organism.temporalAlpha ?? 1.0;
+        const deltaWVal = organism.sliceDeltaW ?? 0.0;
+        const bandVal = organism.projectionBand ?? 'primary';
+        const bandLabel = bandVal.replace(/_/g, ' ');
+        return (
+          <div className="mb-3 bg-slate-950/65 p-2.5 rounded-xl border border-slate-800/90 text-[10px] font-mono space-y-1.5">
+            <div className="flex items-center justify-between gap-2 text-slate-400">
+              <span className="uppercase tracking-wider text-slate-300 font-semibold">
+                4D Slice &amp; Proximity Check
+              </span>
+              <span className="text-cyan-300 tabular-nums">
+                &alpha;={alphaVal.toFixed(2)} · |&Delta;w|={deltaWVal.toFixed(1)}w
+              </span>
+            </div>
+            <div className="flex items-center justify-between text-slate-400 border-b border-slate-800/80 pb-1">
+              <span>Projection Band:</span>
+              <span className="text-slate-200 capitalize">{bandLabel}</span>
+            </div>
+            {neighbors.length === 0 ? (
+              <p className="text-slate-400 leading-snug">
+                No other boids within 6.5m 3D spatial neighborhood.
+              </p>
+            ) : (
+              <div className="space-y-1">
+                {neighbors.map((diag) => {
+                  const statusColor =
+                    diag.kind === 'visual_overlap_non_interacting'
+                      ? 'text-amber-300 border-amber-800/70 bg-amber-950/35'
+                      : diag.kind === 'separated_but_interacting'
+                      ? 'text-purple-300 border-purple-800/70 bg-purple-950/35'
+                      : diag.kind === 'interacting_4d'
+                      ? 'text-emerald-300 border-emerald-800/70 bg-emerald-950/35'
+                      : 'text-slate-300 border-slate-800 bg-slate-900/60';
+                  const statusLabel =
+                    diag.kind === 'visual_overlap_non_interacting'
+                      ? 'Visual Overlap · No 4D'
+                      : diag.kind === 'separated_but_interacting'
+                      ? 'Faded/Seam · 4D Active'
+                      : diag.kind === 'interacting_4d'
+                      ? '4D Coupled'
+                      : 'Outside R';
+                  return (
+                    <button
+                      key={diag.idB}
+                      type="button"
+                      onClick={() => onHighlightPair?.(organism.id, diag.idB)}
+                      title="Highlight this organism pair in the 3D viewport"
+                      className={`w-full text-left p-1.5 rounded border transition-colors hover:border-cyan-500/60 cursor-pointer ${statusColor}`}
+                    >
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="font-semibold truncate">{diag.nameB}</span>
+                        <span className="shrink-0">{statusLabel}</span>
+                      </div>
+                      <div className="text-[9px] text-slate-300 tabular-nums mt-0.5">
+                        d3={diag.spatialDistance3D.toFixed(2)}m · &Delta;w={diag.toroidalDeltaW.toFixed(1)}w · d4={diag.distance4D.toFixed(2)}m (R={diag.interactionRadius.toFixed(1)})
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        );
+      })()}
+
+      {/* Vitality / Energy bar (explicitly tags Observed vs Derived Synthetic Fallback) */}
       <div className="mb-3 bg-slate-950/40 p-2 rounded-xl border border-slate-800/80">
         <div className="flex items-center justify-between text-[10px] font-mono text-slate-400 mb-1">
-          <span>Vital Satiation</span>
-          <span className="text-emerald-400 font-bold">{organism.energy}%</span>
+          <div className="flex items-center gap-1.5">
+            <span>Vital Satiation</span>
+            {telemetry && (
+              <span
+                className={`px-1 py-0.2 rounded text-[8px] uppercase border ${
+                  telemetry.observed.energy.value !== null
+                    ? 'text-emerald-300 border-emerald-800/80 bg-emerald-950/40'
+                    : 'text-amber-300 border-amber-800/80 bg-amber-950/40'
+                }`}
+                title={
+                  telemetry.observed.energy.value !== null
+                    ? `Observed from ${telemetry.observed.energy.source}`
+                    : 'No cognitive agent linked: synthetic swim-phase proxy (Derived)'
+                }
+              >
+                {telemetry.observed.energy.value !== null ? 'OBS' : 'DER Proxy'}
+              </span>
+            )}
+          </div>
+          <span className="text-emerald-400 font-bold tabular-nums">{organism.energy}%</span>
         </div>
         <div className="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
           <div
@@ -250,6 +410,344 @@ export const OrganismDossierCard: React.FC<OrganismDossierCardProps> = ({
           />
         </div>
       </div>
+
+      {/* Authoritative State & Bounded Trajectory Inspector (Sprint M2.2) */}
+      {telemetry && (
+        <div
+          aria-label="Trajectory and Authoritative State Inspector"
+          className="mb-3 bg-slate-950/70 p-2.5 rounded-xl border border-slate-800/90 text-[10px] font-mono space-y-2"
+        >
+          <div className="flex items-center justify-between gap-2 border-b border-slate-800/80 pb-1.5">
+            <div className="flex items-center gap-1.5 text-slate-200 font-semibold uppercase tracking-wider">
+              <Route className="w-3 h-3 text-cyan-400" />
+              <span>State &amp; Trajectory</span>
+            </div>
+            <span className="text-slate-400 tabular-nums">
+              t={telemetry.observed.simulationTime.toFixed(1)}s
+            </span>
+          </div>
+
+          {/* Observed State */}
+          <div className="space-y-1">
+            <div className="flex items-center justify-between">
+              <span className="text-[9px] uppercase tracking-wider text-emerald-300 font-semibold">
+                Observed (Authoritative)
+              </span>
+              <span className="text-[9px] text-slate-400">
+                {telemetry.observed.ecologicalAgentId
+                  ? `Agent: ${telemetry.observed.ecologicalAgentId}`
+                  : telemetry.observed.entityKind === 'microfauna'
+                  ? 'MicroFauna Sim'
+                  : 'Kinematic Boid'}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 gap-1.5 text-slate-300 tabular-nums">
+              <div className="bg-slate-900/70 px-1.5 py-1 rounded border border-slate-800/80">
+                <span className="text-[9px] text-slate-400 block">Coords (x,y,z,w)</span>
+                <span className="text-slate-100">
+                  {telemetry.observed.position.x.toFixed(2)}, {telemetry.observed.position.y.toFixed(2)},{' '}
+                  {telemetry.observed.position.z.toFixed(2)},{' '}
+                  {telemetry.observed.position.w !== null
+                    ? telemetry.observed.position.w.toFixed(1)
+                    : 'N/A'}
+                </span>
+              </div>
+              <div className="bg-slate-900/70 px-1.5 py-1 rounded border border-slate-800/80">
+                <span className="text-[9px] text-slate-400 block">Velocity (vx,vy,vz,vw)</span>
+                <span className="text-slate-100">
+                  {telemetry.observed.velocity.vx.toFixed(2)}, {telemetry.observed.velocity.vy.toFixed(2)},{' '}
+                  {telemetry.observed.velocity.vz.toFixed(2)},{' '}
+                  {telemetry.observed.velocity.vw !== null
+                    ? telemetry.observed.velocity.vw.toFixed(2)
+                    : 'N/A'}
+                </span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-1.5 text-slate-300 tabular-nums">
+              <div className="bg-slate-900/70 px-1.5 py-1 rounded border border-slate-800/80">
+                <span className="text-[9px] text-slate-400 block">Behaviour Mode</span>
+                <span className="text-purple-300 truncate block" title={telemetry.observed.behaviour.reason ?? undefined}>
+                  {telemetry.observed.behaviour.mode ?? 'N/A (kinematic)'}
+                </span>
+              </div>
+              <div className="bg-slate-900/70 px-1.5 py-1 rounded border border-slate-800/80">
+                <span className="text-[9px] text-slate-400 block">Metabolic / Health</span>
+                <span className="text-emerald-300">
+                  {telemetry.observed.energy.value !== null
+                    ? `${telemetry.observed.energy.value.toFixed(1)}%${
+                        telemetry.observed.energy.health !== null
+                          ? ` / H:${telemetry.observed.energy.health.toFixed(0)}%`
+                          : ''
+                      }`
+                    : 'N/A (unbridged)'}
+                </span>
+              </div>
+            </div>
+
+            {/* Perception Radii */}
+            <div className="bg-slate-900/70 px-1.5 py-1 rounded border border-slate-800/80 flex items-center justify-between gap-2 tabular-nums">
+              <span className="text-[9px] text-slate-400">Perception Radii (OBS)</span>
+              <span className="text-sky-300 text-right">
+                {telemetry.observed.perception.visualRadius !== null
+                  ? `Vis ${telemetry.observed.perception.visualRadius.toFixed(1)}m · Aud ${
+                      telemetry.observed.perception.auditoryRadius?.toFixed(1) ?? 'N/A'
+                    }m`
+                  : telemetry.observed.perception.flockingNeighborRadius !== null
+                  ? `Flock ${telemetry.observed.perception.flockingNeighborRadius.toFixed(1)}m · Food ${
+                      telemetry.observed.perception.foodSenseRadius?.toFixed(1) ?? 'N/A'
+                    }m`
+                  : 'N/A'}
+              </span>
+            </div>
+
+            {/* Drives where available */}
+            <div className="bg-slate-900/70 px-1.5 py-1 rounded border border-slate-800/80">
+              <div className="flex items-center justify-between text-[9px] text-slate-400 mb-0.5">
+                <span>Internal Drives (OBS)</span>
+                <span className="text-slate-500">
+                  {telemetry.observed.drivesSource === 'ecological_agent'
+                    ? 'Cognitive Agent'
+                    : telemetry.observed.drivesSource === 'boid_bridged_partial'
+                    ? 'Bridged Subset'
+                    : 'Unavailable'}
+                </span>
+              </div>
+              {telemetry.observed.drives ? (
+                <div className="grid grid-cols-3 gap-x-2 gap-y-0.5 text-[9px] tabular-nums">
+                  <span>Hng {(telemetry.observed.drives.hunger * 100).toFixed(0)}%</span>
+                  <span>Fer {(telemetry.observed.drives.fear * 100).toFixed(0)}%</span>
+                  <span>Cur {(telemetry.observed.drives.curiosity * 100).toFixed(0)}%</span>
+                  <span>Soc {(telemetry.observed.drives.socialisation * 100).toFixed(0)}%</span>
+                  <span>Exp {(telemetry.observed.drives.exploration * 100).toFixed(0)}%</span>
+                  <span>Rst {(telemetry.observed.drives.rest * 100).toFixed(0)}%</span>
+                </div>
+              ) : (
+                <span className="text-[9px] text-slate-500">
+                  No drive buffer attached to this organism class.
+                </span>
+              )}
+            </div>
+          </div>
+
+          {/* Derived Values */}
+          <div className="space-y-1 pt-1 border-t border-slate-800/80">
+            <div className="flex items-center justify-between">
+              <span className="text-[9px] uppercase tracking-wider text-cyan-300 font-semibold">
+                Derived (Computed)
+              </span>
+              <span className="text-[9px] text-slate-400 tabular-nums">
+                |v|={telemetry.derived.speed3D.toFixed(2)} u/s
+                {telemetry.derived.velocityNorm4D !== null
+                  ? ` · |v4|=${telemetry.derived.velocityNorm4D.toFixed(2)}`
+                  : ''}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 gap-1.5 text-slate-300 tabular-nums">
+              <div className="bg-slate-900/70 px-1.5 py-1 rounded border border-slate-800/80">
+                <span className="text-[9px] text-slate-400 block">Unit Heading</span>
+                <span className="text-cyan-200">
+                  ({telemetry.derived.heading.hx.toFixed(2)}, {telemetry.derived.heading.hy.toFixed(2)},{' '}
+                  {telemetry.derived.heading.hz.toFixed(2)})
+                </span>
+              </div>
+              <div className="bg-slate-900/70 px-1.5 py-1 rounded border border-slate-800/80">
+                <span className="text-[9px] text-slate-400 block">Azimuth / Pitch</span>
+                <span className="text-cyan-200">
+                  {telemetry.derived.heading.azimuthDeg.toFixed(0)}&deg; /{' '}
+                  {telemetry.derived.heading.pitchDeg.toFixed(0)}&deg;
+                </span>
+              </div>
+            </div>
+
+            {telemetry.derived.effectiveVisualRadius !== null && (
+              <div className="bg-slate-900/70 px-1.5 py-1 rounded border border-slate-800/80 flex items-center justify-between tabular-nums">
+                <span className="text-[9px] text-slate-400">Turbidity-Adj Visual / w-Cut</span>
+                <span className="text-teal-300">
+                  {telemetry.derived.effectiveVisualRadius.toFixed(2)}m ·{' '}
+                  {telemetry.derived.effectiveWeightedWCutoff?.toFixed(1) ?? 'N/A'}w
+                </span>
+              </div>
+            )}
+
+            {/* Bounded Trajectory Metrics & Controls */}
+            <div className="bg-slate-900/70 px-1.5 py-1.5 rounded border border-slate-800/80 space-y-1.5">
+              <div className="flex items-center justify-between text-[9px] tabular-nums">
+                <span className="text-slate-400">
+                  Buffer {telemetry.derived.trajectory.sampleCount}/{telemetry.derived.trajectory.capacity} (
+                  {telemetry.derived.trajectory.durationSimSeconds.toFixed(1)}s)
+                </span>
+                <span className="text-amber-300">
+                  Path {telemetry.derived.trajectory.pathLength3D.toFixed(1)}m · Net{' '}
+                  {telemetry.derived.trajectory.netDisplacement3D.toFixed(1)}m
+                </span>
+              </div>
+
+              {trajectorySamples.length >= 2 && (
+                <div className="w-full h-8 bg-slate-950/90 rounded border border-slate-800/70 px-1 py-0.5">
+                  <svg
+                    viewBox="0 0 180 24"
+                    className="w-full h-full overflow-visible"
+                    aria-label="Sampled speed history sparkline"
+                  >
+                    {(() => {
+                      const maxSpd = Math.max(
+                        1.0,
+                        ...trajectorySamples.map((s) => s.speed)
+                      );
+                      const pts = trajectorySamples
+                        .map((s, idx) => {
+                          const px =
+                            (idx / Math.max(1, trajectorySamples.length - 1)) * 180;
+                          const py = 22 - Math.min(1, s.speed / maxSpd) * 20;
+                          return `${px.toFixed(1)},${py.toFixed(1)}`;
+                        })
+                        .join(' ');
+                      return (
+                        <polyline
+                          fill="none"
+                          stroke="#38bdf8"
+                          strokeWidth="1.5"
+                          points={pts}
+                        />
+                      );
+                    })()}
+                  </svg>
+                </div>
+              )}
+
+              <div className="flex items-center justify-between gap-1 text-[9px]">
+                <button
+                  type="button"
+                  onClick={handleToggleTrail}
+                  className={`px-1.5 py-0.5 rounded border cursor-pointer transition-colors ${
+                    trailVisible
+                      ? 'bg-cyan-950/70 text-cyan-300 border-cyan-700'
+                      : 'bg-slate-950 text-slate-400 border-slate-800'
+                  }`}
+                >
+                  3D Trail: {trailVisible ? 'ON' : 'OFF'}
+                </button>
+                <div className="flex items-center gap-1">
+                  <select
+                    aria-label="Trajectory sample interval"
+                    value={sampleInterval}
+                    onChange={(e) => handleChangeInterval(Number(e.target.value))}
+                    className="bg-slate-950 text-slate-200 border border-slate-700 rounded px-1 py-0.5 text-[9px]"
+                  >
+                    <option value={0.1}>0.10s</option>
+                    <option value={0.25}>0.25s</option>
+                    <option value={0.5}>0.50s</option>
+                    <option value={1}>1.00s</option>
+                  </select>
+                  <select
+                    aria-label="Trajectory ring buffer capacity"
+                    value={bufferCapacity}
+                    onChange={(e) => handleChangeCapacity(Number(e.target.value))}
+                    className="bg-slate-950 text-slate-200 border border-slate-700 rounded px-1 py-0.5 text-[9px]"
+                  >
+                    <option value={60}>60 pts</option>
+                    <option value={120}>120 pts</option>
+                    <option value={240}>240 pts</option>
+                  </select>
+                  <button
+                    type="button"
+                    onClick={handleClearTrail}
+                    title="Clear buffered trajectory samples"
+                    className="p-0.5 rounded bg-slate-950 border border-slate-800 text-slate-400 hover:text-rose-300 cursor-pointer"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Local Perception Links & Decision Gates (Sprint M2.3) */}
+      {perceptionGraph && (
+        <div
+          aria-label="Local Perception Links and Gates"
+          className="mb-3 bg-slate-950/70 p-2.5 rounded-xl border border-slate-800/90 text-[10px] font-mono space-y-2"
+        >
+          <div className="flex items-center justify-between gap-2 border-b border-slate-800/80 pb-1.5">
+            <span className="uppercase tracking-wider font-semibold text-slate-200">
+              Perception Links &amp; Gates
+            </span>
+            <button
+              type="button"
+              onClick={handleTogglePerceptionLinks}
+              className={`px-1.5 py-0.5 rounded border text-[9px] cursor-pointer transition-colors ${
+                perceptionLinksVisible
+                  ? 'bg-teal-950/70 text-teal-300 border-teal-700'
+                  : 'bg-slate-950 text-slate-400 border-slate-800'
+              }`}
+            >
+              3D Links: {perceptionLinksVisible ? 'ON' : 'OFF'}
+            </button>
+          </div>
+
+          <div className="flex items-center justify-between text-[9px] tabular-nums text-slate-400">
+            <span className="text-cyan-300">
+              Perceived{' '}
+              {perceptionGraph.summaryCounts.perceivedAgents +
+                perceptionGraph.summaryCounts.perceivedResources}
+            </span>
+            <span className="text-amber-300">
+              Blocked{' '}
+              {perceptionGraph.summaryCounts.blockedAgents +
+                perceptionGraph.summaryCounts.blockedResources}
+            </span>
+            <span className="text-indigo-300">
+              Ontology {perceptionGraph.summaryCounts.ontologyRelations}
+            </span>
+          </div>
+
+          {perceptionGraph.perceptionLinks.length > 0 ? (
+            <div className="space-y-1">
+              {perceptionGraph.perceptionLinks.slice(0, 4).map((link) => (
+                <div
+                  key={link.targetId}
+                  className="p-1.5 rounded bg-slate-900/75 border border-slate-800/90 tabular-nums"
+                >
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="text-slate-200 truncate">
+                      {link.targetLabel} ({link.speciesOrType})
+                    </span>
+                    <span
+                      className={
+                        link.perceivable
+                          ? 'text-cyan-300 shrink-0'
+                          : link.channel === 'blocked_w'
+                          ? 'text-purple-300 shrink-0'
+                          : 'text-amber-300 shrink-0'
+                      }
+                    >
+                      {link.channel.replace(/_/g, ' ')}
+                    </span>
+                  </div>
+                  <div className="text-[9px] text-slate-400 mt-0.5">
+                    d3={link.distance3D.toFixed(2)}m
+                    {link.toroidalDeltaW !== null
+                      ? ` · Δw=${link.toroidalDeltaW.toFixed(1)}w`
+                      : ''}
+                    {link.perceivable
+                      ? ` · sal=${link.salience.toFixed(2)}`
+                      : ` · visMax=${link.effectiveVisualRadius.toFixed(1)}m`}
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="text-[9px] text-slate-400">
+              No local peer agents or resources present.
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Acoustic & Lateral Line Senses */}
       {organism.perceivedAcousticDb !== undefined && (

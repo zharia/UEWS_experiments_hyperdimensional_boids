@@ -14,6 +14,11 @@ import { EnvironmentalFieldType, ISpatialFieldProvider } from '../../space/field
 import { AcousticEvent, AcousticSourceType } from '../../ecology/acoustic/AcousticState';
 import { AcousticField } from '../../ecology/acoustic/AcousticField';
 import { AcousticSensoryTraits } from '../../species/Species';
+import {
+  CANONICAL_PERCEPTION_WEIGHTED_W_CUTOFF,
+  CANONICAL_W_PERIOD,
+  toroidalDistanceW,
+} from '../../space/Metric4D';
 
 export interface PerceivedAgent {
   id: string;
@@ -105,17 +110,27 @@ export class PerceptionSystem {
       return { perceivable: false, distance: distPhys, salience: 0 };
     }
 
-    // 4D temporal check: if target is in a different temporal slice, attenuate perception
+    // 4D temporal check: toroidal w distance across S^1 period [0, 100)
+    let temporalAtten = 1.0;
     if (targetLatent) {
-      const deltaW = Math.abs(selfLatent.temporalW - targetLatent.temporalW);
-      if (deltaW * this.config.latentSensitivity > 14.0) {
+      const deltaW = toroidalDistanceW(
+        selfLatent.temporalW,
+        targetLatent.temporalW,
+        CANONICAL_W_PERIOD
+      );
+      const weightedDeltaW = deltaW * Math.max(0, this.config.latentSensitivity);
+      if (weightedDeltaW > CANONICAL_PERCEPTION_WEIGHTED_W_CUTOFF) {
         return { perceivable: false, distance: distPhys, salience: 0 };
       }
+      temporalAtten = Math.max(
+        0.2,
+        1.0 - weightedDeltaW / (CANONICAL_PERCEPTION_WEIGHTED_W_CUTOFF + 2.0)
+      );
     }
 
     // Lateral line vibration detection ignores FOV
     if (distPhys <= this.config.auditoryRadius) {
-      const salience = 1.0 - (distPhys / this.config.auditoryRadius);
+      const salience = (1.0 - distPhys / this.config.auditoryRadius) * temporalAtten;
       return { perceivable: true, distance: distPhys, salience: Math.max(0.2, salience) };
     }
 
@@ -130,7 +145,7 @@ export class PerceptionSystem {
       return { perceivable: false, distance: distPhys, salience: 0 };
     }
 
-    const salience = (1.0 - distPhys / effectiveRadius) * (0.5 + 0.5 * dot);
+    const salience = (1.0 - distPhys / effectiveRadius) * (0.5 + 0.5 * dot) * temporalAtten;
     return { perceivable: true, distance: distPhys, salience: Math.max(0.05, salience) };
   }
 

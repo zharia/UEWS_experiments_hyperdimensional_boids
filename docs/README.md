@@ -12,9 +12,13 @@ This directory provides deep technical documentation of the mathematical models,
 | **[04. GPU Bingham Lava Solver, HDR Post-Processing & Rendering](04-gpu-lava-and-rendering-pipeline.md)** | 4-pass `GPUComputationRenderer` shallow-water Bingham plastic lava & crust solidification, FP16-safe Kelvin encoding, dual-phase bounded flowmaps, tank-bounded Beer-Lambert raymarching, NaN-safe HDR bloom, and away-mode auto zoom-focus vignette | `gpuLavaSimulation.ts`, `screenSpaceDisplacement.ts`, `tankTourDirector.ts`, `surfaceMaps.ts`, `aquariumScene.ts` |
 | **[05. Domain Ontology, Cognitive Ecology, Phases & Web Audio](05-cognitive-ecology-ontology-and-audio.md)** | Acyclic taxonomic/trophic knowledge graph, bounded-perception cognitive agents, strict 1:1 identity bridge, emergent antic detection, succession epochs, observer presence model, and 6-layer procedural Web Audio synthesis | `AquariumOntology.ts`, `src/agents/`, `src/antics/`, `src/phases/`, `ObserverModel.ts`, `AcousticSoundscapeEngine.ts` |
 
-## Development Programme
+## Development Programme & Architecture Audits
 
 The staged evolution plan is maintained in **[Development Roadmap](DEVELOPMENT_ROADMAP.md)**. It defines eight milestones (M0–M7), each divided into bounded sprints with explicit deliverables and acceptance criteria. **[Gemini Development Instructions](../GEMINI.md)** defines the one-sprint-at-a-time execution protocol for Google AI Studio.
+
+- **[M0.1 System Inventory & Capability Matrix](architecture/system-inventory.md)** — Verified runtime lifecycle, state ownership, test coverage inventory, and documentation-vs-code audit.
+- **[M0.2 Baseline Performance Profile & Workload Fixtures](architecture/baseline-profile.md)** — Reproducible small/nominal/stress fixtures, non-contaminating harness, per-subsystem CPU timings, neighbor-query breakdown, and memory telemetry.
+- **[M0.3 Scientific & Numerical Model Register](research/model-register.md)** — Equations, units/scales, boundary conditions, integration schemes, emergent-vs-scripted ledger, and numerical stability & conservation audit across core models.
 
 ## Scientific & Literature References
 

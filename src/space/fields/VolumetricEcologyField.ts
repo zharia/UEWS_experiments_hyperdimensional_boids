@@ -382,23 +382,28 @@ export class VolumetricEcologyField {
    * Steps the coupled bio-geomorphological volumetric simulation forward by dt seconds.
    */
   public step(input: VolumetricStepInput): void {
-    const dt = Math.max(0.0, Math.min(0.1, input.dt));
-    if (dt <= 0) return;
+    if (!Number.isFinite(input.dt) || input.dt <= 0) return;
+    const dt = Math.min(0.1, input.dt);
 
-    const w = input.timeW;
-    const elapsedTime = input.elapsedTime;
-    const gFlowX = input.globalFlow?.x ?? 0.08;
-    const gFlowY = input.globalFlow?.y ?? 0.0;
-    const gFlowZ = input.globalFlow?.z ?? 0.0;
-    const biomeTurb = input.biome?.turbidity ?? input.turbidity ?? 0.1;
-    const abyssalGlow = input.biome?.abyssalGlow ?? input.abyssalGlow ?? 0.15;
-    const circadianNight = input.circadianNight ?? 0.1;
-    const lightIntensity = input.lightIntensity ?? 1.0;
+    const w = Number.isFinite(input.timeW) ? input.timeW : 0;
+    const elapsedTime = Number.isFinite(input.elapsedTime) ? input.elapsedTime : 0;
+    const gFlowX = Number.isFinite(input.globalFlow?.x) ? Math.max(-5, Math.min(5, input.globalFlow!.x)) : 0.08;
+    const gFlowY = Number.isFinite(input.globalFlow?.y) ? Math.max(-5, Math.min(5, input.globalFlow!.y)) : 0.0;
+    const gFlowZ = Number.isFinite(input.globalFlow?.z) ? Math.max(-5, Math.min(5, input.globalFlow!.z)) : 0.0;
+    const rawTurb = input.biome?.turbidity ?? input.turbidity ?? 0.1;
+    const biomeTurb = Number.isFinite(rawTurb) ? Math.max(0, Math.min(1, rawTurb)) : 0.1;
+    const rawGlow = input.biome?.abyssalGlow ?? input.abyssalGlow ?? 0.15;
+    const abyssalGlow = Number.isFinite(rawGlow) ? Math.max(0, Math.min(1, rawGlow)) : 0.15;
+    const rawNight = input.circadianNight ?? 0.1;
+    const circadianNight = Number.isFinite(rawNight) ? Math.max(0, Math.min(1, rawNight)) : 0.1;
+    const rawLight = input.lightIntensity ?? 1.0;
+    const lightIntensity = Number.isFinite(rawLight) ? Math.max(0, Math.min(2.0, rawLight)) : 1.0;
     const deskLampOn = input.deskLampEnabled ?? true;
-    const schoolX = input.schoolCenter?.x ?? 0;
-    const schoolY = input.schoolCenter?.y ?? 0;
-    const schoolZ = input.schoolCenter?.z ?? 0;
-    const schoolAct = input.schoolActivity ?? 0.35;
+    const schoolX = Number.isFinite(input.schoolCenter?.x) ? input.schoolCenter!.x : 0;
+    const schoolY = Number.isFinite(input.schoolCenter?.y) ? input.schoolCenter!.y : 0;
+    const schoolZ = Number.isFinite(input.schoolCenter?.z) ? input.schoolCenter!.z : 0;
+    const rawAct = input.schoolActivity ?? 0.35;
+    const schoolAct = Number.isFinite(rawAct) ? Math.max(0, Math.min(2.0, rawAct)) : 0.35;
 
     // Advance internal vortex pool & excite bioluminescence / silt near active vortices
     for (let i = 0; i < this.vortexPool.length; i++) {

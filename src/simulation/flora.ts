@@ -32,8 +32,9 @@ export class ProceduralFloraSimulation {
   public isAutoCleaning: boolean = false;
 
   private colonies: FloraColony[] = [];
-  private lastUpdate: number = performance.now();
-  private lastGrowthTime: number = performance.now();
+  public simulationTime: number = 0;
+  public isPaused: boolean = false;
+  private nextGrowthTime: number = 3.5;
   private lastTextureUploadTime: number = 0;
   private dirty: boolean = true;
   private textureNeedsUpload: boolean = true;
@@ -53,8 +54,26 @@ export class ProceduralFloraSimulation {
     this.ctx.clearRect(0, 0, this.width, this.height);
     this.colonies = [];
     this.coverage = 0;
+    this.simulationTime = 0;
+    this.nextGrowthTime = 3.5;
     this.dirty = false;
     this.textureNeedsUpload = true;
+  }
+
+  public setPaused(paused: boolean): boolean {
+    this.isPaused = paused;
+    return this.isPaused;
+  }
+
+  public setAutoCleaning(enabled: boolean): boolean {
+    this.isAutoCleaning = enabled;
+    return this.isAutoCleaning;
+  }
+
+  public setGrowthSpeed(speed: number): number {
+    if (!Number.isFinite(speed)) return this.growthSpeed;
+    this.growthSpeed = Math.max(0, Math.min(10.0, speed));
+    return this.growthSpeed;
   }
 
   /**
@@ -144,41 +163,44 @@ export class ProceduralFloraSimulation {
   }
 
   public update(dt: number): boolean {
-    const now = performance.now();
-    const elapsed = Math.min((now - this.lastUpdate) / 1000, 0.1);
-    this.lastUpdate = now;
+    const clampedDt = !this.isPaused && Number.isFinite(dt) && dt > 0 ? Math.min(0.2, dt) : 0;
 
-    // Auto-cleaning snails
-    if (this.isAutoCleaning) {
-      this.cleanRadius(
-        (0.15 + 0.7 * (0.5 + 0.5 * Math.sin(now * 0.0004))) * this.width,
-        (0.85 + 0.12 * Math.cos(now * 0.0006)) * this.height,
-        36
-      );
-    }
+    if (clampedDt > 0) {
+      this.simulationTime += clampedDt;
 
-    // Micro-flora development: very slow and gradual, keeping glass mostly pristine
-    const nowMs = performance.now();
-    if (this.growthSpeed > 0 && nowMs - this.lastGrowthTime > 3500) {
-      this.lastGrowthTime = nowMs;
-
-      // Maximum 12 subtle colonies along the gravel border
-      if (this.colonies.length < 12 && Math.random() < 0.2 * this.growthSpeed) {
-        this.spawnBiofilmColony();
+      // Auto-cleaning snails follow simulation clock phase
+      if (this.isAutoCleaning) {
+        this.cleanRadius(
+          (0.15 + 0.7 * (0.5 + 0.5 * Math.sin(this.simulationTime * 0.4))) * this.width,
+          (0.85 + 0.12 * Math.cos(this.simulationTime * 0.6)) * this.height,
+          36
+        );
       }
 
-      // Very subtle organic spread of existing stipples
-      for (const col of this.colonies) {
-        if (col.stipples.length < 35 && Math.random() < 0.3) {
-          const angle = Math.random() * Math.PI * 2;
-          const dist = Math.pow(Math.random(), 0.6) * (col.radius * 1.1);
-          col.stipples.push({
-            dx: Math.cos(angle) * dist,
-            dy: Math.sin(angle) * (dist * 0.45),
-            r: 0.5 + Math.random() * 1.2,
-            alpha: 0.08 + Math.random() * 0.16,
-          });
-          this.dirty = true;
+      // Micro-flora development driven strictly by simulation time (3.5 sim-seconds cadence)
+      if (this.growthSpeed > 0 && this.simulationTime >= this.nextGrowthTime) {
+        while (this.simulationTime >= this.nextGrowthTime) {
+          this.nextGrowthTime += 3.5;
+
+          // Maximum 12 subtle colonies along the gravel border
+          if (this.colonies.length < 12 && Math.random() < 0.2 * this.growthSpeed) {
+            this.spawnBiofilmColony();
+          }
+
+          // Very subtle organic spread of existing stipples
+          for (const col of this.colonies) {
+            if (col.stipples.length < 35 && Math.random() < 0.3) {
+              const angle = Math.random() * Math.PI * 2;
+              const dist = Math.pow(Math.random(), 0.6) * (col.radius * 1.1);
+              col.stipples.push({
+                dx: Math.cos(angle) * dist,
+                dy: Math.sin(angle) * (dist * 0.45),
+                r: 0.5 + Math.random() * 1.2,
+                alpha: 0.08 + Math.random() * 0.16,
+              });
+              this.dirty = true;
+            }
+          }
         }
       }
     }
@@ -190,7 +212,8 @@ export class ProceduralFloraSimulation {
       this.calculateCoverage();
     }
 
-    // Throttle GPU texture upload to max 10Hz to prevent pipeline stalls
+    // Throttle GPU texture upload to max 10Hz to prevent pipeline stalls (render-layer throttle only)
+    const nowMs = typeof performance !== 'undefined' ? performance.now() : this.simulationTime * 1000;
     if (this.textureNeedsUpload && nowMs - this.lastTextureUploadTime > 100) {
       this.lastTextureUploadTime = nowMs;
       this.textureNeedsUpload = false;

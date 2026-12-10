@@ -205,12 +205,21 @@ export class MicroFaunaSimulation {
     z: 1.2,
   };
 
+  public simulationTime: number = 0;
+  public isPaused: boolean = false;
+  private entityIdCounter: number = 0;
+  private waferIdCounter: number = 0;
   private lastGrazeTime: Map<string, number> = new Map();
 
   constructor(boidSim: BoidSimulation4D, floraSim: ProceduralFloraSimulation) {
     this.boidSim = boidSim;
     this.floraSim = floraSim;
     this.initPopulation();
+  }
+
+  public setPaused(paused: boolean): boolean {
+    this.isPaused = Boolean(paused);
+    return this.isPaused;
   }
 
   private sampleTerrainY(x: number, z: number): number {
@@ -220,6 +229,7 @@ export class MicroFaunaSimulation {
 
   public initPopulation() {
     this.entities = [];
+    this.lastGrazeTime.clear();
 
     // 1. Crabs (Pacific Sand Shore Crabs & Banded Hermit Crabs)
     for (let i = 0; i < this.config.crabs; i++) {
@@ -235,7 +245,7 @@ export class MicroFaunaSimulation {
         : 0.95 + Math.random() * 0.40;
 
       const crab: MicroFaunaEntity = {
-        id: `crab_${i}_${Date.now()}`,
+        id: `crab_${i}_${++this.entityIdCounter}`,
         category: 'crab',
         species: isHermit ? 'hermit_crab' : 'shore_crab',
         name: isHermit ? 'Banded Hermit Crab' : 'Pacific Sand Shore Crab',
@@ -357,7 +367,7 @@ export class MicroFaunaSimulation {
       }
 
       const snail: MicroFaunaEntity = {
-        id: `snail_${i}_${Date.now()}`,
+        id: `snail_${i}_${++this.entityIdCounter}`,
         category: 'snail',
         species: isNerite ? 'nerite_snail' : 'mystery_snail',
         name: isNerite ? 'Zebra Nerite Snail' : 'Golden Mystery Snail',
@@ -410,7 +420,7 @@ export class MicroFaunaSimulation {
       const hy = Math.sqrt(Math.max(0.1, 1.0 - hx * hx - hz * hz));
 
       this.entities.push({
-        id: `medusa_${i}_${Date.now()}`,
+        id: `medusa_${i}_${++this.entityIdCounter}`,
         category: 'medusa',
         species: medusaSpecies,
         name: profile.displayName,
@@ -459,7 +469,7 @@ export class MicroFaunaSimulation {
       const y = onRock ? (getSandBedHeight(x, z) + 0.8 + Math.random() * 0.5) : (getSandBedHeight(x, z) + 0.18);
 
       this.entities.push({
-        id: `shrimp_${i}_${Date.now()}`,
+        id: `shrimp_${i}_${++this.entityIdCounter}`,
         category: 'shrimp',
         species: 'ghost_shrimp',
         name: 'Crystal Ghost Shrimp',
@@ -498,7 +508,10 @@ export class MicroFaunaSimulation {
   }
 
   public update(dt: number, dayNightPhase: number = 0.25) {
+    if (this.isPaused || !Number.isFinite(dt) || dt <= 0) return;
+
     const clampedDt = Math.min(dt, 0.05);
+    this.simulationTime += clampedDt;
 
     for (let i = 0; i < this.entities.length; i++) {
       const e = this.entities[i];
@@ -951,7 +964,7 @@ export class MicroFaunaSimulation {
       const boids = this.boidSim.boids;
       for (let bIdx = 0; bIdx < boids.length; bIdx++) {
         const fish = boids[bIdx];
-        if (fish.temporalAlpha < 0.35 || fish.y >= crab.y + 1.65) continue;
+        if ((fish.physicalSliceAlpha ?? fish.temporalAlpha) < 0.35 || fish.y >= crab.y + 1.65) continue;
         const fdx = fish.x - crab.x;
         const fdz = fish.z - crab.z;
         const fDistSq = fdx * fdx + fdz * fdz;
@@ -1530,10 +1543,10 @@ export class MicroFaunaSimulation {
       snail.x = Math.max(-12.0, Math.min(12.0, snail.x));
       snail.y = Math.max(-5.2, Math.min(5.2, snail.y));
 
-      // Active Algae Grazing!
-      const now = performance.now();
-      const lastGraze = this.lastGrazeTime.get(snail.id) ?? 0;
-      if (now - lastGraze > 1200 && snail.radulaPhase > 0.45 && snail.radulaPhase < 0.85) {
+      // Active Algae Grazing! (tracked in simulationTime seconds)
+      const now = this.simulationTime;
+      const lastGraze = this.lastGrazeTime.get(snail.id);
+      if ((lastGraze === undefined || now - lastGraze >= 1.2) && snail.radulaPhase > 0.45 && snail.radulaPhase < 0.85) {
         this.lastGrazeTime.set(snail.id, now);
         const canvasX = ((snail.x - -14.2) / 28.4) * this.floraSim.width;
         const canvasY = ((7.2 - snail.y) / 14.4) * this.floraSim.height;
@@ -1821,7 +1834,7 @@ export class MicroFaunaSimulation {
         const fish = boids[bIdx];
         if (
           fish.regime === 'macro_pelagic' ||
-          fish.temporalAlpha < 0.4 ||
+          (fish.physicalSliceAlpha ?? fish.temporalAlpha) < 0.4 ||
           fish.isBursting ||
           (fish.cleaningTimer ?? 0) > 0
         ) {
@@ -1911,6 +1924,7 @@ export class MicroFaunaSimulation {
       const boids = this.boidSim.boids;
       for (let bIdx = 0; bIdx < boids.length; bIdx += 4) {
         const fish = boids[bIdx];
+        if ((fish.physicalSliceAlpha ?? fish.temporalAlpha) <= 0.15) continue;
         const fdx = medusa.x - fish.x;
         const fdy = medusa.y - fish.y;
         const fdz = medusa.z - fish.z;
@@ -2291,7 +2305,7 @@ export class MicroFaunaSimulation {
 
     // Drop as sinking food pellet into the tank
     this.boidSim.foodPellets.push({
-      id: `wafer_${Date.now()}_${Math.random()}`,
+      id: `wafer_${++this.waferIdCounter}`,
       x,
       y: -5.8,
       z,
@@ -2301,7 +2315,8 @@ export class MicroFaunaSimulation {
       vz: 0,
       radius: 0.35,
       nutrition: 2.5,
-      createdAt: performance.now(),
+      createdAt: this.simulationTime,
+      ageSeconds: 0,
     });
 
     aquariumAudio.playFoodDrop();

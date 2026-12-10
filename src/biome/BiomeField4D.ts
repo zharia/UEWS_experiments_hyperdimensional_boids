@@ -4,6 +4,11 @@
  */
 
 import { GenomeLineage } from '../rendering/plantGenome';
+import {
+  CANONICAL_W_PERIOD,
+  toroidalDistanceW as metricToroidalDistanceW,
+  wrapW,
+} from '../space/Metric4D';
 
 export type BiomeId =
   | 'sunlit_lagoon'
@@ -77,7 +82,7 @@ export interface BiomeSample {
   preferredLineages: GenomeLineage[];
 }
 
-export const W_PERIOD = 100.0;
+export const W_PERIOD = CANONICAL_W_PERIOD;
 export const BIOME_HALF_SPAN = 25.0;
 
 export const BIOME_DEFINITIONS: BiomeDefinition[] = [
@@ -192,15 +197,11 @@ export const BIOME_DEFINITIONS: BiomeDefinition[] = [
 ];
 
 export function normalizeW(w: number): number {
-  const m = w % W_PERIOD;
-  return m < 0 ? m + W_PERIOD : m;
+  return wrapW(w, 0, W_PERIOD);
 }
 
 export function toroidalDistanceW(a: number, b: number): number {
-  const wa = normalizeW(a);
-  const wb = normalizeW(b);
-  const d = Math.abs(wa - wb);
-  return Math.min(d, W_PERIOD - d);
+  return metricToroidalDistanceW(a, b, W_PERIOD);
 }
 
 function smoothstep01(t: number): number {
