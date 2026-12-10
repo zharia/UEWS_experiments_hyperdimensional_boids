@@ -241,7 +241,7 @@ export interface MorphologicalSignature {
   taper: number;
   /** Mass distribution centroid offset along spine: [-0.25, +0.25] (- = posterior, + = anterior) */
   massDistribution: number;
-  /** Intrinsic resting curvature bias: [-0.20, +0.20] */
+  /** Individual turn-response curvature bias; zero at rest. */
   curvatureTendency: number;
   /** Bending & torsional compliance under locomotion forces: [0.60, 1.60] */
   flexibility: number;
@@ -392,7 +392,7 @@ export function generateMorphologicalSignature(
     0.24
   );
 
-  // Subtle individual resting curvature
+  // Subtle individual active-turn response bias
   const curvatureTendency = (rCurve - 0.5) * 0.30;
 
   // Flexibility correlates positively with aspect (strictly bounded [0.60, 1.60])
