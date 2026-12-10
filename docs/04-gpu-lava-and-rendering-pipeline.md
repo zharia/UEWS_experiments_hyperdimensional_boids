@@ -6,7 +6,7 @@ This document explains the GPU-accelerated submarine volcanic lava simulation, r
 
 ## 1. GPU Bingham Submarine Lava Simulation (`src/rendering/gpuLavaSimulation.ts`)
 
-Anchored on the camera-facing front-southeast flank of `VOLCANO_CALDERA_01` (`4.2 × 4.2` world-unit apron at $128 \times 128$ resolution), `GpuLavaSimulation` implements a real-time shallow-water non-Newtonian lava flow and crust solidification model using Three.js `GPUComputationRenderer` (with automatic `HalfFloatType` detection when `EXT_color_buffer_float` is absent and a deterministic CPU fallback for headless tests).
+Anchored on the camera-facing front-southeast flank, with a narrow lateral footprint and elongated downslope reach of `VOLCANO_CALDERA_01` (`3.4 × 4.6` world-unit apron at $128 \times 128$ resolution), `GpuLavaSimulation` implements a real-time shallow-water non-Newtonian lava flow and crust solidification model using Three.js `GPUComputationRenderer` (with automatic `HalfFloatType` detection when `EXT_color_buffer_float` is absent and a deterministic CPU fallback for headless tests).
 
 ### FP16-Safe Temperature Encoding
 
