@@ -235,20 +235,19 @@ export class MorphologicalGrammar {
 
     const waveAmp =
       regime === 1
-        ? 0.24 * (0.14 + posture.propulsionTension * 0.92) * signature.posteriorExpression
+        ? 0.24 * posture.propulsionTension * 0.92 * signature.posteriorExpression
         : regime === 3
-        ? 0.36 * (0.08 + posture.propulsionTension * 1.02) * signature.posteriorExpression * signature.flexibility
+        ? 0.36 * posture.propulsionTension * 1.02 * signature.posteriorExpression * signature.flexibility
         : regime === 0
-        ? 0.45 * (0.08 + posture.propulsionTension * 1.02) * signature.flexibility * (0.52 + 0.48 * signature.posteriorExpression)
-        : 0.49 * (0.08 + posture.propulsionTension * 1.04) * signature.flexibility * (0.50 + 0.50 * signature.posteriorExpression);
+        ? 0.45 * posture.propulsionTension * 1.02 * signature.flexibility * (0.52 + 0.48 * signature.posteriorExpression)
+        : 0.49 * posture.propulsionTension * 1.04 * signature.flexibility * (0.50 + 0.50 * signature.posteriorExpression);
 
     // Subtle cranial phase lead recoil term blended cleanly with exact CoM/yaw conservation
     const snoutRecoilMask = Math.pow(Math.max(0, Math.min(1, (t - 0.55) / 0.45)), 1.35);
     const headRecoil =
       Math.sin(posture.wavePhase + 0.42) *
       snoutRecoilMask *
-      (0.008 + posture.propulsionTension * 0.044) *
-      signature.flexibility;
+      posture.propulsionTension * 0.044 * signature.flexibility;
 
     const evalSpineCenterZ = (sPos: number): number => {
       const tPos = 1.0 - sPos;
@@ -272,13 +271,12 @@ export class MorphologicalGrammar {
         wingWave *
         Math.pow(wingDist, 1.25) *
         wingBell *
-        (0.42 + posture.propulsionTension * 0.46) *
-        signature.flexibility;
+        posture.propulsionTension * 0.46 * signature.flexibility;
       y -=
         Math.sin(posture.wavePhase - (TWO_PI * sSpine) / 1.4) *
         (1.0 - wingDist) *
         Math.sin(t * Math.PI) *
-        (0.045 + posture.propulsionTension * 0.04);
+        posture.propulsionTension * 0.04;
     } else if (regime === 3) {
       const edgeFactor = Math.pow(Math.max(0, Math.min(1, Math.abs(v.y) / 0.24)), 1.35);
       const rimWave = Math.sin(posture.wavePhase * 1.85 - (TWO_PI * sSpine) / 0.62);
@@ -286,8 +284,7 @@ export class MorphologicalGrammar {
         rimWave *
         edgeFactor *
         Math.sin(t * Math.PI) *
-        (0.15 + posture.propulsionTension * 0.18) *
-        signature.flexibility;
+        posture.propulsionTension * 0.18 * signature.flexibility;
     }
 
     // Slide 54 Orthogonal Cross-Sections + Slide 25 Backbone Arc-Length Foreshortening
@@ -491,15 +488,15 @@ export class MorphologicalGrammar {
         float yawRecoilSlope = (0.32 * d0 * (q0 - zBar) + 0.38 * d1 * (q1 - zBar) + 0.22 * d2 * (q2 - zBar) + 0.08 * d3 * (q3 - zBar)) / inertiaS;
 
         float waveAmp = isRay
-          ? 0.24 * (0.14 + post.w * 0.92) * sig.y
+          ? 0.24 * post.w * 0.92 * sig.y
           : isDisc
-          ? 0.36 * (0.08 + post.w * 1.02) * sig.y * sig.x
+          ? 0.36 * post.w * 1.02 * sig.y * sig.x
           : isThunniform
-          ? 0.45 * (0.08 + post.w * 1.02) * sig.x * (0.52 + 0.48 * sig.y)
-          : 0.49 * (0.08 + post.w * 1.04) * sig.x * (0.50 + 0.50 * sig.y);
+          ? 0.45 * post.w * 1.02 * sig.x * (0.52 + 0.48 * sig.y)
+          : 0.49 * post.w * 1.04 * sig.x * (0.50 + 0.50 * sig.y);
 
         float snoutRecoilMask = pow(clamp((t - 0.55) / 0.45, 0.0, 1.0), 1.35);
-        float headRecoil = sin(wavePhase + 0.42) * snoutRecoilMask * (0.008 + post.w * 0.044) * sig.x;
+        float headRecoil = sin(wavePhase + 0.42) * snoutRecoilMask * post.w * 0.044 * sig.x;
         float hRecoil = isRay ? 0.0 : headRecoil * (isThunniform ? 0.65 : isDisc ? 0.45 : 1.0);
 
         float dsStep = 0.03;
@@ -521,12 +518,12 @@ export class MorphologicalGrammar {
         if (isRay) {
           float wingDist = clamp(abs(pos.z) / 0.24, 0.0, 1.0);
           float wingWave = sin(wavePhase - (6.2831853 * sSpine) / bcfLambda - wingDist * 2.85);
-          y += wingWave * pow(wingDist, 1.25) * wingBell * (0.42 + post.w * 0.46) * sig.x;
-          y -= sin(wavePhase - (6.2831853 * sSpine) / 1.4) * (1.0 - wingDist) * sin(t * 3.14159265) * (0.045 + post.w * 0.04);
+          y += wingWave * pow(wingDist, 1.25) * wingBell * post.w * 0.46 * sig.x;
+          y -= sin(wavePhase - (6.2831853 * sSpine) / 1.4) * (1.0 - wingDist) * sin(t * 3.14159265) * post.w * 0.04;
         } else if (isDisc) {
           float edgeFactor = pow(clamp(abs(pos.y) / 0.24, 0.0, 1.0), 1.35);
           float rimWave = sin(wavePhase * 1.85 - (6.2831853 * sSpine) / 0.62);
-          z += rimWave * edgeFactor * sin(t * 3.14159265) * (0.15 + post.w * 0.18) * sig.x;
+          z += rimWave * edgeFactor * sin(t * 3.14159265) * post.w * 0.18 * sig.x;
         }
 
         float dZds = (spineP - spineM) / max(1e-4, sPlus - sMinus);
