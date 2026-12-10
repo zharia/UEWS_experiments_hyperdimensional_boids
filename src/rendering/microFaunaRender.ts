@@ -1260,7 +1260,7 @@ export class MicroFaunaRenderer {
       palm.scale.set(clawScale, clawScale, clawScale);
       clawGroup.add(palm);
 
-      const dactylPivot = new THREE.Group();
+      const dactylPivot = new THREE.Bone();
       dactylPivot.position.set(armTip.x, armTip.y + 0.05 * clawScale, armTip.z + 0.04 * clawScale);
       dactylPivot.rotation.set(0.12, side * 0.28, -side * 0.15, 'YXZ');
 
@@ -1272,7 +1272,7 @@ export class MicroFaunaRenderer {
       clawGroup.position.set(side * 0.26, 0.06, 0.16);
       root.add(clawGroup);
 
-      return { clawGroup, dactyl: dactylPivot as THREE.Object3D };
+      return { clawGroup, dactyl: dactylPivot as THREE.Bone };
     };
 
     // Hermit crabs exhibit pronounced right-handed major cheliped asymmetry
