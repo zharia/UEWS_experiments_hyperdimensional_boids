@@ -88,6 +88,11 @@ export interface InternalWaveHorizontalSample {
   troughConcentration: number;
 }
 
+export interface InternalWaveVerticalSample {
+  phi: number;
+  dPhiDy: number;
+}
+
 export class InternalWaveField {
   public minY: number;
   public maxY: number;
@@ -118,6 +123,7 @@ export class InternalWaveField {
     d2EtaDx2Norm: 0,
     troughConcentration: 0.5,
   };
+  private readonly verticalScratch: InternalWaveVerticalSample = { phi: 0, dPhiDy: 0 };
 
   constructor(config: InternalWaveConfig = {}) {
     this.minY = config.minY ?? -6.78;
@@ -237,6 +243,15 @@ export class InternalWaveField {
     return out;
   }
 
+  /** Precomputes the Mode-1 vertical eigenfunction for a fixed depth. */
+  public prepareVertical(y: number, out: InternalWaveVerticalSample): InternalWaveVerticalSample {
+    const depthNorm = Math.max(0.0, Math.min(1.0, (this.maxY - y) / this.waterDepth));
+    const piDepth = Math.PI * depthNorm;
+    out.phi = Math.sin(piDepth);
+    out.dPhiDy = -(Math.PI / this.waterDepth) * Math.cos(piDepth);
+    return out;
+  }
+
   public evaluateAt(
     x: number,
     y: number,
@@ -244,16 +259,11 @@ export class InternalWaveField {
     time: number,
     out: InternalWaveSample = createEmptyInternalWaveSample(),
     includeThermodynamics: boolean = true,
-    preparedHorizontal?: InternalWaveHorizontalSample
+    preparedHorizontal?: InternalWaveHorizontalSample,
+    preparedVertical?: InternalWaveVerticalSample
   ): InternalWaveSample {
-    const H = this.waterDepth;
-    const depthNorm = Math.max(0.0, Math.min(1.0, (this.maxY - y) / H));
-
-    // Mode-1 vertical eigenfunction phi(y) = sin(pi * depth / H)
-    const piDepth = Math.PI * depthNorm;
-    const phi = Math.sin(piDepth);
-    // d(phi)/dy = -(pi / H) * cos(pi * depth / H)
-    const dPhiDy = -(Math.PI / H) * Math.cos(piDepth);
+    const vertical = preparedVertical ?? this.prepareVertical(y, this.verticalScratch);
+    const { phi, dPhiDy } = vertical;
 
     const horizontal = preparedHorizontal ?? this.prepareHorizontal(x, z, time, this.horizontalScratch);
     const { etaNorm, dEtaDxNorm, d2EtaDx2Norm, troughConcentration: troughConc } = horizontal;
