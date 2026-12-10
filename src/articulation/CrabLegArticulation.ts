@@ -52,6 +52,8 @@ export interface CrabLegRig {
   scratchLocal: THREE.Vector3;
   phaseOffset: number;
   chainName: string;
+  /** Reused local-pose snapshot for rate-limited IK presentation. */
+  previousPose: THREE.Quaternion[];
 }
 
 export interface CrabLegGeometrySet {
@@ -220,11 +222,14 @@ export class CrabArticulationRig {
           scratchLocal: new THREE.Vector3(),
           phaseOffset,
           chainName: `leg.${side}.${pairIndex}`,
+          previousPose: [coxa, merus, knee, ankle].map((bone) => bone.quaternion.clone()),
         });
 
         // IK-threejs chain order is effector -> parent -> ... -> root.
-        // Hinge limits constrain the dactylus, carpus and merus; the coxa
-        // retains bounded multi-axis freedom for crab-like lateral reach.
+        // All three anatomical flexion joints are constrained in the leg's
+        // local sagittal plane. The previous implementation left the merus
+        // unconstrained and used a Y hinge axis for a limb whose rest geometry
+        // bends in XY; that permitted out-of-plane roll and near-straight poses.
         this.pendingChains.push({
           indices: [baseIndex + 4, baseIndex + 3, baseIndex + 2, baseIndex + 1, baseIndex],
           name: `leg.${side}.${pairIndex}`,
@@ -264,20 +269,26 @@ export class CrabArticulationRig {
           null,
           {
             type: jointTypes.HINGE,
-            axis: [...(CRAB_WALKING_LEG_ANATOMY.joints[3].axis ?? [0, 0, 1])],
+            axis: [0, 0, 1],
             min: CRAB_WALKING_LEG_ANATOMY.joints[3].angularLimits?.[0] ?? -0.24,
             max: CRAB_WALKING_LEG_ANATOMY.joints[3].angularLimits?.[1] ?? 0.24,
             twist: [-0.08, 0.08],
           },
           {
             type: jointTypes.HINGE,
-            axis: [...(CRAB_WALKING_LEG_ANATOMY.joints[2].axis ?? [0, 1, 0])],
+            axis: [0, 0, 1],
             min: CRAB_WALKING_LEG_ANATOMY.joints[2].angularLimits?.[0] ?? -1.15,
             max: CRAB_WALKING_LEG_ANATOMY.joints[2].angularLimits?.[1] ?? 1.15,
             twist: [-0.12, 0.12],
           },
-          null, // merus remains free: the library's hinge projection destabilises reachable footholds
-          null, // proximal socket remains free; coxa is anchored by the body transform
+          {
+            type: jointTypes.HINGE,
+            axis: [0, 0, 1],
+            min: -0.72,
+            max: 0.72,
+            twist: [-0.04, 0.04],
+          },
+          null, // coxa socket remains body-anchored; baseYaw provides lateral splay
         ],
         this.legs.find((leg) => leg.chainName === chain.name)!.target,
         chain.name
@@ -352,7 +363,7 @@ export class CrabArticulationRig {
     leg.target.position.copy(leg.scratchLocal);
   }
 
-  public update(entity: MicroFaunaEntity): void {
+  public update(entity: MicroFaunaEntity, deltaSeconds = 1 / 60): void {
     const speed = Math.hypot(entity.vx, entity.vz);
     const isBurrowing = entity.state === 'burrowing';
     const isMoving = speed > 0.035 || isBurrowing;
@@ -393,8 +404,23 @@ export class CrabArticulationRig {
       }
     }
 
+    // Snapshot the current articulated pose before solving. FABRIK can choose
+    // a different equivalent branch when a target crosses the chain's plane;
+    // rate-limiting the resulting local rotations prevents visible one-frame
+    // snaps while retaining exact planted-foot targets.
+    for (const leg of this.legs) {
+      const poseBones = [leg.coxaGroup, leg.merusBone, leg.kneeGroup, leg.ankleGroup];
+      for (let i = 0; i < poseBones.length; i++) leg.previousPose[i].copy(poseBones[i].quaternion);
+    }
     this.root.updateWorldMatrix(true, true);
     this.solver.update();
+    const poseAlpha = 1 - Math.exp(-Math.max(0, Math.min(deltaSeconds, 0.05)) * 18);
+    for (const leg of this.legs) {
+      const poseBones = [leg.coxaGroup, leg.merusBone, leg.kneeGroup, leg.ankleGroup];
+      for (let i = 0; i < poseBones.length; i++) {
+        poseBones[i].quaternion.slerp(leg.previousPose[i], 1 - poseAlpha).normalize();
+      }
+    }
     this.root.updateWorldMatrix(true, true);
 
     // An unreachable planted target must be released rather than pulling the
