@@ -99,6 +99,9 @@ export class EcologySimulation {
   };
 
   private _agentIdCounter: number = 100;
+  private fixedStepAccumulator: number = 0;
+  private static readonly FIXED_STEP_SECONDS = 1 / 60;
+  private static readonly MAX_FIXED_STEPS_PER_UPDATE = 12;
 
   constructor(seed?: number) {
     this.random = new SeededRandom(seed);
@@ -351,7 +354,65 @@ export class EcologySimulation {
    * Main multi-scalar step loop.
    * Handles 60Hz movement, 10Hz perception, 2Hz behaviour, 1Hz antics, 0.1Hz fields/ecology, 0.02Hz phases.
    */
+  /**
+   * Accumulates wall-time deltas and advances the authoritative ecology in
+   * deterministic 60 Hz quanta. Rendering may run faster or slower; it never
+   * changes the integration timestep. At most 200 ms / 12 substeps are accepted
+   * per call to prevent an unbounded catch-up spiral after stalls or tab resume.
+   */
   public update(rawDt?: number, algaeCoverage: number = 20.0, disturbanceStrength: number = 0.0): {
+    simDt: number;
+    newAntics: Antic[];
+    completedAntics: Antic[];
+    acousticEvents: AcousticEvent[];
+  } {
+    if (rawDt === undefined) {
+      return this.updateFixedStep(undefined, algaeCoverage, disturbanceStrength);
+    }
+    if (!Number.isFinite(rawDt) || rawDt <= 0) {
+      return { simDt: 0, newAntics: [], completedAntics: [], acousticEvents: [] };
+    }
+
+    this.fixedStepAccumulator = Math.min(
+      0.2,
+      this.fixedStepAccumulator + Math.min(rawDt, 0.2)
+    );
+    let simDt = 0;
+    let steps = 0;
+    const newAntics: Antic[] = [];
+    const completedAntics: Antic[] = [];
+    const acousticEvents: AcousticEvent[] = [];
+
+    while (
+      this.fixedStepAccumulator + 1e-10 >= EcologySimulation.FIXED_STEP_SECONDS &&
+      steps < EcologySimulation.MAX_FIXED_STEPS_PER_UPDATE
+    ) {
+      const result = this.updateFixedStep(
+        EcologySimulation.FIXED_STEP_SECONDS,
+        algaeCoverage,
+        disturbanceStrength
+      );
+      simDt += result.simDt;
+      newAntics.push(...result.newAntics);
+      completedAntics.push(...result.completedAntics);
+      acousticEvents.push(...result.acousticEvents);
+      this.fixedStepAccumulator -= EcologySimulation.FIXED_STEP_SECONDS;
+      steps++;
+    }
+
+    // Drop excess whole-step backlog if a pathological delta reaches the cap;
+    // preserve only the fractional remainder for smooth resumption.
+    if (
+      steps >= EcologySimulation.MAX_FIXED_STEPS_PER_UPDATE &&
+      this.fixedStepAccumulator >= EcologySimulation.FIXED_STEP_SECONDS
+    ) {
+      this.fixedStepAccumulator %= EcologySimulation.FIXED_STEP_SECONDS;
+    }
+
+    return { simDt, newAntics, completedAntics, acousticEvents };
+  }
+
+  private updateFixedStep(rawDt?: number, algaeCoverage: number = 20.0, disturbanceStrength: number = 0.0): {
     simDt: number;
     newAntics: Antic[];
     completedAntics: Antic[];
