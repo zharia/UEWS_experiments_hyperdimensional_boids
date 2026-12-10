@@ -121,8 +121,16 @@ describe('Extended Crab Behavior & Multi-Species Morphology', () => {
         expect(leg.ankleGroup.parent).toBe(leg.kneeGroup);
         expect(leg.footTipGroup.parent).toBe(leg.ankleGroup);
 
-        // The neutral foothold must remain outward/downward from the socket,
-        // while the solved terminal bone must converge on the real contact target.
+        // The proximal assembly must extend outward and rise to an elevated
+        // knee. Descent is permitted only distal to that knee.
+        const socketWorld = leg.coxaGroup.getWorldPosition(new THREE.Vector3());
+        const kneeWorld = leg.kneeGroup.getWorldPosition(new THREE.Vector3());
+        const proximalReach = Math.hypot(kneeWorld.x - socketWorld.x, kneeWorld.z - socketWorld.z);
+        expect(proximalReach).toBeGreaterThan(0.30);
+        expect(kneeWorld.y - socketWorld.y).toBeGreaterThan(0.035);
+
+        // The terminal foothold remains outward/downward from the socket and
+        // the solved terminal bone must converge on the real contact target.
         const socketLocal = leg.coxaGroup.position;
         expect(leg.side * (leg.homeLocal.x - socketLocal.x)).toBeGreaterThan(0.14);
         expect(leg.homeLocal.y - socketLocal.y).toBeLessThan(-0.05);
