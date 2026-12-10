@@ -272,6 +272,11 @@ export function createFishShaderMaterial(): THREE.ShaderMaterial {
         float chromaFlush = vEidonomy.z;
         float photophoreDensity = vEidonomy.w;
         float centeredVar = colorVariant - 0.5;
+        // Individual pigment clocks drift independently; the pattern remains spatially
+        // coherent but chromatophores and Turing markings visibly migrate over time.
+        float patternDrift = uTime * (0.10 + colorVariant * 0.08);
+        float pigmentWave = sin(uTime * (0.14 + colorVariant * 0.06) +
+          colorVariant * 6.2831853 + vWorldPosition.y * 0.72 + vWorldPosition.x * 0.19);
 
         // Smooth anatomical fin-membrane masks derived from manifold coordinates
         float rCrossRaw = length(vRawPos.yz);
@@ -298,7 +303,7 @@ export function createFishShaderMaterial(): THREE.ShaderMaterial {
 
         if (spIdx == 0) {
           // 0. Titan Leviathan: slate-indigo dorsum, silver-pewter flanks, burnished gold keel & photophore chain
-          vec3 dorsalIndigo = shiftMorphHue(baseColor * 0.72, centeredVar * 0.26);
+          vec3 dorsalIndigo = shiftMorphHue(baseColor * 0.72, centeredVar * 0.62);
           vec3 silverFlank = mix(vec3(0.62, 0.69, 0.78), baseColor * 1.45, 0.32 + colorVariant * 0.25);
           vec3 bellyPewter = vec3(0.76, 0.82, 0.88);
           organismColor = mix(silverFlank, dorsalIndigo, dorsal * 0.82);
@@ -306,16 +311,16 @@ export function createFishShaderMaterial(): THREE.ShaderMaterial {
           organismColor = mix(organismColor, stripeColor, lateralCanal * 0.72 + dorsalFinMask * 0.65);
 
           float ventralTrack = smoothstep(0.05, -0.14, vLocalPos.y) * smoothstep(0.08, 0.92, vSpineT);
-          float chainWave = pow(max(0.0, sin(vSpineT * turingFreq * 2.2)), 6.0);
+          float chainWave = pow(max(0.0, sin(vSpineT * turingFreq * 2.2 + patternDrift)), 6.0);
           photophoreGlow = ventralTrack * chainWave * 1.35 + lateralCanal * 0.42;
         } else if (spIdx == 1) {
           // 1. Celestial Ray: deep midnight-teal dorsal cape vs pearl-ivory belly + aqua constellation ocelli
-          vec3 dorsalCape = shiftMorphHue(baseColor, centeredVar * 0.28);
+          vec3 dorsalCape = shiftMorphHue(baseColor, centeredVar * 0.68);
           vec3 ventralBelly = mix(finColor, vec3(0.92, 0.95, 0.98), 0.35);
           float dorsalMask = smoothstep(-0.04, 0.07, vRawPos.y);
           organismColor = mix(ventralBelly, dorsalCape, dorsalMask);
 
-          vec2 uvField = vec2(vSpineT * (turingFreq + colorVariant * 2.5), vRawPos.z * turingFreq * 2.1);
+          vec2 uvField = vec2(vSpineT * (turingFreq + colorVariant * 2.5) + patternDrift, vRawPos.z * turingFreq * 2.1 + patternDrift * 0.38);
           float hex = cos(uvField.x) +
                       cos(0.5 * uvField.x + 0.866 * uvField.y) +
                       cos(-0.5 * uvField.x + 0.866 * uvField.y);
@@ -326,8 +331,8 @@ export function createFishShaderMaterial(): THREE.ShaderMaterial {
           photophoreGlow = (ocelliCore * 1.25 + radialMargin * 0.78);
         } else if (spIdx == 2) {
           // 2. Neon Tetra (Paracheirodon): silvery anterior belly, electric neon-cyan dorsal stripe, scarlet rear blaze
-          vec3 neonCyan = shiftMorphHue(baseColor, centeredVar * 0.24);
-          vec3 crimsonRear = shiftMorphHue(stripeColor, centeredVar * 0.14);
+          vec3 neonCyan = shiftMorphHue(baseColor, centeredVar * 0.58);
+          vec3 crimsonRear = shiftMorphHue(stripeColor, centeredVar * 0.78);
           vec3 silverBelly = vec3(0.84, 0.89, 0.94);
           vec3 oliveBack = vec3(0.14, 0.28, 0.34);
 
@@ -339,7 +344,7 @@ export function createFishShaderMaterial(): THREE.ShaderMaterial {
           photophoreGlow = neonBand * 0.85 + crimsonZone * 0.35;
         } else if (spIdx == 3) {
           // 3. Golden Guppy (Fancy Cobra/Flame): sunlit gold anterior, emerald/opal cobra speckles, fiery orange-crimson tail fan
-          vec3 goldBody = shiftMorphHue(baseColor, centeredVar * 0.34);
+          vec3 goldBody = shiftMorphHue(baseColor, centeredVar * 0.72);
           vec3 flameTail = shiftMorphHue(stripeColor, centeredVar * 0.42);
           vec3 cobraSpotCol = mix(vec3(0.16, 0.78, 0.58), vec3(0.12, 0.14, 0.18), step(0.55, colorVariant));
 
@@ -348,19 +353,19 @@ export function createFishShaderMaterial(): THREE.ShaderMaterial {
           organismColor = mix(organismColor, vec3(0.99, 0.90, 0.66), ventral * 0.42 * (1.0 - tailTransition));
           organismColor = mix(organismColor, flameTail, tailTransition * 0.92);
 
-          float cobraCells = smoothstep(0.52, 0.88, sin(vSpineT * turingFreq * 2.2 + colorVariant * 6.28) * cos(vLocalPos.y * turingFreq * 2.6));
+          float cobraCells = smoothstep(0.52, 0.88, sin(vSpineT * turingFreq * 2.2 + colorVariant * 6.28 + patternDrift) * cos(vLocalPos.y * turingFreq * 2.6));
           float midMask = smoothstep(0.15, 0.45, vSpineT) * (1.0 - smoothstep(0.65, 0.85, vSpineT));
           organismColor = mix(organismColor, cobraSpotCol, cobraCells * midMask * 0.55);
           photophoreGlow = tailTransition * 0.42 + cobraCells * 0.25;
         } else if (spIdx == 4) {
           // 4. Azure Discus (Symphysodon): warm cinnamon-ochre base, 7 dark vertical bars, electric turquoise labyrinth striations, ruby rim
-          vec3 discusBase = shiftMorphHue(baseColor, centeredVar * 0.32);
+          vec3 discusBase = shiftMorphHue(baseColor, centeredVar * 0.70);
           vec3 turqStripe = shiftMorphHue(stripeColor, centeredVar * 0.26);
           float vertBars = smoothstep(0.35, 0.85, sin(vSpineT * 24.0 + 0.6));
           organismColor = mix(discusBase, discusBase * 0.45, vertBars * 0.42);
 
-          float warp = sin(vLocalPos.y * 9.0 + vSpineT * 3.4 + colorVariant * 3.14) * 0.42;
-          float labyrinth = sin((vLocalPos.y * turingFreq * 1.35 + vSpineT * 6.0 + warp) * 1.5);
+          float warp = sin(vLocalPos.y * 9.0 + vSpineT * 3.4 + colorVariant * 3.14 + patternDrift) * 0.42;
+          float labyrinth = sin((vLocalPos.y * turingFreq * 1.35 + vSpineT * 6.0 + warp + patternDrift) * 1.5);
           float turqBand = smoothstep(0.10, 0.68, labyrinth);
           organismColor = mix(organismColor, turqStripe, turqBand * 0.84);
 
@@ -370,9 +375,9 @@ export function createFishShaderMaterial(): THREE.ShaderMaterial {
         } else {
           // 5. Bioluminescent Tang: royal ultraviolet-plum body, neon magenta reef bars & unmistakable canary-gold tail wedge
           vec3 tangBody = shiftMorphHue(baseColor, centeredVar * 0.35);
-          vec3 tangBar = shiftMorphHue(stripeColor, centeredVar * 0.30);
-          float warp = sin(vLocalPos.y * 8.5 + vSpineT * 3.0) * 0.42;
-          float labyrinth = sin((vSpineT * turingFreq + warp) * 1.6);
+          vec3 tangBar = shiftMorphHue(stripeColor, centeredVar * 0.66);
+          float warp = sin(vLocalPos.y * 8.5 + vSpineT * 3.0 + patternDrift) * 0.42;
+          float labyrinth = sin((vSpineT * turingFreq + warp + patternDrift) * 1.6);
           float stripeBand = smoothstep(0.18, 0.74, labyrinth);
           float barPulse = smoothstep(0.45, 0.92, -labyrinth) * (1.0 - radialMargin * 0.4);
 
@@ -384,6 +389,12 @@ export function createFishShaderMaterial(): THREE.ShaderMaterial {
           organismColor = mix(organismColor, finColor, caudalGold * 0.94);
           photophoreGlow = barPulse * 1.05 + lateralCanal * 0.50 + caudalGold * 0.35;
         }
+
+        // Living chromatophore cycle: hue migration and saturation breathing are
+        // per-individual, phase-offset, and deliberately slower than locomotion.
+        vec3 cycledPigment = shiftMorphHue(organismColor, pigmentWave * (0.16 + iridStrength * 0.13));
+        organismColor = mix(organismColor, cycledPigment, 0.72);
+        organismColor *= 0.94 + 0.12 * (0.5 + 0.5 * pigmentWave);
 
         // Translucent sculpted fin membrane tint using species-specific finColor & ray striation
         if (finMembrane > 0.01) {
