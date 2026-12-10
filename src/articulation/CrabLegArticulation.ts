@@ -230,13 +230,20 @@ export class CrabArticulationRig {
     }
 
     root.updateWorldMatrix(true, true);
-    // Derive rest footholds from the actual transformed bone hierarchy. This
-    // preserves the coxa yaw and hermit-specific socket scale.
+    // Derive footholds from the transformed hierarchy, then retain a flexion
+    // reserve. A fully extended bind pose leaves FABRIK no room to accommodate
+    // small terrain-height changes and encourages straightened/inverted limbs.
+    // The 0.88 reach fraction is measured from each actual coxa socket, so it
+    // respects hermit socket scaling and each leg's yaw.
     for (const leg of this.legs) {
-      leg.footTipGroup.getWorldPosition(leg.scratchWorld);
+      leg.coxaGroup.getWorldPosition(leg.scratchWorld);
       leg.scratchLocal.copy(leg.scratchWorld);
       root.worldToLocal(leg.scratchLocal);
-      leg.homeLocal.copy(leg.scratchLocal);
+
+      leg.footTipGroup.getWorldPosition(leg.scratchWorld);
+      leg.homeLocal.copy(leg.scratchWorld);
+      root.worldToLocal(leg.homeLocal);
+      leg.homeLocal.sub(leg.scratchLocal).multiplyScalar(0.88).add(leg.scratchLocal);
     }
     this.skeleton = new THREE.Skeleton(this.bones);
     this.solver = createIKSolver(this.skeleton, 'fabrik', {
