@@ -207,6 +207,14 @@ Acceptance: a local event can influence another organism after its source action
 - The update is driven by the ecology simulation's accumulated ecology interval and the authoritative environmental disturbance scalar. Cover remains part of the existing habitat profile and therefore uses existing habitat serialization.
 - Tests cover favourable growth, disturbance loss, untouched habitat classes, and finite bounded state under extreme intervals.
 
+### Gravity and buoyancy — explicit physical field (implemented 2026-12-10)
+- Added a uniform downward `GravityField` in aquarium coordinates, with net acceleration computed from body density relative to ambient water density (Archimedean buoyancy).
+- Pelagic species now have distinct relative-density profiles: the ray and guppy are positively buoyant; the leviathan is mildly buoyant; tetra, discus and tang profiles settle at differing rates. The field acceleration is applied after inertial-mass normalization, so gravitational acceleration does not incorrectly diminish with mass.
+- Passive plankton experience settling while the depth-keeping guild actively compensates through its existing target-depth controller.
+- Food pellets now receive gravity and vertical hydrodynamic drag, producing finite settling rather than relying solely on a hard-coded initial downward velocity.
+- Regression tests cover field direction, neutral buoyancy, dense-body settling, buoyant rise and species-profile differentiation.
+- Gravity is spatially uniform by design at aquarium scale; local fluid currents and internal waves remain separate vector-field contributions.
+
 # M4 — Environmental Memory & Field Coupling
 
 Goal: give the environment persistent spatial memory that feeds back into organisms and habitats.
