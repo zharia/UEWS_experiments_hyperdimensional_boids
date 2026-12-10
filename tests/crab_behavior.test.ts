@@ -96,6 +96,9 @@ describe('Extended Crab Behavior & Multi-Species Morphology', () => {
             side: number;
             coxaGroup: THREE.Bone;
             merusBone: THREE.Bone;
+            basiischiumBone: THREE.Bone;
+            carpusBone: THREE.Bone;
+            propodusBone: THREE.Bone;
             kneeGroup: THREE.Bone;
             ankleGroup: THREE.Bone;
             footTipGroup: THREE.Bone;
@@ -113,12 +116,14 @@ describe('Extended Crab Behavior & Multi-Species Morphology', () => {
       const rig = node.crabArticulation!;
       node.group.updateWorldMatrix(true, true);
       expect(rig.legs).toHaveLength(crab.species === 'hermit_crab' ? 6 : 8);
-      expect(rig.skeleton.bones).toHaveLength(rig.legs.length * 5);
+      expect(rig.skeleton.bones).toHaveLength(rig.legs.length * 7);
 
       for (const leg of rig.legs) {
-        expect(leg.merusBone.parent).toBe(leg.coxaGroup);
+        expect(leg.basiischiumBone.parent).toBe(leg.coxaGroup);
+        expect(leg.merusBone.parent).toBe(leg.basiischiumBone);
         expect(leg.kneeGroup.parent).toBe(leg.merusBone);
-        expect(leg.ankleGroup.parent).toBe(leg.kneeGroup);
+        expect(leg.propodusBone.parent).toBe(leg.kneeGroup);
+        expect(leg.ankleGroup.parent).toBe(leg.propodusBone);
         expect(leg.footTipGroup.parent).toBe(leg.ankleGroup);
 
         // The proximal assembly must extend outward and rise to an elevated
@@ -131,8 +136,11 @@ describe('Extended Crab Behavior & Multi-Species Morphology', () => {
         expect(proximalReach).toBeGreaterThan(0.30);
         expect(kneeWorld.y - socketWorld.y).toBeGreaterThan(0.035);
         expect(leg.side * (kneeLocalFrame.x - socketLocalFrame.x)).toBeGreaterThan(0.30);
-        // The proximal thigh is a fixed anatomical frame, not an IK degree of freedom.
-        expect(leg.merusBone.quaternion.angleTo(new THREE.Quaternion())).toBeLessThan(1e-6);
+        // Proximal articulations are constrained, not frozen: they may adapt
+        // slightly to terrain while preserving the outward/upward knee vector.
+        for (const proximal of [leg.coxaGroup, leg.basiischiumBone, leg.merusBone]) {
+          expect(proximal.quaternion.angleTo(new THREE.Quaternion())).toBeLessThan(0.36);
+        }
 
         // The terminal foothold remains outward/downward from the socket and
         // the solved terminal bone must converge on the real contact target.
