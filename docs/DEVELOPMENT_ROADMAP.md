@@ -22,6 +22,18 @@ The intended result is a living laboratory for emergent behaviour in higher-dime
 8. One sprint at a time. Do not create feature branches or pull requests unless explicitly requested; respect the established branch strategy.
 9. Do not adopt speculative dependencies. OpenVDB is a native sparse-volume technology, not a drop-in browser TypeScript dependency. Browser field work should first evaluate sparse typed-array bricks or another web-compatible representation. Consider OpenVDB only for a justified native/offline pipeline.
 
+
+
+### Fish fixed-step integration and render interpolation (implemented 2026-12-10)
+
+- Added `FixedStepAccumulator` and moved `BoidSimulation4D.update()` onto fixed 1/60-second steps. The scene still accepts a clamped shared `simDt`; the accumulator retains its fractional remainder and never passes a variable delta into fish physics.
+- The aquarium captures previous fish positions immediately before each authoritative step and interpolates only the InstancedMesh presentation transform using the accumulator remainder. Interpolated coordinates are never written back to `Boid4D`, neighbour queries, ecology, or event logic.
+- New organisms without history render at their spawn state. Large position discontinuities (over 6 world units per fixed step) snap to the current state rather than interpolating across a teleport/respawn. Pause renders exact current state; resume re-anchors history to prevent a backwards visual jump.
+- The 50 ms scene frame cap is unchanged. With that cap and a 1/60-second step, the four-step per-frame budget is above the maximum expected work; the accumulator still retains backlog rather than silently dropping it if future callers exceed that bound.
+- Tests: `tests/fixed_step_accumulator.test.ts` covers 30/60/120 Hz equivalence, fixed callback deltas, fractional remainder, bounded-step backlog retention, invalid input, and reset.
+
+**Boundary:** this makes fish integration fixed-step and adds render interpolation. Cognitive ecology retains its own fixed-step accumulator; the two accumulators share the scene's accepted time input but are not yet one unified integration scheduler. No FPS claim is made before the deferred performance audit.
+
 ## Milestone map
 
 | ID | Milestone | Outcome | Depends on |
