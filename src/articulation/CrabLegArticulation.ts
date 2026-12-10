@@ -294,13 +294,16 @@ export class CrabArticulationRig {
         });
 
         // IK-threejs chain order is effector -> parent -> ... -> root.
-        // All three anatomical flexion joints are constrained in the leg's
-        // local sagittal plane. IK-threejs expresses its hinge axis in a frame
-        // whose +Z follows the child bone direction. The library's hinge axis is expressed in a bone-aligned frame; +X maps
-        // to the normal of the authored XY bend plane. Limits are mirrored
-        // for left and right limbs to preserve directional flexion.
+        // The proximal coxa/merus profile is deliberately outside the IK chain.
+        // Only carpus and dactylus flexion are solved, in the authored sagittal
+        // plane. Their hinge limits are mirrored for left/right limbs.
+        // Keep the coxa and merus as an authored proximal assembly. FABRIK
+        // starts at the knee, not the body socket: allowing the solver to rotate
+        // either proximal bone lets foot-target optimisation collapse the
+        // required outward/upward thigh profile. The distal two joints retain
+        // enough freedom to place the dactyl tip while the knee remains raised.
         this.pendingChains.push({
-          indices: [baseIndex + 4, baseIndex + 3, baseIndex + 2, baseIndex + 1, baseIndex],
+          indices: [baseIndex + 4, baseIndex + 3, baseIndex + 2],
           name: `leg.${side}.${pairIndex}`,
         });
       }
@@ -337,8 +340,6 @@ export class CrabArticulationRig {
           null,
           getCrabHingeConstraint('dactylus', chain.name.includes('.-1.') ? -1 : 1),
           getCrabHingeConstraint('carpus', chain.name.includes('.-1.') ? -1 : 1),
-          getCrabHingeConstraint('merus', chain.name.includes('.-1.') ? -1 : 1),
-          null, // coxa socket remains body-anchored; baseYaw provides lateral splay
         ],
         this.legs.find((leg) => leg.chainName === chain.name)!.target,
         chain.name
