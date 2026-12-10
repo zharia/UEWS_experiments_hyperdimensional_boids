@@ -108,7 +108,7 @@ describe('Garwood, Musgrave & Lucas (2020) — Life in Internal Waves', () => {
         const time = 12.25;
         iw.prepareHorizontal(x, z, time, horizontal);
 
-        for (const y of [-6.2, -4.1, -1.0, 0.0, 2.6, 5.9, 6.2]) {
+        for (const y of [-6.35, -6.2, -4.1, -1.0, 0.0, 2.6, 5.9, 6.2]) {
           iw.prepareVertical(y, vertical);
           iw.evaluateAt(x, y, z, time, ordinary, false, horizontal);
           iw.evaluateAt(x, y, z, time, prepared, false, horizontal, vertical);
