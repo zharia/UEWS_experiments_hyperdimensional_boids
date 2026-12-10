@@ -80,6 +80,14 @@ export function createEmptyInternalWaveSample(): InternalWaveSample {
   };
 }
 
+export interface InternalWaveHorizontalSample {
+  phase: number;
+  etaNorm: number;
+  dEtaDxNorm: number;
+  d2EtaDx2Norm: number;
+  troughConcentration: number;
+}
+
 export class InternalWaveField {
   public minY: number;
   public maxY: number;
@@ -167,13 +175,69 @@ export class InternalWaveField {
    * includeThermodynamics when a transport kernel only needs kinematics and nutrients;
    * thermodynamic output fields are then set to zero.
    */
+  /**
+   * Precomputes the horizontal wave shape for a fixed (x, z, time).
+   * Reuse the result for every vertical sample in the same grid column.
+   */
+  public prepareHorizontal(
+    x: number,
+    z: number,
+    time: number,
+    out: InternalWaveHorizontalSample
+  ): InternalWaveHorizontalSample {
+    const k = this.getWavenumber();
+    const phase = k * (x * this.propDirX + z * this.propDirZ) - this.getAngularFrequency() * time;
+    let etaNorm = 0;
+    let dEtaDxNorm = 0;
+    let d2EtaDx2Norm = 0;
+    let troughConcentration = 0.5;
+
+    if (this.mode === 'soliton') {
+      const wrapped = ((((phase + Math.PI) % (Math.PI * 2.0)) + Math.PI * 2.0) % (Math.PI * 2.0)) - Math.PI;
+      const scale = 0.5 * this.solitonSharpness;
+      const arg = wrapped * scale;
+      const ch = Math.cosh(arg);
+      const sech2 = 1.0 / (ch * ch);
+      const th = Math.tanh(arg);
+      etaNorm = -sech2;
+      dEtaDxNorm = 2.0 * sech2 * th * k * scale;
+      d2EtaDx2Norm = 2.0 * (k * scale) * (k * scale) * sech2 * (sech2 - 2.0 * th * th);
+      troughConcentration = Math.max(0.0, Math.min(1.0, sech2));
+    } else {
+      const nl = this.mode === 'linear' ? 0.0 : Math.max(0.0, Math.min(1.0, this.nonlinearity));
+      const cosP = Math.cos(phase);
+      const sinP = Math.sin(phase);
+      const halfCos = Math.cos(phase * 0.5);
+      const cos2 = halfCos * halfCos;
+      const etaLin = 0.5 * cosP;
+      const dEtaLinDx = -0.5 * k * sinP;
+      const d2EtaLinDx2 = -0.5 * k * k * cosP;
+      const etaWnl = -cos2;
+      const dEtaWnlDx = 0.5 * k * sinP;
+      const d2EtaWnlDx2 = 0.5 * k * k * cosP;
+      etaNorm = etaLin + (etaWnl - etaLin) * nl;
+      dEtaDxNorm = dEtaLinDx + (dEtaWnlDx - dEtaLinDx) * nl;
+      d2EtaDx2Norm = d2EtaLinDx2 + (d2EtaWnlDx2 - d2EtaLinDx2) * nl;
+      const linTrough = 0.5 - 0.5 * cosP;
+      troughConcentration = Math.max(0.0, Math.min(1.0, linTrough + (cos2 - linTrough) * nl));
+    }
+
+    out.phase = phase;
+    out.etaNorm = etaNorm;
+    out.dEtaDxNorm = dEtaDxNorm;
+    out.d2EtaDx2Norm = d2EtaDx2Norm;
+    out.troughConcentration = troughConcentration;
+    return out;
+  }
+
   public evaluateAt(
     x: number,
     y: number,
     z: number,
     time: number,
     out: InternalWaveSample = createEmptyInternalWaveSample(),
-    includeThermodynamics: boolean = true
+    includeThermodynamics: boolean = true,
+    preparedHorizontal?: InternalWaveHorizontalSample
   ): InternalWaveSample {
     const H = this.waterDepth;
     const depthNorm = Math.max(0.0, Math.min(1.0, (this.maxY - y) / H));
@@ -184,59 +248,14 @@ export class InternalWaveField {
     // d(phi)/dy = -(pi / H) * cos(pi * depth / H)
     const dPhiDy = -(Math.PI / H) * Math.cos(piDepth);
 
-    const k = (Math.PI * 2.0) / Math.max(2.0, this.wavelength);
-    const omega = k * this.waveSpeed;
-    const xp = x * this.propDirX + z * this.propDirZ;
-    const phase = k * xp - omega * time;
-
-    let etaNorm = 0; // signed horizontal shape factor h(phase)
-    let dEtaDxNorm = 0; // d(h)/d(xp)
-    let d2EtaDx2Norm = 0; // d^2(h)/d(xp)^2 (for surface convergence)
-    let troughConc = 0.5;
-
-    if (this.mode === 'soliton') {
-      // Solitary wave of depression (Eq. 5): periodic soliton packet
-      const wrapped = ((((phase + Math.PI) % (Math.PI * 2.0)) + Math.PI * 2.0) % (Math.PI * 2.0)) - Math.PI;
-      const arg = wrapped * 0.5 * this.solitonSharpness;
-      const ch = Math.cosh(arg);
-      const sech2 = 1.0 / (ch * ch);
-      const th = Math.tanh(arg);
-      const scale = 0.5 * this.solitonSharpness;
-
-      etaNorm = -sech2;
-      // d(-sech^2)/dx = 2 * sech^2 * tanh * k * scale
-      dEtaDxNorm = 2.0 * sech2 * th * k * scale;
-      // d^2(-sech^2)/dx^2 = 2*(k*scale)^2 * sech^2 * (sech^2 - 2*tanh^2)
-      d2EtaDx2Norm = 2.0 * (k * scale) * (k * scale) * sech2 * (sech2 - 2.0 * th * th);
-      troughConc = Math.max(0.0, Math.min(1.0, sech2));
-    } else {
-      // Smooth blend between Eq. 3 Linear progressive wave and Eq. 4 Weakly nonlinear depression wave
-      const nl = this.mode === 'linear' ? 0.0 : Math.max(0.0, Math.min(1.0, this.nonlinearity));
-      const cosP = Math.cos(phase);
-      const sinP = Math.sin(phase);
-      const halfCos = Math.cos(phase * 0.5);
-      const cos2 = halfCos * halfCos;
-
-      // Eq. 3: (etaMax / 2) * phi * cos(phase)
-      const etaLin = 0.5 * cosP;
-      const dEtaLinDx = -0.5 * k * sinP;
-      const d2EtaLinDx2 = -0.5 * k * k * cosP;
-
-      // Eq. 4: -etaMax * phi * cos^2(phase / 2) (depression trough centered at phase = 0)
-      const etaWnl = -cos2;
-      const dEtaWnlDx = 0.5 * k * sinP;
-      const d2EtaWnlDx2 = 0.5 * k * k * cosP;
-
-      etaNorm = etaLin + (etaWnl - etaLin) * nl;
-      dEtaDxNorm = dEtaLinDx + (dEtaWnlDx - dEtaLinDx) * nl;
-      d2EtaDx2Norm = d2EtaLinDx2 + (d2EtaWnlDx2 - d2EtaLinDx2) * nl;
-
-      // Depth-keeping plankton & surface film concentration peaks above wave troughs:
-      // Linear wave trough is at phase = PI (cos = -1); WNL depression trough is at phase = 0 (cos = +1)
-      const linTrough = 0.5 - 0.5 * cosP;
-      const wnlTrough = cos2;
-      troughConc = Math.max(0.0, Math.min(1.0, linTrough + (wnlTrough - linTrough) * nl));
-    }
+    const horizontal = preparedHorizontal ?? this.prepareHorizontal(x, z, time, {
+      phase: 0,
+      etaNorm: 0,
+      dEtaDxNorm: 0,
+      d2EtaDx2Norm: 0,
+      troughConcentration: 0.5,
+    });
+    const { etaNorm, dEtaDxNorm, d2EtaDx2Norm, troughConcentration: troughConc } = horizontal;
 
     const A = this.amplitude;
     const c = this.waveSpeed;
