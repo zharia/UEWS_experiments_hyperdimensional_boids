@@ -829,16 +829,30 @@ void main() {
   float edge1 = voronoiEdge(uv1 + vec2(warp1 * 0.36));
   float plateEdge = mix(edge0, edge1, phaseBlend);
 
-  // Hotter / faster channels stay broadly molten with warm dark-crimson skin folds; cooler margins crust dark
+  // A cheap, directional surface current makes the river read as moving even at low solver resolution.
+  // Longitudinal bands follow the downslope flow; cross-current interference supplies turbulent ripples.
+  float alongFlow = dot(vUv, flowDir);
+  float acrossFlow = dot(vUv, vec2(-flowDir.y, flowDir.x));
+  float currentBand = sin(alongFlow * 118.0 - uTime * (3.2 + min(flowSpeed, 1.5) * 2.8)
+    + sin(acrossFlow * 31.0 + uTime * 1.7) * 1.35);
+  float crossRipple = sin(acrossFlow * 76.0 - alongFlow * 24.0 - uTime * 2.4);
+  float turbulence = currentBand * 0.55 + crossRipple * 0.30 + (warp0 - 0.5) * 0.65;
+  float movingHighlight = smoothstep(0.28, 0.92, turbulence) * (0.16 + 0.20 * min(flowSpeed, 1.0));
+
+  // Hot, fast channels retain an open incandescent core; slow, cool margins become dark crust.
   float tempHot = clamp((tempK - LAVA_T_SOLID) / 450.0, 0.0, 1.0);
-  float openness = clamp(0.24 + 0.42 * tempHot + 0.08 * min(flowSpeed, 1.2), 0.20, 0.72);
+  float mobile = smoothstep(0.025, 0.42, flowSpeed);
+  float openness = clamp(0.20 + 0.40 * tempHot + 0.16 * mobile, 0.18, 0.76);
   float crackFactor = 1.0 - smoothstep(0.03, openness, plateEdge);
+  float edgeCooling = smoothstep(0.30, 0.88, plateEdge) * (1.0 - tempHot) * (1.0 - mobile);
   float thinGlow = smoothstep(0.45, 0.0, plateEdge) * 0.26 + pow(max(tempHot, 1e-4), 1.45) * 0.42;
 
   vec3 hotMaroonSkin = mix(vec3(0.20, 0.032, 0.008), vec3(0.46, 0.072, 0.012), tempHot);
   vec3 cooledSkin = mix(darkBasalt * 0.85 + vec3(0.04, 0.01, 0.005), hotMaroonSkin, smoothstep(0.08, 0.65, tempHot));
+  cooledSkin = mix(cooledSkin, darkBasalt * 0.72, edgeCooling * 0.78);
   vec3 blackbody = blackbodyRadiation(tempK) * (0.76 + 0.24 * clamp(uHeatDrive, 0.0, 1.1));
   vec3 moltenLit = mix(cooledSkin * (0.55 + 0.45 * ndotl), blackbody, clamp(crackFactor * 1.05 + thinGlow, 0.0, 1.0));
+  moltenLit += vec3(1.0, 0.30, 0.045) * movingHighlight * (0.35 + 0.65 * tempHot);
   // Subtle steam-quench specular on glassy lava lobes
   moltenLit += vec3(0.20, 0.14, 0.10) * fresnel * 0.22;
 
