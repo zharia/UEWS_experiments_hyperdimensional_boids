@@ -12,6 +12,7 @@ import { BiomeSample, createEmptyBiomeSample, sampleBiomeAt } from '../../biome/
 import {
   InternalWaveField,
   InternalWaveSample,
+  InternalWaveHorizontalSample,
   InternalWaveVerticalSample,
   createEmptyInternalWaveSample,
 } from './InternalWaveField';
@@ -151,13 +152,16 @@ export class VolumetricEcologyField {
   private readonly chronoLensBiomeCache: BiomeSample = createEmptyBiomeSample();
   private readonly defaultInternalWaveField: InternalWaveField = new InternalWaveField();
   private readonly iwSample: InternalWaveSample = createEmptyInternalWaveSample();
-  private readonly iwHorizontalSample = {
-    phase: 0,
-    etaNorm: 0,
-    dEtaDxNorm: 0,
-    d2EtaDx2Norm: 0,
-    troughConcentration: 0.5,
-  };
+  private readonly iwHorizontalSamples: InternalWaveHorizontalSample[] = Array.from(
+    { length: this.totalColumns },
+    () => ({
+      phase: 0,
+      etaNorm: 0,
+      dEtaDxNorm: 0,
+      d2EtaDx2Norm: 0,
+      troughConcentration: 0.5,
+    })
+  );
   private readonly iwVerticalSamples: InternalWaveVerticalSample[] = Array.from(
     { length: this.ny },
     () => ({ phi: 0, dPhiDy: 0 })
@@ -508,7 +512,8 @@ export class VolumetricEcologyField {
           currZ = this.cachedStaticCurrZ[cIdx];
         }
 
-        const iwBed = iwField.evaluateAt(wx, -6.35, wz, elapsedTime, this.iwSample, false, undefined, this.iwBedVerticalSample);
+        const iwHorizontal = iwField.prepareHorizontal(wx, wz, elapsedTime, this.iwHorizontalSamples[cIdx]);
+        const iwBed = iwField.evaluateAt(wx, -6.35, wz, elapsedTime, this.iwSample, false, iwHorizontal, this.iwBedVerticalSample);
         const vx = currX * 0.55 + gFlowX * 1.4 + iwBed.vx * 0.45;
         const vz = currZ * 0.55 + gFlowZ * 1.4 + iwBed.vz * 0.45;
         const speedSq = vx * vx + vz * vz;
@@ -637,10 +642,8 @@ export class VolumetricEcologyField {
         const cachedCurrY = this.cachedStaticCurrY[cIdx];
         const cachedCurrZ = this.cachedStaticCurrZ[cIdx];
 
-        // Horizontal wave phase/shape is constant through this vertical column.
-        // Compute its trigonometric/hyperbolic terms once, then reuse them for all
-        // unmasked voxel heights in the column.
-        const iwHorizontal = iwField.prepareHorizontal(wx, wz, elapsedTime, this.iwHorizontalSample);
+        // Reuse the horizontal wave shape prepared during the benthic column pass.
+        const iwHorizontal = this.iwHorizontalSamples[cIdx];
 
         // Track downward optical attenuation for self-shading (top -> bottom)
         let overheadBloomSum = 0.0;
