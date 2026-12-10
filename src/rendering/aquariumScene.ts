@@ -81,6 +81,7 @@ import {
 import { PhaseShiftEffectsManager } from './phaseShiftEffects';
 import { TankCloseUpTourDirector, stepAutoFocusVignette } from './tankTourDirector';
 import { SimulationFrameClock } from '../core/clock/SimulationFrameClock';
+import { FixedStepAccumulator } from '../core/clock/FixedStepAccumulator';
 
 interface CircadianKeyframe {
   phase: number;
@@ -387,6 +388,10 @@ export class AquariumSceneManager {
   private isDestroyed: boolean = false;
   private isTabHidden: boolean = typeof document !== 'undefined' ? document.visibilityState === 'hidden' : false;
   private readonly simulationFrameClock = new SimulationFrameClock();
+  private readonly boidStepAccumulator = new FixedStepAccumulator(1 / 60, 4);
+  private boidRenderPrevious = new WeakMap<Boid4D, Float32Array>();
+  private boidInterpolationAlpha = 1;
+  private wasSimulationPaused = false;
   private ecologyDisturbanceStrength: number = 0;
   private currentPreset: LightingPreset = 'daylight';
   private deskLampEnabled: boolean = true;
@@ -1725,6 +1730,20 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
     try {
       benchmarkEngine.beginFrame();
       const isSimPaused = this.boidSim.isPaused || (this.ecologySim?.clock.isPaused ?? false);
+      if (this.wasSimulationPaused && !isSimPaused) {
+        // Re-anchor render history on resume so the frozen presentation cannot jump backwards.
+        for (const boid of this.boidSim.boids) {
+          let previous = this.boidRenderPrevious.get(boid);
+          if (!previous) {
+            previous = new Float32Array(3);
+            this.boidRenderPrevious.set(boid, previous);
+          }
+          previous[0] = boid.x;
+          previous[1] = boid.y;
+          previous[2] = boid.z;
+        }
+      }
+      this.wasSimulationPaused = isSimPaused;
       const frameStep = this.simulationFrameClock.advance(this.clock.getDelta(), isSimPaused);
       const dt = frameStep.frameDt;
       const simDt = frameStep.simDt;
@@ -1864,7 +1883,25 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
       this.tmpWeatherBoidFlow.y = (envFlow ? envFlow.y : 0) + weather.surgeFlowY;
       this.tmpWeatherBoidFlow.z = (envFlow ? envFlow.z : 0) + weather.surgeFlowZ;
       if (simDt > 0) {
-        this.boidSim.update(simDt, this.tmpWeatherBoidFlow);
+        const fixedAdvance = this.boidStepAccumulator.advance(simDt, (fixedDt) => {
+          // Capture authoritative state immediately before each fixed integration step.
+          // These snapshots are read-only presentation history, never physics inputs.
+          for (const boid of this.boidSim.boids) {
+            let previous = this.boidRenderPrevious.get(boid);
+            if (!previous) {
+              previous = new Float32Array(3);
+              this.boidRenderPrevious.set(boid, previous);
+            }
+            previous[0] = boid.x;
+            previous[1] = boid.y;
+            previous[2] = boid.z;
+          }
+          this.boidSim.update(fixedDt, this.tmpWeatherBoidFlow);
+        });
+        this.boidInterpolationAlpha = fixedAdvance.interpolationAlpha;
+      } else {
+        // While paused, display the exact authoritative state rather than an older interpolant.
+        this.boidInterpolationAlpha = 1;
       }
 
       // 2b. Advance Gentle Circadian Day-Night Cycle if auto-cycle is enabled
@@ -1946,8 +1983,27 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
     for (let i = 0; i < boidCount; i++) {
       const b = boids[i];
 
-      // Position
-      this.dummyObj.position.set(b.x, b.y, b.z);
+      // Render-only interpolation between the previous and current fixed-step states.
+      // Large discontinuities (teleports/respawns) snap to current rather than smear.
+      const previousPosition = this.boidRenderPrevious.get(b);
+      if (previousPosition) {
+        const dx = b.x - previousPosition[0];
+        const dy = b.y - previousPosition[1];
+        const dz = b.z - previousPosition[2];
+        if (dx * dx + dy * dy + dz * dz <= 36) {
+          const alpha = this.boidInterpolationAlpha;
+          this.dummyObj.position.set(
+            previousPosition[0] + dx * alpha,
+            previousPosition[1] + dy * alpha,
+            previousPosition[2] + dz * alpha
+          );
+        } else {
+          this.dummyObj.position.set(b.x, b.y, b.z);
+        }
+      } else {
+        // New organisms have no prior sample; initialise visually at their spawn state.
+        this.dummyObj.position.set(b.x, b.y, b.z);
+      }
 
       // Exponentially smoothed visual heading vector aligned with velocity
       const vSq = b.vx * b.vx + b.vy * b.vy + b.vz * b.vz;
