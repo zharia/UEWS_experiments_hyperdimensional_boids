@@ -953,7 +953,10 @@ export class MicroFaunaSimulation {
     // Low-pass smooth steering vector to prevent sudden heading jumps across tangent transitions
     const prevSteerX = crab.crabSteerDirX ?? desiredDirX;
     const prevSteerZ = crab.crabSteerDirZ ?? desiredDirZ;
-    const blend = Math.min(1.0, dt * (bestObs !== null ? 11.5 : 8.5));
+    // Grass blades and clustered benthic geometry can produce rapidly changing local
+    // contact normals. Treat those as noisy observations, not commands: a slower
+    // low-pass filter prevents the crab from snapping between adjacent gaps.
+    const blend = 1.0 - Math.exp(-dt * (bestObs !== null ? 3.8 : 3.2));
     let smoothX = prevSteerX + (desiredDirX - prevSteerX) * blend;
     let smoothZ = prevSteerZ + (desiredDirZ - prevSteerZ) * blend;
     let smoothLen = Math.hypot(smoothX, smoothZ);
@@ -984,9 +987,22 @@ export class MicroFaunaSimulation {
     }
 
     const desiredYaw = noseYaw - dirSign * sideAngleOffset;
-    crab.rotationY = this.rotateTowardsAngle(crab.rotationY, desiredYaw, dt * (isHermit ? 4.8 : 6.2));
-    crab.vx = dirX * speed;
-    crab.vz = dirZ * speed;
+    crab.rotationY = this.rotateTowardsAngle(crab.rotationY, desiredYaw, dt * (isHermit ? 3.2 : 3.8));
+
+    // Acceleration-limited velocity tracking is the second filter in the locomotion
+    // chain. It prevents tiny obstacle-normal changes from becoming sharp lateral
+    // impulses, while retaining enough authority to turn away from genuine barriers.
+    const targetVx = dirX * speed;
+    const targetVz = dirZ * speed;
+    const dvx = targetVx - crab.vx;
+    const dvz = targetVz - crab.vz;
+    const deltaSpeed = Math.hypot(dvx, dvz);
+    const maxDeltaSpeed = (isHermit ? 2.4 : 2.8) * dt;
+    const velocityBlend = deltaSpeed > maxDeltaSpeed && deltaSpeed > 1e-6
+      ? maxDeltaSpeed / deltaSpeed
+      : 1.0;
+    crab.vx += dvx * velocityBlend;
+    crab.vz += dvz * velocityBlend;
   }
 
   // ==================== CRAB BEHAVIOR ====================
