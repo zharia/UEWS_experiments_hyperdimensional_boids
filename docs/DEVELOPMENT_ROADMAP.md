@@ -230,7 +230,7 @@ Acceptance: change representation only when measured savings justify complexity;
 Goal: scale population and field complexity without sacrificing determinism or maintainability.
 
 ### Sprint M5.1 — Neighbour-query correctness and profiling
-- **Partial implementation (2026-12-10)** — boid-owned stochastic updates now use the seeded PRNG (`tests/boid_seed_determinism.test.ts`); large-population ecological agent perception uses a conservative 3D spatial broad phase (`SpatialHash3D`, `tests/spatial_hash_3d.test.ts`); fish neighbour grid cell size/stencil refined. Indexed-vs-brute-force fish parity and measured before/after performance remain outstanding.
+- **Partial implementation (2026-12-10)** — boid-owned stochastic updates now use the seeded PRNG (`tests/boid_seed_determinism.test.ts`); large-population ecological agent and resource perception use a conservative 3D spatial broad phase (`SpatialHash3D`, `tests/spatial_hash_3d.test.ts`); resource stochastic updates share the ecology PRNG (`tests/simulation.test.ts`); fish neighbour grid cell size/stencil refined. Indexed-vs-brute-force fish parity and measured before/after performance remain outstanding.
 - Audit spatial-grid handling of periodic w.
 - Compare indexed results with brute-force 4D queries on randomized fixtures.
 - Profile cell sizing, density skew, query radius, and update cost.
