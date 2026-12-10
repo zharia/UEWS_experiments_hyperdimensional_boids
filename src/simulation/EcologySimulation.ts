@@ -42,6 +42,7 @@ import {
   toroidalDistanceW,
   toroidalMidpointW,
 } from '../space/Metric4D';
+import { SpatialHash3D } from '../utils/SpatialHash3D';
 
 export interface EcologyTelemetry {
   currentPhase: string;
