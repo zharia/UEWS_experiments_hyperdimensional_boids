@@ -66,3 +66,15 @@ Inspired by Bergmann & Iollo (2010), *"Modeling and numerical simulations of fis
   Global phase coherence $R = \left|\frac{1}{N}\sum e^{i\theta_j}\right|$ is reported live as `Kuramoto Sync %`.
 - **Verlet Hydromedusae**: Bell contraction uses coupled spring-damper mesoglea strain physics paired with **12 Verlet-integrated tentacles** per jellyfish subject to quadratic hydrodynamic drag, vortex wake curl, and distance constraints.
 - **Benthic & Taxonomic Fauna (`taxonomicOrders.ts`)**: 59 clickable organisms across 8 marine orders (*Nudibranchia*, *Valvatida*, *Ophiurida*, *Cardiida*, *Syngnathiformes*, *Sepiida*, *Comatulida*, *Salpida*) render in 8 instanced GPU draw calls alongside tripod-gait crabs, peristaltic snails, pleopod-darting shrimp, rift tube worms, and burrow-ducking sand garden eels.
+
+
+## 4. Longitudinal Pigment & Skin-Pattern Acclimation
+
+The inherited species bauplan and individual genetic signature remain stable, but the expressed phenotype is no longer frozen at spawn. `BoidMorphologyManager` preserves baseline pigment, Turing frequency, iridescence and photophore values, then derives bounded acclimation from simulation time, an individual deterministic phase, biome abyssal-glow exposure and stress.
+
+- **Pigment migration**: each organism has a phase-offset low-frequency pigment cycle; biome and fear exposure bias the expressed colour variant without erasing the inherited genotype.
+- **Pattern motility**: Turing frequency changes continuously and the shader advances spatial pattern coordinates, so ocelli, reticulations, bars and labyrinthine markings migrate rather than remaining painted in place.
+- **Iridescence and photophore acclimation**: thin-film strength and photophore density evolve on separate, slower oscillators, with abyssal exposure bias.
+- **Chromatophore physiology**: behavioural flush remains a distinct faster signal for rest, feeding, investigation and startle; it is not conflated with long-term phenotype acclimation.
+
+The GPU path reuses the existing packed `aEidonomy` instance attribute; no additional vertex attribute or draw call is required. The update is bounded and allocation-free in the per-boid loop. The baseline signature is retained so acclimation does not accumulate unbounded numerical drift. Tests: `tests/boid_pigment_evolution.test.ts`.
