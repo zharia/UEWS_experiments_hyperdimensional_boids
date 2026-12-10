@@ -40,6 +40,21 @@ export function getCrabHingeConstraint(joint: CrabHingeJoint, side: -1 | 1): Rec
 
 export const CRAB_REST_ANGLES = { coxa: 1.92, merus: 2.12, carpus: 0.78, dactylus: 0.55 } as const;
 
+/** Stable per-animal/per-limb variation: organic, reproducible, and allocation-free at runtime. */
+function crabLegVariation(entityId: string, side: number, pairIndex: number): number {
+  let hash = 2166136261;
+  const key = `${entityId}:${side}:${pairIndex}`;
+  for (let i = 0; i < key.length; i++) {
+    hash ^= key.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0) / 0xffffffff;
+}
+
+function wrapUnitPhase(value: number): number {
+  return ((value % 1) + 1) % 1;
+}
+
 export const CRAB_WALKING_LEG_ANATOMY: SkeletalAnatomyDefinition = {
   id: 'decapod-walking-leg-v1',
   species: 'shore_crab|hermit_crab',
@@ -73,6 +88,9 @@ export interface CrabLegRig {
   scratchWorld: THREE.Vector3;
   scratchLocal: THREE.Vector3;
   phaseOffset: number;
+  strideScale: number;
+  swingScale: number;
+  swingFraction: number;
   chainName: string;
   /** Reused local-pose snapshot for rate-limited IK presentation. */
   previousPose: THREE.Quaternion[];
@@ -391,14 +409,14 @@ export class CrabArticulationRig {
         const progress = phase / this.swingFraction;
         const zOffset = (progress - 0.5) * stride;
         const xOffset = leg.side * (0.035 + crouch * 0.05);
-        const lift = Math.sin(progress * Math.PI) * this.swingHeight * this.root.scale.y;
+        const lift = Math.pow(Math.sin(progress * Math.PI), 0.85) * this.swingHeight * leg.swingScale * this.root.scale.y;
         this.setGroundTarget(leg, leg.homeLocal.x + xOffset, leg.homeLocal.z + zOffset, lift);
         leg.wasSwing = true;
       } else {
         if (leg.wasSwing || !leg.anchorValid) {
           // Commit the final swing foothold once; never resample it each frame.
           const xOffset = leg.side * (0.035 + crouch * 0.05);
-          this.setGroundTarget(leg, leg.homeLocal.x + xOffset, leg.homeLocal.z + stride * 0.5, 0);
+          this.setGroundTarget(leg, leg.homeLocal.x + xOffset, leg.homeLocal.z + stride * 0.5 * leg.strideScale, 0);
           leg.stanceAnchorWorld.copy(leg.scratchWorld);
           leg.anchorValid = true;
           leg.wasSwing = false;

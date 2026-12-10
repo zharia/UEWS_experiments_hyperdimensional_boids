@@ -198,3 +198,15 @@ behaviours), rather than relying solely on the steering helper's local limiter.
 ### Crab proximal-leg elevation and knee profile
 
 The neutral walking-leg profile is deliberately not a drooping chain. Angles are measured from the downward vertical: coxa 1.92 rad and merus 2.12 rad both produce positive vertical offsets, lifting the proximal limb away from the carapace and placing the merus-to-carpus knee above the socket. The carpus at 0.78 rad reverses the trajectory and descends outwards; the dactylus continues down to the substrate. The articulation regression test asserts these signs so a future angle adjustment cannot silently return the thigh to a downward-sloping pose.
+
+
+### Metachronal crab gait and limb individuality
+
+Walking legs do not share one mirrored animation phase. Each leg receives a stable,
+entity-specific phase offset: a progression along each side with a deliberately
+non-half-cycle contralateral offset and a small deterministic perturbation. Stride
+length, swing height and swing duration also vary slightly per limb. This yields a
+coordinated metachronal wave without frame-random jitter, while preserving planted
+stance anchors and the existing terrain-aware IK target solver. The variation is
+deterministic for a given entity and limb, so identical simulation inputs remain
+reproducible.
