@@ -50,6 +50,14 @@ export class ResourceSystem {
     this.seedSheltersAndVegetation();
   }
 
+  private nextResourceId(prefix: 'food' | 'detritus'): string {
+    let id: string;
+    do {
+      id = `${prefix}_${++this.resourceIdCounter}`;
+    } while (this.resources.some((resource) => resource.id === id));
+    return id;
+  }
+
   private seedSheltersAndVegetation() {
     // Reef shelter crevices
     this.resources.push({
@@ -88,7 +96,7 @@ export class ResourceSystem {
 
   public addFoodPellet(pos: IVector3D, simTime: number, nutrition: number = 1.0): EcologicalResource {
     const pellet: EcologicalResource = {
-      id: `food_${++this.resourceIdCounter}`,
+      id: this.nextResourceId('food'),
       type: 'food_pellet',
       position: new Vector3D(pos.x, pos.y, pos.z),
       quantity: nutrition,
@@ -103,7 +111,7 @@ export class ResourceSystem {
 
   public addDetritus(pos: IVector3D, simTime: number, biomass: number = 1.0, originAgentId?: string): EcologicalResource {
     const detritus: EcologicalResource = {
-      id: `detritus_${++this.resourceIdCounter}`,
+      id: this.nextResourceId('detritus'),
       type: 'detritus',
       position: new Vector3D(pos.x, pos.y, pos.z),
       quantity: biomass,
