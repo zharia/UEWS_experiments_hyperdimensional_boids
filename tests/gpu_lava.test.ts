@@ -90,6 +90,7 @@ describe('GPU Lava Simulation Specification & Aquarium Integration', () => {
     const toeSample = sampleVolcanoApronHeight(0.35, 0.90);
     const outerRim = sampleVolcanoApronHeight(LAVA_APRON_WIDTH * 0.49, LAVA_APRON_DEPTH * 0.49);
 
+    expect(LAVA_APRON_WIDTH).toBeLessThan(LAVA_APRON_DEPTH);
     expect(ventSample.ventRate).toBeGreaterThan(0.75);
     expect(ventSample.elevation).toBeGreaterThan(sampleVolcanoConeHeight(0.06, 0.74));
     expect(midFlankSample.elevation).toBeGreaterThan(sampleVolcanoConeHeight(0.48, 1.48));
