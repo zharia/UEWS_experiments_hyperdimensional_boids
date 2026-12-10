@@ -24,6 +24,7 @@ export interface IMemoryJSON {
 
 export class MemorySystem {
   private _memories: MemoryRecord[] = [];
+  private _nextMemoryId: number = 1;
   public maxMemories: number = 24;
   public decayHalfLifeSeconds: number = 120.0; // Decay rate
 
@@ -55,8 +56,11 @@ export class MemorySystem {
       }
     }
 
+    while (this._memories.some((memory) => memory.id === `mem_${this._nextMemoryId}`)) {
+      this._nextMemoryId++;
+    }
     const rec: MemoryRecord = {
-      id: Math.random().toString(36).substring(2, 9),
+      id: `mem_${this._nextMemoryId++}`,
       eventType,
       entityId,
       location: { ...location },
@@ -74,7 +78,11 @@ export class MemorySystem {
   }
 
   public update(simDt: number): void {
-    const decayFactor = Math.pow(0.5, simDt / this.decayHalfLifeSeconds);
+    if (!Number.isFinite(simDt) || simDt <= 0) return;
+    const halfLife = Number.isFinite(this.decayHalfLifeSeconds) && this.decayHalfLifeSeconds > 0
+      ? this.decayHalfLifeSeconds
+      : 120.0;
+    const decayFactor = Math.pow(0.5, simDt / halfLife);
     for (let i = this._memories.length - 1; i >= 0; i--) {
       this._memories[i].strength *= decayFactor;
       if (this._memories[i].strength < 0.05) {
@@ -102,14 +110,14 @@ export class MemorySystem {
   }
 
   public getMostSalientMemory(eventType?: string): MemoryRecord | null {
-    const list = eventType ? this.getMemoriesByType(eventType) : this._memories;
-    if (list.length === 0) return null;
-    let highest = list[0];
-    for (let i = 1; i < list.length; i++) {
-      const salience = Math.abs(list[i].valence) * list[i].strength;
-      const highestSalience = Math.abs(highest.valence) * highest.strength;
+    let highest: MemoryRecord | null = null;
+    let highestSalience = -1;
+    for (const memory of this._memories) {
+      if (eventType && memory.eventType !== eventType) continue;
+      const salience = Math.abs(memory.valence) * memory.strength;
       if (salience > highestSalience) {
-        highest = list[i];
+        highest = memory;
+        highestSalience = salience;
       }
     }
     return highest;
@@ -127,5 +135,9 @@ export class MemorySystem {
       ...m,
       location: { ...m.location },
     }));
+    this._nextMemoryId = this._memories.reduce((next, memory) => {
+      const match = /^mem_(\\d+)$/.exec(memory.id);
+      return match ? Math.max(next, Number(match[1]) + 1) : next;
+    }, 1);
   }
 }
