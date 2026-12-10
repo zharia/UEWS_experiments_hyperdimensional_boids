@@ -424,7 +424,7 @@ All remaining milestones stay **Not started** until explicitly executed and veri
 
 ### Next implementation slices
 1. **Spatial-index validation and tuning**: brute-force parity fixtures, boundary cases, density-skew tests, and small/nominal/stress benchmark comparison. Tune cell size from measured total build + query cost, not candidate count alone.
-2. **Adaptive simulation fidelity**: fixed-step authoritative ecology is implemented at 60 Hz; perception/decision work and lifecycle/drive/memory updates now use deterministic identity-derived phase offsets across their 0.1 s and 0.5 s intervals respectively. Reusable spatial indexes and candidate buffers support the staggered perception slices. Render interpolation and whole-aquarium clock unification remain outstanding. Visibility must not alter authoritative ecology.
+2. **Adaptive simulation fidelity**: fixed-step authoritative ecology is implemented at 60 Hz; perception/decision work and lifecycle/drive/memory updates now use deterministic identity-derived phase offsets across their 0.1 s and 0.5 s intervals respectively. Reusable spatial indexes and candidate buffers support the staggered perception slices. A shared aquarium frame clock now owns the accepted frame delta, pause gate, and scene elapsed time; subsystem-native fixed-step accumulators remain. Render interpolation and full subsystem clock ownership unification remain outstanding. Visibility must not alter authoritative ecology.
 3. **Field solver cost reduction**: exact double-precision depth/column invariants (wave trigonometry and Beer-Lambert depth attenuation) are now precomputed outside the voxel loop; clarity, optical-depth and benthic erosion calculations share one column traversal; erosion stencil indexing is linearised. Fused 3D diffusion stencils and sparse active regions remain candidates, subject to positivity and conservation tests.
 4. **Landscape projection**: erosion-map sampling is now revision-gated by the 30 Hz volumetric field while cached per-vertex displacement remains applied each render frame; still isolate keyframe evaluation, normal generation and buffer upload costs, and only update derived data when source geometry changes.
 
@@ -442,6 +442,14 @@ All remaining milestones stay **Not started** until explicitly executed and veri
 - The deferred render delta is accumulated and supplied to the next visual update (bounded by the manager's existing 50 ms integration cap); near views retain the original per-frame update path.
 - This is presentation-only: no boid/ecology kernel, random stream, event history, or authoritative clock is gated by the LOD decision.
 - Scope is intentionally narrow: the taxonomic-order manager only. Hysteresis, per-instance importance tiers, and measured frame-time benefit remain outstanding; no FPS gain or absence of visible popping is claimed.
+
+
+### Shared aquarium frame clock (2026-12-10)
+- Added `SimulationFrameClock` as the single scene-level authority for clamped frame delta, the global simulation pause gate, and monotonic aquarium elapsed simulation time.
+- `AquariumSceneManager.render()` now obtains `frameDt`, `simDt`, and `elapsedTime` from that one step object; the same `simDt` continues to feed boids, ecology, flora, fauna, fields and other simulation-owned updates.
+- Presentation motion may still use `frameDt` while simulation is paused. Long frames remain capped at 50 ms, preserving the prior scene-loop policy.
+- Regression tests cover pause, invalid/large deltas, restore/reset, and equal elapsed time under 30/60/120 Hz partitions.
+- This centralises the frame boundary, not every subsystem's internal integration clock: `EcologySimulation` retains its 60 Hz accumulator and other subsystems retain their own simulation-time counters. Interpolation snapshots and full clock unification remain future work.
 
 ### Implemented low-cost perception-pass reuse (2026-12-10)
 - Habitat occupancy is now computed once per perception pass and reused for every observer's suitability evaluation.
