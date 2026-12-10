@@ -114,4 +114,48 @@ describe('Ecological Agent Subsystem', () => {
     expect(updated.cooperationCount).toBe(1);
     expect(updated.affinity).toBeGreaterThan(0.4);
   });
+
+  it('assigns deterministic memory IDs and resumes the sequence after restore', () => {
+    const first = new EcologicalAgent('memory_owner_a', 'golden_guppy');
+    const second = new EcologicalAgent('memory_owner_b', 'golden_guppy');
+    const firstRecord = first.memory.addMemory('food_discovered', first.position, 1, 0.8);
+    const secondRecord = second.memory.addMemory('food_discovered', second.position, 1, 0.8);
+    expect(firstRecord.id).toBe('mem_1');
+    expect(secondRecord.id).toBe('mem_1');
+
+    const restored = EcologicalAgent.fromJSON(first.toJSON());
+    const next = restored.memory.addMemory('shelter_found', restored.position, 2, 0.6);
+    expect(next.id).toBe('mem_2');
+  });
+
+  it('uses remembered hazards and refuges as spatial behaviour targets', () => {
+    const agent = new EcologicalAgent('memory_behaviour_owner', 'golden_guppy', new Vector3D(0, 0, 0));
+    agent.drives.set('fear', 0.8);
+    agent.memory.addMemory('hazard_avoided', new Vector3D(3, 0, 0), 1, -0.7, 0.9);
+    agent.memory.addMemory('shelter_found', new Vector3D(-5, -4, 0), 1, 0.7, 0.9, 'cave');
+
+    const candidates = agent.behaviour.generateCandidates(
+      agent.id,
+      agent.position,
+      agent.drives,
+      agent.memory,
+      agent.relationships,
+      [],
+      [],
+      [],
+      2
+    );
+    const rememberedThreat = candidates.find((candidate) =>
+      candidate.reason.includes('remembered hazard location')
+    );
+    const rememberedShelter = candidates.find((candidate) =>
+      candidate.reason.includes('remembered shelter')
+    );
+
+    expect(rememberedThreat?.type).toBe('flee');
+    expect(rememberedThreat?.targetPosition?.x).toBe(3);
+    expect(rememberedShelter?.type).toBe('migrate');
+    expect(rememberedShelter?.targetPosition?.x).toBe(-5);
+  });
+
 });
