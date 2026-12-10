@@ -60,7 +60,15 @@ describe('Extended Crab Behavior & Multi-Species Morphology', () => {
     expect(shoreNode.rightDactyl).toBeInstanceOf(THREE.Bone);
     expect(shoreNode.rightClaw).toBeInstanceOf(THREE.Bone);
     expect(shoreNode.crabChelipedRigs).toHaveLength(2);
-    expect(shoreNode.crabChelipedRigs?.every((rig) => rig.skeleton.bones.length === 2)).toBe(true);
+    expect(shoreNode.crabChelipedRigs?.every((rig) => rig.skeleton.bones.length === 3)).toBe(true);
+    const leftCheliped = shoreNode.crabChelipedRigs![0].skeleton.bones;
+    expect(leftCheliped[1].parent).toBe(leftCheliped[0]);
+    expect(leftCheliped[2].parent).toBe(leftCheliped[1]);
+    expect(leftCheliped.map((bone) => bone.name)).toEqual([
+      'crab.cheliped.left.merus',
+      'crab.cheliped.left.propodus',
+      'crab.cheliped.left.dactylus',
+    ]);
     shoreNode.leftDactyl!.rotation.z = 2.0;
     shoreNode.crabChelipedRigs![0].update();
     expect(shoreNode.leftDactyl!.rotation.z).toBeCloseTo(1.0);

@@ -1,6 +1,6 @@
 # Skeletal Articulation, Inverse Kinematics & Terrain Contact
 
-**Status:** first integrated implementation committed in source; crab walking legs use constrained FABRIK, chelipeds use native two-bone skeletons with a constrained dactyl hinge, shrimp abdomen uses native Three.js bones, and BVH terrain queries are registered against the live sand mesh and refitted after terrain deformation. Fish axial skeletons and claw IK remain follow-on work.  
+**Status:** first integrated implementation committed in source; crab walking legs use constrained FABRIK, chelipeds use native three-bone merus/propodus/dactylus chains with a constrained dactyl hinge, shrimp abdomen uses native Three.js bones, and BVH terrain queries are registered against the live sand mesh and refitted after terrain deformation. Fish axial skeletons and claw IK remain follow-on work.  
 **Design objective:** reuse established geometric solvers while keeping anatomy, gait, contact policy and ecological state project-owned.
 
 ## 1. Implemented architecture
@@ -74,7 +74,7 @@ Anatomy definitions are independent of mesh vertex topology. Mesh replacement or
 | Carpus | Merus | 0.32 | Hinge |
 | Dactylus | Carpus | 0.28 | Terminal / fixed |
 
-This is the first articulated approximation matching the existing procedural crab geometry, not a claim that it exhausts decapod limb anatomy. Cheliped anatomy is now a separate two-bone propodus/dactylus rig with a constrained hinge; task-driven grasp IK remains a later extension. Future species-specific refinement can insert basis/ischium or subdivide the propodus without changing the IK solver interface.
+This is the first articulated approximation matching the existing procedural crab geometry, not a claim that it exhausts decapod limb anatomy. Cheliped anatomy is now a separate three-bone merus/propodus/dactylus chain with a constrained hinge; task-driven grasp IK remains a later extension. Future species-specific refinement can insert basis/ischium or subdivide the propodus without changing the IK solver interface.
 
 ## 4. Crab implementation
 
@@ -134,7 +134,7 @@ The caller owns the semantic decision about which meshes are walkable. The autho
 
 | Organism | Current implementation | Next justified extension |
 |---|---|---|
-| Shore and hermit crabs | Walking-leg Bone chains + FABRIK; cheliped propodus/dactylus Bone chains with constrained hinge; stance/swing targets | Species-specific anatomical subdivision; task-driven cheliped grasp IK; register actual walkable seabed geometry |
+| Shore and hermit crabs | Walking-leg Bone chains + FABRIK; cheliped merus/propodus/dactylus Bone chains with constrained hinge; stance/swing targets | Species-specific anatomical subdivision; task-driven cheliped grasp IK; register actual walkable seabed geometry |
 | Ghost shrimp | Six abdominal somites are now native Three.js bones and share a hierarchical Skeleton; existing metachronal pleopod and somite controllers remain | FABRIK/CCD only if a concrete end-effector task emerges |
 | Fish | Existing single-manifold GPU morphology and travelling-wave locomotion retained | Add a small axial/fin skeleton only if it can coexist with the current GPU manifold without duplicating deformation |
 | Anemones and jellyfish | Existing compliant tentacle / soft-body Verlet systems retained | Reuse the anatomical schema for appendage metadata; do not force soft tissue into rigid bones |

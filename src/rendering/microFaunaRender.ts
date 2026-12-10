@@ -1209,70 +1209,64 @@ export class MicroFaunaRenderer {
     root.add(antennuleGroup);
 
     // 3. Chelipeds (Claws): Articulated Arm, Swollen Propodus Palm & Hinged Dactylus Pivot
-    const buildClaw = (isLeft: boolean, clawScale: number): { clawGroup: THREE.Bone; dactyl: THREE.Bone } => {
+    const buildClaw = (isLeft: boolean, clawScale: number): {
+      clawGroup: THREE.Bone;
+      propodus: THREE.Bone;
+      dactyl: THREE.Bone;
+    } => {
       const clawGroup = new THREE.Bone();
       const side = isLeft ? -1 : 1;
+      const armScale = isHermit ? clawScale * 0.72 : clawScale;
+      const palmScale = isHermit ? clawScale * 0.84 : clawScale;
+      const armRotation = isHermit
+        ? new THREE.Euler(0.86, side * 0.14, -side * 0.24, 'YXZ')
+        : new THREE.Euler(-0.30, 0, -side * 0.56, 'YXZ');
+      const palmRotation = isHermit
+        ? new THREE.Euler(0.22, -side * 0.18, -side * 0.10, 'YXZ')
+        : new THREE.Euler(0.12, side * 0.28, -side * 0.15, 'YXZ');
+      const dactylOffset = isHermit
+        ? new THREE.Vector3(0, 0.038 * clawScale, 0.024 * clawScale)
+        : new THREE.Vector3(0, 0.05 * clawScale, 0.04 * clawScale);
 
-      if (isHermit) {
-        // Hermit crabs reach claws forward out of the shell aperture (+Z) just above substrate
-        const armScale = clawScale * 0.72;
-        const arm = new THREE.Mesh(this.geoCache.crabMerus, this.materials.crabLeg);
-        arm.rotation.set(0.86, side * 0.14, -side * 0.24, 'YXZ');
-        arm.scale.set(armScale, armScale, armScale);
-        clawGroup.add(arm);
-
-        const armLength = 0.32 * armScale;
-        const armTip = new THREE.Vector3(0, armLength, 0).applyEuler(arm.rotation);
-
-        const palm = new THREE.Mesh(this.geoCache.crabClawPropodus, bodyMat);
-        palm.position.copy(armTip);
-        palm.rotation.set(0.22, -side * 0.18, -side * 0.10, 'YXZ');
-        palm.scale.set(clawScale * 0.84, clawScale * 0.84, clawScale * 0.84);
-        clawGroup.add(palm);
-
-        const dactylPivot = new THREE.Bone();
-        dactylPivot.position.set(armTip.x, armTip.y + 0.038 * clawScale, armTip.z + 0.024 * clawScale);
-        dactylPivot.rotation.set(0.22, -side * 0.18, -side * 0.10, 'YXZ');
-
-        const dactyl = new THREE.Mesh(this.geoCache.crabClawDactylus, this.materials.crabLeg);
-        dactyl.scale.set(clawScale * 0.84, clawScale * 0.84, clawScale * 0.84);
-        dactylPivot.add(dactyl);
-        clawGroup.add(dactylPivot);
-
-        clawGroup.position.set(side * 0.082, 0.072, 0.165);
-        root.add(clawGroup);
-
-        return { clawGroup, dactyl: dactylPivot };
-      }
-
-      // Shore crab cheliped posture
+      // The proximal bone carries the existing merus mesh and preserves the
+      // established posture animation at the body attachment.
       const arm = new THREE.Mesh(this.geoCache.crabMerus, this.materials.crabLeg);
-      arm.rotation.set(-0.30, 0, -side * 0.56, 'YXZ');
-      arm.scale.set(clawScale, clawScale, clawScale);
+      arm.rotation.copy(armRotation);
+      arm.scale.setScalar(armScale);
       clawGroup.add(arm);
 
-      const armLength = 0.32 * clawScale;
-      const armTip = new THREE.Vector3(0, armLength, 0).applyEuler(arm.rotation);
+      const armLength = 0.32 * armScale;
+      const armTip = new THREE.Vector3(0, armLength, 0).applyEuler(armRotation);
+      const palmQuaternion = new THREE.Quaternion().setFromEuler(palmRotation);
+
+      // Propodus is a true child joint at the distal end of the merus.
+      const propodus = new THREE.Bone();
+      propodus.name = `crab.cheliped.${isLeft ? 'left' : 'right'}.propodus`;
+      propodus.position.copy(armTip);
+      propodus.rotation.copy(palmRotation);
+      clawGroup.add(propodus);
 
       const palm = new THREE.Mesh(this.geoCache.crabClawPropodus, bodyMat);
-      palm.position.copy(armTip);
-      palm.rotation.set(0.12, side * 0.28, -side * 0.15, 'YXZ');
-      palm.scale.set(clawScale, clawScale, clawScale);
-      clawGroup.add(palm);
+      palm.scale.setScalar(palmScale);
+      propodus.add(palm);
 
-      const dactylPivot = new THREE.Bone();
-      dactylPivot.position.set(armTip.x, armTip.y + 0.05 * clawScale, armTip.z + 0.04 * clawScale);
-      dactylPivot.rotation.set(0.12, side * 0.28, -side * 0.15, 'YXZ');
+      // Express the dactyl hinge offset in propodus-local coordinates so its
+      // world-space rest pose matches the former independently-parented pivot.
+      const dactyl = new THREE.Bone();
+      dactyl.name = `crab.cheliped.${isLeft ? 'left' : 'right'}.dactylus`;
+      dactyl.position.copy(dactylOffset).applyQuaternion(palmQuaternion.clone().invert());
+      propodus.add(dactyl);
 
-      const dactyl = new THREE.Mesh(this.geoCache.crabClawDactylus, this.materials.crabLeg);
-      dactyl.scale.set(clawScale, clawScale, clawScale);
-      dactylPivot.add(dactyl);
-      clawGroup.add(dactylPivot);
+      const dactylMesh = new THREE.Mesh(this.geoCache.crabClawDactylus, this.materials.crabLeg);
+      dactylMesh.scale.setScalar(palmScale);
+      dactyl.add(dactylMesh);
 
-      clawGroup.position.set(side * 0.26, 0.06, 0.16);
+      if (isHermit) clawGroup.position.set(side * 0.082, 0.072, 0.165);
+      else clawGroup.position.set(side * 0.26, 0.06, 0.16);
+      clawGroup.name = `crab.cheliped.${isLeft ? 'left' : 'right'}.merus`;
       root.add(clawGroup);
 
-      return { clawGroup, dactyl: dactylPivot };
+      return { clawGroup, propodus, dactyl };
     };
 
     // Hermit crabs exhibit pronounced right-handed major cheliped asymmetry
@@ -1308,8 +1302,8 @@ export class MicroFaunaRenderer {
     );
     const crabLegs = crabArticulation.legs;
     const crabChelipedRigs = [
-      new CrabChelipedArticulationRig(left.clawGroup, left.dactyl),
-      new CrabChelipedArticulationRig(right.clawGroup, right.dactyl),
+      new CrabChelipedArticulationRig(left.clawGroup, left.propodus, left.dactyl),
+      new CrabChelipedArticulationRig(right.clawGroup, right.propodus, right.dactyl),
     ];
 
 
