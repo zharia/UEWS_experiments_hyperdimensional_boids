@@ -18,6 +18,28 @@ import type { MicroFaunaSimulation } from '../simulation/microFauna';
 import { getSandBedHeight } from '../simulation/microFauna';
 import type { TerrainContactIndex } from './TerrainContact';
 
+export const CRAB_HINGE_LIMITS = {
+  merus: [-0.28, 0.92],
+  carpus: [-0.35, 1.25],
+  dactylus: [-0.18, 1.05],
+} as const;
+
+export type CrabHingeJoint = keyof typeof CRAB_HINGE_LIMITS;
+
+/** IK-threejs uses a bone-aligned frame: +X maps to the normal of the authored XY bend plane. */
+export function getCrabHingeConstraint(joint: CrabHingeJoint, side: -1 | 1): Record<string, unknown> {
+  const [minimum, maximum] = CRAB_HINGE_LIMITS[joint];
+  return {
+    type: FABRIKSolver.JOINTTYPES.HINGE,
+    axis: [1, 0, 0],
+    min: side > 0 ? minimum : -maximum,
+    max: side > 0 ? maximum : -minimum,
+    twist: [-0.08, 0.08],
+  };
+}
+
+export const CRAB_REST_ANGLES = { coxa: 1.24, merus: 1.52, carpus: 0.92, dactylus: 0.55 } as const;
+
 export const CRAB_WALKING_LEG_ANATOMY: SkeletalAnatomyDefinition = {
   id: 'decapod-walking-leg-v1',
   species: 'shore_crab|hermit_crab',
@@ -137,10 +159,7 @@ export class CrabArticulationRig {
         // the scaled chain must span the crab's actual ~0.18-unit ground clearance.
         // A shallow proximal sweep, a pronounced meral extension, then a ventral
         // carpal/dactyl turn creates a segmented, weight-bearing outline.
-        const coxaAngle = 1.28;
-        const merusAngle = 1.58;
-        const carpusAngle = 1.22;
-        const dactylAngle = 1.02;
+        const { coxa: coxaAngle, merus: merusAngle, carpus: carpusAngle, dactylus: dactylAngle } = CRAB_REST_ANGLES;
         coxaMesh.rotation.z = -side * (Math.PI - coxaAngle);
         coxa.add(coxaMesh);
 
@@ -228,11 +247,9 @@ export class CrabArticulationRig {
         // IK-threejs chain order is effector -> parent -> ... -> root.
         // All three anatomical flexion joints are constrained in the leg's
         // local sagittal plane. IK-threejs expresses its hinge axis in a frame
-        // whose +Z follows the child bone direction. The library's hinge axis
-        // is this reference direction (not the hinge normal), so +Z is the
-        // correct neutral axis for every bone. Supplying +X rotates the
-        // constraint frame away from the authored bone direction and prevents
-        // the chain from reaching otherwise valid foot targets.
+        // whose +Z follows the child bone direction. The library's hinge axis is expressed in a bone-aligned frame; +X maps
+        // to the normal of the authored XY bend plane. Limits are mirrored
+        // for left and right limbs to preserve directional flexion.
         this.pendingChains.push({
           indices: [baseIndex + 4, baseIndex + 3, baseIndex + 2, baseIndex + 1, baseIndex],
           name: `leg.${side}.${pairIndex}`,
@@ -258,39 +275,20 @@ export class CrabArticulationRig {
     }
     this.skeleton = new THREE.Skeleton(this.bones);
     this.solver = createIKSolver(this.skeleton, 'fabrik', {
-      iterations: 12,
+      iterations: 32,
       thresholdTargetSq: 0.0009,
       thresholdIterSqDist: 0.000001,
       constraintsEnabler: true,
     });
 
-    const jointTypes = FABRIKSolver.JOINTTYPES;
     for (const chain of this.pendingChains) {
       this.solver.createChain(
         chain.indices,
         [
           null,
-          {
-            type: jointTypes.HINGE,
-            axis: [0, 0, 1],
-            min: CRAB_WALKING_LEG_ANATOMY.joints[3].angularLimits?.[0] ?? -0.24,
-            max: CRAB_WALKING_LEG_ANATOMY.joints[3].angularLimits?.[1] ?? 0.24,
-            twist: [-0.08, 0.08],
-          },
-          {
-            type: jointTypes.HINGE,
-            axis: [0, 0, 1],
-            min: CRAB_WALKING_LEG_ANATOMY.joints[2].angularLimits?.[0] ?? -1.15,
-            max: CRAB_WALKING_LEG_ANATOMY.joints[2].angularLimits?.[1] ?? 1.15,
-            twist: [-0.12, 0.12],
-          },
-          {
-            type: jointTypes.HINGE,
-            axis: [0, 0, 1],
-            min: -0.72,
-            max: 0.72,
-            twist: [-0.04, 0.04],
-          },
+          getCrabHingeConstraint('dactylus', chain.name.includes('.-1.') ? -1 : 1),
+          getCrabHingeConstraint('carpus', chain.name.includes('.-1.') ? -1 : 1),
+          getCrabHingeConstraint('merus', chain.name.includes('.-1.') ? -1 : 1),
           null, // coxa socket remains body-anchored; baseYaw provides lateral splay
         ],
         this.legs.find((leg) => leg.chainName === chain.name)!.target,

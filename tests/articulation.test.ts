@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { validateSkeletalAnatomy } from '../src/articulation/Anatomy';
-import { CRAB_WALKING_LEG_ANATOMY } from '../src/articulation/CrabLegArticulation';
+import { CRAB_HINGE_LIMITS, CRAB_REST_ANGLES, CRAB_WALKING_LEG_ANATOMY, getCrabHingeConstraint } from '../src/articulation/CrabLegArticulation';
 import { applyShrimpPereiopodPose, SHRIMP_PEREIOPOD_ANATOMY } from '../src/articulation/ShrimpArticulation';
 import { createIKSolver } from '../src/articulation/IKSolverFactory';
 import { TerrainContactIndex } from '../src/articulation/TerrainContact';
@@ -27,6 +27,16 @@ describe('Reusable skeletal articulation architecture', () => {
 
   it('validates the project-owned crab anatomy independently of render geometry', () => {
     expect(validateSkeletalAnatomy(CRAB_WALKING_LEG_ANATOMY)).toEqual([]);
+    const right = getCrabHingeConstraint('carpus', 1);
+    const left = getCrabHingeConstraint('carpus', -1);
+    expect(right.axis).toEqual([1, 0, 0]);
+    expect(left.min).toBeCloseTo(-(right.max as number));
+    expect(left.max).toBeCloseTo(-(right.min as number));
+    expect(CRAB_HINGE_LIMITS.merus[1]).toBeGreaterThan(Math.abs(CRAB_HINGE_LIMITS.merus[0]));
+    expect(CRAB_HINGE_LIMITS.carpus[1]).toBeGreaterThan(Math.abs(CRAB_HINGE_LIMITS.carpus[0]));
+    expect(CRAB_HINGE_LIMITS.dactylus[1]).toBeGreaterThan(Math.abs(CRAB_HINGE_LIMITS.dactylus[0]));
+    expect(CRAB_REST_ANGLES.merus).toBeGreaterThan(CRAB_REST_ANGLES.carpus);
+    expect(CRAB_REST_ANGLES.carpus).toBeGreaterThan(CRAB_REST_ANGLES.dactylus);
     // The rendered leg segments bend in local XY; hinge axes must be normal to that plane.
     expect(CRAB_WALKING_LEG_ANATOMY.joints.filter((joint) => joint.kind === 'hinge').every((joint) => joint.axis?.[0] === 0 && joint.axis?.[1] === 0 && Math.abs(joint.axis?.[2] ?? 0) === 1)).toBe(true);
 
