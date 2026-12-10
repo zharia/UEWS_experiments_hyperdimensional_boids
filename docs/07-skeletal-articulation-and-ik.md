@@ -149,7 +149,7 @@ The five paired ghost-shrimp walking legs use a project-owned coxa/merus/dactylu
 
 ## 7. Performance and numerical constraints
 
-- Crab FABRIK uses a fixed, bounded iteration count (currently two).
+- Crab FABRIK uses a fixed, bounded iteration count (currently eight).
 - Solver work is limited to the active crab rigs already being rendered.
 - Bone topology and rest geometry are created once per organism rig, not per frame.
 - Foot targets, anchors and vector scratch objects are retained per leg.

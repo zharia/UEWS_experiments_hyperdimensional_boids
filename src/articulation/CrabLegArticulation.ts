@@ -121,7 +121,7 @@ export class CrabArticulationRig {
         const legX = side * (options.isHermit ? 0.095 : 0.34 - Math.abs(legZ) * 0.12);
         const baseYaw = options.isHermit
           ? -side * (0.28 + pairIndex * 0.22)
-          : (pairIndex - (legPairs - 1) * 0.5) * 0.32;
+          : side * (pairIndex - (legPairs - 1) * 0.5) * 0.32;
 
         const coxa = new THREE.Bone();
         coxa.name = `crab.${entity.id}.leg.${side}.${pairIndex}.coxa`;
@@ -133,10 +133,12 @@ export class CrabArticulationRig {
         // Rest angles are measured from the downward vertical. The proximal
         // segments splay laterally; only a modest ventral slope is needed because
         // the scaled chain must span the crab's actual ~0.18-unit ground clearance.
-        const coxaAngle = 1.40;
-        const merusAngle = 1.55;
-        const carpusAngle = 1.50;
-        const dactylAngle = 1.30;
+        // A shallow proximal sweep, a pronounced meral extension, then a ventral
+        // carpal/dactyl turn creates a segmented, weight-bearing outline.
+        const coxaAngle = 1.28;
+        const merusAngle = 1.58;
+        const carpusAngle = 1.22;
+        const dactylAngle = 1.02;
         coxaMesh.rotation.z = -side * (Math.PI - coxaAngle);
         coxa.add(coxaMesh);
 
@@ -198,7 +200,8 @@ export class CrabArticulationRig {
         const baseIndex = this.bones.length;
         this.bones.push(...bones);
         const homeLocal = new THREE.Vector3();
-        const phaseOffset = (pairIndex % 2) * 0.5 + (side > 0 ? 0.25 : 0.75);
+        // Pair-to-pair metachronal progression; contralateral legs alternate.
+        const phaseOffset = (pairIndex * (options.isHermit ? 0.22 : 0.16) + (side > 0 ? 0.5 : 0)) % 1;
 
         this.legs.push({
           coxaGroup: coxa,
