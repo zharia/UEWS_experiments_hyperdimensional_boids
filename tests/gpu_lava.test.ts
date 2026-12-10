@@ -136,6 +136,11 @@ describe('GPU Lava Simulation Specification & Aquarium Integration', () => {
     expect(LAVA_SURFACE_VERTEX).toContain('(hL - hR)');
     expect(LAVA_SURFACE_FRAGMENT).toContain('blackbodyRadiation');
     expect(LAVA_SURFACE_FRAGMENT).toContain('voronoiEdge');
+    // Directional, time-varying surface current and temperature/velocity-driven cooling margins.
+    expect(LAVA_SURFACE_FRAGMENT).toContain('currentBand');
+    expect(LAVA_SURFACE_FRAGMENT).toContain('movingHighlight');
+    expect(LAVA_SURFACE_FRAGMENT).toContain('edgeCooling');
+    expect(LAVA_SURFACE_FRAGMENT).toContain('alongFlow * 118.0');
   });
 
   it('detects EXT_color_buffer_float and selects HalfFloatType fallback when unsupported', () => {
