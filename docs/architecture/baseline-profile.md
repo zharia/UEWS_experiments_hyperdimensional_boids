@@ -159,3 +159,8 @@ The volumetric transport kernel evaluates the internal-wave field once at each o
 A new opt-in `includeThermodynamics = false` path skips those unused profile evaluations while preserving the exact wave kinematics, equilibrium depth, and nutrient value. The default remains the complete sample, so existing callers retain their prior behaviour. The volumetric solver uses the lean path at both call sites.
 
 Regression coverage compares full and lean results over linear, weakly nonlinear, and soliton modes at multiple 3D coordinates/times. This is an operation-count reduction in a hot loop, not yet a measured speedup. The existing `npm run benchmark` reports the total volumetric-field step and should be rerun on the same host to quantify the effect.
+
+
+## Volumetric solver loop-invariant hoisting (2026-12-10)
+
+The 3D advection/reaction loop now computes grid inverse spans, interpolation bounds, Z stride, and weather source strengths once per solver step rather than once per voxel. The benthic column loop similarly reads the weather shear input once per step. These values are invariant during a call to `step()`; moving their evaluation does not change the stencil, interpolation, boundary handling, or numerical update order. This is a source-level reduction in repeated arithmetic/property reads; no timing gain is claimed until the baseline harness is rerun.
