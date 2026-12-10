@@ -212,13 +212,15 @@ describe('Crab locomotion specification — kinematic integrity', () => {
       node.group.updateWorldMatrix(true, true);
       for (const leg of node.crabArticulation!.legs) {
         const lengths = [
-          [leg.coxaGroup, leg.merusBone, 0.14],
+          [leg.coxaGroup, leg.basiischiumBone, 0.14],
+          [leg.basiischiumBone, leg.merusBone, 0.11],
           [leg.merusBone, leg.kneeGroup, 0.32],
-          [leg.kneeGroup, leg.ankleGroup, 0.34],
+          [leg.kneeGroup, leg.propodusBone, 0.09],
+          [leg.propodusBone, leg.ankleGroup, 0.23],
           [leg.ankleGroup, leg.footTipGroup, 0.26],
         ] as const;
         for (const [a, b, expected] of lengths) {
-          expect(world(a).distanceTo(world(b))).toBeCloseTo(expected, 4);
+          expect(world(a).distanceTo(world(b))).toBeCloseTo(expected * node.group.scale.x, 4);
         }
       }
     } finally {
@@ -281,7 +283,7 @@ describe('Crab locomotion specification — kinematic integrity', () => {
         const node = f.nodes.get(crab.id)!;
         node.group.updateWorldMatrix(true, true);
         for (const leg of node.crabArticulation!.legs) {
-          const points = [leg.coxaGroup, leg.merusBone, leg.kneeGroup, leg.ankleGroup, leg.footTipGroup, leg.target];
+          const points = [leg.coxaGroup, leg.basiischiumBone, leg.merusBone, leg.kneeGroup, leg.propodusBone, leg.ankleGroup, leg.footTipGroup, leg.target];
           for (const point of points) {
             const p = world(point);
             expect([p.x, p.y, p.z].every(Number.isFinite)).toBe(true);
@@ -306,7 +308,7 @@ describe('Crab locomotion specification — kinematic integrity', () => {
         crab.crabGaitPhase = frame * 0.11;
         f.renderer.update(1 / 60);
         const legs = f.nodes.get(crab.id)!.crabArticulation!.legs;
-        const current = legs.flatMap((leg) => [leg.merusBone, leg.kneeGroup, leg.ankleGroup].map((bone) => bone.quaternion.clone()));
+        const current = legs.flatMap((leg) => [leg.coxaGroup, leg.basiischiumBone, leg.merusBone, leg.kneeGroup, leg.propodusBone, leg.ankleGroup].map((bone) => bone.quaternion.clone()));
         if (previous) {
           for (let i = 0; i < current.length; i++) {
             expect(previous[i].angleTo(current[i])).toBeLessThan(0.30);
