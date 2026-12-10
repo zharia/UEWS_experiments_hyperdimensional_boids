@@ -143,3 +143,10 @@ Regression coverage: `tests/boid_seed_determinism.test.ts`. This does not yet es
 ## Ecological perception broad phase (2026-12-10)
 
 The 10Hz agent-perception stage previously evaluated every living agent against every other living agent. It now uses a rebuild-per-perception-tick 3D spatial hash at populations of 24 or more. The cell query is conservative: it uses each observer's maximum visual/auditory radius, then delegates all authoritative sensory decisions to the existing perception function. Smaller populations retain the direct scan. The new unit test checks candidate completeness across negative coordinates, cell boundaries and varied radii. Resource perception uses the same index when there are at least 32 resources. Resource IDs are monotonic and the stochastic dissolution decision now uses the ecology-owned seeded PRNG. No timing claim is made until the benchmark harness measures index construction and query cost at representative population sizes.
+
+
+## Habitat occupancy snapshot reuse (2026-12-10)
+
+The cognitive ecology perception pass now computes the habitat occupancy map once and shares that immutable-for-this-pass snapshot across all living observers. Previously, `HabitatManager.getOccupancy()` rescanned the full agent population and rebuilt the same map inside each observer's habitat-suitability evaluation. The change removes that repeated population scan and map allocation; habitat membership and suitability scoring semantics are unchanged during the pass.
+
+Regression coverage: `tests/simulation.test.ts` asserts one occupancy computation for a perception pass. This is a structural cost reduction, not a measured millisecond claim. The current launch population is only 20 cognitive agents, so the absolute gain at defaults is likely modest; it scales with observer count and should be measured in the stress fixture.
