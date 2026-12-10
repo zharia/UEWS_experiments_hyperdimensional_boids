@@ -166,7 +166,7 @@ Visual acceptance still requires running the aquarium and inspecting crabs trave
 
 ## 9. Remaining work / explicit non-goals
 
-- Automatically register the authoritative walkable seabed mesh with `MicroFaunaRenderer`.
+- Keep the authoritative walkable seabed registration and post-deformation BVH refit in sync if the scene's terrain ownership changes.
 - Validate the exact published IK package artefact, upstream maintenance and licence metadata before production distribution.
 - Refine crab anatomy against the target species and add task-driven cheliped grasp IK. The current cheliped rig constrains pincer articulation but does not solve for object-contact targets.
 - Consider fish axial bones only as a measured extension to the existing GPU manifold.

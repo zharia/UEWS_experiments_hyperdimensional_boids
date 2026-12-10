@@ -46,7 +46,7 @@ describe('Extended Crab Behavior & Multi-Species Morphology', () => {
           leftDactyl?: THREE.Object3D;
           rightDactyl?: THREE.Object3D;
           rightClaw?: THREE.Bone;
-          crabChelipedRigs?: Array<{ skeleton: THREE.Skeleton }>;
+          crabChelipedRigs?: Array<{ skeleton: THREE.Skeleton; update: () => void }>;
         }
       >;
     }).nodes;
@@ -61,6 +61,9 @@ describe('Extended Crab Behavior & Multi-Species Morphology', () => {
     expect(shoreNode.rightClaw).toBeInstanceOf(THREE.Bone);
     expect(shoreNode.crabChelipedRigs).toHaveLength(2);
     expect(shoreNode.crabChelipedRigs?.every((rig) => rig.skeleton.bones.length === 2)).toBe(true);
+    shoreNode.leftDactyl!.rotation.z = 2.0;
+    shoreNode.crabChelipedRigs![0].update();
+    expect(shoreNode.leftDactyl!.rotation.z).toBeCloseTo(1.0);
 
     expect(hermitNode.crabLegs?.length).toBe(6);
     expect(hermitNode.hermitShell).toBeInstanceOf(THREE.Mesh);
