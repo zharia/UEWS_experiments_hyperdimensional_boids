@@ -1,6 +1,6 @@
 # Skeletal Articulation, Inverse Kinematics & Terrain Contact
 
-**Status:** first integrated implementation committed in source; crab walking legs use constrained FABRIK, chelipeds use native three-bone merus/propodus/dactylus chains with a constrained dactyl hinge, shrimp abdomen uses native Three.js bones, and BVH terrain queries are registered against the live sand mesh and refitted after terrain deformation. Fish axial skeletons remain follow-on work; task-driven cheliped grasp IK is out of scope.  
+**Status:** first integrated implementation committed in source; crab walking legs use constrained FABRIK, chelipeds use native three-bone merus/propodus/dactylus chains with a constrained dactyl hinge, shrimp abdomen and rigid appendage roots use a branched native Three.js skeleton, and BVH terrain queries are registered against the live sand mesh and refitted after terrain deformation. Fish axial skeletons remain follow-on work; task-driven cheliped grasp IK is out of scope.  
 **Design objective:** reuse established geometric solvers while keeping anatomy, gait, contact policy and ecological state project-owned.
 
 ## 1. Implemented architecture
@@ -135,7 +135,7 @@ The caller owns the semantic decision about which meshes are walkable. The autho
 | Organism | Current implementation | Next justified extension |
 |---|---|---|
 | Shore and hermit crabs | Walking-leg Bone chains + FABRIK; cheliped merus/propodus/dactylus Bone chains with constrained hinge; stance/swing targets | Species-specific anatomical subdivision; register actual walkable seabed geometry |
-| Ghost shrimp | Six abdominal somites are now native Three.js bones and share a hierarchical Skeleton; existing metachronal pleopod and somite controllers remain | FABRIK/CCD only if a concrete end-effector task emerges |
+| Ghost shrimp | Six abdominal somites, ten pereiopod roots, ten somite-parented pleopods and four tail-fan uropods are native Three.js bones in one branched Skeleton; existing metachronal and gait controllers remain | FABRIK/CCD only if a concrete end-effector task emerges |
 | Fish | Existing single-manifold GPU morphology and travelling-wave locomotion retained | Add a small axial/fin skeleton only if it can coexist with the current GPU manifold without duplicating deformation |
 | Anemones and jellyfish | Existing compliant tentacle / soft-body Verlet systems retained | Reuse the anatomical schema for appendage metadata; do not force soft tissue into rigid bones |
 | Snails | Existing muscular body and surface attachment model retained | No skeletal conversion justified at present |
@@ -159,7 +159,7 @@ No FPS gain is claimed. The added IK cost and visual benefit must be measured in
 
 New tests are provided in:
 
-- `tests/articulation.test.ts`: anatomical schema validation, FABRIK/CCD adapter construction and solving, BVH raycast/walkability filtering, and shrimp bone hierarchy. `tests/crab_behavior.test.ts` also verifies the cheliped bone/skeleton structure and bounded pincer hinge.
+- `tests/articulation.test.ts`: anatomical schema validation, FABRIK/CCD adapter construction and solving, BVH raycast/walkability filtering, and shrimp abdominal/appendage bone hierarchy. `tests/crab_behavior.test.ts` also verifies the cheliped bone/skeleton structure and bounded pincer hinge.
 - `tests/crab_behavior.test.ts`: crab walking-leg Bone hierarchy, solver-backed pose finiteness, and world-space stance-anchor persistence.
 
 Visual acceptance still requires running the aquarium and inspecting crabs traversing open sand, grass boundaries, irregular rocks, coral margins and narrow passages. Automated tests cannot prove natural-looking gait or eliminate all visual foot sliding.

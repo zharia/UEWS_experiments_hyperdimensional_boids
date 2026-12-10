@@ -283,8 +283,9 @@ interface EntityRenderNode {
   // Ghost Shrimp Rig Components
   shrimpSomiteGroups?: THREE.Bone[];
   shrimpSkeleton?: THREE.Skeleton;
-  shrimpPereiopods?: THREE.Mesh[];
-  shrimpPleopods?: THREE.Mesh[];
+  shrimpPereiopods?: THREE.Bone[];
+  shrimpPleopods?: THREE.Bone[];
+  shrimpUropods?: THREE.Bone[];
   shrimpAntennae?: THREE.Line[];
 }
 
@@ -1787,32 +1788,38 @@ export class MicroFaunaRenderer {
     buildAntenna(true);
     buildAntenna(false);
 
-    // 4. Ventral Pereiopods (Walking Legs with miniature chelae)
-    const shrimpPereiopods: THREE.Mesh[] = [];
+    // 4. Ventral Pereiopods (walking legs with miniature chelae).
+    // Preserve the existing mesh rest transforms while making the limb base a
+    // first-class joint in the shrimp skeleton.
+    const shrimpPereiopods: THREE.Bone[] = [];
     const numLegs = 5;
     for (let l = 0; l < numLegs; l++) {
       const hasChela = l < 2;
       const legGeo = hasChela ? this.geoCache.shrimpPereiopodChela : this.geoCache.shrimpPereiopod;
       const zOffset = 0.08 - l * 0.055;
 
-      const legL = new THREE.Mesh(legGeo, this.materials.shrimpExoskeleton);
+      const legL = new THREE.Bone();
+      legL.name = `shrimp.pereiopod.${l}.left`;
       legL.position.set(-0.06, -0.04, zOffset);
       legL.rotation.z = 0.28;
       legL.rotation.x = -0.15 + l * 0.08;
+      legL.add(new THREE.Mesh(legGeo, this.materials.shrimpExoskeleton));
       root.add(legL);
       shrimpPereiopods.push(legL);
 
-      const legR = new THREE.Mesh(legGeo, this.materials.shrimpExoskeleton);
+      const legR = new THREE.Bone();
+      legR.name = `shrimp.pereiopod.${l}.right`;
       legR.position.set(0.06, -0.04, zOffset);
       legR.rotation.z = -0.28;
       legR.rotation.x = -0.15 + l * 0.08;
+      legR.add(new THREE.Mesh(legGeo, this.materials.shrimpExoskeleton));
       root.add(legR);
       shrimpPereiopods.push(legR);
     }
 
     // 5. Hierarchically Articulated 6 Abdominal Somites (Chained Tail Engine)
     const shrimpSomiteGroups: THREE.Bone[] = [];
-    const shrimpPleopods: THREE.Mesh[] = [];
+    const shrimpPleopods: THREE.Bone[] = [];
     let currentParent: THREE.Object3D = root;
 
     for (let s = 0; s < 6; s++) {
@@ -1828,15 +1835,19 @@ export class MicroFaunaRenderer {
 
       // Ventral swimmerets (pleopods) under somites 0 to 4
       if (s < 5) {
-        const pleopodL = new THREE.Mesh(this.geoCache.shrimpPleopod, this.materials.shrimpExoskeleton);
+        const pleopodL = new THREE.Bone();
+        pleopodL.name = `shrimp.pleopod.${s}.left`;
         pleopodL.position.set(-0.035, -0.06, 0);
         pleopodL.rotation.z = 0.25;
+        pleopodL.add(new THREE.Mesh(this.geoCache.shrimpPleopod, this.materials.shrimpExoskeleton));
         somiteGroup.add(pleopodL);
         shrimpPleopods.push(pleopodL);
 
-        const pleopodR = new THREE.Mesh(this.geoCache.shrimpPleopod, this.materials.shrimpExoskeleton);
+        const pleopodR = new THREE.Bone();
+        pleopodR.name = `shrimp.pleopod.${s}.right`;
         pleopodR.position.set(0.035, -0.06, 0);
         pleopodR.rotation.z = -0.25;
+        pleopodR.add(new THREE.Mesh(this.geoCache.shrimpPleopod, this.materials.shrimpExoskeleton));
         somiteGroup.add(pleopodR);
         shrimpPleopods.push(pleopodR);
       }
@@ -1846,35 +1857,46 @@ export class MicroFaunaRenderer {
       currentParent = somiteGroup;
     }
 
-    // Bind the abdominal chain as a native Three.js skeleton. The existing
-    // metachronal controller remains responsible for its procedural motion.
-    root.updateWorldMatrix(true, true);
-    const shrimpSkeleton = new THREE.Skeleton(shrimpSomiteGroups);
-
-    // 6. Tail Fan: Telson Spine + Uropods
+    // 6. Tail Fan: Telson Spine + Articulated Uropods
     const telsonMesh = new THREE.Mesh(this.geoCache.shrimpTelson, this.materials.shrimpExoskeleton);
     telsonMesh.position.set(0, 0, -0.08);
     currentParent.add(telsonMesh);
 
-    const uropodExoL = new THREE.Mesh(this.geoCache.shrimpUropodExo, this.materials.shrimpExoskeleton);
-    uropodExoL.position.set(-0.03, -0.01, -0.06);
-    uropodExoL.rotation.y = 0.32;
-    currentParent.add(uropodExoL);
+    const shrimpUropods: THREE.Bone[] = [];
+    const addUropod = (
+      name: string,
+      geometry: THREE.BufferGeometry,
+      x: number,
+      y: number,
+      z: number,
+      restYaw: number,
+      side: number
+    ) => {
+      const bone = new THREE.Bone();
+      bone.name = name;
+      bone.position.set(x, y, z);
+      bone.rotation.y = restYaw;
+      bone.userData.restYaw = restYaw;
+      bone.userData.side = side;
+      bone.add(new THREE.Mesh(geometry, this.materials.shrimpExoskeleton));
+      currentParent.add(bone);
+      shrimpUropods.push(bone);
+    };
 
-    const uropodExoR = new THREE.Mesh(this.geoCache.shrimpUropodExo, this.materials.shrimpExoskeleton);
-    uropodExoR.position.set(0.03, -0.01, -0.06);
-    uropodExoR.rotation.y = -0.32;
-    currentParent.add(uropodExoR);
+    addUropod('shrimp.uropod.exopod.left', this.geoCache.shrimpUropodExo, -0.03, -0.01, -0.06, 0.32, 1);
+    addUropod('shrimp.uropod.exopod.right', this.geoCache.shrimpUropodExo, 0.03, -0.01, -0.06, -0.32, -1);
+    addUropod('shrimp.uropod.endopod.left', this.geoCache.shrimpUropodEndo, -0.015, -0.005, -0.06, 0.16, 1);
+    addUropod('shrimp.uropod.endopod.right', this.geoCache.shrimpUropodEndo, 0.015, -0.005, -0.06, -0.16, -1);
 
-    const uropodEndoL = new THREE.Mesh(this.geoCache.shrimpUropodEndo, this.materials.shrimpExoskeleton);
-    uropodEndoL.position.set(-0.015, -0.005, -0.06);
-    uropodEndoL.rotation.y = 0.16;
-    currentParent.add(uropodEndoL);
-
-    const uropodEndoR = new THREE.Mesh(this.geoCache.shrimpUropodEndo, this.materials.shrimpExoskeleton);
-    uropodEndoR.position.set(0.015, -0.005, -0.06);
-    uropodEndoR.rotation.y = -0.16;
-    currentParent.add(uropodEndoR);
+    // One skeleton now covers the abdominal chain and all rigid appendage roots.
+    // Traversal preserves parent-before-child order for the branched pleopods.
+    root.updateWorldMatrix(true, true);
+    const shrimpBones: THREE.Bone[] = [];
+    root.traverse((object) => {
+      if (object instanceof THREE.Bone) shrimpBones.push(object);
+    });
+    const shrimpSkeleton = new THREE.Skeleton(shrimpBones);
+    shrimpSkeleton.calculateInverses();
 
     return {
       group: root,
@@ -1883,6 +1905,7 @@ export class MicroFaunaRenderer {
       shrimpSkeleton,
       shrimpPereiopods,
       shrimpPleopods,
+      shrimpUropods,
       shrimpAntennae,
     };
   }
@@ -2236,7 +2259,20 @@ export class MicroFaunaRenderer {
       }
     }
 
-    // 4. Sweeping Antennae Fluid Drag
+    // 4. Tail-fan splay: restrained at rest, broader during escape darting.
+    if (node.shrimpUropods) {
+      for (let i = 0; i < node.shrimpUropods.length; i++) {
+        const uropod = node.shrimpUropods[i];
+        const restYaw = Number(uropod.userData.restYaw ?? 0);
+        const side = Number(uropod.userData.side ?? (i % 2 === 0 ? 1 : -1));
+        const phase = cycle * 2.6 + Math.floor(i / 2) * 0.45;
+        const splay = isDarting ? 0.12 : Math.sin(phase) * 0.025;
+        uropod.rotation.y = restYaw + side * splay;
+        uropod.rotation.x = isDarting ? -0.10 : Math.sin(phase + 0.8) * 0.018;
+      }
+    }
+
+    // 5. Sweeping Antennae Fluid Drag
     if (node.shrimpAntennae) {
       const spd = Math.sqrt(entity.vx * entity.vx + entity.vy * entity.vy + entity.vz * entity.vz);
       for (let a = 0; a < node.shrimpAntennae.length; a++) {
