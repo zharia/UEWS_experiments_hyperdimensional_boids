@@ -23,10 +23,10 @@ export const CRAB_WALKING_LEG_ANATOMY: SkeletalAnatomyDefinition = {
   species: 'shore_crab|hermit_crab',
   rootJointId: 'coxa',
   joints: [
-    { id: 'coxa', parentId: null, segmentLength: 0, kind: 'ball_socket', axis: [0, 1, 0], angularLimits: [-0.82, 0.82] },
-    { id: 'merus', parentId: 'coxa', segmentLength: 0.14, kind: 'hinge', axis: [0, 0, 1], angularLimits: [-0.72, 0.72], preferredBend: [0, 1, 0] },
-    { id: 'carpus', parentId: 'merus', segmentLength: 0.32, kind: 'hinge', axis: [0, 0, 1], angularLimits: [-1.15, 1.15], preferredBend: [0, 1, 0] },
-    { id: 'dactylus', parentId: 'carpus', segmentLength: 0.28, kind: 'hinge', axis: [0, 0, 1], angularLimits: [-0.24, 0.24] },
+    { id: 'coxa', parentId: null, segmentLength: 0, kind: 'ball_socket', axis: [0, 0, 1], angularLimits: [-0.82, 0.82] },
+    { id: 'merus', parentId: 'coxa', segmentLength: 0.14, kind: 'hinge', axis: [1, 0, 0], angularLimits: [-0.72, 0.72], preferredBend: [0, 1, 0] },
+    { id: 'carpus', parentId: 'merus', segmentLength: 0.32, kind: 'hinge', axis: [1, 0, 0], angularLimits: [-1.15, 1.15], preferredBend: [0, 1, 0] },
+    { id: 'dactylus', parentId: 'carpus', segmentLength: 0.28, kind: 'hinge', axis: [1, 0, 0], angularLimits: [-0.24, 0.24] },
     { id: 'foot_tip', parentId: 'dactylus', segmentLength: 0.20, kind: 'fixed' },
   ],
 };
@@ -250,7 +250,7 @@ export class CrabArticulationRig {
       iterations: 2,
       thresholdTargetSq: 0.0009,
       thresholdIterSqDist: 0.000001,
-      constraintsEnabler: false, // diagnostic: isolate FABRIK convergence from joint-limit projection
+      constraintsEnabler: true,
     });
 
     const jointTypes = FABRIKSolver.JOINTTYPES;
