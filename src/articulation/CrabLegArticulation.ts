@@ -24,9 +24,9 @@ export const CRAB_WALKING_LEG_ANATOMY: SkeletalAnatomyDefinition = {
   rootJointId: 'coxa',
   joints: [
     { id: 'coxa', parentId: null, segmentLength: 0, kind: 'ball_socket', axis: [0, 0, 1], angularLimits: [-0.82, 0.82] },
-    { id: 'merus', parentId: 'coxa', segmentLength: 0.14, kind: 'hinge', axis: [1, 0, 0], angularLimits: [-0.72, 0.72], preferredBend: [0, 1, 0] },
-    { id: 'carpus', parentId: 'merus', segmentLength: 0.32, kind: 'hinge', axis: [1, 0, 0], angularLimits: [-1.15, 1.15], preferredBend: [0, 1, 0] },
-    { id: 'dactylus', parentId: 'carpus', segmentLength: 0.28, kind: 'hinge', axis: [1, 0, 0], angularLimits: [-1.05, 1.05] },
+    { id: 'merus', parentId: 'coxa', segmentLength: 0.14, kind: 'hinge', axis: [0, 0, 1], angularLimits: [-0.72, 0.72], preferredBend: [0, 1, 0] },
+    { id: 'carpus', parentId: 'merus', segmentLength: 0.32, kind: 'hinge', axis: [0, 0, 1], angularLimits: [-1.15, 1.15], preferredBend: [0, 1, 0] },
+    { id: 'dactylus', parentId: 'carpus', segmentLength: 0.28, kind: 'hinge', axis: [0, 0, 1], angularLimits: [-1.05, 1.05] },
     { id: 'foot_tip', parentId: 'dactylus', segmentLength: 0.20, kind: 'fixed' },
   ],
 };
@@ -228,9 +228,11 @@ export class CrabArticulationRig {
         // IK-threejs chain order is effector -> parent -> ... -> root.
         // All three anatomical flexion joints are constrained in the leg's
         // local sagittal plane. IK-threejs expresses its hinge axis in a frame
-        // whose +Z follows the child bone direction. For these XY-authored
-        // segments, +X in that frame maps to the parent-space Z normal. Using
-        // +Z or +Y here makes the constraint axis lie along/in the bend plane.
+        // whose +Z follows the child bone direction. The library's hinge axis
+        // is this reference direction (not the hinge normal), so +Z is the
+        // correct neutral axis for every bone. Supplying +X rotates the
+        // constraint frame away from the authored bone direction and prevents
+        // the chain from reaching otherwise valid foot targets.
         this.pendingChains.push({
           indices: [baseIndex + 4, baseIndex + 3, baseIndex + 2, baseIndex + 1, baseIndex],
           name: `leg.${side}.${pairIndex}`,
@@ -270,21 +272,21 @@ export class CrabArticulationRig {
           null,
           {
             type: jointTypes.HINGE,
-            axis: [1, 0, 0],
+            axis: [0, 0, 1],
             min: CRAB_WALKING_LEG_ANATOMY.joints[3].angularLimits?.[0] ?? -0.24,
             max: CRAB_WALKING_LEG_ANATOMY.joints[3].angularLimits?.[1] ?? 0.24,
             twist: [-0.08, 0.08],
           },
           {
             type: jointTypes.HINGE,
-            axis: [1, 0, 0],
+            axis: [0, 0, 1],
             min: CRAB_WALKING_LEG_ANATOMY.joints[2].angularLimits?.[0] ?? -1.15,
             max: CRAB_WALKING_LEG_ANATOMY.joints[2].angularLimits?.[1] ?? 1.15,
             twist: [-0.12, 0.12],
           },
           {
             type: jointTypes.HINGE,
-            axis: [1, 0, 0],
+            axis: [0, 0, 1],
             min: -0.72,
             max: 0.72,
             twist: [-0.04, 0.04],
@@ -303,6 +305,8 @@ export class CrabArticulationRig {
   }
 
   private pendingChains: Array<{ indices: number[]; name: string }> = [];
+  /** First solve establishes a valid constrained pose; damping starts on subsequent frames. */
+  private hasSolvedPose = false;
 
   private groundHeight(x: number, z: number, referenceY: number): number {
     const hit = this.terrainContact?.raycastDown(x, referenceY + 2.0, z, 5.0, 0.58);
@@ -415,12 +419,19 @@ export class CrabArticulationRig {
     }
     this.root.updateWorldMatrix(true, true);
     this.solver.update();
-    const poseAlpha = 1 - Math.exp(-Math.max(0, Math.min(deltaSeconds, 0.05)) * 18);
-    for (const leg of this.legs) {
-      const poseBones = [leg.coxaGroup, leg.merusBone, leg.kneeGroup, leg.ankleGroup];
-      for (let i = 0; i < poseBones.length; i++) {
-        poseBones[i].quaternion.slerp(leg.previousPose[i], 1 - poseAlpha).normalize();
+    if (this.hasSolvedPose) {
+      const poseAlpha = 1 - Math.exp(-Math.max(0, Math.min(deltaSeconds, 0.05)) * 18);
+      for (const leg of this.legs) {
+        const poseBones = [leg.coxaGroup, leg.merusBone, leg.kneeGroup, leg.ankleGroup];
+        for (let i = 0; i < poseBones.length; i++) {
+          poseBones[i].quaternion.slerp(leg.previousPose[i], 1 - poseAlpha).normalize();
+        }
       }
+    } else {
+      // Do not interpolate from the bind pose on first contact: that leaves
+      // the feet visibly detached from their targets and creates a large
+      // initial correction on the next frame.
+      this.hasSolvedPose = true;
     }
     this.root.updateWorldMatrix(true, true);
 
