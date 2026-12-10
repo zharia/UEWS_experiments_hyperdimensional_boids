@@ -267,6 +267,16 @@ Goal: scale population and field complexity without sacrificing determinism or m
 Acceptance: indexed and brute-force results agree within defined tolerance, including wrap boundaries and adversarial distributions.
 
 ### Sprint M5.2 — Simulation/rendering boundary
+- **Partial implementation (2026-12-10)** — added `tests/headless_simulation_boundary.test.ts`. It constructs and advances `BoidSimulation4D` and `EcologySimulation` directly, with no Three.js scene, React tree, canvas, or DOM. It verifies finite authoritative fish state, deterministic replay for identical seeded inputs, and fixed-step cognitive-ecology time consistency across 30 Hz and 60 Hz caller partitions.
+- The test establishes that these two core kernels can run headlessly; it does **not** yet prove the entire aquarium can run without renderer-owned field/terrain managers. Boid variable-step partition equivalence is also not claimed.
+
+- Verify that the kernel advances without a Three.js scene or React component tree.
+- Extract only seams needed for headless tests and benchmarks.
+- Keep rendering interpolation and effects outside authoritative state mutation.
+- Avoid broad rewrites if current separation already suffices.
+
+Acceptance: a headless test runs a seeded scenario and produces state/telemetry without constructing the renderer.
+
 - Verify that the kernel advances without a Three.js scene or React component tree.
 - Extract only seams needed for headless tests and benchmarks.
 - Keep rendering interpolation and effects outside authoritative state mutation.
