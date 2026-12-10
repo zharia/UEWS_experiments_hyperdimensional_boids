@@ -120,6 +120,7 @@ describe('Extended Crab Behavior & Multi-Species Morphology', () => {
       }
     }
 
+    console.log('Crab rest-pose diagnostics', diagnostics);
     renderer.update(1 / 60);
     for (const crab of sim.entities) {
       const node = nodes.get(crab.id)!;
@@ -139,6 +140,7 @@ describe('Extended Crab Behavior & Multi-Species Morphology', () => {
         const coxaLocal = node.group.worldToLocal(coxaWorld);
         const tipLocal = node.group.worldToLocal(tipWorld);
         diagnostics.push({ stage: 'solved', species: crab.species, side: leg.side, pair: leg.pairIndex, dx: tipLocal.x - coxaLocal.x, dy: tipLocal.y - coxaLocal.y, target: leg.target.position.toArray() });
+        console.log('Crab solved leg', diagnostics[diagnostics.length - 1]);
 
         // Every walking leg must project outward from its socket and down
         // toward the substrate; no proximal segment may invert the silhouette.
