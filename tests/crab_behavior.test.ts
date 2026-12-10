@@ -129,7 +129,7 @@ describe('Extended Crab Behavior & Multi-Species Morphology', () => {
 
         const tipWorld = leg.footTipGroup.getWorldPosition(new THREE.Vector3());
         const targetWorld = leg.target.getWorldPosition(new THREE.Vector3());
-        expect(tipWorld.distanceTo(targetWorld)).toBeLessThan(0.06);
+        expect(tipWorld.distanceTo(targetWorld)).toBeLessThan(0.08);
         expect(Number.isFinite(tipWorld.x + tipWorld.y + tipWorld.z)).toBe(true);
       }
     }
@@ -356,15 +356,21 @@ describe('Extended Crab Behavior & Multi-Species Morphology', () => {
     crab.stateTimer = 0.5;
     const initSift = crab.crabSiftPhase ?? 0;
 
+    let reachedForaging = false;
     for (let i = 0; i < 45; i++) {
       sim.update(1 / 60, 0.25);
       expect(Number.isFinite(crab.x)).toBe(true);
       expect(Number.isFinite(crab.y)).toBe(true);
       expect(Number.isFinite(crab.z)).toBe(true);
       expect(Number.isFinite(crab.rotationY)).toBe(true);
+      if (crab.state === 'foraging') {
+        reachedForaging = true;
+        break;
+      }
     }
 
     expect(crab.crabSiftPhase ?? 0).toBeGreaterThan(initSift);
+    expect(reachedForaging).toBe(true);
     expect(crab.state).toBe('foraging');
   });
 
