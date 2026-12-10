@@ -159,7 +159,7 @@ export class SimulationClock {
    * Advances the simulation clock by raw elapsed delta (or measures from wall time if dt not provided).
    * Returns a trigger mask indicating which multi-scalar processes should execute this tick.
    */
-  public advance(rawDtSeconds?: number): {
+  public advance(rawDtSeconds?: number, applyTimeScale: boolean = true): {
     simDt: number;
     triggers: ProcessTickTrigger;
     channelDts: ProcessChannelDts;
@@ -201,7 +201,7 @@ export class SimulationClock {
     }
 
     const clampedWallDt = Math.min(SimulationClock.MAX_RAW_DT_SECONDS, wallDt);
-    const simDt = clampedWallDt * this._timeScale;
+    const simDt = clampedWallDt * (applyTimeScale ? this._timeScale : 1.0);
     this._simulationTimeSeconds += simDt;
     this._tickCount++;
 
