@@ -246,7 +246,7 @@ export class CrabArticulationRig {
       leg.footTipGroup.getWorldPosition(leg.scratchWorld);
       leg.homeLocal.copy(leg.scratchWorld);
       root.worldToLocal(leg.homeLocal);
-      leg.homeLocal.sub(leg.scratchLocal).multiplyScalar(0.88).add(leg.scratchLocal);
+      leg.homeLocal.sub(leg.scratchLocal).multiplyScalar(0.84).add(leg.scratchLocal);
     }
     this.skeleton = new THREE.Skeleton(this.bones);
     this.solver = createIKSolver(this.skeleton, 'fabrik', {
