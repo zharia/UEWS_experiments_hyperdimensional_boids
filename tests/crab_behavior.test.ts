@@ -96,6 +96,41 @@ describe('Extended Crab Behavior & Multi-Species Morphology', () => {
     expect(crab.crabGaitPhase ?? 0).toBeGreaterThan(startGait + 0.5);
   });
 
+  it('filters rapid lateral steering corrections into bounded crab acceleration', () => {
+    const { sim, boidSim } = createCrabTestSetup(1);
+    boidSim.obstacles = [];
+    boidSim.extraObstacles = [];
+    const crab = sim.entities[0];
+    crab.x = 0;
+    crab.z = 0;
+    crab.y = getSandBedHeight(0, 0) + 0.14;
+    crab.state = 'foraging';
+    crab.stateTimer = 30;
+    crab.vx = 0;
+    crab.vz = 0;
+
+    let previousVx = crab.vx;
+    let previousVz = crab.vz;
+    let maxVelocityChange = 0;
+    for (let i = 0; i < 120; i++) {
+      // Deliberately alternate small waypoint offsets, approximating noisy
+      // contact normals while threading through dense grass.
+      crab.targetX = 2.8;
+      crab.targetZ = (Math.floor(i / 3) % 2 === 0 ? 0.22 : -0.22);
+      sim.update(1 / 60, 0.25);
+      maxVelocityChange = Math.max(
+        maxVelocityChange,
+        Math.hypot(crab.vx - previousVx, crab.vz - previousVz)
+      );
+      previousVx = crab.vx;
+      previousVz = crab.vz;
+    }
+
+    expect(maxVelocityChange).toBeLessThanOrEqual(0.048);
+    expect(Number.isFinite(crab.rotationY)).toBe(true);
+    expect(Math.hypot(crab.vx, crab.vz)).toBeLessThanOrEqual(0.72);
+  });
+
   it('triggers territorial sparring between nearby crabs and resolves dominance into retreat', () => {
     const { sim, boidSim } = createCrabTestSetup(2);
     for (const f of boidSim.boids) {
