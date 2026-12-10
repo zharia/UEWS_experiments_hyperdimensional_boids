@@ -370,3 +370,33 @@ Acceptance: main branch is green, Pages deployment is verified, and roadmap clai
 - **M0.3 & M1–M7**: **Not started**.
 
 All remaining milestones stay **Not started** until explicitly executed and verified. Older documentation is not proof that a capability is complete or correct.
+
+
+---
+
+## M5.2 — Low-Cost Ecological Richness & Fidelity Scaling
+
+**Status**: in progress. Initial spatial-grid refinement implemented; remaining work is deliberately gated by correctness and benchmark evidence.
+
+### Implemented
+- Refined the 3D fish broad-phase grid from 4.5 to 2.25 world units.
+- Derived the neighbour-cell stencil from each query radius, preserving candidate completeness for meso and macro fish.
+- Updated the isolated neighbour benchmark to measure the production grid geometry and radius-derived stencil.
+
+### Next implementation slices
+1. **Spatial-index validation and tuning**: brute-force parity fixtures, boundary cases, density-skew tests, and small/nominal/stress benchmark comparison. Tune cell size from measured total build + query cost, not candidate count alone.
+2. **Adaptive simulation fidelity**: fixed-step authoritative simulation, per-agent staggered perception/behaviour schedules, and render interpolation. Visibility may influence fidelity only if deterministic outcomes remain independent of camera/HUD state; prefer ecological activity and interaction relevance as scheduling inputs.
+3. **Field solver cost reduction**: profile memory bandwidth and diffusion passes; evaluate fused stencil passes or sparse active regions while retaining positivity, conservation/accounting, and timestep invariance.
+4. **Landscape projection**: isolate keyframe evaluation, normal generation and buffer upload costs; only update derived data when source geometry changes.
+5. **Behavioural memory**: compact, decaying memories for food, threat, shelter and successful obstacle bypass. Keep memories bounded and seeded.
+6. **Cross-species event coupling**: typed, bounded, spatially local events (disturbance, feeding, sediment, alarm, shelter) with deterministic decay and explicit source/sink accounting.
+7. **Succession and habitat evolution**: local colonisation/competition/disturbance rules using existing plant lifecycle and habitat systems; avoid a second competing world-state authority.
+8. **Visual LOD**: distance/importance tiers with hysteresis, instanced geometry and shader-side detail reduction. Rendering LOD must never alter authoritative ecology.
+
+### Acceptance criteria
+- All spatial queries match brute-force results for randomized and adversarial fixtures, including tank edges and toroidal-`w` wrap.
+- Each workload tier reports total simulation cost, spatial build/query cost, candidate counts, P50/P95/P99 and allocation growth.
+- Adaptive scheduling preserves bounded simulation error and remains stable across 30/60/120 Hz render cadence.
+- Field and succession changes preserve numerical invariants and deterministic replay.
+- Cross-species events are bounded, reproducible, and tested for source/sink accounting.
+- Visual LOD produces no visible popping and does not change simulation state.
