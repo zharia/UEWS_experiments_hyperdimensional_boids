@@ -15,7 +15,7 @@ Chronos Aquarium is not a static 3D fishbowl or a scripted screensaver. It is a 
 *Live tank view showing sculpted pelagic **Titan Leviathans**, a wing-flared **Celestial Ray**, translucent **Temporal Echoes** from adjacent $w$-slices, soft-body **Hydromedusae** with trailing Verlet tentacles, volumetric god rays, rising bubble rings, and a glowing hydrothermal caldera behind the central reef.*
 
 > [!NOTE]
-> **Built for Researchers & Simulation Engineers:** Beyond the runnable app, this repository includes five in-depth technical monographs in [`docs/`](docs/README.md) documenting the exact equations, solver architectures, and zero-allocation 60 FPS invariants used across physics, morphology, GPU compute, ontology, and procedural audio.
+> **Built for Researchers & Simulation Engineers:** Beyond the runnable app, this repository includes seven in-depth technical monographs in [`docs/`](docs/README.md) documenting the exact equations, solver architectures, and zero-allocation 60 FPS invariants used across physics, morphology, GPU compute, ontology, and procedural audio.
 
 ---
 
@@ -48,7 +48,7 @@ Chronos Aquarium is not a static 3D fishbowl or a scripted screensaver. It is a 
 | **[02. Mode-1 Internal Waves, Volumetric Biogeochemistry & Weather](docs/02-hydrodynamics-and-internal-waves.md)** | Garwood et al. (2020) divergence-free Mode-1 linear/WNL/soliton equations, stationary irradiance vs. isopycnal advection, Ewing slicks, plankton guild bifurcation, 3D advection–reaction–erosion voxel grid |
 | **[03. Single-Manifold Evo-Devo Morphology & Fish Locomotion](docs/03-evo-devo-morphology-and-locomotion.md)** | 1:1 CPU/GPU Gielis superformula & D'Arcy Thompson deformation on one closed fusiform spindle, Bergmann-Iollo Eq. 24 curvature, burst-and-coast pacing, wake-vortex drafting, Strouhal/Lighthill gaits, Kuramoto oscillators, Verlet tentacles |
 | **[04. GPU Bingham Lava Solver, HDR Post-Processing & Rendering](docs/04-gpu-lava-and-rendering-pipeline.md)** | 4-pass `GPUComputationRenderer` shallow-water Bingham lava & basalt crust accretion, FP16-safe Kelvin encoding, dual-phase bounded flowmaps, tank-bounded Beer-Lambert raymarching, NaN-safe HDR bloom, away-mode auto zoom-focus vignette |
-| **[05. Domain Ontology, Cognitive Ecology, Phases & Web Audio](docs/05-cognitive-ecology-ontology-and-audio.md)** | Acyclic taxonomic/trophic knowledge graph, bounded-perception cognitive agents, strict 1:1 identity bridge, emergent antic salience, succession epochs, observer presence abstraction, 6-layer procedural Web Audio |
+| **[05. Domain Ontology, Cognitive Ecology, Phases & Web Audio](docs/05-cognitive-ecology-ontology-and-audio.md)** | Acyclic taxonomic/trophic knowledge graph, bounded-perception cognitive agents, strict 1:1 identity bridge, emergent antic salience, succession epochs, observer presence abstraction, 6-layer procedural Web Audio |\n| **[06. Simulation Field Reference](docs/06-simulation-field-reference.md)** | Source-derived catalogue of coordinates, environmental and fluid fields, organism state, ecological variables, clocks, acoustics and rendering parameters |\n| **[07. Skeletal Articulation, Inverse Kinematics & Terrain Contact](docs/07-skeletal-articulation-and-ik.md)** | Proposed reusable anatomy and joint schema, Three.js skeletal representation, FABRIK/CCD integration, stance-aware crab gait, terrain contact, optional Rapier and implementation acceptance criteria |
 
 </details>
 
@@ -311,7 +311,7 @@ The combined build writes the website to `dist/` and the original simulation to 
 
 ## Architecture Highlights
 
-- **`docs/`** — Five researcher monographs detailing all core algorithms, differential equations, GPU shaders, and ecological models ([Documentation Index](docs/README.md)).
+- **`docs/`** — Research monographs, simulation field reference and skeletal-articulation implementation specification ([Documentation Index](docs/README.md)).
 - **`src/ontology/`** — Acyclic taxonomic & ecological knowledge graph (`AquariumOntology.ts`) linking all species, orders, flora, habitats, and abiotic domains.
 - **`src/simulation/`** — 4D Boids with Bergmann-Iollo burst-and-coast & Kuramoto fireflies (`boids4D.ts`), multi-species soft-body & benthic micro-fauna (`microFauna.ts`), procedural glass biofilm (`flora.ts`), botanical lifecycles (`plantLifecycle.ts`), and `EcologySimulation` coordinator.
 - **`src/morphology/`** — Species bauplans (`MorphologicalSignature.ts`), 1:1 CPU/GPU Gielis & D'Arcy Thompson deformation grammar (`MorphologicalGrammar.ts`), Strouhal & chromatophore hysteresis (`PostureState.ts`), and zero-allocation instanced buffer management (`BoidMorphologyManager.ts`).
