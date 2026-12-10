@@ -250,7 +250,7 @@ export class CrabArticulationRig {
       iterations: 2,
       thresholdTargetSq: 0.0009,
       thresholdIterSqDist: 0.000001,
-      constraintsEnabler: true,
+      constraintsEnabler: false, // diagnostic: isolate FABRIK convergence from joint-limit projection
     });
 
     const jointTypes = FABRIKSolver.JOINTTYPES;
