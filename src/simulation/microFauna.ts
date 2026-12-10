@@ -284,6 +284,10 @@ export class MicroFaunaSimulation {
         crabProgressTimer: 0,
         crabStuckTimer: 0,
         crabSeekBypassTimer: 0,
+        crabBypassMemoryX: 0,
+        crabBypassMemoryZ: 0,
+        crabBypassMemorySign: 0,
+        crabBypassMemoryTimer: 0,
       };
 
       const margin = this.getCrabHorizontalMargin(crab);
@@ -848,7 +852,14 @@ export class MicroFaunaSimulation {
             this.isPointClearOfCrabObstacles(lookX, lookZ, margin * 0.92);
           const align = (t1x * s) * goalDirX + (t1z * s) * goalDirZ;
           const memoryBonus = prevSign === s ? 0.22 : (prevSign === 0 && (crab.crabMoveDirSign ?? 1) === s ? 0.08 : 0);
-          return align + (sideClear ? 0.85 : -1.15) + memoryBonus;
+          const bypassMemoryActive = (crab.crabBypassMemoryTimer ?? 0) > 0;
+          const bypassMemoryMatches = bypassMemoryActive &&
+            Math.hypot(bestObs!.x - (crab.crabBypassMemoryX ?? Infinity), bestObs!.z - (crab.crabBypassMemoryZ ?? Infinity)) <
+              Math.max(2.0, margin * 2.5);
+          const bypassMemoryBonus = bypassMemoryMatches
+            ? ((crab.crabBypassMemorySign ?? 0) === s ? 0.42 : -0.28)
+            : 0;
+          return align + (sideClear ? 0.85 : -1.15) + memoryBonus + bypassMemoryBonus;
         };
 
         detourSign = evalSide(1) >= evalSide(-1) ? 1 : -1;
@@ -887,6 +898,26 @@ export class MicroFaunaSimulation {
         }
       }
     } else {
+      // Clearing the committed obstacle is a successful route event. Remember
+      // its location and chosen tangent briefly so a later approach to the same
+      // obstacle does not blindly repeat a previously rejected side.
+      if (lockedObsIdx >= 0 && (crab.crabDetourSign ?? 0) !== 0) {
+        const clearedObs = lockedObsIdx < baseCount
+          ? baseObs![lockedObsIdx]
+          : extraObs![lockedObsIdx - baseCount];
+        const alreadyRemembered = (crab.crabBypassMemoryTimer ?? 0) > 0 &&
+          Math.hypot(
+            clearedObs.x - (crab.crabBypassMemoryX ?? Infinity),
+            clearedObs.z - (crab.crabBypassMemoryZ ?? Infinity)
+          ) < 0.5;
+        if (!alreadyRemembered) {
+          crab.crabBypassMemoryX = clearedObs.x;
+          crab.crabBypassMemoryZ = clearedObs.z;
+          crab.crabBypassMemorySign = crab.crabDetourSign;
+          crab.crabBypassMemoryTimer = 8.0;
+        }
+      }
+
       // No obstacle intersects the forward corridor: release the commitment
       // promptly instead of retaining a stale tangent choice behind the crab.
       const nextTimer = Math.max(0, (crab.crabDetourTimer ?? 0) - dt * 2.5);
@@ -941,6 +972,7 @@ export class MicroFaunaSimulation {
     if (dt <= 0) return;
     crab.stateTimer -= dt;
     crab.crabSeekBypassTimer = Math.max(0, (crab.crabSeekBypassTimer ?? 0) - dt);
+    crab.crabBypassMemoryTimer = Math.max(0, (crab.crabBypassMemoryTimer ?? 0) - dt);
     crab.eyestalkFlick = ((crab.eyestalkFlick ?? 0) + dt) % 4.5;
 
     const isHermit = crab.species === 'hermit_crab';
