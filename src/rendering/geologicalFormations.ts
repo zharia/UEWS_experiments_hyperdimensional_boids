@@ -682,7 +682,7 @@ export class GeologicalFormationManager {
       cg = cg * (1.0 - innerBowl * 0.6) + 0.28 * innerBowl * 0.6;
       cb = cb * (1.0 - innerBowl * 0.6) + 0.08 * innerBowl * 0.6;
 
-      const bankTint = 0.72 + 0.28 * (1 - Math.min(1, sampleVolcanoSpillwayCutDepth(vx * (1.0 + ridge), vz) / 0.19));
+      const bankTint = 0.72 + 0.28 * (1 - Math.min(1, sampleVolcanoSpillwayCutDepth(vx * (1.0 + Math.sin(theta * 9.0 + vy * 1.1) * 0.12 + Math.cos(theta * 5.0 - vy * 1.8) * 0.08 + Math.sin(theta * 14.0 + vy * 3.2) * 0.03), vz) / 0.19));
       cr *= bankTint;
       cg *= bankTint;
       cb *= bankTint;
