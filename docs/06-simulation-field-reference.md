@@ -265,7 +265,7 @@ Firefly state uses 4D position/velocity plus `flashPhase`, `naturalFrequency`, `
 - **Snail articulation:** radula phase and grazing state.
 - **Jellyfish mechanics:** bell constriction/velocity, bell target/strain, jet wake, swim heading, stroke phase, pulse intensity and escape pulse count.
 
-These are species-specific state-machine and animation variables. Crab detour and bypass fields encode navigation hysteresis/memory; jellyfish bell variables drive a simplified pulsatile/viscoelastic locomotion model. They are not all direct measurements of animal anatomy.
+Crab state catalogue now includes foraging, food seeking, eating, defensive threat display, resting, burrowing/buried, territorial sparring, retreating, deposit sifting, grooming, hermit-crab shell inspection, non-aggressive claw waving and scavenging. These episodes are selected from local context and probabilistic behavioural transitions; they are procedural ethological interpretations, not claims that each individual gesture has been validated for every species. Grooming/shell inspection/claw display/scavenging reuse the crab sift articulation phase as a bounded action oscillator. Rendering maps each state to distinct cheliped posture and motion. Crab detour and bypass fields encode navigation hysteresis/memory; jellyfish bell variables drive a simplified pulsatile/viscoelastic locomotion model. They are not all direct measurements of animal anatomy.
 
 ## 6. Cognitive ecology and social state
 
