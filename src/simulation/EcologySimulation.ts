@@ -15,6 +15,7 @@
 
 import { SeededRandom } from '../core/random/SeededRandom';
 import { SimulationClock } from '../core/clock/SimulationClock';
+import { elapsedPhasePeriods, stablePhaseOffset } from '../core/clock/StaggeredSchedule';
 import { DiscreteEnvironmentalFieldGrid } from '../space/fields/EnvironmentalField';
 import { ResourceSystem } from '../ecology/resources/ResourceSystem';
 import { EcologicalAgent } from '../agents/agent/EcologicalAgent';
@@ -634,10 +635,19 @@ export class EcologySimulation {
 
     // 3. Behaviour, Drives, and Lifecycle (~2Hz, using true accumulated interval channelDts.behaviour)
     let feedingCountThisTick = 0;
-    if (triggers.behaviour) {
-      const behaviourDt = channelDts.behaviour > 0 ? channelDts.behaviour : simDt;
+    {
+      const behaviourPeriod = SimulationClock.PERIOD_BEHAVIOUR;
+      const previousSimTime = simTime - simDt;
       for (let i = this.agents.length - 1; i >= 0; i--) {
         const agent = this.agents[i];
+        const behaviourPeriodsElapsed = elapsedPhasePeriods(
+          previousSimTime,
+          simTime,
+          stablePhaseOffset(agent.id, behaviourPeriod),
+          behaviourPeriod
+        );
+        if (behaviourPeriodsElapsed === 0) continue;
+        const behaviourDt = behaviourPeriodsElapsed * behaviourPeriod;
 
         agent.updateDrives(behaviourDt);
         agent.updateMemory(behaviourDt);
