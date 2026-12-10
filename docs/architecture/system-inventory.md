@@ -151,3 +151,14 @@ All **40** files under `/tests/*.test.ts` pass under Vitest (332 individual `it(
 | `README.md:284` | `npm run lint` *"Runs TypeScript type-checking (`tsc --noEmit`)"*. | `package.json:14` runs `"astro sync && tsc --noEmit"`. | Stale after Astro migration |
 | `src/App.tsx:125-130` vs actual simulation | Initial telemetry state before first 300ms tick sets `shrimpCount: 6, totalMicroFauna: 18, fireflyMaxCount: 420`. | `MicroFaunaSimulation` (`microFauna.ts:189-194`) spawns `4` shrimp and `16` total entities; `BoidSimulation4D.fireflyCycle` initializes `maxCount: 240`. | Initial UI telemetry mismatch |
 | `README.md:107` & `docs/README.md:10-12` | `docs/README.md` links `02-hydrodynamics-and-internal-waves.md`, `03-evo-devo-morphology-and-locomotion.md`, `04-gpu-lava-and-rendering-pipeline.md`, while some older links reference `README.md` table targets; `System Architecture` states `AquariumSceneManager` strictly consumes authoritative simulation state. | `AquariumSceneManager` directly owns & steps `VolumetricEcologyField`, `UnderwaterWeatherSystem`, `LandscapeEvolutionSystem`, `MicroFaunaSimulation`, `TaxonomicOrdersManager`, `PlantLifecycleSimulation`, and runs `bridgeEcologicalStateToBoids()`. `docs/02`, `docs/03`, `docs/04` actual filenames match `docs/README.md` links cleanly (`02-hydrodynamics-and-internal-waves.md`, `03-evo-devo-morphology-and-locomotion.md`, `04-gpu-lava-and-rendering-pipeline.md`). | Architecture boundary inversion |
+
+
+---
+
+## 7. Post-M0.2 Engineering Follow-up
+
+The baseline profile identified the coarse fish grid as a dominant stress-tier cost. The grid has now been refined to 2.25-unit cells, with query stencil radius computed from the actual interaction radius. This preserves candidate completeness while increasing spatial selectivity. The benchmark harness has been changed in lockstep.
+
+**Not yet verified:** post-change speedup, full spatial-query parity against brute force, browser/GPU performance, and the effect of the finer grid on macro-fish queries. The historical baseline remains valid only as the pre-change measurement.
+
+The broader low-cost/high-reward work is tracked under M5.2 in the development roadmap. In particular, adaptive fidelity, shared environmental interaction fields, behavioural memory, cross-species event coupling, succession and rendering LOD remain separate engineering slices rather than being represented as already implemented.
