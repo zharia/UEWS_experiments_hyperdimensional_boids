@@ -13,6 +13,7 @@ import { EcologicalAgent } from '../../agents/agent/EcologicalAgent';
 import { ISpecies } from '../../species/Species';
 import { Habitat, HabitatType, IHabitatJSON } from './Habitat';
 import { EcologicalResource } from '../resources/ResourceSystem';
+import { ISpatialFieldProvider } from '../../space/fields/EnvironmentalField';
 
 export interface IHabitatManagerJSON {
   habitats: IHabitatJSON[];
@@ -180,13 +181,44 @@ export class HabitatManager {
   /**
    * Periodic update of habitat occupancies and environmental coupling
    */
-  public update(agents: EcologicalAgent[], fields: any, resources: EcologicalResource[], dt: number): void {
+  public update(
+    agents: EcologicalAgent[],
+    fields: ISpatialFieldProvider,
+    resources: EcologicalResource[],
+    dt: number,
+    disturbance: number = 0
+  ): void {
+    if (!Number.isFinite(dt) || dt <= 0) return;
+    const safeDt = Math.min(200, dt);
+    const safeDisturbance = Number.isFinite(disturbance) ? Math.max(0, Math.min(1, disturbance)) : 0;
     const occupancy = this.getOccupancy(agents);
     for (const [id, count] of occupancy.entries()) {
-      const h = this._habitats.get(id);
-      if (h) {
-        h.occupantCount = count;
-      }
+      const habitat = this._habitats.get(id);
+      if (!habitat) continue;
+      habitat.occupantCount = count;
+
+      // Succession is intentionally limited to habitats with a living benthic
+      // or vegetative cover layer. Open water and caves are not turned into flora.
+      if (habitat.type !== 'VEGETATION' && habitat.type !== 'BENTHIC_SUBSTRATE') continue;
+
+      const center = habitat.center;
+      const nutrient = Math.max(0, Math.min(1, fields.sample(center.x, center.y, center.z, 'nutrients')));
+      const illumination = Math.max(0, Math.min(1, fields.sample(center.x, center.y, center.z, 'illumination')));
+      const oxygen = Math.max(0, Math.min(1, fields.sample(center.x, center.y, center.z, 'oxygen') / 8));
+      const nutrientFactor = nutrient / (nutrient + 0.25);
+      const lightFactor = habitat.type === 'VEGETATION' ? illumination : 0.35 + illumination * 0.25;
+      const growthRate = habitat.type === 'VEGETATION' ? 0.018 : 0.009;
+      const suitability = nutrientFactor * lightFactor * oxygen;
+      const cover = Math.max(0.001, Math.min(0.999, habitat.environment.coverDensity));
+      const logisticOdds = cover / (1 - cover);
+      const grown = 1 / (1 + (1 / logisticOdds) * Math.exp(-growthRate * suitability * safeDt));
+      const occupancyRatio = count / Math.max(1, habitat.capacity);
+      const grazingPressure = Math.max(0, occupancyRatio - 0.65) * 0.018;
+      const disturbanceLoss = safeDisturbance * 0.035;
+      habitat.environment.coverDensity = Math.max(
+        0,
+        Math.min(1, grown * Math.exp(-(grazingPressure + disturbanceLoss) * safeDt))
+      );
     }
   }
 
