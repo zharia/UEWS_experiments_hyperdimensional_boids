@@ -28,6 +28,8 @@ export interface BoidSpeciesConfig {
   baseScale: number;
   maxSpeed: number;
   tailWagFrequency: number;
+  /** Body density relative to ambient water; 1 is neutrally buoyant. */
+  relativeDensity?: number;
   description?: string;
 }
 
