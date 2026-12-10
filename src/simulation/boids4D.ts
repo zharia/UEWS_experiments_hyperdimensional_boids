@@ -43,6 +43,7 @@ import {
   SliceSelectionRule,
 } from '../space/Projection4D';
 import { generateMorphologicalSignature, SPECIES_BAUPLAN_PRIORS } from '../morphology/MorphologicalSignature';
+import { GravityField } from '../space/fields/GravityField';
 import {
   createEmptyInternalWaveSample,
   InternalWaveField,
@@ -76,6 +77,8 @@ export class BoidSimulation4D {
   public boids: Boid4D[] = [];
   public fireflies: FireflyBoid4D[] = [];
   public random: SeededRandom;
+  /** Shared physical gravity field; buoyancy is species-density dependent. */
+  public readonly gravityField = new GravityField(0.72, 1.0);
   private foodIdCounter: number = 0;
   public obstacles: Obstacle3D[] = [...DEFAULT_TANK_OBSTACLES];
 
@@ -2024,6 +2027,11 @@ export class BoidSimulation4D {
       ay = Number.isFinite(ay) ? Math.max(-120, Math.min(120, ay / safeMass)) : 0;
       az = Number.isFinite(az) ? Math.max(-120, Math.min(120, az / safeMass)) : 0;
       aw = Number.isFinite(aw) ? Math.max(-60, Math.min(60, aw / safeMass)) : 0;
+
+      // Gravity and Archimedean buoyancy act on acceleration, not inertial
+      // mass. Species density controls slow settling/rising while swimming
+      // forces remain free to maintain preferred depth.
+      ay += this.gravityField.netVerticalAcceleration(cfg.relativeDensity ?? 1.0);
 
       // Clamp incoming extreme speeds prior to quadratic drag step to avoid sign-flip/overflow
       const maxIntegrationSpeed = cfg.maxSpeed * 4.0;
