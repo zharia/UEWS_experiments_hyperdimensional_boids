@@ -186,3 +186,8 @@ The steering contract was also corrected: a `flee` target denotes the threat pos
 ### Fixed-step cognitive ecology integration (2026-12-10)
 
 `EcologySimulation.update()` now accumulates render deltas and executes its authoritative coordinator in fixed 1/60-second steps. It accepts at most 200 ms (12 steps) per call, preventing unbounded catch-up after stalls; excess whole-step backlog is discarded while the fractional remainder is retained. The return value aggregates `simDt`, new/completed antics, and acoustic events from all executed substeps. Calls with no explicit delta retain the legacy wall-clock fallback path. Tests compare identical seeded runs at 30 Hz and 60 Hz render partitions and assert the 12-step stall bound. This fixes the cognitive ecology coordinator's variable-step integration; it does not yet unify clocks across the entire aquarium or stagger per-agent perception/behaviour.
+
+
+### Revision-gated terrain erosion projection (2026-12-10)
+
+`VolumetricEcologyField` exposes a monotonic `revision` incremented after each completed field step. `LandscapeProjection` now bilinearly samples the field's erosion map only when that revision changes, caching the resulting per-vertex displacement and applying it to the current interpolated terrain each render frame. This preserves continuous 4D keyframe interpolation while avoiding repeated field lookups between field updates. The smoothing coefficient is adjusted to 0.36 per nominal 30 Hz field update, equivalent to two successive 0.2 blends at 60 Hz; the cache is invalidated on field attachment, geometry replacement, and buffer resize. A regression test verifies the field is sampled once per revision, not once per display frame. No performance claim is made before the deferred audit.
