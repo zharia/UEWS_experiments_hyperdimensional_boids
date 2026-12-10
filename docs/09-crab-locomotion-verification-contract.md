@@ -1,0 +1,54 @@
+# Crab Locomotion Verification Contract
+
+**Purpose:** make anatomical and locomotor acceptance executable. This document defines the gates exercised by `tests/crab_locomotion_spec.test.ts`. A passing articulation unit test or a visually plausible bind pose is not sufficient evidence of a functioning crab.
+
+## Reference taxon and scope
+
+The primary acceptance model is a *Carcinus maenas*-like brachyuran shore crab. Hermit-crab locomotion is kept separate and is not certified by the brachyuran evidence. The present renderer may continue to expose a hermit-crab approximation, but it must not inherit a claim of anatomical validation from these tests.
+
+The six serial podomeres are coxa, basiischium (fused basis + ischium), merus, carpus, propodus and dactylus. The six articulations are thorax-coxa (TC), coxa-basiischium (CB), basiischium-merus (BM), merus-carpus (MC), carpus-propodus (CP) and propodus-dactylus (PD).
+
+For the *Carcinus*-like reference, the joint-plane sequence is TC horizontal, CB vertical, BM horizontal, MC vertical, CP horizontal and PD vertical. TC is modelled with at least two principal degrees of freedom; the remaining joints are bounded hinge-like articulations. Axes must be represented in each joint's bind-local frame and transformed correctly for mirrored limbs. A single global hinge axis is a failure.
+
+## Automated gates
+
+| Gate | Executable evidence | Acceptance condition |
+|---|---|---|
+| Morphology | Anatomy schema | Exactly six separately addressable podomeres in serial order; no merged carpus/propodus; positive finite lengths |
+| Joint topology | Anatomy schema | Six distinct TC/CB/BM/MC/CP/PD frames with explicit plane, local axis, degrees of freedom and limits |
+| Joint-plane geometry | Joint-frame metadata | Alternating horizontal/vertical plane assignments; axes unit length and orthogonal across the two plane families |
+| Proximal silhouette | Rendered Three.js rig | Coxa/basiischium/merus project outward and slightly upward; knee is above and laterally displaced from socket; no proximal drop from carapace |
+| Independent articulation | Rendered skeleton | Basiischium, carpus and propodus are independent bones/segments, not merely labels or mesh subdivisions |
+| Segment integrity | Post-solve world transforms | Each segment retains its authored length within numerical tolerance |
+| IK convergence | Post-solve terminal effector | Every dactyl tip is within 0.08 model units of its target; no test may substitute ankle position for the dactyl tip |
+| Mirroring | Left/right joint frames and poses | Reflected frames preserve lengths, plane sequence and bend branch; no left-side sign-only workaround |
+| Gait grouping | Deterministic phase profiles | L2/L4/R3/R5 and L3/L5/R2/R4 alternate as two tetrapod support groups |
+| Duty factor | Phase profiles | Swing fraction remains bounded; no zero-duration or unbounded swing |
+| Stance | World-space anchors | A planted target remains fixed in world space while the body translates/rotates |
+| Swing | Target trajectory | Smooth lifted arc, deterministic touchdown, no instantaneous target teleport or ground penetration |
+| Body-frame stride | Multiple headings | The stride vector rotates with body heading; it must not remain accidentally fixed to world X/Z |
+| Terrain | Height-resolver integration | Contact follows sampled terrain, remains above the floor and rejects decorative/non-walkable surfaces |
+| Obstacles | Obstacle fixtures | Foot targets do not settle inside expanded obstacle hulls; body and distal feet are tested independently |
+| Temporal stability | Multi-frame simulation | No NaN/Infinity, no branch-switch flick, bounded joint angular change and stable contact |
+| Behavioural integration | Simulation + renderer | Foraging, resting, burrowing, retreating and turning do not bypass gait/contact invariants |
+
+## Test interpretation
+
+The test suite intentionally contains hard specification assertions, not permissive snapshots of the current implementation. A failure is a real outstanding acceptance item. In particular, missing podomere/joint metadata and terminal target error above 0.08 must remain visible as failures; do not weaken thresholds or rewrite assertions to match an incomplete rig.
+
+The current implementation is already known to use a four-piece approximation and to fail the terminal dactyl-tip convergence gate. The first CI run of this contract is therefore expected to expose blockers. That is preferable to a green suite which certifies a topology or solver that does not meet the specification.
+
+## Evidence required for release
+
+A release claim requires all of the following:
+
+1. The complete Vitest suite passes on the exact commit under review.
+2. GitHub Actions build and simulation workflows both pass on that commit.
+3. The test output includes the morphology, joint-frame, kinematic, gait, stance/swing and terrain-contact gates above.
+4. Browser-level visual acceptance is recorded separately for open sand, grass boundaries, irregular rocks, coral margins and narrow passages. Automated geometric tests cannot prove visual naturalism, but visual inspection cannot waive a failed numeric invariant.
+
+## Research basis
+
+- Vidal-Gadea, A.G., Rinehart, M.D. & Belanger, J.H. (2008). “Skeletal adaptations for forwards and sideways walking in three species of decapod crustaceans.” *Arthropod Structure & Development* 37:95–108. DOI: 10.1016/j.asd.2007.06.002.
+- Schmidt, M., Hazerli, D. & Richter, S. (2020). “Kinematics and morphology: A comparison of 3D-patterns in the fifth pereiopod of swimming and non-swimming crab species.” *Journal of Morphology* 281:1547–1566. DOI: 10.1002/jmor.21268.
+- Hu, S. et al. (2024). “Leg Mechanism Design and Motion Performance Analysis for an Amphibious Crab-like Robot.” *Journal of Marine Science and Engineering* 12(1):10. DOI: 10.3390/jmse12010010.
