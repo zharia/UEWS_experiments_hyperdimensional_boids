@@ -192,7 +192,7 @@ Acceptance: phase effects can be disabled, measured independently, and traced to
 
 ### Cross-species event coupling — bounded local traces (implemented 2026-12-10)
 - Added `EcologicalSignalField`: a bounded, deterministic, spatially queried trace buffer with exponential half-life decay and caller-owned query storage.
-- Successful feeding emits a local feeding trace. Nearby agents sample traces only on their staggered perception slices; feeding raises curiosity, while disturbance/alarm traces can raise fear.
+- Successful feeding emits a local feeding trace; a newly triggered acoustic startle emits a local alarm trace. Nearby agents sample traces only on their staggered perception slices; feeding raises curiosity, while disturbance/alarm traces can raise fear.
 - Traces are transient causal cues, not persistent world state and not a replacement for the historical `EcologicalEventLedger`. Capacity eviction is FIFO; intensity and lifetime are bounded.
 - Tests cover half-life decay, spatial locality, bounded capacity, invalid intensity, and timestep-partition-independent expiry.
 
