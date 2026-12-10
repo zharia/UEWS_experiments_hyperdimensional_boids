@@ -139,7 +139,7 @@ export class BehaviourSystem {
         type: 'flee',
         score: startleScore,
         urgency: Math.min(1.0, 0.65 + topStartle.perceivedIntensity * 0.35),
-        targetPosition: escapeTarget,
+        targetPosition: topStartle.position,
         reason: `Acoustic startle reflex: evading sudden ${topStartle.sourceType.replace(/_/g, ' ')} shock at (${topStartle.position.x.toFixed(1)}, ${topStartle.position.y.toFixed(1)}) (loudness ${(topStartle.perceivedIntensity * 100).toFixed(0)}%)`,
       });
     }
@@ -161,7 +161,7 @@ export class BehaviourSystem {
           type: 'flee',
           score: threatLevel * 2.5, // High priority override
           urgency: threatLevel,
-          targetPosition: escapeTarget,
+          targetPosition: selfPos.clone().sub(escapeDir),
           reason: `Evading hazard/threat (threat level: ${threatLevel.toFixed(2)})`,
         });
       }
@@ -176,13 +176,11 @@ export class BehaviourSystem {
           rememberedThreat.location.y,
           rememberedThreat.location.z
         );
-        let away = selfPos.clone().sub(threatPosition).normalize();
-        if (away.lengthSq() < 0.001) away = new Vector3D(0.5, 0.5, 0.5).normalize();
         candidates.push({
           type: 'flee',
           score: fear * 1.35 + rememberedThreat.strength * 1.05,
           urgency: Math.min(1.0, fear * 0.7 + rememberedThreat.strength * 0.3),
-          targetPosition: selfPos.clone().addScaled(away, 7.0),
+          targetPosition: threatPosition,
           reason: `Avoiding remembered hazard location (memory strength: ${rememberedThreat.strength.toFixed(2)})`,
         });
       }
