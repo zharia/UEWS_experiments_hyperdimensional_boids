@@ -395,6 +395,8 @@ All remaining milestones stay **Not started** until explicitly executed and veri
 
 - **Staggered perception (2026-12-10)** — per-agent sensory evaluation and behaviour candidate selection now run when each agent's deterministic 0.1-second phase boundary is crossed, rather than processing the entire population on one global perception tick. The spatial hash is rebuilt with retained bucket arrays each fixed tick; living-agent and candidate buffers are reused. Exact `canPerceive()` checks remain authoritative. The index is conservative broad phase only.
 
+- The phase-staggered perception path uses persistent living-agent and candidate arrays plus reusable `SpatialHash3D` instances. `rebuild()` clears bucket lengths and repopulates existing buckets, avoiding a fresh map/bucket set for every fixed tick; exact perception filtering remains unchanged.
+
 5. **Behavioural memory**: compact, decaying memories for food, threat, shelter and successful obstacle bypass. Keep memories bounded and seeded.
 6. **Cross-species event coupling**: typed, bounded, spatially local events (disturbance, feeding, sediment, alarm, shelter) with deterministic decay and explicit source/sink accounting.
 7. **Succession and habitat evolution**: local colonisation/competition/disturbance rules using existing plant lifecycle and habitat systems; avoid a second competing world-state authority.
