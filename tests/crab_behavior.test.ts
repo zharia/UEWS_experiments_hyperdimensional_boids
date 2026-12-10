@@ -94,6 +94,9 @@ describe('Extended Crab Behavior & Multi-Species Morphology', () => {
         crabArticulation?: {
           legs: Array<{
             side: number;
+            pairIndex: number;
+            homeLocal: THREE.Vector3;
+            target: THREE.Object3D;
             coxaGroup: THREE.Bone;
             merusBone: THREE.Bone;
             kneeGroup: THREE.Bone;
@@ -123,6 +126,13 @@ describe('Extended Crab Behavior & Multi-Species Morphology', () => {
         const tipWorld = leg.footTipGroup.getWorldPosition(new THREE.Vector3());
         const coxaLocal = node.group.worldToLocal(coxaWorld);
         const tipLocal = node.group.worldToLocal(tipWorld);
+        console.log('Crab IK target check', {
+          species: crab.species, side: leg.side, pair: leg.pairIndex,
+          socket: coxaLocal.toArray(), tip: tipLocal.toArray(),
+          target: leg.target.getWorldPosition(new THREE.Vector3()).toArray(),
+          targetLocal: leg.target.position.toArray(), home: leg.homeLocal.toArray(),
+          state: crab.state, speed: Math.hypot(crab.vx, crab.vz),
+        });
 
 
         // Every walking leg must project outward from its socket and down
