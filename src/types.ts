@@ -307,6 +307,10 @@ export interface MicroFaunaEntity {
   crabProgressTimer?: number; // Elapsed time in current progress check window
   crabStuckTimer?: number; // Accumulated time stalled against obstacles/pockets
   crabSeekBypassTimer?: number; // Brief chemoreception bypass while routing around blocking rock
+  crabBypassMemoryX?: number; // Centre X of the most recently cleared obstacle
+  crabBypassMemoryZ?: number; // Centre Z of the most recently cleared obstacle
+  crabBypassMemorySign?: number; // Successful tangent side for a later encounter
+  crabBypassMemoryTimer?: number; // Decaying spatial route memory in seconds
   radulaPhase?: number; // Snail mouth grazing & rasping cycle (0-1)
   pleopodPhase?: number; // Shrimp swimmeret flutter cycle
   abdomenFlex?: number; // Shrimp tail curl angle (0 = flat, >1 = curled/dart)
