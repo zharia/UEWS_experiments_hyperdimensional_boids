@@ -78,6 +78,10 @@ The historical `EcologicalEventLedger` also now assigns deterministic timestamp/
 
 `EcologicalSignalField` (`src/ecology/events/EcologicalSignalField.ts`) is a bounded transient cue layer, distinct from the historical `EcologicalEventLedger`. It stores spatially local feeding/disturbance/alarm/sediment/shelter traces with deterministic monotonically assigned IDs and exponential half-life decay. Feeding currently emits a trace and a newly triggered acoustic startle emits an alarm trace; nearby cognitive agents sample them on their staggered perception schedule, with feeding traces increasing curiosity and disturbance/alarm traces increasing fear. The field has a fixed capacity (default 256), FIFO overflow, and caller-owned query buffers. It is not persisted and does not own environmental concentrations; authoritative fields remain responsible for those quantities. Tests: `tests/ecological_signal_field.test.ts`.
 
+### Render-only visual LOD — taxonomic marine orders
+
+`TaxonomicOrdersManager.update()` receives the active camera. At camera distance greater than 36 world units from the aquarium origin, CPU-side instance transforms, terrain-normal queries, and local response calculations are throttled to 30 Hz using an accumulated render delta. Shader `uTime` and `uNightGlow` uniforms remain current each display frame. The near-view path is unchanged. This scheduler gates presentation work only; it does not gate boid or cognitive ecology simulation, mutate simulation clocks, or consume random state. Current scope is one manager and one distance threshold; hysteresis and broader per-instance LOD remain unimplemented. No performance result has yet been measured.
+
 ## 3. Authoritative State Ownership Matrix
 
 | Domain | Authoritative Owner | Parallel / Shadow Copies | Sync / Projection Mechanism | Known Ownership Split or Drift |
