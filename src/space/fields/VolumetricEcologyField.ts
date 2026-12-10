@@ -651,7 +651,8 @@ export class VolumetricEcologyField {
         const airUpdraft = airDist2 < 6.0 ? (1.0 - airDist2 / 6.0) * 1.15 : 0.0;
         const schoolDx = wx - schoolX;
         const schoolDz = wz - schoolZ;
-        const schoolHorizontalDist2 = schoolDx * schoolDx + schoolDz * schoolDz;
+        const schoolDxSq = schoolDx * schoolDx;
+        const schoolDzSq = schoolDz * schoolDz;
 
         // Track downward optical attenuation for self-shading (top -> bottom)
         let overheadBloomSum = 0.0;
@@ -694,7 +695,7 @@ export class VolumetricEcologyField {
 
           // School kinetic swirl wake
           const sdy = wy - schoolY;
-          const sDist2 = schoolHorizontalDist2 + sdy * sdy;
+          const sDist2 = schoolDxSq + sdy * sdy + schoolDzSq;
           if (sDist2 < 18.0 && sDist2 > 0.05) {
             const swirl = (1.0 - sDist2 / 18.0) * schoolAct * 0.55;
             vx += -schoolDz * swirl * 0.35;
