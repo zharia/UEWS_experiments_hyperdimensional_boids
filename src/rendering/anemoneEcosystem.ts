@@ -1236,7 +1236,9 @@ export function createAnemoneTentacleGeometry(): THREE.BufferGeometry {
       normals[idx * 3 + 2] = nr * sinT;
 
       uvs[idx * 2 + 0] = u;
-      uvs[idx * 2 + 1] = Math.max(0, Math.min(1, y));
+      // Monotonic profile coordinate; clamping the buried root to zero collapsed
+      // two distinct rings onto the same UV row and defeated topology diagnostics.
+      uvs[idx * 2 + 1] = j / (ringCount - 1);
     }
   }
 
