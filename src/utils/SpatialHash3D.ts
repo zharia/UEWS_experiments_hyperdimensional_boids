@@ -20,9 +20,9 @@ export class SpatialHash3D<T extends SpatialPosition3D> {
       const p = item.position;
       if (!Number.isFinite(p.x) || !Number.isFinite(p.y) || !Number.isFinite(p.z)) continue;
       const key = this.key(
-        Math.floor(p.x / cellSize),
-        Math.floor(p.y / cellSize),
-        Math.floor(p.z / cellSize)
+        Math.floor(p.x / this.cellSize),
+        Math.floor(p.y / this.cellSize),
+        Math.floor(p.z / this.cellSize)
       );
       let bucket = this.cells.get(key);
       if (!bucket) {
