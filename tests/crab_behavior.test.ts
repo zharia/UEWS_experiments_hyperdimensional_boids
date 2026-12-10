@@ -82,7 +82,9 @@ describe('Extended Crab Behavior & Multi-Species Morphology', () => {
   });
 
   it('builds anatomically descending walking legs and solves to the terminal dactyl tip', () => {
-    const { sim } = createCrabTestSetup(4);
+    const { sim, boidSim } = createCrabTestSetup(4);
+    boidSim.obstacles = [];
+    boidSim.extraObstacles = [];
     const scene = new THREE.Scene();
     const renderer = new MicroFaunaRenderer(scene, sim);
     renderer.update(1 / 60);
@@ -124,7 +126,7 @@ describe('Extended Crab Behavior & Multi-Species Morphology', () => {
 
         // Every walking leg must project outward from its socket and down
         // toward the substrate; no proximal segment may invert the silhouette.
-        expect(leg.side * (tipLocal.x - coxaLocal.x)).toBeGreaterThan(0.08);
+        expect(leg.side * (tipLocal.x - coxaLocal.x)).toBeGreaterThan(0.14);
         expect(tipLocal.y - coxaLocal.y).toBeLessThan(-0.25);
         expect(Number.isFinite(tipLocal.x + tipLocal.y + tipLocal.z)).toBe(true);
       }
