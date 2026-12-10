@@ -37,6 +37,22 @@ function expectOutwardWinding(geometry: THREE.BufferGeometry): void {
     const dv2 = uvs.getY(ic) - uvs.getY(ia);
     expect(du1 * dv2 - dv1 * du2).toBeLessThan(-1e-8);
 
+    const faceNormal = new THREE.Vector3()
+      .fromBufferAttribute(positions, ib)
+      .sub(new THREE.Vector3().fromBufferAttribute(positions, ia))
+      .cross(
+        new THREE.Vector3()
+          .fromBufferAttribute(positions, ic)
+          .sub(new THREE.Vector3().fromBufferAttribute(positions, ia))
+      );
+    if (faceNormal.lengthSq() > 1e-12) {
+      const smoothNormal = new THREE.Vector3()
+        .fromBufferAttribute(normals, ia)
+        .add(new THREE.Vector3().fromBufferAttribute(normals, ib))
+        .add(new THREE.Vector3().fromBufferAttribute(normals, ic))
+        .normalize();
+      expect(faceNormal.normalize().dot(smoothNormal)).toBeGreaterThan(0.05);
+    }
     for (const index of [ia, ib, ic]) {
       const n = new THREE.Vector3().fromBufferAttribute(normals, index);
       expect(Number.isFinite(n.x) && Number.isFinite(n.y) && Number.isFinite(n.z)).toBe(true);
