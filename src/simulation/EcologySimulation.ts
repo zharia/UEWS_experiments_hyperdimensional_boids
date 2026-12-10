@@ -395,6 +395,10 @@ export class EcologySimulation {
         ? new SpatialHash3D(this.resources.resources, 6.5)
         : undefined;
 
+      // Occupancy is a snapshot of this perception pass. Compute it once,
+      // rather than rebuilding the same population map for every observer.
+      const occupancyMap = this.habitats.getOccupancy(this.agents);
+
       for (const agent of this.agents) {
         if (agent.lifecycle === 'dead') continue;
 
@@ -404,7 +408,6 @@ export class EcologySimulation {
 
         let migrationTarget: { habitatId: string; position: Vector3D; suitabilityDelta: number } | undefined;
         if (currentHabitat) {
-          const occupancyMap = this.habitats.getOccupancy(this.agents);
           const ranked = this.habitats.evaluateHabitatSuitabilities(
             agent.speciesTraits,
             agent.energy,
