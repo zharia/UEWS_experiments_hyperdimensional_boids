@@ -1882,11 +1882,17 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
       this.tmpWeatherBoidFlow.x = (envFlow ? envFlow.x : 0) + weather.surgeFlowX;
       this.tmpWeatherBoidFlow.y = (envFlow ? envFlow.y : 0) + weather.surgeFlowY;
       this.tmpWeatherBoidFlow.z = (envFlow ? envFlow.z : 0) + weather.surgeFlowZ;
+      // These systems own simulation state and therefore enter the same
+      // canonical 60 Hz schedule as fish and cognitive ecology.
+      this.floraSim.setPaused(isSimPaused);
+      this.microFaunaSim.setPaused(isSimPaused);
+      let floraTextureChanged = false;
+
       if (simDt > 0) {
         const fixedAdvance = this.aquariumStepAccumulator.advance(simDt, (fixedDt) => {
-          // All authoritative kernels consume the same canonical quantum in a
-          // stable order. Ecology observes the prior completed fish state, as
-          // it did before scheduler unification; fish then advances for this tick.
+          // Stable authoritative order: cognitive ecology, fish, benthic fauna,
+          // then glass flora. Snail grazing can clean the flora before its
+          // texture is regenerated for this committed simulation quantum.
           if (this.ecologySim) {
             this.ecologySim.stepFixed(
               fixedDt,
@@ -1908,6 +1914,8 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
             previous[2] = boid.z;
           }
           this.boidSim.update(fixedDt, this.tmpWeatherBoidFlow);
+          this.microFaunaSim.update(fixedDt, this.dayNightCycle.currentPhase);
+          floraTextureChanged = this.floraSim.update(fixedDt) || floraTextureChanged;
         });
         this.boidInterpolationAlpha = fixedAdvance.interpolationAlpha;
       } else {
@@ -1923,9 +1931,8 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
       }
       benchmarkEngine.markStage('boidsPhysics');
 
-      // 3. Update Procedural Micro-Flora canvas (only upload to GPU texture when canvas is redrawn!)
-      this.floraSim.setPaused(isSimPaused);
-      if (simDt > 0 && this.floraSim.update(simDt) && this.floraTexture) {
+      // 3. Upload only when a fixed simulation step redrew the flora canvas.
+      if (floraTextureChanged && this.floraTexture) {
         this.floraTexture.needsUpdate = true;
       }
       benchmarkEngine.markStage('floraSim');
@@ -2685,11 +2692,7 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
     this.updateFoodPellets();
     benchmarkEngine.markStage('ambientObjects');
 
-    // 9. Update Micro-Fauna (Crabs, Snails, Ghost Shrimp, Hydromedusae)
-    this.microFaunaSim.setPaused(isSimPaused);
-    if (simDt > 0) {
-      this.microFaunaSim.update(simDt, this.dayNightCycle.currentPhase);
-    }
+    // 9. Micro-fauna state is advanced inside the shared fixed-step scheduler.
     benchmarkEngine.markStage('microFaunaSim');
 
     this.microFaunaRenderer.update(simDt);
