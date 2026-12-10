@@ -46,6 +46,18 @@ describe('shared aquarium simulation frame clock', () => {
     expect(totals[2]).toBeCloseTo(4, 10);
   });
 
+  it('applies one bounded shared time scale before fixed-step scheduling', () => {
+    const clock = new SimulationFrameClock();
+    const step = clock.advance(0.02, false, 5);
+    expect(step.frameDt).toBeCloseTo(0.02, 12);
+    expect(step.simDt).toBeCloseTo(0.1, 12);
+    expect(step.elapsedTime).toBeCloseTo(0.1, 12);
+
+    const frozen = clock.advance(0.02, false, 0);
+    expect(frozen.simDt).toBe(0);
+    expect(frozen.elapsedTime).toBeCloseTo(0.1, 12);
+  });
+
   it('supports restoring a monotonic simulation-time origin', () => {
     const clock = new SimulationFrameClock(12.5);
     clock.advance(0.02, false);
