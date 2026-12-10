@@ -76,6 +76,7 @@ export class BoidSimulation4D {
   public boids: Boid4D[] = [];
   public fireflies: FireflyBoid4D[] = [];
   public random: SeededRandom;
+  private foodIdCounter: number = 0;
   public obstacles: Obstacle3D[] = [...DEFAULT_TANK_OBSTACLES];
 
   public bounds: TankBounds = {
@@ -809,14 +810,14 @@ export class BoidSimulation4D {
   }
 
   public spawnSingleFirefly(id: number): FireflyBoid4D {
-    const angle = Math.random() * Math.PI * 2;
-    const radius = 2.0 + Math.random() * 10.0;
+    const angle = this.random.next() * Math.PI * 2;
+    const radius = 2.0 + this.random.next() * 10.0;
     const x = Math.cos(angle) * radius;
-    const y = -5.8 + Math.random() * 9.5;
-    const z = (Math.random() - 0.5) * 9.0;
-    const w = this.bounds.minW + Math.random() * (this.bounds.maxW - this.bounds.minW);
+    const y = -5.8 + this.random.next() * 9.5;
+    const z = (this.random.next() - 0.5) * 9.0;
+    const w = this.bounds.minW + this.random.next() * (this.bounds.maxW - this.bounds.minW);
 
-    const colorRand = Math.random();
+    const colorRand = this.random.next();
     const colorType = colorRand < 0.6 ? 0 : colorRand < 0.85 ? 1 : 2;
     const guild = id % 2 === 0 ? 'depth_keeping' : 'passive';
 
@@ -826,14 +827,14 @@ export class BoidSimulation4D {
       y,
       z,
       w,
-      vx: (Math.random() - 0.5) * 0.5,
-      vy: (Math.random() - 0.5) * 0.3,
-      vz: (Math.random() - 0.5) * 0.5,
-      vw: (Math.random() - 0.5) * 2.0,
-      flashPhase: Math.random() * Math.PI * 2,
-      naturalFrequency: 2.1 + (Math.random() - 0.5) * 0.7,
+      vx: (this.random.next() - 0.5) * 0.5,
+      vy: (this.random.next() - 0.5) * 0.3,
+      vz: (this.random.next() - 0.5) * 0.5,
+      vw: (this.random.next() - 0.5) * 2.0,
+      flashPhase: this.random.next() * Math.PI * 2,
+      naturalFrequency: 2.1 + (this.random.next() - 0.5) * 0.7,
       flashIntensity: 0.05,
-      scale: 0.12 + Math.random() * 0.12,
+      scale: 0.12 + this.random.next() * 0.12,
       colorType,
       temporalAlpha: 0.05, // Spawn with faint alpha to prevent sudden pop
       planktonGuild: guild,
@@ -905,14 +906,14 @@ export class BoidSimulation4D {
 
   public addFood(x: number, y: number, z: number) {
     this.foodPellets.push({
-      id: Math.random().toString(36).substring(2, 9),
+      id: `food_${++this.foodIdCounter}`,
       x,
       y,
       z,
       w: this.currentTimeW, // dropped into current temporal hyperplane
-      vx: (Math.random() - 0.5) * 0.3,
-      vy: -0.6 - Math.random() * 0.5, // slowly sinking
-      vz: (Math.random() - 0.5) * 0.3,
+      vx: (this.random.next() - 0.5) * 0.3,
+      vy: -0.6 - this.random.next() * 0.5, // slowly sinking
+      vz: (this.random.next() - 0.5) * 0.3,
       radius: 0.22,
       nutrition: 1.0,
       createdAt: this.simulationTime,
@@ -975,8 +976,8 @@ export class BoidSimulation4D {
       food.y += food.vy * clampedDt;
       food.z += food.vz * clampedDt;
 
-      food.vx += (Math.random() - 0.5) * 0.2 * clampedDt;
-      food.vz += (Math.random() - 0.5) * 0.2 * clampedDt;
+      food.vx += (this.random.next() - 0.5) * 0.2 * clampedDt;
+      food.vz += (this.random.next() - 0.5) * 0.2 * clampedDt;
       const pelletDamp = Math.exp(-1.2 * clampedDt);
       food.vx *= pelletDamp;
       food.vz *= pelletDamp;
@@ -2309,9 +2310,9 @@ export class BoidSimulation4D {
       }
 
       // 2. Brownian Thermal Flutter
-      ax += (Math.random() - 0.5) * 1.2;
-      ay += (Math.random() - 0.5) * 0.9;
-      az += (Math.random() - 0.5) * 1.2;
+      ax += (this.random.next() - 0.5) * 1.2;
+      ay += (this.random.next() - 0.5) * 0.9;
+      az += (this.random.next() - 0.5) * 1.2;
 
       // 3. Mode-1 Internal Wave Advection, Depth-Keeping vs Passive Guild Bifurcation & Box 2 Exposure (Garwood et al. 2020)
       const iw = this.internalWaveField.evaluateAt(fb.x, fb.y, fb.z, this.waveElapsedTime, this.iwSample);
@@ -2423,7 +2424,7 @@ export class BoidSimulation4D {
       }
       fb.vw = Math.max(
         -25.0,
-        Math.min(25.0, (fb.vw + (Math.random() - 0.5) * 0.3 * clampedDt) * Math.exp(-2.45 * clampedDt))
+        Math.min(25.0, (fb.vw + (this.random.next() - 0.5) * 0.3 * clampedDt) * Math.exp(-2.45 * clampedDt))
       );
 
       // Position update
