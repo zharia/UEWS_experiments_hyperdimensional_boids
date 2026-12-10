@@ -336,10 +336,20 @@ export class CrabArticulationRig {
           previousPose: [coxa, basiischiumBone, merus, knee, propodus, ankle].map((bone) => bone.quaternion.clone()),
         });
 
-        // Solve the complete six-podomere chain while proximal hinges remain
-        // bounded around the outward/upward knee trajectory.
+        // IK-threejs orders chains effector-to-root. Include every
+        // articulated joint: foot tip, dactylus, propodus, carpus, merus,
+        // basiischium, coxa. Omitting the proximal links makes ordinary
+        // ground contacts unreachable for this six-podomere limb.
         this.pendingChains.push({
-          indices: [baseIndex + 6, baseIndex + 5, baseIndex + 4, baseIndex + 3],
+          indices: [
+            baseIndex + 6,
+            baseIndex + 5,
+            baseIndex + 4,
+            baseIndex + 3,
+            baseIndex + 2,
+            baseIndex + 1,
+            baseIndex,
+          ],
           name: `leg.${side}.${pairIndex}`,
         });
       }
@@ -382,6 +392,9 @@ export class CrabArticulationRig {
           getCrabHingeConstraint('dactylus', chain.name.includes('.-1.') ? -1 : 1),
           getCrabHingeConstraint('propodus', chain.name.includes('.-1.') ? -1 : 1),
           getCrabHingeConstraint('carpus', chain.name.includes('.-1.') ? -1 : 1),
+          getCrabHingeConstraint('merus', chain.name.includes('.-1.') ? -1 : 1),
+          getCrabHingeConstraint('basiischium', chain.name.includes('.-1.') ? -1 : 1),
+          getCrabCoxaConstraint(),
         ],
         this.legs.find((leg) => leg.chainName === chain.name)!.target,
         chain.name
