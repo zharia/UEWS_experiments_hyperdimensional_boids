@@ -443,8 +443,10 @@ export class EcologySimulation {
       }
     }
 
-    // 2. Perception (10Hz)
-    if (triggers.perception) {
+    // 2. Perception (10Hz per agent, phase-staggered across fixed simulation ticks)
+    {
+      const perceptionPeriod = SimulationClock.PERIOD_PERCEPTION;
+      const previousSimTime = simTime - simDt;
       const recentAcousticEvents = this.acousticDerivation.getRecentEvents();
       // For larger populations, avoid testing every organism against every other
       // organism. The hash is only a conservative 3D broad phase; canPerceive()
@@ -467,6 +469,13 @@ export class EcologySimulation {
 
       for (const agent of this.agents) {
         if (agent.lifecycle === 'dead') continue;
+        const perceptionPeriodsElapsed = elapsedPhasePeriods(
+          previousSimTime,
+          simTime,
+          stablePhaseOffset(agent.id, perceptionPeriod),
+          perceptionPeriod
+        );
+        if (perceptionPeriodsElapsed === 0) continue;
 
         // Habitat occupancy and suitability evaluation
         const previousHabitatId = agent.currentHabitatId;
