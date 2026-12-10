@@ -112,3 +112,24 @@ Headless Node cannot execute Three.js WebGL2 shaders, GPU lava ping-pong passes,
 2. Open the simulation in Chrome/Chromium (launch with `--enable-precise-memory-info` if inspecting JS heap metrics via `performance.memory`).
 3. Let the aquarium settle, then press **`B`** to open the **Simulation Performance & Hitch Diagnostics** panel (profiling remains disabled until the panel is opened).
 4. Record at least 10 seconds of steady frames (`120`-frame ring buffer) and click **Export Report** to copy the Markdown diagnostic report, which includes browser `userAgent`, `hardwareConcurrency`, `deviceMemory`, `P50/P95/P99`, stage averages (`webglRender`, `screenSpaceDisplacement`, `floraSim`, etc.), draw calls, triangles, and hitch events.
+
+
+---
+
+## 7. Follow-up Optimization: Radius-Correct Fine Spatial Grid
+
+**Implementation status**: implemented in `src/simulation/boids4D.ts` and mirrored in the isolated benchmark harness.
+
+The production grid now uses **2.25-unit cells** (previously 4.5 units). Query stencils are derived from each species/regime's actual interaction radius using:
+
+`cellRange = ceil(queryRadius / cellSize)`
+
+This is important for correctness: shrinking cells while retaining a fixed 3×3×3 stencil would silently omit valid neighbours. The new radius-derived stencil preserves the broad-phase completeness guarantee for the existing axis-aligned 3D distance prefilter; the final 4D toroidal-`w` metric remains authoritative.
+
+The historical measurements in Sections 4–5 describe the pre-optimization baseline and must not be interpreted as post-change results. Run `npm run benchmark` to generate the new candidate counts and timing. No performance gain is claimed until that run is captured on a comparable runtime.
+
+### Remaining measured opportunities
+
+- `VolumetricEcologyField.step()`: profile its active 30 Hz step before changing the numerical method or grid resolution. Any lower-rate or sparse update must preserve diffusion stability, positivity, and elapsed-time invariance.
+- `LandscapeProjection`: keyframe normals are already interpolated with keyframe positions. Investigate the reported P95 spikes with stage-level attribution before removing or throttling normal updates; stale normals would create visibly incorrect lighting.
+- Allocation pressure: replace hot-path temporary collections only where allocation profiles identify them, not by speculative broad rewrites.
