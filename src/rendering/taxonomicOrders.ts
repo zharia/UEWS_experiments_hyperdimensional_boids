@@ -280,6 +280,9 @@ export class TaxonomicOrdersManager {
   private readonly _alignQuat: THREE.Quaternion = new THREE.Quaternion();
   private readonly _spinQuat: THREE.Quaternion = new THREE.Quaternion();
   private readonly _rayPt: THREE.Vector3 = new THREE.Vector3();
+  private visualLodAccumulator = 0;
+  private readonly visualLodInterval = 1 / 30;
+  private readonly visualLodDistanceSq = 36 * 36;
 
   constructor(
     scene: THREE.Scene,
@@ -1619,9 +1622,28 @@ export class TaxonomicOrdersManager {
     boidSim: BoidSimulation4D,
     landscapeProjection?: LandscapeProjection,
     flowVec?: { x: number; y: number; z: number },
-    nightGlow: number = 0.25
+    nightGlow: number = 0.25,
+    camera?: THREE.Camera
   ): void {
-    const clampedDt = Math.min(0.05, Math.max(0.0, dt));
+    // Distant aquarium views need less CPU-side transform/terrain work. Keep
+    // shader clocks live every frame; only defer CPU instance updates to 30 Hz.
+    const cameraDistanceSq = camera
+      ? camera.position.x * camera.position.x + camera.position.y * camera.position.y + camera.position.z * camera.position.z
+      : 0;
+    const useDistantLod = !!camera && cameraDistanceSq > this.visualLodDistanceSq;
+    const frameDt = Math.min(0.05, Math.max(0.0, dt));
+    this.visualLodAccumulator += frameDt;
+    for (let i = 0; i < this.materials.length; i++) {
+      const material = this.materials[i];
+      if (material instanceof THREE.ShaderMaterial) {
+        const uniforms = material.uniforms;
+        if (uniforms.uTime) uniforms.uTime.value = elapsedTime;
+        if (uniforms.uNightGlow) uniforms.uNightGlow.value = nightGlow;
+      }
+    }
+    if (useDistantLod && this.visualLodAccumulator < this.visualLodInterval) return;
+    const clampedDt = Math.min(0.05, this.visualLodAccumulator);
+    this.visualLodAccumulator = 0;
     const dummy = this.dummy;
     const dist = boidSim.disturbance;
     const macros = boidSim.macroBoidsCache;
