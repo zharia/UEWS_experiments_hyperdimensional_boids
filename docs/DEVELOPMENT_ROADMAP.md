@@ -406,6 +406,7 @@ All remaining milestones stay **Not started** until explicitly executed and veri
 - Regression test compares full and lean kinematic/nutrient outputs across linear, weakly nonlinear and soliton modes.
 - Performance benefit remains unquantified pending a comparable benchmark run.
 - Grid inverse spans, interpolation bounds, Z stride and weather source strengths are hoisted out of the per-voxel/per-column loops; the numerical stencil and update order are unchanged.
+- Internal-wave phase and mode-specific horizontal shape are prepared once per `(x,z)` column and reused at every voxel depth. The prepared sample is allocation-free; parity tests cover all three wave modes. Timing remains unmeasured.
 
 ### Acceptance criteria
 - All spatial queries match brute-force results for randomized and adversarial fixtures, including tank edges and toroidal-`w` wrap.
