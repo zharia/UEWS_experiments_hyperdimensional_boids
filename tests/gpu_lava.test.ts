@@ -24,6 +24,7 @@ import {
   computeCriticalThickness,
   sampleVolcanoConeHeight,
   sampleVolcanoApronHeight,
+  sampleVolcanoSpillwayCutDepth,
   GpuLavaSimulation,
 } from '../src/rendering/gpuLavaSimulation';
 import { GeologicalFormationManager } from '../src/rendering/geologicalFormations';
@@ -98,6 +99,19 @@ describe('GPU Lava Simulation Specification & Aquarium Integration', () => {
     expect(midFlankSample.elevation).toBeGreaterThan(toeSample.elevation);
     expect(outerRim.edgeMask).toBe(0);
     expect(outerRim.ventRate).toBe(0);
+  });
+
+  it('incises one continuous primary spillway into the cone surface', () => {
+    const upper = sampleVolcanoSpillwayCutDepth(0.06, 0.82);
+    const middleX = 0.06 + 0.62 * 0.5 + 0.14 * Math.sin((1.55 - 0.65) * 2.5);
+    const middle = sampleVolcanoSpillwayCutDepth(middleX, 1.55);
+    const outside = sampleVolcanoSpillwayCutDepth(middleX + 0.55, 1.55);
+    expect(upper).toBeGreaterThan(0.12);
+    expect(middle).toBeGreaterThan(0.12);
+    expect(outside).toBeLessThan(0.01);
+    expect(sampleVolcanoConeHeight(middleX, 1.55)).toBeLessThan(
+      sampleVolcanoConeHeight(middleX + 0.55, 1.55)
+    );
   });
 
   it('contains required multi-pass ping-pong shader invariants (FP16 Kelvin, Bingham clamp, T^4 cooling, finite-diff normals, 3-material blend)', () => {
