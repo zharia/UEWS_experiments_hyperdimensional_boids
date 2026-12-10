@@ -123,6 +123,35 @@ describe('Upgraded Boid Morphology & Locomotion', () => {
     });
   });
 
+  describe('Neutral Rest Anatomy', () => {
+    it('keeps the longitudinal centreline straight at rest for every species and wave phase', () => {
+      for (let sp = 0; sp < 6; sp++) {
+        const sig = generateMorphologicalSignature(`neutral_${sp}`, sp, 5005);
+        const posture = PostureManager.createDefaultPosture(sig);
+        expect(posture.curvature).toBe(0);
+        expect(posture.propulsionTension).toBe(0);
+        for (const phase of [0, 0.7, 1.9, 3.8, 5.4]) {
+          posture.wavePhase = phase;
+          for (const x of [-0.76, -0.52, -0.24, 0, 0.24, 0.52, 0.76]) {
+            const centre = MorphologicalGrammar.evaluateVertex({ x, y: 0, z: 0 }, sig, posture);
+            expect(centre.z).toBeCloseTo(0, 6);
+          }
+        }
+      }
+    });
+
+    it('does not reintroduce genetic resting curvature through the posture controller', () => {
+      for (let sp = 0; sp < 6; sp++) {
+        const sig = generateMorphologicalSignature(`neutral_target_${sp}`, sp, 5005);
+        const target = PostureManager.computeTargetPosture({
+          speed: 0.2, maxSpeed: 4.5, accelerationMagnitude: 0,
+          turnCurvature: 0, verticalPitch: 0, behaviourType: 'rest',
+        }, sig);
+        expect(target.curvature).toBe(0);
+      }
+    });
+  });
+
   describe('3. Smooth Burst-and-Coast Locomotion, Banking & Tank Boundary Sliding', () => {
     it('initializes boids deterministically with smooth burstIntensity and unit heading vectors', () => {
       const simA = new BoidSimulation4D(2, 30, 20, 1234);
