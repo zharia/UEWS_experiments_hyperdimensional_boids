@@ -24,6 +24,7 @@ import { createMicroFaunaMaps } from './surfaceMaps';
 import { CrabArticulationRig, CrabLegRig } from '../articulation/CrabLegArticulation';
 import { CrabChelipedArticulationRig } from '../articulation/CrabChelipedArticulation';
 import { TerrainContactIndex } from '../articulation/TerrainContact';
+import { applyShrimpPereiopodPose } from '../articulation/ShrimpArticulation';
 
 
 type MedusaMorphSpecies = 'hydromedusa' | 'moon_jelly' | 'sea_nettle' | 'crown_jelly';
@@ -2263,19 +2264,22 @@ export class MicroFaunaRenderer {
       for (let p = 0; p < node.shrimpPereiopods.length; p++) {
         const leg = node.shrimpPereiopods[p];
         const legIdx = Math.floor(p / 2);
-        if (isDarting) {
-          leg.rotation.x = 0.55;
-        } else if (entity.state === 'foraging' && isMoving) {
-          leg.rotation.x = -0.15 + Math.sin(cycle * 7.0 + legIdx * 1.1) * 0.24;
-        } else {
-          leg.rotation.x = -0.15 + Math.sin(cycle * 1.5 + legIdx * 0.5) * 0.06;
-        }
+        const gaitPhase = cycle * (entity.state === 'foraging' && isMoving ? 7.0 : 1.5) + legIdx * 1.1;
+        const coxa = isDarting
+          ? 0.55
+          : entity.state === 'foraging' && isMoving
+            ? -0.15 + Math.sin(cycle * 7.0 + legIdx * 1.1) * 0.24
+            : -0.15 + Math.sin(cycle * 1.5 + legIdx * 0.5) * 0.06;
+        const flex = isDarting ? 0.48 : Math.sin(gaitPhase + 0.7) * 0.16;
         const joints = node.shrimpPereiopodJoints?.[p];
         if (joints && joints.length === 3) {
-          const gaitPhase = cycle * (entity.state === 'foraging' && isMoving ? 7.0 : 1.5) + legIdx * 1.1;
-          const flex = isDarting ? 0.48 : Math.sin(gaitPhase + 0.7) * 0.16;
-          joints[1].rotation.x = flex;
-          joints[2].rotation.x = isDarting ? -0.62 : -0.18 - flex * 0.45;
+          applyShrimpPereiopodPose(joints, {
+            coxa,
+            merus: flex,
+            dactylus: isDarting ? -0.62 : -0.18 - flex * 0.45,
+          });
+        } else {
+          leg.rotation.x = Number.isFinite(coxa) ? coxa : 0;
         }
       }
     }

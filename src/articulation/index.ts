@@ -7,3 +7,4 @@ export * from './Anatomy';
 export * from './IKSolverFactory';
 export * from './TerrainContact';
 export * from './CrabLegArticulation';
+export * from './ShrimpArticulation';

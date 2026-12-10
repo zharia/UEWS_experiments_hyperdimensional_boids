@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { validateSkeletalAnatomy } from '../src/articulation/Anatomy';
 import { CRAB_WALKING_LEG_ANATOMY } from '../src/articulation/CrabLegArticulation';
+import { applyShrimpPereiopodPose, SHRIMP_PEREIOPOD_ANATOMY } from '../src/articulation/ShrimpArticulation';
 import { createIKSolver } from '../src/articulation/IKSolverFactory';
 import { TerrainContactIndex } from '../src/articulation/TerrainContact';
 import { BoidSimulation4D } from '../src/simulation/boids4D';
@@ -10,6 +11,20 @@ import { MicroFaunaRenderer } from '../src/rendering/microFaunaRender';
 import type { ProceduralFloraSimulation } from '../src/simulation/flora';
 
 describe('Reusable skeletal articulation architecture', () => {
+  it('validates shrimp pereiopod anatomy and bounds procedural gait poses', () => {
+    expect(validateSkeletalAnatomy(SHRIMP_PEREIOPOD_ANATOMY)).toEqual([]);
+    const joints = [new THREE.Bone(), new THREE.Bone(), new THREE.Bone()];
+    applyShrimpPereiopodPose(joints, { coxa: 2, merus: -1, dactylus: -2 });
+    expect(joints[0].rotation.x).toBeCloseTo(0.62);
+    expect(joints[1].rotation.x).toBeCloseTo(-0.05);
+    expect(joints[2].rotation.x).toBeCloseTo(-0.68);
+
+    applyShrimpPereiopodPose(joints, { coxa: Number.NaN, merus: Number.POSITIVE_INFINITY, dactylus: 0 });
+    expect(joints.map((joint) => joint.rotation.x)).toEqual([0, 0, 0]);
+    expect(() => applyShrimpPereiopodPose(joints.slice(0, 2), { coxa: 0, merus: 0, dactylus: 0 })).toThrow(RangeError);
+  });
+
+
   it('validates the project-owned crab anatomy independently of render geometry', () => {
     expect(validateSkeletalAnatomy(CRAB_WALKING_LEG_ANATOMY)).toEqual([]);
 
