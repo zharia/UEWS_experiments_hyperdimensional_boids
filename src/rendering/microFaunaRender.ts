@@ -21,14 +21,9 @@ import {
   createShrimpPereiopodGeometry,
 } from './proceduralMorphology';
 import { createMicroFaunaMaps } from './surfaceMaps';
+import { CrabArticulationRig, CrabLegRig } from '../articulation/CrabLegArticulation';
+import { TerrainContactIndex } from '../articulation/TerrainContact';
 
-interface CrabRigLeg {
-  coxaGroup: THREE.Group;
-  kneeGroup: THREE.Group;
-  ankleGroup: THREE.Group;
-  side: number;
-  pairIndex: number;
-}
 
 type MedusaMorphSpecies = 'hydromedusa' | 'moon_jelly' | 'sea_nettle' | 'crown_jelly';
 
@@ -234,7 +229,8 @@ interface EntityRenderNode {
   rightClaw?: THREE.Group;
   leftDactyl?: THREE.Object3D;
   rightDactyl?: THREE.Object3D;
-  crabLegs?: CrabRigLeg[];
+  crabLegs?: CrabLegRig[];
+  crabArticulation?: CrabArticulationRig;
   crabAntennules?: THREE.Group;
   crabEyestalks?: THREE.Group[];
   hermitShell?: THREE.Mesh;
@@ -283,7 +279,8 @@ interface EntityRenderNode {
   medusaTentacleMat?: THREE.LineBasicMaterial;
 
   // Ghost Shrimp Rig Components
-  shrimpSomiteGroups?: THREE.Group[];
+  shrimpSomiteGroups?: THREE.Bone[];
+  shrimpSkeleton?: THREE.Skeleton;
   shrimpPereiopods?: THREE.Mesh[];
   shrimpPleopods?: THREE.Mesh[];
   shrimpAntennae?: THREE.Line[];
@@ -669,6 +666,7 @@ export class MicroFaunaRenderer {
   private sim: MicroFaunaSimulation;
   private nodes: Map<string, EntityRenderNode> = new Map();
   private frameCounter: number = 0;
+  private terrainContact = new TerrainContactIndex();
 
   // Zero-allocation reusable scratch objects
   private static readonly _activeIdSet = new Set<string>();
@@ -1068,6 +1066,7 @@ export class MicroFaunaRenderer {
   }
 
   private disposeNode(node: EntityRenderNode) {
+    node.crabArticulation?.dispose();
     if (node.medusaBellMesh) {
       node.medusaBellMesh.geometry.dispose();
     }
@@ -1096,6 +1095,20 @@ export class MicroFaunaRenderer {
       }
     }
     if (node.medusaTentacleMat) node.medusaTentacleMat.dispose();
+  }
+
+  /** Register an explicitly walkable static surface for BVH-accelerated crab foot queries. */
+  public registerWalkableSurface(mesh: THREE.Mesh): void {
+    this.terrainContact.register(mesh);
+  }
+
+  public unregisterWalkableSurface(mesh: THREE.Mesh): void {
+    this.terrainContact.unregister(mesh);
+  }
+
+  /** Refit the BVH after the registered terrain's vertex positions change. */
+  public refitWalkableSurface(mesh: THREE.Mesh): void {
+    this.terrainContact.refit(mesh);
   }
 
   public rebuildMeshes() {
@@ -1264,77 +1277,35 @@ export class MicroFaunaRenderer {
     const left = buildClaw(true, isHermit ? 0.58 : 1.15);
     const right = buildClaw(false, isHermit ? 0.86 : 1.15);
 
-    // 4. Seamless Articulated Walking Legs (4 pairs for Shore Crab, 3 forward-sweeping pairs for Hermit Crab)
-    const crabLegs: CrabRigLeg[] = [];
-    const legPairs = isHermit ? 3 : 4;
-    const sideOffsets = [-1, 1];
-
-    sideOffsets.forEach((side) => {
-      for (let p = 0; p < legPairs; p++) {
-        // Coxa pivot positioned directly at the ventral sternum sockets
-        const coxaGroup = new THREE.Group();
-        const legZ = isHermit ? 0.065 + p * 0.052 : -0.22 + p * 0.13;
-        const legX = side * (isHermit ? 0.095 : 0.34 - Math.abs(legZ) * 0.12);
-        coxaGroup.position.set(legX, isHermit ? 0.030 : 0.04, legZ);
-        if (isHermit) {
-          coxaGroup.scale.set(0.56, 0.62, 0.62);
-        }
-
-        // Angle hermit walking legs forward out of the shell aperture; radial for shore crabs
-        const legAngleY = isHermit
-          ? -side * (0.28 + p * 0.22)
-          : (p - (legPairs - 1) * 0.5) * 0.32;
-        coxaGroup.rotation.y = legAngleY;
-
-        // Basal Coxa segment inserted into sternal socket
-        const coxaMesh = new THREE.Mesh(this.geoCache.crabCoxa, this.materials.crabLegJoint);
-        coxaMesh.rotation.z = -side * (Math.PI * 0.14);
-        coxaGroup.add(coxaMesh);
-
-        // Merus group attached seamlessly at distal collar of coxa
-        const coxaTipX = side * 0.14 * Math.sin(Math.PI * 0.14);
-        const coxaTipY = 0.14 * Math.cos(Math.PI * 0.14);
-        const merusGroup = new THREE.Group();
-        merusGroup.position.set(coxaTipX, coxaTipY, 0);
-
-        // Segment 1: Merus (muscular upper thigh)
-        const merusMesh = new THREE.Mesh(this.geoCache.crabMerus, this.materials.crabLeg);
-        merusMesh.rotation.z = -side * (Math.PI * 0.36);
-        merusGroup.add(merusMesh);
-
-        // Knee joint group attached at distal condyle of merus
-        const merusTipX = side * 0.32 * Math.sin(Math.PI * 0.36);
-        const merusTipY = 0.32 * Math.cos(Math.PI * 0.36);
-        const kneeGroup = new THREE.Group();
-        kneeGroup.position.set(merusTipX, merusTipY, 0);
-
-        // Segment 2: Carpus & Propodus (knee + shin)
-        const carpusMesh = new THREE.Mesh(this.geoCache.crabCarpus, this.materials.crabLeg);
-        carpusMesh.rotation.z = -side * (Math.PI * 0.68);
-        kneeGroup.add(carpusMesh);
-
-        // Ankle joint group attached at distal end of carpus
-        const carpusTipX = side * 0.28 * Math.sin(Math.PI * 0.68);
-        const carpusTipY = 0.28 * Math.cos(Math.PI * 0.68);
-        const ankleGroup = new THREE.Group();
-        ankleGroup.position.set(carpusTipX, carpusTipY, 0);
-
-        // Segment 3: Dactylus (curved walking claw tip)
-        const dactylMesh = new THREE.Mesh(this.geoCache.crabDactylus, this.materials.crabClawTip);
-        dactylMesh.rotation.z = -side * (Math.PI * 0.85);
-        ankleGroup.add(dactylMesh);
-
-        kneeGroup.add(ankleGroup);
-        merusGroup.add(kneeGroup);
-        coxaGroup.add(merusGroup);
-        root.add(coxaGroup);
-
-        crabLegs.push({ coxaGroup, kneeGroup, ankleGroup, side, pairIndex: p });
-      }
-    });
-
+    // 4. Skeletal walking-leg articulation. FABRIK solves each anatomical
+    // chain; gait and contact policy remain project-owned.
     const scale = entity.sizeScale * 1.55;
-    root.scale.set(scale, scale, scale);
+    root.scale.setScalar(scale);
+    const crabArticulation = new CrabArticulationRig(
+      root,
+      this.sim,
+      entity,
+      {
+        coxa: this.geoCache.crabCoxa,
+        merus: this.geoCache.crabMerus,
+        carpus: this.geoCache.crabCarpus,
+        dactylus: this.geoCache.crabDactylus,
+      },
+      {
+        coxa: this.materials.crabLegJoint,
+        merus: this.materials.crabLeg,
+        dactylus: this.materials.crabClawTip,
+      },
+      {
+        isHermit,
+        terrainContact: this.terrainContact,
+        strideLength: isHermit ? 0.34 : 0.42,
+        swingFraction: 0.36,
+        swingHeight: isHermit ? 0.15 : 0.18,
+      }
+    );
+    const crabLegs = crabArticulation.legs;
+
 
     return {
       group: root,
@@ -1344,6 +1315,7 @@ export class MicroFaunaRenderer {
       leftDactyl: left.dactyl,
       rightDactyl: right.dactyl,
       crabLegs,
+      crabArticulation,
       crabAntennules: antennuleGroup,
       crabEyestalks: eyestalkGroups,
       shell: shellMesh,
@@ -1772,6 +1744,8 @@ export class MicroFaunaRenderer {
   // ==========================================================================
   private buildShrimpMesh(entity: MicroFaunaEntity): EntityRenderNode {
     const root = new THREE.Group();
+    const scale = entity.sizeScale * 1.35;
+    root.scale.setScalar(scale);
 
     // 1. Translucent Carapace with Serrated Rostrum
     const carapaceMesh = new THREE.Mesh(this.geoCache.shrimpCarapace, this.materials.shrimpExoskeleton);
@@ -1836,12 +1810,12 @@ export class MicroFaunaRenderer {
     }
 
     // 5. Hierarchically Articulated 6 Abdominal Somites (Chained Tail Engine)
-    const shrimpSomiteGroups: THREE.Group[] = [];
+    const shrimpSomiteGroups: THREE.Bone[] = [];
     const shrimpPleopods: THREE.Mesh[] = [];
-    let currentParent: THREE.Group = root;
+    let currentParent: THREE.Object3D = root;
 
     for (let s = 0; s < 6; s++) {
-      const somiteGroup = new THREE.Group();
+      const somiteGroup = new THREE.Bone();
       if (s === 0) {
         somiteGroup.position.set(0, 0, -0.22);
       } else {
@@ -1871,6 +1845,11 @@ export class MicroFaunaRenderer {
       currentParent = somiteGroup;
     }
 
+    // Bind the abdominal chain as a native Three.js skeleton. The existing
+    // metachronal controller remains responsible for its procedural motion.
+    root.updateWorldMatrix(true, true);
+    const shrimpSkeleton = new THREE.Skeleton(shrimpSomiteGroups);
+
     // 6. Tail Fan: Telson Spine + Uropods
     const telsonMesh = new THREE.Mesh(this.geoCache.shrimpTelson, this.materials.shrimpExoskeleton);
     telsonMesh.position.set(0, 0, -0.08);
@@ -1896,13 +1875,11 @@ export class MicroFaunaRenderer {
     uropodEndoR.rotation.y = -0.16;
     currentParent.add(uropodEndoR);
 
-    const scale = entity.sizeScale * 1.35;
-    root.scale.set(scale, scale, scale);
-
     return {
       group: root,
       category: 'shrimp',
       shrimpSomiteGroups,
+      shrimpSkeleton,
       shrimpPereiopods,
       shrimpPleopods,
       shrimpAntennae,
@@ -1980,8 +1957,6 @@ export class MicroFaunaRenderer {
     const cycle = entity.animCycle;
     const isMoving = Math.abs(entity.vx) > 0.05 || Math.abs(entity.vz) > 0.05;
     const gait = entity.crabGaitPhase ?? cycle * 3.4;
-    const dirSign = entity.crabMoveDirSign ?? 1;
-    const crouch = entity.crabCrouch ?? 0;
     const isHermit = entity.species === 'hermit_crab';
 
     // 0. Hermit Crab Gastropod Shell Bob & Shell-Tuck Defense (keeps shell snugly seated over rear thorax)
@@ -2000,54 +1975,8 @@ export class MicroFaunaRenderer {
       }
     }
 
-    // 1. Articulated Walking Leg Kinematics (Direction-Coupled Tripod Gait, Burrow Digging & Current Brace)
-    if (node.crabLegs) {
-      const pairCount = Math.max(1, Math.round(node.crabLegs.length * 0.5));
-      const midPair = (pairCount - 1) * 0.5;
-      const crouchSplay = crouch * 0.26;
-
-      for (let i = 0; i < node.crabLegs.length; i++) {
-        const { coxaGroup, kneeGroup, ankleGroup, side, pairIndex } = node.crabLegs[i];
-        const baseAngleY = isHermit
-          ? -side * (0.28 + pairIndex * 0.22)
-          : (pairIndex - midPair) * 0.32;
-        const phaseOffset = (pairIndex % 2) * Math.PI + (side < 0 ? 0 : Math.PI);
-
-        if (entity.state === 'burrowing') {
-          // Rear walking legs rapidly paddle outward/upward to excavate sand trench
-          const isDigLeg = pairIndex >= pairCount - 2;
-          const digRate = isDigLeg ? gait * 1.4 : gait * 0.6;
-          const digWave = Math.sin(digRate + phaseOffset);
-          const digLift = Math.max(0, Math.cos(digRate + phaseOffset));
-
-          coxaGroup.rotation.y = baseAngleY + (isDigLeg ? -0.35 + digWave * 0.34 : digWave * 0.12);
-          kneeGroup.rotation.z = (0.14 + digLift * (isDigLeg ? 0.34 : 0.14)) * side;
-          kneeGroup.rotation.x = digWave * (isDigLeg ? 0.22 : 0.08);
-          ankleGroup.rotation.z = -digLift * 0.22 * side;
-        } else if (entity.state === 'buried') {
-          // Legs raised slightly outward into excavated sand pocket
-          coxaGroup.rotation.y = baseAngleY * 0.7;
-          kneeGroup.rotation.z = 0.22 * side;
-          kneeGroup.rotation.x = 0;
-          ankleGroup.rotation.z = -0.14 * side;
-        } else if (isMoving) {
-          const drivenPhase = gait * dirSign + phaseOffset;
-          const stepWave = Math.sin(drivenPhase);
-          const liftWave = Math.cos(drivenPhase);
-          const legLift = Math.max(0, liftWave);
-
-          coxaGroup.rotation.y = baseAngleY + stepWave * 0.24;
-          kneeGroup.rotation.z = (legLift * 0.30 + crouchSplay) * side;
-          kneeGroup.rotation.x = stepWave * 0.11;
-          ankleGroup.rotation.z = -legLift * 0.18 * side;
-        } else {
-          coxaGroup.rotation.y = baseAngleY;
-          kneeGroup.rotation.z = kneeGroup.rotation.z * 0.85 + crouchSplay * 0.15 * side;
-          kneeGroup.rotation.x *= 0.85;
-          ankleGroup.rotation.z *= 0.85;
-        }
-      }
-    }
+    // 1. Stance-aware multi-joint leg IK. Simulation state remains authoritative.
+    node.crabArticulation?.update(entity);
 
     // 2. Cheliped Claws Posture & Hinged Pincer Snapping / Sparring / Sifting / Shell-Tuck
     if (node.leftClaw && node.rightClaw) {
@@ -2712,5 +2641,6 @@ export class MicroFaunaRenderer {
       tex.dispose();
     }
     this.ownedSurfaceTextures = [];
+    this.terrainContact.dispose();
   }
 }

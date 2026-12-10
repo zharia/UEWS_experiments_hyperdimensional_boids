@@ -1,0 +1,130 @@
+import { describe, expect, it } from 'vitest';
+import * as THREE from 'three';
+import { validateSkeletalAnatomy } from '../src/articulation/Anatomy';
+import { CRAB_WALKING_LEG_ANATOMY } from '../src/articulation/CrabLegArticulation';
+import { createIKSolver } from '../src/articulation/IKSolverFactory';
+import { TerrainContactIndex } from '../src/articulation/TerrainContact';
+import { BoidSimulation4D } from '../src/simulation/boids4D';
+import { MicroFaunaSimulation } from '../src/simulation/microFauna';
+import { MicroFaunaRenderer } from '../src/rendering/microFaunaRender';
+import type { ProceduralFloraSimulation } from '../src/simulation/flora';
+
+describe('Reusable skeletal articulation architecture', () => {
+  it('validates the project-owned crab anatomy independently of render geometry', () => {
+    expect(validateSkeletalAnatomy(CRAB_WALKING_LEG_ANATOMY)).toEqual([]);
+
+    const invalid = {
+      ...CRAB_WALKING_LEG_ANATOMY,
+      joints: [
+        { id: 'root', parentId: null, segmentLength: 0, kind: 'fixed' as const },
+        { id: 'a', parentId: 'b', segmentLength: 1, kind: 'hinge' as const, axis: [0, 0, 1] as const },
+        { id: 'b', parentId: 'a', segmentLength: 1, kind: 'hinge' as const, axis: [0, 0, 1] as const },
+      ],
+    };
+    expect(validateSkeletalAnatomy(invalid).some((error) => error.includes('cycle'))).toBe(true);
+  });
+
+  it.each(['fabrik', 'ccd'] as const)('exposes the %s solver through the project adapter', (algorithm) => {
+    const root = new THREE.Bone();
+    const middle = new THREE.Bone();
+    middle.position.y = 0.75;
+    const effector = new THREE.Bone();
+    effector.position.y = 0.75;
+    root.add(middle);
+    middle.add(effector);
+
+    const scene = new THREE.Scene();
+    scene.add(root);
+    const target = new THREE.Object3D();
+    target.position.set(0.65, 0.75, 0.2);
+    scene.add(target);
+    root.updateWorldMatrix(true, true);
+
+    const skeleton = new THREE.Skeleton([root, middle, effector]);
+    const solver = createIKSolver(skeleton, algorithm, {
+      iterations: 2,
+      thresholdTargetSq: 0.0001,
+      constraintsEnabler: true,
+    });
+    solver.createChain([2, 1, 0], null, target, `test-${algorithm}`);
+    root.updateWorldMatrix(true, true);
+    solver.update();
+    root.updateWorldMatrix(true, true);
+
+    const solved = new THREE.Vector3();
+    effector.getWorldPosition(solved);
+    expect(Number.isFinite(solved.x) && Number.isFinite(solved.y) && Number.isFinite(solved.z)).toBe(true);
+    solver.removeAllChains();
+  });
+
+  it('uses BVH-accelerated raycasts only against explicitly registered walkable surfaces', () => {
+    const scene = new THREE.Scene();
+    const geometry = new THREE.PlaneGeometry(8, 8);
+    geometry.rotateX(-Math.PI / 2);
+    const material = new THREE.MeshBasicMaterial();
+    const floor = new THREE.Mesh(geometry, material);
+    floor.position.y = -2.5;
+    scene.add(floor);
+    floor.updateMatrixWorld(true);
+
+    const index = new TerrainContactIndex();
+    index.register(floor);
+    const hit = index.raycastDown(0.25, 0, -0.4, 5);
+    expect(hit).not.toBeNull();
+    expect(hit!.point.y).toBeCloseTo(-2.5, 4);
+    expect(hit!.normal.y).toBeGreaterThan(0.99);
+    expect(hit!.object).toBe(floor);
+
+    // The production sand mesh deforms as the 4D landscape evolves. A BVH
+    // refit must track vertex movement without rebuilding the hierarchy.
+    floor.position.y = -1.25;
+    floor.updateMatrixWorld(true);
+    index.refit(floor);
+    const movedHit = index.raycastDown(0.25, 0, -0.4, 5);
+    expect(movedHit).not.toBeNull();
+    expect(movedHit!.point.y).toBeCloseTo(-1.25, 4);
+
+    index.unregister(floor);
+    expect(index.raycastDown(0.25, 0, -0.4, 5)).toBeNull();
+    index.dispose();
+    geometry.dispose();
+    material.dispose();
+  });
+
+  it('rejects steep surfaces as foot support', () => {
+    const geometry = new THREE.PlaneGeometry(4, 4);
+    geometry.rotateX(-Math.PI / 4);
+    const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial());
+    mesh.updateMatrixWorld(true);
+    const index = new TerrainContactIndex();
+    index.register(mesh);
+
+    expect(index.raycastDown(0, 1, 0, 4, 0.8)).toBeNull();
+
+    index.dispose();
+    geometry.dispose();
+    (mesh.material as THREE.Material).dispose();
+  });
+
+  it('represents the shrimp abdominal chain with native Three.js bones', () => {
+    const boidSim = new BoidSimulation4D(17);
+    const floraStub = { width: 512, height: 256, cleanRadius: () => {} } as unknown as ProceduralFloraSimulation;
+    const sim = new MicroFaunaSimulation(boidSim, floraStub);
+    sim.setPopulationCounts({ crabs: 0, snails: 0, shrimp: 1, medusae: 0 });
+
+    const scene = new THREE.Scene();
+    const renderer = new MicroFaunaRenderer(scene, sim);
+    renderer.update(1 / 60);
+    const nodes = (renderer as unknown as {
+      nodes: Map<string, { shrimpSkeleton?: THREE.Skeleton; shrimpSomiteGroups?: THREE.Bone[] }>;
+    }).nodes;
+    const shrimp = sim.entities[0];
+    const rig = nodes.get(shrimp.id)!;
+
+    expect(rig.shrimpSkeleton).toBeInstanceOf(THREE.Skeleton);
+    expect(rig.shrimpSkeleton!.bones).toHaveLength(6);
+    expect(rig.shrimpSomiteGroups!.every((bone) => bone instanceof THREE.Bone)).toBe(true);
+
+    renderer.destroy();
+  });
+});

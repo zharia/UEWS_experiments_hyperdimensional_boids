@@ -1,0 +1,383 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Project-owned crab anatomy and gait adapter over Three.js and IK-threejs.
+ * FABRIK itself is supplied by @upf-gti/ikthree; this module owns only the
+ * species anatomy, contact policy, gait phase and target selection.
+ */
+
+import * as THREE from 'three';
+import { FABRIKSolver } from '@upf-gti/ikthree';
+import { createIKSolver } from './IKSolverFactory';
+import type { IKChainSolver } from './IKSolverFactory';
+import { validateSkeletalAnatomy } from './Anatomy';
+import type { SkeletalAnatomyDefinition } from './Anatomy';
+import type { MicroFaunaEntity } from '../types';
+import type { MicroFaunaSimulation } from '../simulation/microFauna';
+import { getSandBedHeight } from '../simulation/microFauna';
+import type { TerrainContactIndex } from './TerrainContact';
+
+export const CRAB_WALKING_LEG_ANATOMY: SkeletalAnatomyDefinition = {
+  id: 'decapod-walking-leg-v1',
+  species: 'shore_crab|hermit_crab',
+  rootJointId: 'coxa',
+  joints: [
+    { id: 'coxa', parentId: null, segmentLength: 0, kind: 'ball_socket', axis: [0, 1, 0], angularLimits: [-0.82, 0.82] },
+    { id: 'merus', parentId: 'coxa', segmentLength: 0.14, kind: 'hinge', axis: [0, 0, 1], angularLimits: [-0.72, 0.72], preferredBend: [0, 1, 0] },
+    { id: 'carpus', parentId: 'merus', segmentLength: 0.32, kind: 'hinge', axis: [0, 0, 1], angularLimits: [-1.15, 1.15], preferredBend: [0, 1, 0] },
+    { id: 'dactylus', parentId: 'carpus', segmentLength: 0.28, kind: 'fixed' },
+  ],
+};
+
+export interface CrabLegRig {
+  /** Anatomical coxa joint / body attachment. */
+  coxaGroup: THREE.Bone;
+  /** Merus-to-carpus joint. */
+  kneeGroup: THREE.Bone;
+  /** Distal ankle / dactylus attachment. */
+  ankleGroup: THREE.Bone;
+  merusBone: THREE.Bone;
+  side: number;
+  pairIndex: number;
+  target: THREE.Object3D;
+  stanceAnchorWorld: THREE.Vector3;
+  wasSwing: boolean;
+  anchorValid: boolean;
+  homeLocal: THREE.Vector3;
+  scratchWorld: THREE.Vector3;
+  scratchLocal: THREE.Vector3;
+  phaseOffset: number;
+  chainName: string;
+}
+
+export interface CrabLegGeometrySet {
+  coxa: THREE.BufferGeometry;
+  merus: THREE.BufferGeometry;
+  carpus: THREE.BufferGeometry;
+  dactylus: THREE.BufferGeometry;
+}
+
+export interface CrabLegMaterialSet {
+  coxa: THREE.Material;
+  merus: THREE.Material;
+  dactylus: THREE.Material;
+}
+
+export interface CrabArticulationOptions {
+  isHermit: boolean;
+  terrainContact?: TerrainContactIndex;
+  strideLength?: number;
+  swingFraction?: number;
+  swingHeight?: number;
+}
+
+/**
+ * A render-side articulated crab rig. Simulation position/velocity remain
+ * authoritative; bone transforms are presentation state only.
+ */
+export class CrabArticulationRig {
+  public readonly legs: CrabLegRig[] = [];
+  public readonly skeleton: THREE.Skeleton;
+  public readonly solver: IKChainSolver;
+
+  private readonly root: THREE.Group;
+  private readonly sim: MicroFaunaSimulation;
+  private readonly terrainContact?: TerrainContactIndex;
+  private readonly strideLength: number;
+  private readonly swingFraction: number;
+  private readonly swingHeight: number;
+  private readonly bones: THREE.Bone[] = [];
+  private readonly _world = new THREE.Vector3();
+  private readonly _local = new THREE.Vector3();
+  private readonly _normal = new THREE.Vector3();
+  private readonly _rayOrigin = new THREE.Vector3();
+  private readonly _rayHit?: THREE.Vector3;
+
+  constructor(
+    root: THREE.Group,
+    sim: MicroFaunaSimulation,
+    entity: MicroFaunaEntity,
+    geometries: CrabLegGeometrySet,
+    materials: CrabLegMaterialSet,
+    options: CrabArticulationOptions
+  ) {
+    const anatomyErrors = validateSkeletalAnatomy(CRAB_WALKING_LEG_ANATOMY);
+    if (anatomyErrors.length > 0) throw new Error(`Invalid crab leg anatomy: ${anatomyErrors.join('; ')}`);
+    this.root = root;
+    this.sim = sim;
+    this.terrainContact = options.terrainContact;
+    this.strideLength = options.strideLength ?? 0.42;
+    this.swingFraction = options.swingFraction ?? 0.36;
+    this.swingHeight = options.swingHeight ?? 0.18;
+
+    const legPairs = options.isHermit ? 3 : 4;
+    for (const side of [-1, 1]) {
+      for (let pairIndex = 0; pairIndex < legPairs; pairIndex++) {
+        const legZ = options.isHermit ? 0.065 + pairIndex * 0.052 : -0.22 + pairIndex * 0.13;
+        const legX = side * (options.isHermit ? 0.095 : 0.34 - Math.abs(legZ) * 0.12);
+        const baseYaw = options.isHermit
+          ? -side * (0.28 + pairIndex * 0.22)
+          : (pairIndex - (legPairs - 1) * 0.5) * 0.32;
+
+        const coxa = new THREE.Bone();
+        coxa.name = `crab.${entity.id}.leg.${side}.${pairIndex}.coxa`;
+        coxa.position.set(legX, options.isHermit ? 0.030 : 0.04, legZ);
+        coxa.rotation.y = baseYaw;
+        if (options.isHermit) coxa.scale.set(0.56, 0.62, 0.62);
+
+        const coxaMesh = new THREE.Mesh(geometries.coxa, materials.coxa);
+        coxaMesh.rotation.z = -side * (Math.PI * 0.14);
+        coxa.add(coxaMesh);
+
+        const coxaLength = CRAB_WALKING_LEG_ANATOMY.joints[1].segmentLength;
+        const coxaTipX = side * coxaLength * Math.sin(Math.PI * 0.14);
+        const coxaTipY = coxaLength * Math.cos(Math.PI * 0.14);
+        const merus = new THREE.Bone();
+        merus.name = `crab.${entity.id}.leg.${side}.${pairIndex}.merus`;
+        merus.position.set(coxaTipX, coxaTipY, 0);
+        coxa.add(merus);
+
+        const merusMesh = new THREE.Mesh(geometries.merus, materials.merus);
+        merusMesh.rotation.z = -side * (Math.PI * 0.36);
+        merus.add(merusMesh);
+
+        const merusLength = CRAB_WALKING_LEG_ANATOMY.joints[2].segmentLength;
+        const merusTipX = side * merusLength * Math.sin(Math.PI * 0.36);
+        const merusTipY = merusLength * Math.cos(Math.PI * 0.36);
+        const knee = new THREE.Bone();
+        knee.name = `crab.${entity.id}.leg.${side}.${pairIndex}.carpus`;
+        knee.position.set(merusTipX, merusTipY, 0);
+        merus.add(knee);
+
+        const carpusMesh = new THREE.Mesh(geometries.carpus, materials.merus);
+        carpusMesh.rotation.z = -side * (Math.PI * 0.68);
+        knee.add(carpusMesh);
+
+        const carpusLength = CRAB_WALKING_LEG_ANATOMY.joints[3].segmentLength;
+        const carpusTipX = side * carpusLength * Math.sin(Math.PI * 0.68);
+        const carpusTipY = carpusLength * Math.cos(Math.PI * 0.68);
+        const ankle = new THREE.Bone();
+        ankle.name = `crab.${entity.id}.leg.${side}.${pairIndex}.dactylus`;
+        ankle.position.set(carpusTipX, carpusTipY, 0);
+        knee.add(ankle);
+
+        const dactylMesh = new THREE.Mesh(geometries.dactylus, materials.dactylus);
+        dactylMesh.rotation.z = -side * (Math.PI * 0.85);
+        ankle.add(dactylMesh);
+
+        root.add(coxa);
+        const target = new THREE.Object3D();
+        target.name = `crab.${entity.id}.leg.${side}.${pairIndex}.foot-target`;
+        target.visible = false;
+        root.add(target);
+
+        const bones = [coxa, merus, knee, ankle];
+        const baseIndex = this.bones.length;
+        this.bones.push(...bones);
+        const homeLocal = new THREE.Vector3(
+          legX + coxaTipX + merusTipX + carpusTipX,
+          (options.isHermit ? 0.030 : 0.04) + coxaTipY + merusTipY + carpusTipY,
+          legZ
+        );
+        const phaseOffset = (pairIndex % 2) * 0.5 + (side > 0 ? 0.25 : 0.75);
+
+        this.legs.push({
+          coxaGroup: coxa,
+          merusBone: merus,
+          kneeGroup: knee,
+          ankleGroup: ankle,
+          side,
+          pairIndex,
+          target,
+          stanceAnchorWorld: new THREE.Vector3(),
+          wasSwing: false,
+          anchorValid: false,
+          homeLocal,
+          scratchWorld: new THREE.Vector3(),
+          scratchLocal: new THREE.Vector3(),
+          phaseOffset,
+          chainName: `leg.${side}.${pairIndex}`,
+        });
+
+        // IK-threejs chain order is effector -> parent -> ... -> root.
+        // Hinge limits constrain the two distal flexion joints; the coxa
+        // retains bounded multi-axis freedom for crab-like lateral reach.
+        this.pendingChains.push({
+          indices: [baseIndex + 3, baseIndex + 2, baseIndex + 1, baseIndex],
+          name: `leg.${side}.${pairIndex}`,
+        });
+      }
+    }
+
+    root.updateWorldMatrix(true, true);
+    this.skeleton = new THREE.Skeleton(this.bones);
+    this.solver = createIKSolver(this.skeleton, 'fabrik', {
+      iterations: 2,
+      thresholdTargetSq: 0.0009,
+      thresholdIterSqDist: 0.000001,
+      constraintsEnabler: true,
+    });
+
+    const jointTypes = FABRIKSolver.JOINTTYPES;
+    for (const chain of this.pendingChains) {
+      this.solver.createChain(
+        chain.indices,
+        [
+          null,
+          {
+            type: jointTypes.HINGE,
+            axis: [...(CRAB_WALKING_LEG_ANATOMY.joints[2].axis ?? [0, 0, 1])],
+            min: CRAB_WALKING_LEG_ANATOMY.joints[2].angularLimits?.[0] ?? -1.15,
+            max: CRAB_WALKING_LEG_ANATOMY.joints[2].angularLimits?.[1] ?? 1.15,
+            twist: [-0.12, 0.12],
+          },
+          {
+            type: jointTypes.HINGE,
+            axis: [...(CRAB_WALKING_LEG_ANATOMY.joints[1].axis ?? [0, 0, 1])],
+            min: CRAB_WALKING_LEG_ANATOMY.joints[1].angularLimits?.[0] ?? -0.72,
+            max: CRAB_WALKING_LEG_ANATOMY.joints[1].angularLimits?.[1] ?? 0.72,
+            twist: [-0.12, 0.12],
+          },
+          {
+            type: jointTypes.BALLSOCKET,
+            axis: [...(CRAB_WALKING_LEG_ANATOMY.joints[0].axis ?? [0, 1, 0])],
+            twist: [-0.62, 0.62],
+            polar: [0, 1.05],
+            azimuth: [-0.82, 0.82],
+          },
+        ],
+        this.legs.find((leg) => leg.chainName === chain.name)!.target,
+        chain.name
+      );
+    }
+    this.pendingChains.length = 0;
+
+    // Anchors are intentionally left invalid here: the renderer assigns the
+    // entity's world transform after building the node. The first update seeds
+    // stance contacts only after that authoritative transform is in place.
+  }
+
+  private pendingChains: Array<{ indices: number[]; name: string }> = [];
+
+  private groundHeight(x: number, z: number, referenceY: number): number {
+    if (this.terrainContact) {
+      const hit = this.terrainContact.raycastDown(x, referenceY + 2.0, z, 5.0, 0.58);
+      if (hit) return hit.point.y;
+    }
+    const sandY = getSandBedHeight(x, z);
+    return this.sim.crabFootingHeightResolver
+      ? this.sim.crabFootingHeightResolver(x, z, sandY)
+      : sandY;
+  }
+
+  private pushOutsideObstacles(
+    obstacles: ReadonlyArray<{ x: number; y: number; z: number; rx: number; ry: number; rz: number }>,
+    side: number
+  ): void {
+    for (const obstacle of obstacles) {
+      if (Math.abs(this._world.y - obstacle.y) > obstacle.ry + 0.48) continue;
+      const rx = obstacle.rx + 0.16;
+      const rz = obstacle.rz + 0.16;
+      const nx = (this._world.x - obstacle.x) / rx;
+      const nz = (this._world.z - obstacle.z) / rz;
+      const d2 = nx * nx + nz * nz;
+      if (d2 >= 1.0) continue;
+      const inv = 1.0 / Math.sqrt(Math.max(d2, 1e-5));
+      const outX = d2 < 1e-4 ? side : nx * inv;
+      const outZ = d2 < 1e-4 ? 0 : nz * inv;
+      this._world.x = obstacle.x + outX * rx * 1.035;
+      this._world.z = obstacle.z + outZ * rz * 1.035;
+    }
+  }
+
+  private clearFootTarget(x: number, z: number, y: number, side: number): void {
+    this._world.set(x, y, z);
+    this.pushOutsideObstacles(this.sim.boidSim.obstacles, side);
+    this.pushOutsideObstacles(this.sim.boidSim.extraObstacles, side);
+  }
+
+  private setGroundTarget(leg: CrabLegRig, localX: number, localZ: number, lift: number): void {
+    this._local.set(localX, leg.homeLocal.y, localZ);
+    this.root.localToWorld(this._world.copy(this._local));
+    const initialGroundY = this.groundHeight(this._world.x, this._world.z, this._world.y);
+    this.clearFootTarget(this._world.x, this._world.z, initialGroundY, leg.side);
+    // Re-sample after horizontal obstacle projection; the seabed is not planar.
+    const contactY = this.groundHeight(this._world.x, this._world.z, this._world.y);
+    this._world.y = contactY + 0.025 + lift;
+    leg.scratchWorld.copy(this._world);
+    leg.scratchLocal.copy(this._world);
+    this.root.worldToLocal(leg.scratchLocal);
+    leg.target.position.copy(leg.scratchLocal);
+  }
+
+  private setAnchorTarget(leg: CrabLegRig): void {
+    leg.scratchLocal.copy(leg.stanceAnchorWorld);
+    this.root.worldToLocal(leg.scratchLocal);
+    leg.target.position.copy(leg.scratchLocal);
+  }
+
+  public update(entity: MicroFaunaEntity): void {
+    const speed = Math.hypot(entity.vx, entity.vz);
+    const isBurrowing = entity.state === 'burrowing';
+    const isMoving = speed > 0.035 || isBurrowing;
+    const gait = entity.crabGaitPhase ?? entity.animCycle * 3.4;
+    const direction = entity.crabMoveDirSign ?? 1;
+    const stride = this.strideLength * direction;
+    const crouch = entity.crabCrouch ?? 0;
+
+    this.root.updateWorldMatrix(true, true);
+    for (const leg of this.legs) {
+      if (!isMoving || entity.state === 'buried') {
+        this.setGroundTarget(leg, leg.homeLocal.x, leg.homeLocal.z, 0);
+        leg.stanceAnchorWorld.copy(leg.scratchWorld);
+        leg.anchorValid = true;
+        leg.wasSwing = false;
+        continue;
+      }
+
+      const phase = ((gait / (Math.PI * 2) + leg.phaseOffset) % 1 + 1) % 1;
+      const inSwing = phase < this.swingFraction;
+      if (inSwing) {
+        const progress = phase / this.swingFraction;
+        const zOffset = (progress - 0.5) * stride;
+        const xOffset = leg.side * (0.035 + crouch * 0.05);
+        const lift = Math.sin(progress * Math.PI) * this.swingHeight * this.root.scale.y;
+        this.setGroundTarget(leg, leg.homeLocal.x + xOffset, leg.homeLocal.z + zOffset, lift);
+        leg.wasSwing = true;
+      } else {
+        if (leg.wasSwing || !leg.anchorValid) {
+          // Commit the final swing foothold once; never resample it each frame.
+          const xOffset = leg.side * (0.035 + crouch * 0.05);
+          this.setGroundTarget(leg, leg.homeLocal.x + xOffset, leg.homeLocal.z + stride * 0.5, 0);
+          leg.stanceAnchorWorld.copy(leg.scratchWorld);
+          leg.anchorValid = true;
+          leg.wasSwing = false;
+        }
+        this.setAnchorTarget(leg);
+      }
+    }
+
+    this.root.updateWorldMatrix(true, true);
+    this.solver.update();
+    this.root.updateWorldMatrix(true, true);
+
+    // An unreachable planted target must be released rather than pulling the
+    // entire limb into a singular, fully extended configuration indefinitely.
+    for (const leg of this.legs) {
+      if (leg.wasSwing || !leg.anchorValid) continue;
+      leg.ankleGroup.getWorldPosition(leg.scratchWorld);
+      if (leg.scratchWorld.distanceTo(leg.stanceAnchorWorld) > 0.32 * this.root.scale.x) {
+        leg.anchorValid = false;
+        leg.wasSwing = true;
+      }
+    }
+  }
+
+  public dispose(): void {
+    this.solver.removeAllChains();
+    this.legs.length = 0;
+    this.bones.length = 0;
+    this.pendingChains.length = 0;
+  }
+}

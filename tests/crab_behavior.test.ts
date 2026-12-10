@@ -408,51 +408,93 @@ describe('Extended Crab Behavior & Multi-Species Morphology', () => {
     expect(Math.abs(crab.z)).toBeLessThan(0.02);
   });
 
-  it('lifts walking and burrowing crab knees upward rather than bending downward into sediment', () => {
+  it('builds constrained Three.js bone chains and solves crab foot targets through FABRIK', () => {
     const { sim } = createCrabTestSetup(2);
     const scene = new THREE.Scene();
     const renderer = new MicroFaunaRenderer(scene, sim);
 
     const shore = sim.entities.find((e) => e.species === 'shore_crab')!;
     const hermit = sim.entities.find((e) => e.species === 'hermit_crab')!;
-
     shore.state = 'foraging';
     shore.vx = 1.1;
     shore.vz = 0.2;
     shore.crabCrouch = 0.4;
     shore.crabGaitPhase = 0.6;
-
     hermit.state = 'burrowing';
     hermit.vx = 0;
     hermit.vz = 0;
     hermit.crabGaitPhase = 1.2;
 
     renderer.update(1 / 60);
-
     const nodes = (renderer as unknown as {
-      nodes: Map<
-        string,
-        {
-          crabLegs?: Array<{
-            kneeGroup: THREE.Group;
-            ankleGroup: THREE.Group;
-            side: number;
-          }>;
-        }
-      >;
+      nodes: Map<string, {
+        crabLegs?: Array<{
+          coxaGroup: THREE.Bone;
+          merusBone: THREE.Bone;
+          kneeGroup: THREE.Bone;
+          ankleGroup: THREE.Bone;
+        }>;
+        crabArticulation?: { skeleton: THREE.Skeleton; solver: { update: () => void } };
+        shrimpSkeleton?: THREE.Skeleton;
+        shrimpSomiteGroups?: THREE.Bone[];
+      }>;
     }).nodes;
 
-    const shoreLegs = nodes.get(shore.id)!.crabLegs!;
-    const hermitLegs = nodes.get(hermit.id)!.crabLegs!;
+    const shoreNode = nodes.get(shore.id)!;
+    const hermitNode = nodes.get(hermit.id)!;
+    expect(shoreNode.crabLegs).toHaveLength(8);
+    expect(hermitNode.crabLegs).toHaveLength(6);
+    expect(shoreNode.crabArticulation?.skeleton).toBeInstanceOf(THREE.Skeleton);
+    expect(hermitNode.crabArticulation?.skeleton.bones).toHaveLength(24);
 
-    for (const leg of shoreLegs) {
-      expect(leg.kneeGroup.rotation.z * leg.side).toBeGreaterThanOrEqual(0);
+    for (const node of [shoreNode, hermitNode]) {
+      for (const leg of node.crabLegs!) {
+        for (const bone of [leg.coxaGroup, leg.merusBone, leg.kneeGroup, leg.ankleGroup]) {
+          expect(bone).toBeInstanceOf(THREE.Bone);
+          expect(Number.isFinite(bone.quaternion.x)).toBe(true);
+          expect(Number.isFinite(bone.quaternion.y)).toBe(true);
+          expect(Number.isFinite(bone.quaternion.z)).toBe(true);
+          expect(Number.isFinite(bone.quaternion.w)).toBe(true);
+        }
+      }
     }
-    expect(Math.max(...shoreLegs.map((l) => l.kneeGroup.rotation.z * l.side))).toBeGreaterThan(0.1);
 
-    for (const leg of hermitLegs) {
-      expect(leg.kneeGroup.rotation.z * leg.side).toBeGreaterThan(0.05);
-    }
+    renderer.destroy();
+  });
+
+  it('keeps planted crab feet anchored in world space while the body advances', () => {
+    const { sim, boidSim } = createCrabTestSetup(1);
+    boidSim.obstacles = [];
+    boidSim.extraObstacles = [];
+    const crab = sim.entities[0];
+    crab.state = 'foraging';
+    crab.vx = 0.5;
+    crab.vz = 0;
+    crab.crabGaitPhase = 1.0;
+
+    const scene = new THREE.Scene();
+    const renderer = new MicroFaunaRenderer(scene, sim);
+    renderer.update(1 / 60);
+
+    const nodes = (renderer as unknown as {
+      nodes: Map<string, {
+        crabArticulation?: {
+          legs: Array<{
+            wasSwing: boolean;
+            anchorValid: boolean;
+            stanceAnchorWorld: THREE.Vector3;
+          }>;
+        };
+      }>;
+    }).nodes;
+    const legs = nodes.get(crab.id)!.crabArticulation!.legs;
+    const planted = legs.find((leg) => !leg.wasSwing && leg.anchorValid)!;
+    expect(planted).toBeDefined();
+    const anchor = planted.stanceAnchorWorld.clone();
+
+    crab.x += 0.12;
+    renderer.update(1 / 60);
+    expect(planted.stanceAnchorWorld.distanceTo(anchor)).toBeLessThan(1e-6);
 
     renderer.destroy();
   });

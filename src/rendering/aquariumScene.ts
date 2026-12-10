@@ -879,6 +879,9 @@ export class AquariumSceneManager {
     this.boidSim.deskLampState.active = this.deskLampEnabled;
     this.microFaunaSim.deskLampState.active = this.deskLampEnabled;
     this.microFaunaRenderer = new MicroFaunaRenderer(this.scene, this.microFaunaSim);
+    if (this.coralObjects.sandMesh) {
+      this.microFaunaRenderer.registerWalkableSurface(this.coralObjects.sandMesh);
+    }
     this.noveltiesManager = new BenthicAndPelagicNoveltiesManager(this.scene, this.landscapeProjection);
     this.boidSim.onBubbleRingPlay = (x, y, z, idx) => {
       this.noveltiesManager?.triggerRingPlayImpulse(idx);
@@ -1981,6 +1984,7 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
         if (this.coralObjects.sandMesh) {
           // 60 FPS zero-allocation keyframe interpolation (tank edges clamped inside keyframes)
           this.landscapeProjection.projectOntoMesh(this.coralObjects.sandMesh);
+          this.microFaunaRenderer.refitWalkableSurface(this.coralObjects.sandMesh);
         }
         const anchorDamp = 1.0 - Math.exp(-18.0 * Math.max(0.001, dt));
         if (this.coralObjects.rockMap) {
