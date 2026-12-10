@@ -42,13 +42,11 @@ Simulation state + species behaviour
 | Library | Version / status | Responsibility |
 |---|---|---|
 | Three.js | Existing `^0.186.0` dependency | Bone hierarchy, Skeleton, transforms, quaternion/matrix operations |
-| `@upf-gti/ikthree` | `2.0.0`, direct dependency | FABRIK and CCD inverse-kinematics algorithms, hinge and ball-socket constraints |
+| `@upf-gti/ikthree` | Pinned GitHub dependency at `7898f4a82c86adf5968d62b807b55e8884c6a29d` | FABRIK and CCD inverse-kinematics algorithms, hinge and ball-socket constraints |
 | `three-mesh-bvh` | `0.9.18`, direct dependency | BVH-accelerated raycasts and mesh spatial queries |
 | Rapier | Not added | Reserved for future cases requiring actual rigid-body joint dynamics |
 
-The IK package is imported through `src/articulation/IKSolverFactory.ts`, not directly by creature controllers. This isolates the project from third-party API changes and permits algorithm selection without rewriting gait code. Ambient types live in `src/types/ikthree.d.ts`.
-
-**Upstream caveat:** the IK repository labels itself as development software. Its repository licence presentation and npm package metadata have differed; verify the exact published package artefact and licence before redistribution or a production release. The current integration is deliberately behind a narrow adapter.
+The IK project is not published under this package name in the public npm registry, so the dependency is pinned directly to its GitHub source commit rather than a nonexistent registry release. The repository includes its built ES module. The repository's `LICENSE` is MIT, while its `package.json` metadata declares Apache-2.0; this upstream inconsistency is recorded rather than silently conflated. The integration is isolated behind `src/articulation/IKSolverFactory.ts`, and ambient types live in `src/types/ikthree.d.ts`.
 
 No Rapier dependency is present. Creating rigid bodies for every crab segment would add unnecessary solver and collision work for the current kinematic locomotion model.
 

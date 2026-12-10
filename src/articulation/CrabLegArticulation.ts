@@ -368,8 +368,12 @@ export class CrabArticulationRig {
       if (leg.wasSwing || !leg.anchorValid) continue;
       leg.ankleGroup.getWorldPosition(leg.scratchWorld);
       if (leg.scratchWorld.distanceTo(leg.stanceAnchorWorld) > 0.32 * this.root.scale.x) {
-        leg.anchorValid = false;
-        leg.wasSwing = true;
+        // Replant beneath the currently reachable distal joint. This is a
+        // one-time contact release, not a repeated target reset each frame.
+        const contactY = this.groundHeight(leg.scratchWorld.x, leg.scratchWorld.z, leg.scratchWorld.y);
+        leg.stanceAnchorWorld.set(leg.scratchWorld.x, contactY + 0.025, leg.scratchWorld.z);
+        leg.anchorValid = true;
+        leg.wasSwing = false;
       }
     }
   }
