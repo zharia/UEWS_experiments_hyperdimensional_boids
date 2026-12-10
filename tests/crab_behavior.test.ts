@@ -363,7 +363,7 @@ describe('Extended Crab Behavior & Multi-Species Morphology', () => {
       expect(Number.isFinite(crab.y)).toBe(true);
       expect(Number.isFinite(crab.z)).toBe(true);
       expect(Number.isFinite(crab.rotationY)).toBe(true);
-      if (crab.state === 'foraging') {
+      if (String(crab.state) === 'foraging') {
         reachedForaging = true;
         break;
       }
@@ -371,7 +371,7 @@ describe('Extended Crab Behavior & Multi-Species Morphology', () => {
 
     expect(crab.crabSiftPhase ?? 0).toBeGreaterThan(initSift);
     expect(reachedForaging).toBe(true);
-    expect(crab.state).toBe('foraging');
+    expect(String(crab.state)).toBe('foraging');
   });
 
   it('pushes crabs cleanly outside reef rocks and extra geological/coral hulls while walking around them', () => {
