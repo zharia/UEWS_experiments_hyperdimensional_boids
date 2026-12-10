@@ -45,6 +45,45 @@ describe('Garwood, Musgrave & Lucas (2020) — Life in Internal Waves', () => {
       }
     });
 
+    it('reuses a prepared horizontal wave sample without changing vertical samples', () => {
+      for (const mode of ['linear', 'weakly_nonlinear', 'soliton'] as const) {
+        const iw = new InternalWaveField({
+          mode,
+          nonlinearity: 0.83,
+          amplitude: 1.42,
+          wavelength: 13.7,
+          waveSpeed: 0.61,
+          propagationAngleRad: -0.27,
+        });
+        const prepared = {
+          phase: 0,
+          etaNorm: 0,
+          dEtaDxNorm: 0,
+          d2EtaDx2Norm: 0,
+          troughConcentration: 0.5,
+        };
+        const full = createEmptyInternalWaveSample();
+        const reused = createEmptyInternalWaveSample();
+        const x = -7.35;
+        const z = 2.15;
+        const time = 8.4;
+        iw.prepareHorizontal(x, z, time, prepared);
+
+        for (const y of [-6.1, -3.2, 0.0, 2.8, 6.1]) {
+          iw.evaluateAt(x, y, z, time, full, false);
+          iw.evaluateAt(x, y, z, time, reused, false, prepared);
+          expect(reused.etaUp).toBeCloseTo(full.etaUp, 12);
+          expect(reused.uProp).toBeCloseTo(full.uProp, 12);
+          expect(reused.vx).toBeCloseTo(full.vx, 12);
+          expect(reused.vy).toBeCloseTo(full.vy, 12);
+          expect(reused.vz).toBeCloseTo(full.vz, 12);
+          expect(reused.isopycnalEquilibriumY).toBeCloseTo(full.isopycnalEquilibriumY, 12);
+          expect(reused.nutrients).toBeCloseTo(full.nutrients, 12);
+          expect(reused.troughConcentration).toBeCloseTo(full.troughConcentration, 12);
+        }
+      }
+    });
+
     it('keeps transport kinematics identical when thermodynamic diagnostics are skipped', () => {
       for (const mode of ['linear', 'weakly_nonlinear', 'soliton'] as const) {
         const iw = new InternalWaveField({
