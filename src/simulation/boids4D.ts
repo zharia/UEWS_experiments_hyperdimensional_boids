@@ -78,7 +78,7 @@ export class BoidSimulation4D {
   public fireflies: FireflyBoid4D[] = [];
   public random: SeededRandom;
   /** Shared physical gravity field; buoyancy is species-density dependent. */
-  public readonly gravityField = new GravityField(0.72, 1.0);
+  public readonly gravityField = new GravityField(2.4, 1.0);
   private foodIdCounter: number = 0;
   public obstacles: Obstacle3D[] = [...DEFAULT_TANK_OBSTACLES];
 
@@ -975,6 +975,9 @@ export class BoidSimulation4D {
     // 2. Update food pellets (sink gently with water drag)
     for (let i = this.foodPellets.length - 1; i >= 0; i--) {
       const food = this.foodPellets[i];
+      // Dense food particles accelerate under gravity, with vertical water
+      // drag producing a finite settling speed instead of unbounded free-fall.
+      food.vy = (food.vy + this.gravityField.netVerticalAcceleration(1.2) * clampedDt) * Math.exp(-1.8 * clampedDt);
       food.x += food.vx * clampedDt;
       food.y += food.vy * clampedDt;
       food.z += food.vz * clampedDt;
@@ -2316,6 +2319,10 @@ export class BoidSimulation4D {
           }
         }
       }
+
+      // Gravity separates passive sinking plankton from active depth-keeping guilds.
+      const planktonRelativeDensity = fb.planktonGuild === 'depth_keeping' ? 0.985 : 1.16;
+      ay += this.gravityField.netVerticalAcceleration(planktonRelativeDensity);
 
       // 2. Brownian Thermal Flutter
       ax += (this.random.next() - 0.5) * 1.2;
