@@ -262,6 +262,7 @@ export class InternalWaveField {
     preparedHorizontal?: InternalWaveHorizontalSample,
     preparedVertical?: InternalWaveVerticalSample
   ): InternalWaveSample {
+    const H = this.waterDepth;
     const vertical = preparedVertical ?? this.prepareVertical(y, this.verticalScratch);
     const { phi, dPhiDy } = vertical;
 
