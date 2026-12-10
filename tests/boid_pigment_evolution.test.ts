@@ -20,7 +20,6 @@ describe('living boid pigment and skin-pattern evolution', () => {
     manager.update(boids, 1 / 60, { x: 0.1, y: 0, z: 0 }, 0.1);
 
     const initialA = { ...manager.getSignature('pigment_a', 2) };
-    const initialB = { ...manager.getSignature('pigment_b', 2) };
 
     for (let i = 0; i < 900; i++) {
       manager.update(boids, 1 / 60, { x: 0.1, y: 0, z: 0 }, 0.8);
