@@ -104,7 +104,7 @@ export class EcologySimulation {
     this.random = new SeededRandom(seed);
     this.clock = new SimulationClock();
     this.fields = new DiscreteEnvironmentalFieldGrid();
-    this.resources = new ResourceSystem();
+    this.resources = new ResourceSystem(this.random);
     this.anticHistory = new AnticHistory(50);
     this.anticScheduler = new AnticScheduler(this.random, this.anticHistory);
     this.phaseEngine = new PhaseTransitionEngine('COLONISATION');
