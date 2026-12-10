@@ -129,6 +129,14 @@ describe('Extended Crab Behavior & Multi-Species Morphology', () => {
 
         const tipWorld = leg.footTipGroup.getWorldPosition(new THREE.Vector3());
         const targetWorld = leg.target.getWorldPosition(new THREE.Vector3());
+        console.log('CRAB_IK_DIAG', {
+          side: leg.side, pair: leg.pairIndex,
+          tip: tipWorld.toArray(), target: targetWorld.toArray(),
+          tipLocal: node.group.worldToLocal(tipWorld.clone()).toArray(),
+          targetLocal: node.group.worldToLocal(targetWorld.clone()).toArray(),
+          rootScale: node.group.scale.toArray(),
+          socket: leg.coxaGroup.getWorldPosition(new THREE.Vector3()).toArray(),
+        });
         expect(tipWorld.distanceTo(targetWorld)).toBeLessThan(0.06);
         expect(Number.isFinite(tipWorld.x + tipWorld.y + tipWorld.z)).toBe(true);
       }
