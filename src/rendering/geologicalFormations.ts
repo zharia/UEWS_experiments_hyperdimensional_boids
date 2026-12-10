@@ -16,6 +16,7 @@ import {
 import {
   GpuLavaSimulation,
   LavaSimulationDiagnostics,
+  sampleVolcanoSpillwayCutDepth,
 } from './gpuLavaSimulation';
 
 export interface ThermalVentTelemetry {
@@ -624,7 +625,20 @@ export class GeologicalFormationManager {
       new THREE.Vector2(0.48, 2.52),
       new THREE.Vector2(0.22, 2.24),
     ];
-    const coneGeo = this.trackGeo(new THREE.LatheGeometry(profile, 40));
+    const detailedProfile: THREE.Vector2[] = [];
+    for (let p = 0; p < profile.length - 1; p++) {
+      const a = profile[p];
+      const b = profile[p + 1];
+      for (let step = 0; step < 8; step++) {
+        const t = step / 8;
+        detailedProfile.push(new THREE.Vector2(
+          THREE.MathUtils.lerp(a.x, b.x, t),
+          THREE.MathUtils.lerp(a.y, b.y, t)
+        ));
+      }
+    }
+    detailedProfile.push(profile[profile.length - 1].clone());
+    const coneGeo = this.trackGeo(new THREE.LatheGeometry(detailedProfile, 160));
     const pos = coneGeo.attributes.position;
     const colors = new Float32Array(pos.count * 3);
     for (let i = 0; i < pos.count; i++) {
@@ -645,7 +659,10 @@ export class GeologicalFormationManager {
           rimNotch -= 0.18 * Math.min(1.0, (vz - 0.25) / 0.45) * Math.min(1.0, (vy - 2.7) / 0.45);
         }
         const scaleR = 1.0 + ridge * (vy > 0.25 ? 1.0 : 0.35);
-        pos.setXYZ(i, vx * scaleR, vy + rimNotch, vz * scaleR);
+        const surfaceX = vx * scaleR;
+        const surfaceZ = vz * scaleR;
+        const channelCut = sampleVolcanoSpillwayCutDepth(surfaceX, surfaceZ);
+        pos.setXYZ(i, surfaceX, vy + rimNotch - channelCut, surfaceZ);
       }
 
       const heightT = Math.max(0, Math.min(1, vy / 3.15));
@@ -665,6 +682,10 @@ export class GeologicalFormationManager {
       cg = cg * (1.0 - innerBowl * 0.6) + 0.28 * innerBowl * 0.6;
       cb = cb * (1.0 - innerBowl * 0.6) + 0.08 * innerBowl * 0.6;
 
+      const bankTint = 0.72 + 0.28 * (1 - Math.min(1, sampleVolcanoSpillwayCutDepth(vx * (1.0 + ridge), vz) / 0.19));
+      cr *= bankTint;
+      cg *= bankTint;
+      cb *= bankTint;
       colors[i * 3 + 0] = cr;
       colors[i * 3 + 1] = cg;
       colors[i * 3 + 2] = cb;
