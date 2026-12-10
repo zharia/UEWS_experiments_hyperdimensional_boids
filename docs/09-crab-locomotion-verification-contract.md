@@ -36,7 +36,7 @@ For the *Carcinus*-like reference, the joint-plane sequence is TC horizontal, CB
 
 The test suite intentionally contains hard specification assertions, not permissive snapshots of the current implementation. A failure is a real outstanding acceptance item. In particular, missing podomere/joint metadata and terminal target error above 0.08 must remain visible as failures; do not weaken thresholds or rewrite assertions to match an incomplete rig.
 
-The current implementation is already known to use a four-piece approximation and to fail the terminal dactyl-tip convergence gate. The first CI run of this contract is therefore expected to expose blockers. That is preferable to a green suite which certifies a topology or solver that does not meet the specification.
+The renderer now constructs six independent podomere bones per walking leg and exposes the six named articulations in the anatomy definition. FABRIK is configured over the complete chain, with the coxa/basiischium/merus range constrained to preserve the outward-and-upward knee trajectory. This is an implementation change, not yet a release claim: the exact-commit CI results and browser inspection must still demonstrate target convergence, stable stance/swing, and natural rendered motion.
 
 ## Evidence required for release
 
