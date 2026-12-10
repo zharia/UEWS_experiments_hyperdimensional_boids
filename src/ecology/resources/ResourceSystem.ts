@@ -7,6 +7,7 @@
 
 import { Vector3D, IVector3D } from '../../space/physical/Vector3D';
 import { ISpatialFieldProvider } from '../../space/fields/EnvironmentalField';
+import { SeededRandom } from '../../core/random/SeededRandom';
 
 export type ResourceType =
   | 'food_pellet'
@@ -43,8 +44,9 @@ export interface IResourceSystemJSON {
 
 export class ResourceSystem {
   public resources: EcologicalResource[] = [];
+  private resourceIdCounter: number = 0;
 
-  constructor() {
+  constructor(private readonly random: SeededRandom = new SeededRandom()) {
     this.seedSheltersAndVegetation();
   }
 
@@ -86,7 +88,7 @@ export class ResourceSystem {
 
   public addFoodPellet(pos: IVector3D, simTime: number, nutrition: number = 1.0): EcologicalResource {
     const pellet: EcologicalResource = {
-      id: 'food_' + Math.random().toString(36).substring(2, 9),
+      id: `food_${++this.resourceIdCounter}`,
       type: 'food_pellet',
       position: new Vector3D(pos.x, pos.y, pos.z),
       quantity: nutrition,
@@ -101,7 +103,7 @@ export class ResourceSystem {
 
   public addDetritus(pos: IVector3D, simTime: number, biomass: number = 1.0, originAgentId?: string): EcologicalResource {
     const detritus: EcologicalResource = {
-      id: 'detritus_' + Math.random().toString(36).substring(2, 9),
+      id: `detritus_${++this.resourceIdCounter}`,
       type: 'detritus',
       position: new Vector3D(pos.x, pos.y, pos.z),
       quantity: biomass,
@@ -133,7 +135,7 @@ export class ResourceSystem {
         }
 
         // Dissolve into water column if left unconsumed
-        if (fields && Math.random() < 0.2) {
+        if (fields && this.random.next() < 0.2) {
           fields.add(res.position.x, res.position.y, res.position.z, 'food', Math.min(0.5, 0.01 * safeDt));
         }
 
