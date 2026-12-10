@@ -12,6 +12,16 @@ describe('EcologySimulation shared fixed-step entry point', () => {
     expect(ecology.clock.simulationTime - before).toBeCloseTo(1 / 60, 10);
   });
 
+  it('does not apply the ecology time scale a second time to shared quanta', () => {
+    const ecology = new EcologySimulation(9145);
+    ecology.clock.timeScale = 5;
+    const before = ecology.clock.simulationTime;
+
+    ecology.stepFixed(1 / 60);
+
+    expect(ecology.clock.simulationTime - before).toBeCloseTo(1 / 60, 10);
+  });
+
   it('rejects non-canonical step sizes rather than silently drifting clocks', () => {
     const ecology = new EcologySimulation(9143);
     expect(() => ecology.stepFixed(1 / 30)).toThrow(RangeError);
