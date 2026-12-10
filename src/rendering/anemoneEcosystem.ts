@@ -1089,8 +1089,13 @@ export function createAnemoneColumnGeometry(): THREE.BufferGeometry {
   // (r, y) profile points from buried pedal anchor foot -> stalk -> oral skirt -> central mouth
   const profile: Array<[number, number]> = [
     [0.02, -0.24],
-    [0.86, -0.22],
-    [0.68, -0.10],
+    [0.28, -0.24],
+    [0.52, -0.235],
+    [0.70, -0.22],
+    [0.82, -0.19],
+    [0.84, -0.15],
+    [0.78, -0.11],
+    [0.68, -0.08],
     [0.56, 0.02],
     [0.48, 0.24],
     [0.44, 0.48],
