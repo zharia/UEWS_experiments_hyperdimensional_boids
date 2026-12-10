@@ -770,6 +770,18 @@ export class MicroFaunaSimulation {
     for (let i = 0; i < totalCount; i++) {
       const obs = i < baseCount ? baseObs![i] : extraObs![i - baseCount];
       if (!this.isObstacleAtCrabHeight(obs, groundY)) continue;
+
+      // Do not keep steering around an obstacle that has fallen behind the crab.
+      // The old near/far probe test used the minimum distance to either probe; when
+      // the crab was alongside a large hull, the near probe could remain inside its
+      // expanded ellipse and renew the detour lock indefinitely. This forward test
+      // releases that stale lock as soon as the crab is moving past the obstruction.
+      const obstacleAhead = (obs.x - crab.x) * goalDirX + (obs.z - crab.z) * goalDirZ;
+      const currentU = (crab.x - obs.x) / (obs.rx + margin + 0.18);
+      const currentV = (crab.z - obs.z) / (obs.rz + margin + 0.18);
+      const currentD2 = currentU * currentU + currentV * currentV;
+      if (obstacleAhead < -0.12 && currentD2 >= 0.78) continue;
+
       const erx = obs.rx + margin + 0.18;
       const erz = obs.rz + margin + 0.18;
       const uFar = (farProbeX - obs.x) / erx;
@@ -826,7 +838,14 @@ export class MicroFaunaSimulation {
           const lookX = crab.x + ux * farProbeDist;
           const lookZ = crab.z + uz * farProbeDist;
           const inBounds = Math.abs(lookX) < 11.9 && Math.abs(lookZ) < 4.45;
-          const sideClear = inBounds && this.isPointClearOfCrabObstacles(lookX, lookZ, margin * 0.92);
+          // Check a short corridor, not just its endpoint: a single clear sample
+          // can otherwise select a tangent that immediately enters the next grass/
+          // rock pocket, where the committed detour then oscillates against it.
+          const sideClear =
+            inBounds &&
+            this.isPointClearOfCrabObstacles(crab.x + ux * farProbeDist * 0.38, crab.z + uz * farProbeDist * 0.38, margin * 0.88) &&
+            this.isPointClearOfCrabObstacles(crab.x + ux * farProbeDist * 0.72, crab.z + uz * farProbeDist * 0.72, margin * 0.92) &&
+            this.isPointClearOfCrabObstacles(lookX, lookZ, margin * 0.92);
           const align = (t1x * s) * goalDirX + (t1z * s) * goalDirZ;
           const memoryBonus = prevSign === s ? 0.22 : (prevSign === 0 && (crab.crabMoveDirSign ?? 1) === s ? 0.08 : 0);
           return align + (sideClear ? 0.85 : -1.15) + memoryBonus;
@@ -868,10 +887,13 @@ export class MicroFaunaSimulation {
         }
       }
     } else {
-      const nextTimer = Math.max(0, (crab.crabDetourTimer ?? 0) - dt);
+      // No obstacle intersects the forward corridor: release the commitment
+      // promptly instead of retaining a stale tangent choice behind the crab.
+      const nextTimer = Math.max(0, (crab.crabDetourTimer ?? 0) - dt * 2.5);
       crab.crabDetourTimer = nextTimer;
       if (nextTimer <= 0) {
         crab.crabDetourObsIndex = -1;
+        crab.crabDetourSign = 0;
       }
     }
 
