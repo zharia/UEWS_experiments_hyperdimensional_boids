@@ -496,6 +496,13 @@ export class EcologySimulation {
 
       for (const agent of this.agents) {
         if (agent.lifecycle === 'dead') continue;
+        const perceptionPeriodsElapsed = elapsedPhasePeriods(
+          previousSimTime,
+          simTime,
+          this.getAgentSchedulePhases(agent).perception,
+          perceptionPeriod
+        );
+        if (perceptionPeriodsElapsed === 0) continue;
         const localSignals = this.ecologicalSignals.queryInto(agent.position, 10.0, this.nearbySignalCandidates);
         for (const signal of localSignals) {
           const distance = agent.position.distanceTo(signal.position);
@@ -508,13 +515,6 @@ export class EcologySimulation {
           }
         }
 
-        const perceptionPeriodsElapsed = elapsedPhasePeriods(
-          previousSimTime,
-          simTime,
-          this.getAgentSchedulePhases(agent).perception,
-          perceptionPeriod
-        );
-        if (perceptionPeriodsElapsed === 0) continue;
 
         // Habitat occupancy and suitability evaluation
         const previousHabitatId = agent.currentHabitatId;
