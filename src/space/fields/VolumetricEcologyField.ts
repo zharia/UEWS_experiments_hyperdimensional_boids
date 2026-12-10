@@ -871,7 +871,7 @@ export class VolumetricEcologyField {
           advBiolum = Math.max(0, advBiolum + lapBiolum * 0.12 * dt);
 
           // Beer-Lambert self-shaded light irradiance (top canopy + warm left desk lamp)
-          const depthAtten = Math.exp(-1.15 * (1.0 - yNorm));
+          const depthAtten = this.depthAttenuation[iy];
           const selfShade = Math.exp(-(overheadBloomSum * 0.24 + overheadSiltSum * 0.20));
           let deskBeam = 0.0;
           if (deskLampOn) {
@@ -906,7 +906,7 @@ export class VolumetricEcologyField {
 
           // Bioluminescent plankton glow (abyssal + circadian night + travelling Milky Sea wave + internal wave shear)
           const nightDrive = Math.max(abyssalGlow, circadianNight * 0.85, weatherBiolum * 0.9);
-          const milkyWave = 0.5 + 0.5 * Math.sin(wx * 0.32 + wz * 0.24 - elapsedTime * 1.35);
+          const milkyWave = this.columnMilkyWave[cIdx];
           const iwShearBoost = Math.min(0.28, Math.hypot(iw.vx, iw.vy) * 0.1);
           const biolumSource =
             (0.04 + (0.18 + weatherBiolum * 0.14) * nightDrive * (0.65 + 0.85 * milkyWave) * (1.0 + iwShearBoost)) * (0.4 + 0.6 * nextB);
