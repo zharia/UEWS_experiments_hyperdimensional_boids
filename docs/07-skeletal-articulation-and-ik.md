@@ -83,7 +83,7 @@ This is the first articulated approximation matching the existing procedural cra
 
 Each walking leg is built from a five-bone native Three.js chain: coxa, merus, carpus, dactylus root and a terminal foot-tip effector. The segment meshes are attached to their anatomical parent bones. The proximal and middle rest vectors descend outward from the carapace; the distal segments turn down toward the substrate. Shore crabs receive four walking-leg pairs; hermit crabs receive three. The FABRIK target is the terminal dactyl tip, not the ankle joint at the proximal end of the dactylus.
 
-All walking-leg bones for an individual crab are bound into a Three.js `Skeleton`. The solver receives each chain in effector-to-root order. The current FABRIK configuration is bounded to twelve iterations per renderer update. Bounded hinge constraints are applied at the carpus and dactylus; the proximal merus joint remains free because the dependency's hinge projection destabilises otherwise reachable footholds at that joint. The coxa is fixed to the body transform. IK-three expresses constraint axes in a bone-aligned frame where local +Z follows the bone direction; the working distal hinge axis is local +Y. Foothold targets retain 12% flexion reserve from the coxa socket rather than demanding full chain extension.
+All walking-leg bones for an individual crab are bound into a Three.js `Skeleton`. The solver receives each chain in effector-to-root order. The current FABRIK configuration is bounded to twelve iterations per renderer update. Bounded hinge constraints are applied at the merus, carpus and dactylus in the IK library's bone-aligned frame (local +Y hinge axis); the coxa remains anchored to the body transform and its base yaw supplies lateral splay. The merus is no longer left unconstrained: doing so allowed the solver to roll the limb out of its intended bend plane and approach unnaturally straight configurations. After each solve, local bone rotations are temporally damped using the renderer frame delta, suppressing branch-switch snaps without moving committed world-space footholds. Foothold targets retain 12% flexion reserve from the coxa socket rather than demanding full chain extension.
 
 The project-owned `createIKSolver` factory also exposes CCD through the same interface. CCD is available for later claw or specialised chain work; it is not needlessly run alongside FABRIK for the same leg.
 
@@ -149,7 +149,7 @@ The five paired ghost-shrimp walking legs use a project-owned coxa/merus/dactylu
 
 ## 7. Performance and numerical constraints
 
-- Crab FABRIK uses a fixed, bounded iteration count (currently eight).
+- Crab FABRIK uses a fixed, bounded iteration count (currently twelve); merus, carpus and dactylus hinges are constrained and solved rotations are frame-time damped.
 - Solver work is limited to the active crab rigs already being rendered.
 - Bone topology and rest geometry are created once per organism rig, not per frame.
 - Foot targets, anchors and vector scratch objects are retained per leg.
