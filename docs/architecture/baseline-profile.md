@@ -150,3 +150,12 @@ The 10Hz agent-perception stage previously evaluated every living agent against 
 The cognitive ecology perception pass now computes the habitat occupancy map once and shares that immutable-for-this-pass snapshot across all living observers. Previously, `HabitatManager.getOccupancy()` rescanned the full agent population and rebuilt the same map inside each observer's habitat-suitability evaluation. The change removes that repeated population scan and map allocation; habitat membership and suitability scoring semantics are unchanged during the pass.
 
 Regression coverage: `tests/simulation.test.ts` asserts one occupancy computation for a perception pass. This is a structural cost reduction, not a measured millisecond claim. The current launch population is only 20 cognitive agents, so the absolute gain at defaults is likely modest; it scales with observer count and should be measured in the stress fixture.
+
+
+## Volumetric internal-wave sampling fast path (2026-12-10)
+
+The volumetric transport kernel evaluates the internal-wave field once at each of its 4,704 voxel centres and once at each of its 336 benthic columns per solver step. Those call sites consume only velocity, isopycnal-equilibrium depth, and along-isopycnal nutrient concentration. The general-purpose `InternalWaveField.evaluateAt()` also calculates stationary irradiance, two temperature samples, temperature anomaly, and oxygen; these diagnostics were unused by the transport kernel.
+
+A new opt-in `includeThermodynamics = false` path skips those unused profile evaluations while preserving the exact wave kinematics, equilibrium depth, and nutrient value. The default remains the complete sample, so existing callers retain their prior behaviour. The volumetric solver uses the lean path at both call sites.
+
+Regression coverage compares full and lean results over linear, weakly nonlinear, and soliton modes at multiple 3D coordinates/times. This is an operation-count reduction in a hot loop, not yet a measured speedup. The existing `npm run benchmark` reports the total volumetric-field step and should be rerun on the same host to quantify the effect.
