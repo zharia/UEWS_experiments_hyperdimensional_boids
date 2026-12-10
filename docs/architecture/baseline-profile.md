@@ -164,3 +164,10 @@ Regression coverage compares full and lean results over linear, weakly nonlinear
 ## Volumetric solver loop-invariant hoisting (2026-12-10)
 
 The 3D advection/reaction loop now computes grid inverse spans, interpolation bounds, Z stride, and weather source strengths once per solver step rather than once per voxel. The benthic column loop similarly reads the weather shear input once per step. These values are invariant during a call to `step()`; moving their evaluation does not change the stencil, interpolation, boundary handling, or numerical update order. This is a source-level reduction in repeated arithmetic/property reads; no timing gain is claimed until the baseline harness is rerun.
+
+
+## Internal-wave horizontal-column reuse (2026-12-10)
+
+The volumetric 3D transport loop samples a regular grid: every voxel in an `(x,z)` column shares the same horizontal wave phase and wave-shape terms at a given solver time. Previously `InternalWaveField.evaluateAt()` recomputed the phase and the mode-specific trigonometric/hyperbolic shape for every vertical voxel. It now exposes `prepareHorizontal()`; the volumetric solver computes that shape once per `(x,z)` column and reuses it for all unmasked vertical samples. The prepared record and output sample are preallocated, so the new path introduces no per-column heap allocation.
+
+The default `evaluateAt()` API remains compatible and computes its own horizontal sample when none is supplied. Regression coverage compares prepared and ordinary samples across all three wave modes and five depths. The change reduces repeated horizontal shape evaluations from one per unmasked voxel to one per horizontal column (336 preparations per solver step); vertical eigenfunction and nutrient calculations remain per voxel. No measured timing gain is claimed pending a same-host benchmark.
