@@ -1209,7 +1209,7 @@ export class MicroFaunaRenderer {
     root.add(antennuleGroup);
 
     // 3. Chelipeds (Claws): Articulated Arm, Swollen Propodus Palm & Hinged Dactylus Pivot
-    const buildClaw = (isLeft: boolean, clawScale: number) => {
+    const buildClaw = (isLeft: boolean, clawScale: number): { clawGroup: THREE.Bone; dactyl: THREE.Bone } => {
       const clawGroup = new THREE.Bone();
       const side = isLeft ? -1 : 1;
 
@@ -1242,7 +1242,7 @@ export class MicroFaunaRenderer {
         clawGroup.position.set(side * 0.082, 0.072, 0.165);
         root.add(clawGroup);
 
-        return { clawGroup, dactyl: dactylPivot as THREE.Bone };
+        return { clawGroup, dactyl: dactylPivot };
       }
 
       // Shore crab cheliped posture
@@ -1272,7 +1272,7 @@ export class MicroFaunaRenderer {
       clawGroup.position.set(side * 0.26, 0.06, 0.16);
       root.add(clawGroup);
 
-      return { clawGroup, dactyl: dactylPivot as THREE.Bone };
+      return { clawGroup, dactyl: dactylPivot };
     };
 
     // Hermit crabs exhibit pronounced right-handed major cheliped asymmetry
