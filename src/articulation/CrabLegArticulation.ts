@@ -175,11 +175,7 @@ export class CrabArticulationRig {
         const bones = [coxa, merus, knee, ankle];
         const baseIndex = this.bones.length;
         this.bones.push(...bones);
-        const homeLocal = new THREE.Vector3(
-          legX + coxaTipX + merusTipX + carpusTipX,
-          (options.isHermit ? 0.030 : 0.04) + coxaTipY + merusTipY + carpusTipY,
-          legZ
-        );
+        const homeLocal = new THREE.Vector3();
         const phaseOffset = (pairIndex % 2) * 0.5 + (side > 0 ? 0.25 : 0.75);
 
         this.legs.push({
@@ -211,6 +207,14 @@ export class CrabArticulationRig {
     }
 
     root.updateWorldMatrix(true, true);
+    // Derive rest footholds from the actual transformed bone hierarchy. This
+    // preserves the coxa yaw and hermit-specific socket scale.
+    for (const leg of this.legs) {
+      leg.ankleGroup.getWorldPosition(leg.scratchWorld);
+      leg.scratchLocal.copy(leg.scratchWorld);
+      root.worldToLocal(leg.scratchLocal);
+      leg.homeLocal.copy(leg.scratchLocal);
+    }
     this.skeleton = new THREE.Skeleton(this.bones);
     this.solver = createIKSolver(this.skeleton, 'fabrik', {
       iterations: 2,
