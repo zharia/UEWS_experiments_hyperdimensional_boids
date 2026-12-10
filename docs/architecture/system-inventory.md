@@ -191,3 +191,12 @@ The steering contract was also corrected: a `flee` target denotes the threat pos
 ### Revision-gated terrain erosion projection (2026-12-10)
 
 `VolumetricEcologyField` exposes a monotonic `revision` incremented after each completed field step. `LandscapeProjection` now bilinearly samples the field's erosion map only when that revision changes, caching the resulting per-vertex displacement and applying it to the current interpolated terrain each render frame. This preserves continuous 4D keyframe interpolation while avoiding repeated field lookups between field updates. The smoothing coefficient is adjusted to 0.36 per nominal 30 Hz field update, equivalent to two successive 0.2 blends at 60 Hz; the cache is invalidated on field attachment, geometry replacement, and buffer resize. A regression test verifies the field is sampled once per revision, not once per display frame. No performance claim is made before the deferred audit.
+
+
+### Staggered agent behaviour scheduling (2026-12-10)
+
+Added `StaggeredSchedule` with an FNV-1a identity hash and a pure phase-boundary counter. Each ecological agent receives a stable offset within the 0.5-second behaviour period; drive, memory, lifecycle and feeding work executes only when that agent's phase boundary is crossed. The elapsed simulation interval is passed to the agent, including multiple crossed periods during accelerated simulation. Scheduling is independent of array order and does not consume the simulation PRNG. Tests cover stable phases, population distribution, period crossings, and invalid inputs. Perception remains on its existing global 10 Hz trigger and is not yet staggered.
+
+### Volumetric field invariant hoisting and column pass fusion (2026-12-10)
+
+The 4,704-voxel pass now reuses double-precision arrays for depth attenuation and vertical wave terms (14 values) and horizontal wave terms (336 columns), eliminating repeated `exp`, `sin`, and `cos` evaluations inside the voxel loop without quantising cached values to Float32. The subsequent column traversal now computes clarity, optical depth and benthic erosion together, avoiding a second traversal of the 336 columns. Erosion smoothing uses direct row offsets rather than repeated coordinate-to-index helper calls. No numerical approximation was introduced in the cached expressions; full simulation regression and performance verification remain pending CI and the deferred benchmark audit.
