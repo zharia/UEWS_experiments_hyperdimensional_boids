@@ -397,7 +397,7 @@ All remaining milestones stay **Not started** until explicitly executed and veri
 
 - The phase-staggered perception path uses persistent living-agent and candidate arrays plus reusable `SpatialHash3D` instances. `rebuild()` clears bucket lengths and repopulates existing buckets, avoiding a fresh map/bucket set for every fixed tick; exact perception filtering remains unchanged.
 
-5. **Behavioural memory**: compact, decaying memories for food, threat, shelter and successful obstacle bypass. Keep memories bounded and seeded.
+5. **Behavioural memory**: food, threat, shelter and successful crab obstacle-bypass memories are now implemented as compact, decaying state; the crab remembers the successful tangent side and obstacle location for eight seconds, biasing later encounters. General bounded event memories and further species-specific uses remain.
 6. **Cross-species event coupling**: typed, bounded, spatially local events (disturbance, feeding, sediment, alarm, shelter) with deterministic decay and explicit source/sink accounting.
 7. **Succession and habitat evolution**: local colonisation/competition/disturbance rules using existing plant lifecycle and habitat systems; avoid a second competing world-state authority.
 8. **Visual LOD**: distance/importance tiers with hysteresis, instanced geometry and shader-side detail reduction. Rendering LOD must never alter authoritative ecology.
