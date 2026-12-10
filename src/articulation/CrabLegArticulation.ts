@@ -38,7 +38,7 @@ export function getCrabHingeConstraint(joint: CrabHingeJoint, side: -1 | 1): Rec
   };
 }
 
-export const CRAB_REST_ANGLES = { coxa: 1.24, merus: 1.52, carpus: 0.92, dactylus: 0.55 } as const;
+export const CRAB_REST_ANGLES = { coxa: 1.92, merus: 2.12, carpus: 0.78, dactylus: 0.55 } as const;
 
 export const CRAB_WALKING_LEG_ANATOMY: SkeletalAnatomyDefinition = {
   id: 'decapod-walking-leg-v1',
@@ -154,11 +154,11 @@ export class CrabArticulationRig {
         if (options.isHermit) coxa.scale.set(0.56, 0.62, 0.62);
 
         const coxaMesh = new THREE.Mesh(geometries.coxa, materials.coxa);
-        // Rest angles are measured from the downward vertical. The proximal
-        // segments splay laterally; only a modest ventral slope is needed because
-        // the scaled chain must span the crab's actual ~0.18-unit ground clearance.
-        // A shallow proximal sweep, a pronounced meral extension, then a ventral
-        // carpal/dactyl turn creates a segmented, weight-bearing outline.
+        // Rest angles are measured from the downward vertical. The coxa and
+        // merus must rise away from the carapace: the merus is the conspicuous
+        // proximal thigh and its distal end forms an elevated knee. The carpus
+        // then reverses into a descending, outward slant; the dactylus points
+        // down to the substrate. This avoids the old drooping thigh silhouette.
         const { coxa: coxaAngle, merus: merusAngle, carpus: carpusAngle, dactylus: dactylAngle } = CRAB_REST_ANGLES;
         coxaMesh.rotation.z = -side * (Math.PI - coxaAngle);
         coxa.add(coxaMesh);

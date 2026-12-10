@@ -37,6 +37,12 @@ describe('Reusable skeletal articulation architecture', () => {
     expect(CRAB_HINGE_LIMITS.dactylus[1]).toBeGreaterThan(Math.abs(CRAB_HINGE_LIMITS.dactylus[0]));
     expect(CRAB_REST_ANGLES.merus).toBeGreaterThan(CRAB_REST_ANGLES.carpus);
     expect(CRAB_REST_ANGLES.carpus).toBeGreaterThan(CRAB_REST_ANGLES.dactylus);
+    // The proximal coxa/thigh rise from the carapace to an elevated knee;
+    // the next segment reverses and descends towards the foot.
+    expect(Math.cos(CRAB_REST_ANGLES.coxa)).toBeLessThan(0);
+    expect(Math.cos(CRAB_REST_ANGLES.merus)).toBeLessThan(0);
+    expect(Math.cos(CRAB_REST_ANGLES.carpus)).toBeGreaterThan(0);
+    expect(Math.sin(CRAB_REST_ANGLES.merus)).toBeGreaterThan(0.8);
     // The rendered leg segments bend in local XY; hinge axes must be normal to that plane.
     expect(CRAB_WALKING_LEG_ANATOMY.joints.filter((joint) => joint.kind === 'hinge').every((joint) => joint.axis?.[0] === 0 && joint.axis?.[1] === 0 && Math.abs(joint.axis?.[2] ?? 0) === 1)).toBe(true);
 

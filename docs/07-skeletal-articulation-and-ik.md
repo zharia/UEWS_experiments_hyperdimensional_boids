@@ -193,3 +193,8 @@ at frame entry, after behavioural state selection and again after stuck-recovery
 steering. This makes the acceleration envelope apply consistently to waypoint
 steering and state-machine overrides (including transitions into stationary
 behaviours), rather than relying solely on the steering helper's local limiter.
+
+
+### Crab proximal-leg elevation and knee profile
+
+The neutral walking-leg profile is deliberately not a drooping chain. Angles are measured from the downward vertical: coxa 1.92 rad and merus 2.12 rad both produce positive vertical offsets, lifting the proximal limb away from the carapace and placing the merus-to-carpus knee above the socket. The carpus at 0.78 rad reverses the trajectory and descends outwards; the dactylus continues down to the substrate. The articulation regression test asserts these signs so a future angle adjustment cannot silently return the thigh to a downward-sloping pose.
