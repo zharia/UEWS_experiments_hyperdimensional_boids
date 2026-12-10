@@ -265,11 +265,8 @@ export class CrabArticulationRig {
   private pendingChains: Array<{ indices: number[]; name: string }> = [];
 
   private groundHeight(x: number, z: number, referenceY: number): number {
-    if (this.terrainContact) {
-      const hit = this.terrainContact.raycastDown(x, referenceY + 2.0, z, 5.0, 0.58);
-      if (hit) return hit.point.y;
-    }
-    const sandY = getSandBedHeight(x, z);
+    const hit = this.terrainContact?.raycastDown(x, referenceY + 2.0, z, 5.0, 0.58);
+    const sandY = hit?.point.y ?? getSandBedHeight(x, z);
     return this.sim.crabFootingHeightResolver
       ? this.sim.crabFootingHeightResolver(x, z, sandY)
       : sandY;
