@@ -153,7 +153,7 @@ export class VolumetricEcologyField {
   private readonly defaultInternalWaveField: InternalWaveField = new InternalWaveField();
   private readonly iwSample: InternalWaveSample = createEmptyInternalWaveSample();
   private readonly iwHorizontalSamples: InternalWaveHorizontalSample[] = Array.from(
-    { length: this.totalColumns },
+    { length: this.nx * this.nz },
     () => ({
       phase: 0,
       etaNorm: 0,
