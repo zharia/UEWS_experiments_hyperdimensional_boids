@@ -64,6 +64,10 @@ Runtime stepping is split across two unsynchronized clocks:
 
 ---
 
+### 2.6 Habitat succession
+
+`HabitatManager.update()` advances cover density only for `VEGETATION` and `BENTHIC_SUBSTRATE` habitats. Local nutrient, illumination, and oxygen samples determine logistic growth suitability; occupancy above 65% of habitat capacity imposes grazing pressure; environmental disturbance causes exponential cover loss. Open-water and cave profiles are unchanged. The update runs on the ecology channel and modifies the already-persisted `Habitat.environment.coverDensity` field; it adds no parallel habitat state. Tests: `tests/habitat_succession.test.ts`.
+
 ### 2.5 Transient ecological signal coupling
 
 `EcologicalSignalField` (`src/ecology/events/EcologicalSignalField.ts`) is a bounded transient cue layer, distinct from the historical `EcologicalEventLedger`. It stores spatially local feeding/disturbance/alarm/sediment/shelter traces with deterministic monotonically assigned IDs and exponential half-life decay. Feeding currently emits a trace; nearby cognitive agents sample it on their staggered perception schedule, with feeding traces increasing curiosity and disturbance/alarm traces increasing fear. The field has a fixed capacity (default 256), FIFO overflow, and caller-owned query buffers. It is not persisted and does not own environmental concentrations; authoritative fields remain responsible for those quantities. Tests: `tests/ecological_signal_field.test.ts`.
