@@ -21,8 +21,8 @@ export const LAVA_ERUPTION_TEMP_K = 1423.0;
 export const LAVA_TEMP_SPAN_K = 1200.0;
 
 /** Physical footprint of the lava apron plane (in tank world units, inside volcanoGroup). */
-export const LAVA_APRON_WIDTH = 4.2;
-export const LAVA_APRON_DEPTH = 4.2;
+export const LAVA_APRON_WIDTH = 3.4;
+export const LAVA_APRON_DEPTH = 4.6;
 /** Offset of the lava apron center relative to VOLCANO_CALDERA_01 group origin (camera-facing front-southeast flank). */
 export const LAVA_APRON_OFFSET_X = 0.42;
 export const LAVA_APRON_OFFSET_Z = 1.25;
@@ -172,7 +172,7 @@ export function sampleVolcanoApronHeight(lx: number, lz: number): {
   // Braided spillway channel running from crater notch (0.06, 0.74) down front slope onto apron (0.75, 2.35)
   const channelX = spillwayCenterX(vz);
   const dChannel = Math.abs(vx - channelX);
-  const channelWidth = 0.26 + Math.max(0, vz - 0.75) * 0.20;
+  const channelWidth = 0.32 + Math.max(0, vz - 0.75) * 0.18;
   const inSpillway = vz > 0.54 ? Math.exp(-(dChannel * dChannel) / (channelWidth * channelWidth)) : 0.0;
 
   // Crater breach throat ramp ensures magma pours smoothly over rim notch from dome (y ~ 2.86m)
@@ -1025,7 +1025,7 @@ export class GpuLavaSimulation {
         const leveeProfile = Math.exp(-Math.pow((dPath - 0.24) / 0.16, 2));
         const apronLobe =
           vz > 1.45 && vz < 2.65
-            ? Math.exp(-Math.pow((vx - 0.72) / 0.78, 2) - Math.pow((vz - 2.08) / 0.52, 2))
+            ? Math.exp(-Math.pow((vx - 0.72) / 0.58, 2) - Math.pow((vz - 2.08) / 0.42, 2))
             : 0.0;
         const preCrust =
           vz > 0.70 && vz < 2.65
@@ -1055,12 +1055,12 @@ export class GpuLavaSimulation {
         const vx = lx + LAVA_APRON_OFFSET_X;
         const vz = lz + LAVA_APRON_OFFSET_Z;
         const dGully = Math.abs(vx - spillwayCenterX(vz));
-        const streamReach = vz >= 0.66 && vz <= 2.32 ? 1.0 - Math.max(0, (vz - 1.85) / 0.55) : 0.0;
+        const streamReach = vz >= 0.62 && vz <= 2.58 ? 1.0 - Math.max(0, (vz - 2.02) / 0.56) : 0.0;
         const preChannel =
           streamReach > 0
-            ? 0.11 * Math.exp(-(dGully * dGully) / 0.035) * Math.max(0, streamReach)
+            ? 0.16 * Math.exp(-(dGully * dGully) / 0.075) * Math.max(0, streamReach)
             : 0.0;
-        const depth = Math.min(0.22, vent * 0.16 + preChannel);
+        const depth = Math.min(0.28, vent * 0.20 + preChannel);
         const localTempK = depth > 0.002 ? 1380.0 - Math.max(0, vz - 0.75) * 145.0 : LAVA_AMBIENT_TEMP_K;
 
         data[idx + 0] = depth;
