@@ -15,7 +15,7 @@ export function interpolatePositionInto(
   currentZ: number,
   alpha: number,
   out: Position3,
-  maxDisplacement = 12
+  maxDisplacement = 6
 ): void {
   if (!previous || previous.length < 3) {
     out.x = currentX;

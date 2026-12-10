@@ -1002,7 +1002,6 @@ export class BoidSimulation4D {
         const obs = this.obstacles[o];
         if (obs.rx <= 0.05 || obs.ry <= 0.05 || obs.rz <= 0.05) continue;
         const nx = (food.x - obs.x) / obs.rx;
-        const ny = (food.y - obs.y) / obs.ry;
         const nz = (food.z - obs.z) / obs.rz;
         const horizDistSq = nx * nx + nz * nz;
         if (horizDistSq < 1.0) {
