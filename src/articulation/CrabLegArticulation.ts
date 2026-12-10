@@ -89,8 +89,10 @@ export function getCrabLegGaitProfile(
   // form the other. Hermit crabs retain a distinct diagonal progression.
   const brachyuranGroup = ((pairIndex % 2) === (side > 0 ? 1 : 0)) ? 0 : 0.5;
   const pairProgression = pairIndex * 0.22;
-  const contralateralOffset = side > 0 ? 0.43 : 0;
-  const basePhase = isHermit ? pairProgression + contralateralOffset : brachyuranGroup;
+  // Hermit crabs use a diagonal three-pair progression; offset both sides
+  // away from the brachyuran tetrapod phase classes.
+  const hermitContralateralOffset = side > 0 ? 0.75 : 0.25;
+  const basePhase = isHermit ? pairProgression + hermitContralateralOffset : brachyuranGroup;
   const phaseJitter = (variation - 0.5) * (isHermit ? 0.08 : 0.03);
   return {
     phaseOffset: wrapUnitPhase(basePhase + phaseJitter),
