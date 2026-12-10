@@ -127,4 +127,37 @@ describe('VolumetricEcologyField & Bio-Geomorphological Coupling', () => {
     expect(disp).toBeGreaterThanOrEqual(-0.18);
     expect(disp).toBeLessThanOrEqual(0.18);
   });
+
+  it('keeps cached column/depth invariants deterministic across identical field instances', () => {
+    const a = new VolumetricEcologyField(DEFAULT_TANK_OBSTACLES);
+    const b = new VolumetricEcologyField(DEFAULT_TANK_OBSTACLES);
+    const landscapeField = new Landscape4DField(881);
+
+    for (let step = 0; step < 12; step++) {
+      const input = {
+        dt: 0.05,
+        timeW: 8.0 + step * 0.05,
+        elapsedTime: step * 0.05,
+        globalFlow: { x: 0.18, y: 0.01, z: -0.06 },
+        lightIntensity: 1.15,
+        deskLampEnabled: true,
+        schoolCenter: { x: -1.5, y: -3.0, z: 0.8 },
+        schoolActivity: 0.55,
+        landscapeField,
+      };
+      a.step(input);
+      b.step(input);
+    }
+
+    expect(a.revision).toBe(12);
+    expect(b.revision).toBe(12);
+    expect(a.bloom).toEqual(b.bloom);
+    expect(a.silt).toEqual(b.silt);
+    expect(a.biolum).toEqual(b.biolum);
+    expect(a.clarity).toEqual(b.clarity);
+    expect(a.erosionHeight).toEqual(b.erosionHeight);
+    expect(a.volumeBytes).toEqual(b.volumeBytes);
+    expect(a.columnBytes).toEqual(b.columnBytes);
+  });
+
 });
