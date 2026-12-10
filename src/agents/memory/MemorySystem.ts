@@ -136,7 +136,7 @@ export class MemorySystem {
       location: { ...m.location },
     }));
     this._nextMemoryId = this._memories.reduce((next, memory) => {
-      const match = /^mem_(\\d+)$/.exec(memory.id);
+      const match = /^mem_(\d+)$/.exec(memory.id);
       return match ? Math.max(next, Number(match[1]) + 1) : next;
     }, 1);
   }
