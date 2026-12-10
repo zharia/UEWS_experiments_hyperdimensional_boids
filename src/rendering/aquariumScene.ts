@@ -2393,14 +2393,17 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
     // 5d. Step Coupled 3D Bio-Geomorphological Volumetric Field at ~30 Hz (Blooms, Sand Erosion, Vents, Bioluminescence)
     if (this.volumetricField) {
       this.volumetricAccumDt += simDt;
-      if (simDt > 0 && this.volumetricAccumDt >= 1.0 / 30.0) {
-        const stepDt = Math.min(0.1, this.volumetricAccumDt);
-        this.volumetricAccumDt = 0;
+      while (this.volumetricAccumDt >= 1.0 / 30.0) {
+        // Preserve fractional remainder and execute every due 30 Hz field quantum.
+        // The previous reset-to-zero path silently discarded sub-step simulation time.
+        const stepDt = 1.0 / 30.0;
+        this.volumetricAccumDt -= stepDt;
+        const fieldStepElapsedTime = elapsedTime - this.volumetricAccumDt;
         const canopyLightNorm = this.topAquariumLight ? this.topAquariumLight.intensity / 2.4 : 1.0;
         this.volumetricField.step({
           dt: stepDt,
           timeW: this.boidSim.currentTimeW,
-          elapsedTime,
+          elapsedTime: fieldStepElapsedTime,
           globalFlow: effectiveFlow,
           turbidity: effectiveTurb + weather.turbidityBoost,
           abyssalGlow: Math.min(1.0, biome.abyssalGlow + weather.biolumBoost * 0.55),
