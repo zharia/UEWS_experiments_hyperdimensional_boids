@@ -2015,7 +2015,7 @@ export class MicroFaunaRenderer {
     }
 
     // 1. Stance-aware multi-joint leg IK. Simulation state remains authoritative.
-    node.crabArticulation?.update(entity, dt);
+    node.crabArticulation?.update(entity);
 
     // 2. Cheliped Claws Posture & Hinged Pincer Snapping / Sparring / Sifting / Shell-Tuck
     if (node.leftClaw && node.rightClaw) {
