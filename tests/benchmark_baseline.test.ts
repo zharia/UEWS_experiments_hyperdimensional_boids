@@ -142,8 +142,8 @@ describe('Sprint M0.2 — Non-Contaminating Telemetry & Baseline Benchmark Harne
     expect(result.neighborQuery.boidCount).toBe(
       quickSmokeFixture.macroCount + quickSmokeFixture.mesoCount
     );
-    expect(result.neighborQuery.gridDimensions).toEqual([7, 4, 3]);
-    expect(result.neighborQuery.gridCells).toBe(84);
+    expect(result.neighborQuery.gridDimensions).toEqual([13, 7, 6]);
+    expect(result.neighborQuery.gridCells).toBe(546);
     expect(Number.isFinite(result.neighborQuery.spatialTotalMeanMs)).toBe(true);
     expect(Number.isFinite(result.neighborQuery.bruteForceMeanMs)).toBe(true);
     expect(result.memory.source).toBe('node_process');
