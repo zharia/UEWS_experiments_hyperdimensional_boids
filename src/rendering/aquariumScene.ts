@@ -82,6 +82,7 @@ import { PhaseShiftEffectsManager } from './phaseShiftEffects';
 import { TankCloseUpTourDirector, stepAutoFocusVignette } from './tankTourDirector';
 import { SimulationFrameClock } from '../core/clock/SimulationFrameClock';
 import { FixedStepAccumulator } from '../core/clock/FixedStepAccumulator';
+import { interpolatePositionInto } from './positionInterpolation';
 
 interface CircadianKeyframe {
   phase: number;
@@ -1983,27 +1984,15 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
     for (let i = 0; i < boidCount; i++) {
       const b = boids[i];
 
-      // Render-only interpolation between the previous and current fixed-step states.
-      // Large discontinuities (teleports/respawns) snap to current rather than smear.
-      const previousPosition = this.boidRenderPrevious.get(b);
-      if (previousPosition) {
-        const dx = b.x - previousPosition[0];
-        const dy = b.y - previousPosition[1];
-        const dz = b.z - previousPosition[2];
-        if (dx * dx + dy * dy + dz * dz <= 36) {
-          const alpha = this.boidInterpolationAlpha;
-          this.dummyObj.position.set(
-            previousPosition[0] + dx * alpha,
-            previousPosition[1] + dy * alpha,
-            previousPosition[2] + dz * alpha
-          );
-        } else {
-          this.dummyObj.position.set(b.x, b.y, b.z);
-        }
-      } else {
-        // New organisms have no prior sample; initialise visually at their spawn state.
-        this.dummyObj.position.set(b.x, b.y, b.z);
-      }
+      // Presentation-only interpolation; the helper never mutates Boid4D state.
+      interpolatePositionInto(
+        this.boidRenderPrevious.get(b),
+        b.x,
+        b.y,
+        b.z,
+        this.boidInterpolationAlpha,
+        this.dummyObj.position
+      );
 
       // Exponentially smoothed visual heading vector aligned with velocity
       const vSq = b.vx * b.vx + b.vy * b.vy + b.vz * b.vz;
