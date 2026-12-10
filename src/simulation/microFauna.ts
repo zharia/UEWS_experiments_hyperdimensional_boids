@@ -227,6 +227,16 @@ export class MicroFaunaSimulation {
     return this.surfaceHeightResolver ? this.surfaceHeightResolver(x, z, sandY) : sandY;
   }
 
+  /**
+   * Crabs are sand-dwelling benthic walkers, not climbers. Their footing follows
+   * the actual seabed profile but deliberately ignores decorative/structural
+   * elevation overrides (basalt columns and travertine terraces). Those remain
+   * available to surface-attached snails through sampleTerrainY().
+   */
+  private sampleCrabTerrainY(x: number, z: number): number {
+    return getSandBedHeight(x, z);
+  }
+
   public initPopulation() {
     this.entities = [];
     this.lastGrazeTime.clear();
@@ -236,7 +246,7 @@ export class MicroFaunaSimulation {
       const isHermit = i % 2 === 1;
       const x = -10 + (i * 5.2) + (Math.random() - 0.5) * 2;
       const z = -3.5 + Math.random() * 7;
-      const y = this.sampleTerrainY(x, z) + 0.25;
+      const y = this.sampleCrabTerrainY(x, z) + 0.25;
       const sizeScale = isHermit
         ? 0.92 + (i % 2) * 0.12
         : 1.05 + (i % 3) * 0.08;
@@ -296,7 +306,7 @@ export class MicroFaunaSimulation {
       crab.targetZ = crab.z;
       crab.crabProgressX = crab.x;
       crab.crabProgressZ = crab.z;
-      crab.y = this.sampleTerrainY(crab.x, crab.z) + 0.14;
+      crab.y = this.sampleCrabTerrainY(crab.x, crab.z) + 0.14;
       crab.targetY = crab.y;
       this.entities.push(crab);
     }
@@ -699,11 +709,11 @@ export class MicroFaunaSimulation {
         margin
       );
 
-      const terrainY = this.sampleTerrainY(tx, tz);
+      const terrainY = this.sampleCrabTerrainY(tx, tz);
       const sandY = getSandBedHeight(tx, tz);
       const elevDelta = Math.abs(terrainY - sandY);
-      const gradX = Math.abs(this.sampleTerrainY(tx + 0.5, tz) - this.sampleTerrainY(tx - 0.5, tz));
-      const gradZ = Math.abs(this.sampleTerrainY(tx, tz + 0.5) - this.sampleTerrainY(tx, tz - 0.5));
+      const gradX = Math.abs(this.sampleCrabTerrainY(tx + 0.5, tz) - this.sampleCrabTerrainY(tx - 0.5, tz));
+      const gradZ = Math.abs(this.sampleCrabTerrainY(tx, tz + 0.5) - this.sampleCrabTerrainY(tx, tz - 0.5));
       const slopePenalty =
         (gradX + gradZ) * 1.5 +
         (elevDelta > maxElevationAboveSand ? 8.0 : elevDelta * 0.45) +
@@ -1464,27 +1474,27 @@ export class MicroFaunaSimulation {
     const cosY = Math.cos(crab.rotationY);
     const sinY = Math.sin(crab.rotationY);
 
-    const sandH = this.sampleTerrainY(crab.x, crab.z);
+    const sandH = this.sampleCrabTerrainY(crab.x, crab.z);
 
     // Sample full 13-point terrain footprint (center + inner belly ring + outer 8-leg & diagonal tips)
-    const hRight = this.sampleTerrainY(crab.x + cosY * legReachX, crab.z - sinY * legReachX);
-    const hLeft = this.sampleTerrainY(crab.x - cosY * legReachX, crab.z + sinY * legReachX);
-    const hFront = this.sampleTerrainY(crab.x + sinY * legReachZ, crab.z + cosY * legReachZ);
-    const hBack = this.sampleTerrainY(crab.x - sinY * legReachZ, crab.z - cosY * legReachZ);
+    const hRight = this.sampleCrabTerrainY(crab.x + cosY * legReachX, crab.z - sinY * legReachX);
+    const hLeft = this.sampleCrabTerrainY(crab.x - cosY * legReachX, crab.z + sinY * legReachX);
+    const hFront = this.sampleCrabTerrainY(crab.x + sinY * legReachZ, crab.z + cosY * legReachZ);
+    const hBack = this.sampleCrabTerrainY(crab.x - sinY * legReachZ, crab.z - cosY * legReachZ);
 
     const diagX = legReachX * 0.72;
     const diagZ = legReachZ * 0.72;
-    const hFR = this.sampleTerrainY(crab.x + cosY * diagX + sinY * diagZ, crab.z - sinY * diagX + cosY * diagZ);
-    const hFL = this.sampleTerrainY(crab.x - cosY * diagX + sinY * diagZ, crab.z + sinY * diagX + cosY * diagZ);
-    const hBR = this.sampleTerrainY(crab.x + cosY * diagX - sinY * diagZ, crab.z - sinY * diagX - cosY * diagZ);
-    const hBL = this.sampleTerrainY(crab.x - cosY * diagX - sinY * diagZ, crab.z + sinY * diagX - cosY * diagZ);
+    const hFR = this.sampleCrabTerrainY(crab.x + cosY * diagX + sinY * diagZ, crab.z - sinY * diagX + cosY * diagZ);
+    const hFL = this.sampleCrabTerrainY(crab.x - cosY * diagX + sinY * diagZ, crab.z + sinY * diagX + cosY * diagZ);
+    const hBR = this.sampleCrabTerrainY(crab.x + cosY * diagX - sinY * diagZ, crab.z - sinY * diagX - cosY * diagZ);
+    const hBL = this.sampleCrabTerrainY(crab.x - cosY * diagX - sinY * diagZ, crab.z + sinY * diagX - cosY * diagZ);
 
     const innerX = legReachX * 0.48;
     const innerZ = legReachZ * 0.48;
-    const hMidR = this.sampleTerrainY(crab.x + cosY * innerX, crab.z - sinY * innerX);
-    const hMidL = this.sampleTerrainY(crab.x - cosY * innerX, crab.z + sinY * innerX);
-    const hMidF = this.sampleTerrainY(crab.x + sinY * innerZ, crab.z + cosY * innerZ);
-    const hMidB = this.sampleTerrainY(crab.x - sinY * innerZ, crab.z - cosY * innerZ);
+    const hMidR = this.sampleCrabTerrainY(crab.x + cosY * innerX, crab.z - sinY * innerX);
+    const hMidL = this.sampleCrabTerrainY(crab.x - cosY * innerX, crab.z + sinY * innerX);
+    const hMidF = this.sampleCrabTerrainY(crab.x + sinY * innerZ, crab.z + cosY * innerZ);
+    const hMidB = this.sampleCrabTerrainY(crab.x - sinY * innerZ, crab.z - cosY * innerZ);
 
     const highestSubstrate = Math.max(
       sandH,
@@ -1511,10 +1521,10 @@ export class MicroFaunaSimulation {
     // Align crab orientation smoothly to terrain slope across its actual body/leg span
     const slopeSpanX = 0.65 * scale;
     const slopeSpanZ = 0.50 * scale;
-    const sR = this.sampleTerrainY(crab.x + slopeSpanX, crab.z);
-    const sL = this.sampleTerrainY(crab.x - slopeSpanX, crab.z);
-    const sF = this.sampleTerrainY(crab.x, crab.z + slopeSpanZ);
-    const sB = this.sampleTerrainY(crab.x, crab.z - slopeSpanZ);
+    const sR = this.sampleCrabTerrainY(crab.x + slopeSpanX, crab.z);
+    const sL = this.sampleCrabTerrainY(crab.x - slopeSpanX, crab.z);
+    const sF = this.sampleCrabTerrainY(crab.x, crab.z + slopeSpanZ);
+    const sB = this.sampleCrabTerrainY(crab.x, crab.z - slopeSpanZ);
     const slopeX = (sR - sL) / (2 * slopeSpanX);
     const slopeZ = (sF - sB) / (2 * slopeSpanZ);
 
