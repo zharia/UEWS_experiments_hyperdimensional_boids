@@ -32,18 +32,18 @@ Audit baseline establishing what the executable codebase actually implements, ow
    - `GeologicalFormationManager` (16 landmarks + `GpuLavaSimulation`), `BenthicAndPelagicNoveltiesManager`, `TaxonomicOrdersManager`, `CoralEcosystemManager`, `SeaweedEcosystemManager`, `AnemoneEcosystemManager`, `BoidMorphologyManager`, `SparkWakeSystem`, `PhaseShiftEffects`, `ContactShadowManager`, `SandMemoryTracker`, `ScreenSpaceDisplacementPass`, and `UnrealBloomPass`.
    - Note: `App.tsx` does not auto-load from `WorldPersistenceService` on startup.
 
-### 2.2 Dual Disconnected Update Loops
+### 2.2 Render Loop, Shared Frame Clock & Subsystem Accumulators
 
-Runtime stepping is split across two unsynchronized clocks:
+The aquarium now has one scene-level frame clock, but subsystem integration remains intentionally heterogeneous. `SimulationFrameClock` supplies a single clamped `frameDt`, shared `simDt` pause gate, and monotonic scene elapsed time; `EcologySimulation` then subdivides that same accepted `simDt` into deterministic 1/60-second steps. Other systems still integrate their accepted delta directly or maintain their own cadence accumulators:
 
 | Loop | Driver & Location | Fixed/Dynamic Step | Subsystems Stepped | Clock Coupling Issues |
 | :--- | :--- | :--- | :--- | :--- |
-| **Loop A (Render Frame)** | `requestAnimationFrame` in `AquariumSceneManager.render()` (`aquariumScene.ts`) | `dt = min(clock.getDelta(), 0.05)`; ecology internally accumulates and advances at fixed 1/60 s | Tour camera & vignette, weather, `boidSim.update(dt)`, `bridgeEcologicalStateToBoids()`, flora, `landscapeSim`, `volumetricField` (~30Hz), `ecologySim.update(dt)`, `plantLifecycleSim`, `geologicalFormations` (+ `GpuLavaSimulation`), corals/anemones/seaweeds, `microFaunaSim`, `taxonomicOrders`, `benthicNovelties`, WebGL shaders, `AcousticProjection` → `aquariumAudio` | Ecology integration is fixed-step and frame-partition independent for equal accepted elapsed time; other renderer-owned systems still use render delta. Pause coupling across subsystems remains incomplete. |
+| **Loop A (Render Frame)** | `requestAnimationFrame` in `AquariumSceneManager.render()` (`aquariumScene.ts`) via `SimulationFrameClock` | `frameDt = min(clock.getDelta(), 0.05)`; shared `simDt = 0` if boids or ecology is paused; ecology internally accumulates and advances at fixed 1/60 s | Tour camera & vignette use `frameDt`; weather, `boidSim.update(simDt)`, flora, landscape, volumetric field, ecology, plant lifecycle, geological/lava, coral/anemone/seaweed, micro-fauna, taxonomic orders and novelties use the shared simulation delta; shaders/audio retain presentation-specific timing | The frame boundary and global pause gate are centralised. Ecology's fixed-step accumulator and subsystem-local counters remain; not all subsystems have interpolation snapshots or one shared internal clock. |
 | **Loop B (Telemetry Interval)** | React `setInterval(..., 300)` in `App.tsx` | 300 ms wall-clock cadence | React `stats` telemetry and inspected-organism UI synchronization only | Does not advance simulation state; browser throttling affects telemetry refresh, not the ecology timestep. |
 
 ### 2.3 Exact Frame Execution & Event Flow (`AquariumSceneManager.render()`)
 
-1. **Camera & Tour**: `TankCloseUpTourDirector.update(dt)` computes `passiveBlend` and `autoFocusVignette`; tracks `trackedOrganism` if active.
+1. **Camera & Tour**: `TankCloseUpTourDirector.update(dt)` computes `passiveBlend` and `autoFocusVignette`; tracks `trackedOrganism` if active. Presentation receives the clamped frame delta even when simulation is paused.
 2. **Weather & Diurnal Lighting**: `dayNightCycle.update(dt)` (paused only if disabled) and `weatherSystem.update(dt, elapsedTime)` update wind/surge/turbidity/thunder and modulate `boidSim.internalWaveField`.
 3. **4D Boids & Firefly Step**: `boidSim.update(dt)` updates `currentTimeW`, spatial grid, 4D steering, Bergmann-Iollo burst/coast, wake drafting, internal wave foraging, and Kuramoto firefly oscillators; emits callbacks `onFoodEaten` and `onBubbleRingPlay`.
 4. **Ecology-to-Boid Identity Bridge (`aquariumScene.ts:222`)**: Renderer reads `ecologySim.agents` and mutates matching `Boid4D` fields (`ecologicalAgentId`, `behaviourType`, `energyLevel`, `hungerDrive`, `fearDrive`, `isBursting`, `curiosityTimer`) by exact string `id`.
