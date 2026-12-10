@@ -167,6 +167,45 @@ export class BehaviourSystem {
       }
     }
 
+    // 1.5 REMEMBERED THREAT (short-lived spatial avoidance after a hazard leaves view)
+    if (perceivedHazards.length === 0 && fear > 0.15) {
+      const rememberedThreat = memory.getMostSalientMemory('hazard_avoided');
+      if (rememberedThreat && rememberedThreat.strength > 0.3) {
+        const threatPosition = new Vector3D(
+          rememberedThreat.location.x,
+          rememberedThreat.location.y,
+          rememberedThreat.location.z
+        );
+        let away = selfPos.clone().sub(threatPosition).normalize();
+        if (away.lengthSq() < 0.001) away = new Vector3D(0.5, 0.5, 0.5).normalize();
+        candidates.push({
+          type: 'flee',
+          score: fear * 1.35 + rememberedThreat.strength * 1.05,
+          urgency: Math.min(1.0, fear * 0.7 + rememberedThreat.strength * 0.3),
+          targetPosition: selfPos.clone().addScaled(away, 7.0),
+          reason: `Avoiding remembered hazard location (memory strength: ${rememberedThreat.strength.toFixed(2)})`,
+        });
+      }
+    }
+
+    // 1.7 REMEMBERED SHELTER (retreat to a previously discovered refuge under stress)
+    if (fear > 0.3) {
+      const shelterMemory = memory.getMostSalientMemory('shelter_found');
+      if (shelterMemory && shelterMemory.valence > 0.1 && shelterMemory.strength > 0.2) {
+        candidates.push({
+          type: 'migrate',
+          score: 1.35 + fear * 1.1 + shelterMemory.strength * 0.45,
+          urgency: Math.min(1.0, fear),
+          targetPosition: new Vector3D(
+            shelterMemory.location.x,
+            shelterMemory.location.y,
+            shelterMemory.location.z
+          ),
+          reason: `Retreating to remembered shelter (memory strength: ${shelterMemory.strength.toFixed(2)})`,
+        });
+      }
+    }
+
     // 2. FEED (energy replenishment)
     const foodResources = perceivedResources.filter((r) => r.type === 'food' || r.type === 'biofilm' || r.type === 'detritus' || r.type === 'food_pellet');
     if (foodResources.length > 0 && hunger > 0.25) {
