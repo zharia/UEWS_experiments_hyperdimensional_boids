@@ -1283,43 +1283,52 @@ export function createShrimpUropodGeometry(isExopod: boolean): THREE.BufferGeome
   return geometry;
 }
 
-export function createShrimpPereiopodGeometry(hasChela: boolean): THREE.BufferGeometry {
-  const rings = 12;
+export function createShrimpPereiopodSegmentGeometry(
+  startT: number,
+  endT: number
+): THREE.BufferGeometry {
+  if (!Number.isFinite(startT) || !Number.isFinite(endT) || startT < 0 || endT > 1 || endT <= startT) {
+    throw new RangeError('Shrimp pereiopod segment bounds must satisfy 0 <= startT < endT <= 1.');
+  }
+  const rings = 6;
   const segs = 8;
   const verts: number[] = [];
   const uvs: number[] = [];
   const indices: number[] = [];
-  const length = 0.26;
+  const totalLength = 0.26;
+  const curve = (t: number) => Math.sin(t * Math.PI * 0.6) * 0.04;
+  const startCurve = curve(startT);
 
   for (let ir = 0; ir <= rings; ir++) {
-    const t = ir / rings;
-    const y = -t * length;
-    const curveZ = Math.sin(t * Math.PI * 0.6) * 0.04;
-    const r = (1.0 - t * 0.5) * 0.012;
-
+    const localT = ir / rings;
+    const t = startT + (endT - startT) * localT;
+    const y = -localT * (endT - startT) * totalLength;
+    const z = curve(t) - startCurve;
+    const radius = (1.0 - t * 0.5) * 0.012;
     for (let is = 0; is <= segs; is++) {
       const angle = (is / segs) * Math.PI * 2;
-      const x = Math.cos(angle) * r;
-      const z = Math.sin(angle) * r + curveZ;
-      verts.push(x, y, z);
-      uvs.push(is / segs, t);
+      verts.push(Math.cos(angle) * radius, y, z + Math.sin(angle) * radius);
+      uvs.push(is / segs, localT);
     }
   }
-
   for (let ir = 0; ir < rings; ir++) {
     for (let is = 0; is < segs; is++) {
       const a = ir * (segs + 1) + is;
       const b = a + segs + 1;
-      indices.push(a, b, a + 1);
-      indices.push(b, b + 1, a + 1);
+      indices.push(a, b, a + 1, b, b + 1, a + 1);
     }
   }
-
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
-
   return geometry;
+}
+
+export function createShrimpPereiopodGeometry(hasChela: boolean): THREE.BufferGeometry {
+  // Compatibility wrapper: the legacy whole-limb silhouette is now assembled
+  // from three independently articulated segments by the shrimp renderer.
+  void hasChela;
+  return createShrimpPereiopodSegmentGeometry(0, 1);
 }

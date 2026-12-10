@@ -18,7 +18,7 @@ import {
   createShrimpSomiteGeometry,
   createShrimpTelsonGeometry,
   createShrimpUropodGeometry,
-  createShrimpPereiopodGeometry,
+  createShrimpPereiopodSegmentGeometry,
 } from './proceduralMorphology';
 import { createMicroFaunaMaps } from './surfaceMaps';
 import { CrabArticulationRig, CrabLegRig } from '../articulation/CrabLegArticulation';
@@ -284,6 +284,7 @@ interface EntityRenderNode {
   shrimpSomiteGroups?: THREE.Bone[];
   shrimpSkeleton?: THREE.Skeleton;
   shrimpPereiopods?: THREE.Bone[];
+  shrimpPereiopodJoints?: THREE.Bone[][];
   shrimpPleopods?: THREE.Bone[];
   shrimpUropods?: THREE.Bone[];
   shrimpAntennae?: THREE.Line[];
@@ -1792,29 +1793,41 @@ export class MicroFaunaRenderer {
     // Preserve the existing mesh rest transforms while making the limb base a
     // first-class joint in the shrimp skeleton.
     const shrimpPereiopods: THREE.Bone[] = [];
+    const shrimpPereiopodJoints: THREE.Bone[][] = [];
     const numLegs = 5;
     for (let l = 0; l < numLegs; l++) {
-      const hasChela = l < 2;
-      const legGeo = hasChela ? this.geoCache.shrimpPereiopodChela : this.geoCache.shrimpPereiopod;
       const zOffset = 0.08 - l * 0.055;
-
-      const legL = new THREE.Bone();
-      legL.name = `shrimp.pereiopod.${l}.left`;
-      legL.position.set(-0.06, -0.04, zOffset);
-      legL.rotation.z = 0.28;
-      legL.rotation.x = -0.15 + l * 0.08;
-      legL.add(new THREE.Mesh(legGeo, this.materials.shrimpExoskeleton));
-      root.add(legL);
-      shrimpPereiopods.push(legL);
-
-      const legR = new THREE.Bone();
-      legR.name = `shrimp.pereiopod.${l}.right`;
-      legR.position.set(0.06, -0.04, zOffset);
-      legR.rotation.z = -0.28;
-      legR.rotation.x = -0.15 + l * 0.08;
-      legR.add(new THREE.Mesh(legGeo, this.materials.shrimpExoskeleton));
-      root.add(legR);
-      shrimpPereiopods.push(legR);
+      const makeLeg = (side: -1 | 1): THREE.Bone => {
+        const rootJoint = new THREE.Bone();
+        rootJoint.name = `shrimp.pereiopod.${l}.${side < 0 ? 'left' : 'right'}.coxa`;
+        rootJoint.position.set(side * 0.06, -0.04, zOffset);
+        rootJoint.rotation.z = -side * 0.28;
+        rootJoint.rotation.x = -0.15 + l * 0.08;
+        const chain = [rootJoint];
+        let parent: THREE.Bone = rootJoint;
+        const bounds: Array<[number, number]> = [[0, 0.34], [0.34, 0.68], [0.68, 1]];
+        for (let segment = 0; segment < bounds.length; segment++) {
+          const [startT, endT] = bounds[segment];
+          const segmentBone = segment === 0 ? rootJoint : new THREE.Bone();
+          if (segment > 0) {
+            segmentBone.name = `shrimp.pereiopod.${l}.${side < 0 ? 'left' : 'right'}.${segment === 1 ? 'merus' : 'dactylus'}`;
+            const length = (endT - bounds[segment - 1][0]) * 0.26;
+            const curveDelta = (Math.sin(startT * Math.PI * 0.6) - Math.sin(bounds[segment - 1][0] * Math.PI * 0.6)) * 0.04;
+            segmentBone.position.set(0, -length, curveDelta);
+            parent.add(segmentBone);
+            parent = segmentBone;
+            chain.push(segmentBone);
+          }
+          const geometry = createShrimpPereiopodSegmentGeometry(startT, endT);
+          parent.add(new THREE.Mesh(geometry, this.materials.shrimpExoskeleton));
+        }
+        root.add(rootJoint);
+        shrimpPereiopods.push(rootJoint);
+        shrimpPereiopodJoints.push(chain);
+        return rootJoint;
+      };
+      makeLeg(-1);
+      makeLeg(1);
     }
 
     // 5. Hierarchically Articulated 6 Abdominal Somites (Chained Tail Engine)
@@ -1904,6 +1917,7 @@ export class MicroFaunaRenderer {
       shrimpSomiteGroups,
       shrimpSkeleton,
       shrimpPereiopods,
+      shrimpPereiopodJoints,
       shrimpPleopods,
       shrimpUropods,
       shrimpAntennae,
@@ -2255,6 +2269,13 @@ export class MicroFaunaRenderer {
           leg.rotation.x = -0.15 + Math.sin(cycle * 7.0 + legIdx * 1.1) * 0.24;
         } else {
           leg.rotation.x = -0.15 + Math.sin(cycle * 1.5 + legIdx * 0.5) * 0.06;
+        }
+        const joints = node.shrimpPereiopodJoints?.[p];
+        if (joints && joints.length === 3) {
+          const gaitPhase = cycle * (entity.state === 'foraging' && isMoving ? 7.0 : 1.5) + legIdx * 1.1;
+          const flex = isDarting ? 0.48 : Math.sin(gaitPhase + 0.7) * 0.16;
+          joints[1].rotation.x = flex;
+          joints[2].rotation.x = isDarting ? -0.62 : -0.18 - flex * 0.45;
         }
       }
     }

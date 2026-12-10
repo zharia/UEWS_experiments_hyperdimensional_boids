@@ -117,14 +117,17 @@ describe('Reusable skeletal articulation architecture', () => {
     const renderer = new MicroFaunaRenderer(scene, sim);
     renderer.update(1 / 60);
     const nodes = (renderer as unknown as {
-      nodes: Map<string, { shrimpSkeleton?: THREE.Skeleton; shrimpSomiteGroups?: THREE.Bone[]; shrimpPereiopods?: THREE.Bone[]; shrimpPleopods?: THREE.Bone[]; shrimpUropods?: THREE.Bone[] }>;
+      nodes: Map<string, { shrimpSkeleton?: THREE.Skeleton; shrimpSomiteGroups?: THREE.Bone[]; shrimpPereiopods?: THREE.Bone[]; shrimpPereiopodJoints?: THREE.Bone[][]; shrimpPleopods?: THREE.Bone[]; shrimpUropods?: THREE.Bone[] }>;
     }).nodes;
     const shrimp = sim.entities[0];
     const rig = nodes.get(shrimp.id)!;
 
     expect(rig.shrimpSkeleton).toBeInstanceOf(THREE.Skeleton);
-    expect(rig.shrimpSkeleton!.bones).toHaveLength(30);
+    expect(rig.shrimpSkeleton!.bones).toHaveLength(50);
     expect(rig.shrimpPereiopods).toHaveLength(10);
+    expect(rig.shrimpPereiopodJoints).toHaveLength(10);
+    expect(rig.shrimpPereiopodJoints!.every((chain) => chain.length === 3)).toBe(true);
+    expect(rig.shrimpPereiopodJoints!.every((chain) => chain[1].parent === chain[0] && chain[2].parent === chain[1])).toBe(true);
     expect(rig.shrimpPleopods).toHaveLength(10);
     expect(rig.shrimpUropods).toHaveLength(4);
     expect(rig.shrimpPereiopods!.every((bone) => bone instanceof THREE.Bone)).toBe(true);
@@ -132,7 +135,7 @@ describe('Reusable skeletal articulation architecture', () => {
     expect(rig.shrimpUropods!.every((bone) => bone instanceof THREE.Bone)).toBe(true);
     expect(rig.shrimpPleopods![0].parent).toBe(rig.shrimpSomiteGroups![0]);
     expect(rig.shrimpUropods![0].parent).toBe(rig.shrimpSomiteGroups![5]);
-    expect(new Set(rig.shrimpSkeleton!.bones).size).toBe(30);
+    expect(new Set(rig.shrimpSkeleton!.bones).size).toBe(50);
     expect(rig.shrimpSomiteGroups!.every((bone) => bone instanceof THREE.Bone)).toBe(true);
 
     renderer.destroy();

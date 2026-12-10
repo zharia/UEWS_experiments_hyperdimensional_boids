@@ -135,7 +135,7 @@ The caller owns the semantic decision about which meshes are walkable. The autho
 | Organism | Current implementation | Next justified extension |
 |---|---|---|
 | Shore and hermit crabs | Walking-leg Bone chains + FABRIK; cheliped merus/propodus/dactylus Bone chains with constrained hinge; stance/swing targets | Species-specific anatomical subdivision; register actual walkable seabed geometry |
-| Ghost shrimp | Six abdominal somites, ten pereiopod roots, ten somite-parented pleopods and four tail-fan uropods are native Three.js bones in one branched Skeleton; existing metachronal and gait controllers remain | FABRIK/CCD only if a concrete end-effector task emerges |
+| Ghost shrimp | Six abdominal somites, ten three-segment pereiopod chains, ten somite-parented pleopods and four tail-fan uropods form one branched 50-bone Skeleton; existing metachronal and gait controllers remain | Distal limb articulation is procedural and bounded; FABRIK/CCD only if a concrete end-effector task emerges |
 | Fish | Existing single-manifold GPU morphology and travelling-wave locomotion retained | Add a small axial/fin skeleton only if it can coexist with the current GPU manifold without duplicating deformation |
 | Anemones and jellyfish | Existing compliant tentacle / soft-body Verlet systems retained | Reuse the anatomical schema for appendage metadata; do not force soft tissue into rigid bones |
 | Snails | Existing muscular body and surface attachment model retained | No skeletal conversion justified at present |
