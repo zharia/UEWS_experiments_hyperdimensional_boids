@@ -942,6 +942,11 @@ describe('Task 005 — Morphological Expression & Individual Boid Identity', () 
       expect(mat.fragmentShader).toContain('spIdx == 2');
       expect(mat.fragmentShader).toContain('spIdx == 3');
       expect(mat.fragmentShader).toContain('spIdx == 4');
+      expect(mat.fragmentShader).toContain('clamp(vTemporalAlpha, 0.0, 1.0)');
+      expect(mat.fragmentShader).not.toContain('finAlphaMod');
+      expect(mat.transparent).toBe(true);
+      expect(mat.depthWrite).toBe(true);
+      expect(mat.side).toBe(THREE.FrontSide);
       mat.dispose();
     });
   });
