@@ -80,7 +80,7 @@ The historical `EcologicalEventLedger` also now assigns deterministic timestamp/
 
 ### Render-only visual LOD — taxonomic marine orders
 
-`TaxonomicOrdersManager.update()` receives the active camera. At camera distance greater than 36 world units from the aquarium origin, CPU-side instance transforms, terrain-normal queries, and local response calculations are throttled to 30 Hz using an accumulated render delta. Shader `uTime` and `uNightGlow` uniforms remain current each display frame. The near-view path is unchanged. This scheduler gates presentation work only; it does not gate boid or cognitive ecology simulation, mutate simulation clocks, or consume random state. Current scope is one manager and one distance threshold; hysteresis and broader per-instance LOD remain unimplemented. No performance result has yet been measured.
+`TaxonomicOrdersManager.update()` receives the active camera. At camera distance greater than 25 world units from the aquarium origin, CPU-side instance transforms, terrain-normal queries, and local response calculations are throttled to 30 Hz using an accumulated render delta. Shader `uTime` and `uNightGlow` uniforms remain current each display frame. The near-view path is unchanged. This scheduler gates presentation work only; it does not gate boid or cognitive ecology simulation, mutate simulation clocks, or consume random state. Current scope is one manager and one distance threshold; hysteresis and broader per-instance LOD remain unimplemented. No performance result has yet been measured.
 
 ## 3. Authoritative State Ownership Matrix
 
