@@ -111,6 +111,13 @@ export class InternalWaveField {
   // Derived cached propagation unit vector
   public propDirX: number = 1.0;
   public propDirZ: number = 0.0;
+  private readonly horizontalScratch: InternalWaveHorizontalSample = {
+    phase: 0,
+    etaNorm: 0,
+    dEtaDxNorm: 0,
+    d2EtaDx2Norm: 0,
+    troughConcentration: 0.5,
+  };
 
   constructor(config: InternalWaveConfig = {}) {
     this.minY = config.minY ?? -6.78;
@@ -248,13 +255,7 @@ export class InternalWaveField {
     // d(phi)/dy = -(pi / H) * cos(pi * depth / H)
     const dPhiDy = -(Math.PI / H) * Math.cos(piDepth);
 
-    const horizontal = preparedHorizontal ?? this.prepareHorizontal(x, z, time, {
-      phase: 0,
-      etaNorm: 0,
-      dEtaDxNorm: 0,
-      d2EtaDx2Norm: 0,
-      troughConcentration: 0.5,
-    });
+    const horizontal = preparedHorizontal ?? this.prepareHorizontal(x, z, time, this.horizontalScratch);
     const { etaNorm, dEtaDxNorm, d2EtaDx2Norm, troughConcentration: troughConc } = horizontal;
 
     const A = this.amplitude;
