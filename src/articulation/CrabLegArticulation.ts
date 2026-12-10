@@ -266,20 +266,10 @@ export class CrabArticulationRig {
             max: CRAB_WALKING_LEG_ANATOMY.joints[3].angularLimits?.[1] ?? 0.24,
             twist: [-0.08, 0.08],
           },
-          {
-            type: jointTypes.HINGE,
-            axis: [...(CRAB_WALKING_LEG_ANATOMY.joints[2].axis ?? [0, 0, 1])],
-            min: CRAB_WALKING_LEG_ANATOMY.joints[2].angularLimits?.[0] ?? -1.15,
-            max: CRAB_WALKING_LEG_ANATOMY.joints[2].angularLimits?.[1] ?? 1.15,
-            twist: [-0.12, 0.12],
-          },
-          {
-            type: jointTypes.HINGE,
-            axis: [...(CRAB_WALKING_LEG_ANATOMY.joints[1].axis ?? [0, 0, 1])],
-            min: CRAB_WALKING_LEG_ANATOMY.joints[1].angularLimits?.[0] ?? -0.72,
-            max: CRAB_WALKING_LEG_ANATOMY.joints[1].angularLimits?.[1] ?? 0.72,
-            twist: [-0.12, 0.12],
-          },
+          null, // diagnostic: isolate distal hinge
+
+          null, // diagnostic: isolate distal hinge
+
           null, // diagnostic: isolate proximal ball-socket projection
         ],
         this.legs.find((leg) => leg.chainName === chain.name)!.target,
