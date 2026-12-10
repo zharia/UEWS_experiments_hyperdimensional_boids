@@ -937,11 +937,13 @@ export class VolumetricEcologyField {
     this.nextBiolum = tmpBio;
 
     // -------------------------------------------------------------------------
-    // 4. Update Clarity, 2D Vertical Optical Shadow Maps, & Sand Erosion Height
+    // 4. Update clarity, optical columns, and benthic erosion in one traversal.
     // -------------------------------------------------------------------------
     for (let iz = 0; iz < this.nz; iz++) {
+      const row = iz * this.nx;
       for (let ix = 0; ix < this.nx; ix++) {
-        const cIdx = this.columnIndex(ix, iz);
+        const cIdx = row + ix;
+        const bedIdx = this.voxelIndex(ix, 0, iz);
         let bSum = 0;
         let sSum = 0;
 
@@ -954,24 +956,15 @@ export class VolumetricEcologyField {
           sSum += s;
         }
 
-        // Integrated Beer-Lambert optical shadow [0..1]
         this.bloomOpticalDepth[cIdx] = Math.min(1.0, (bSum / this.ny) * 2.2);
         this.siltOpticalDepth[cIdx] = Math.min(1.0, (sSum / this.ny) * 2.4);
 
-        // Geomorphological sand scour & deposition evolution
-        const bedIdx = this.voxelIndex(ix, 0, iz);
+        // Geomorphological sand scour/deposition shares this column traversal.
         const bedSilt = this.silt[bedIdx];
         const shear = this.shearStress[cIdx];
-
-        let deltaH = 0.0;
-        if (shear > critShear) {
-          // Scour on exposed crests
-          deltaH = -(shear - critShear) * 0.045;
-        } else {
-          // Sheltered trough deposition from settling silt
-          deltaH = (critShear - shear) * 0.025 + bedSilt * 0.032;
-        }
-        // Subtle equilibrium restoring force keeps bathymetry bounded in [-0.18, +0.18]
+        const deltaH = shear > critShear
+          ? -(shear - critShear) * 0.045
+          : (critShear - shear) * 0.025 + bedSilt * 0.032;
         const curH = this.erosionHeight[cIdx];
         const restored = curH + (deltaH - curH * 0.04) * dt;
         this.nextErosionHeight[cIdx] = Math.max(-0.18, Math.min(0.18, restored));
@@ -979,16 +972,20 @@ export class VolumetricEcologyField {
     }
 
     // Gentle 2D Laplacian smoothing on erosionHeight to keep terrain smooth & kink-free
+    const smoothing = Math.min(0.35, dt * 1.2);
     for (let iz = 0; iz < this.nz; iz++) {
+      const row = iz * this.nx;
+      const rowDown = Math.max(0, iz - 1) * this.nx;
+      const rowUp = Math.min(this.nz - 1, iz + 1) * this.nx;
       for (let ix = 0; ix < this.nx; ix++) {
-        const cIdx = this.columnIndex(ix, iz);
+        const cIdx = row + ix;
         const hC = this.nextErosionHeight[cIdx];
-        const hL = this.nextErosionHeight[this.columnIndex(Math.max(0, ix - 1), iz)];
-        const hR = this.nextErosionHeight[this.columnIndex(Math.min(this.nx - 1, ix + 1), iz)];
-        const hD = this.nextErosionHeight[this.columnIndex(ix, Math.max(0, iz - 1))];
-        const hU = this.nextErosionHeight[this.columnIndex(ix, Math.min(this.nz - 1, iz + 1))];
+        const hL = this.nextErosionHeight[row + Math.max(0, ix - 1)];
+        const hR = this.nextErosionHeight[row + Math.min(this.nx - 1, ix + 1)];
+        const hD = this.nextErosionHeight[rowDown + ix];
+        const hU = this.nextErosionHeight[rowUp + ix];
         const avg = (hL + hR + hD + hU) * 0.25;
-        this.erosionHeight[cIdx] = hC + (avg - hC) * Math.min(0.35, dt * 1.2);
+        this.erosionHeight[cIdx] = hC + (avg - hC) * smoothing;
       }
     }
 
