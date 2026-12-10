@@ -70,10 +70,10 @@ Anatomy definitions are independent of mesh vertex topology. Mesh replacement or
 | Joint | Parent | Rest segment length | Constraint |
 |---|---|---:|---|
 | Coxa | Body/root | 0 | Ball-socket |
-| Merus | Coxa | 0.14 | Hinge |
-| Carpus/propodus visual assembly | Merus | 0.34 | Hinge |
-| Dactylus | Carpus/propodus | 0.26 | Bounded terminal hinge |
-| Foot tip | Dactylus | 0.20 | Fixed terminal effector; ground-contact target |
+| Coxa segment | Body/root → merus joint | 0.14 | Fixed proximal frame |
+| Merus (thigh) | Merus → knee | 0.32 | Fixed proximal frame |
+| Carpus/propodus visual assembly | Knee → dactylus joint | 0.34 | Bounded hinge |
+| Dactylus | Dactylus joint → tip | 0.26 | Bounded terminal hinge |
 
 This is the first articulated approximation matching the existing procedural crab geometry, not a claim that it exhausts decapod limb anatomy. Cheliped anatomy is now a separate three-bone merus/propodus/dactylus chain with a constrained hinge; task-driven grasp IK remains a later extension. Future species-specific refinement can insert basis/ischium or subdivide the propodus without changing the IK solver interface.
 
@@ -83,7 +83,7 @@ This is the first articulated approximation matching the existing procedural cra
 
 Each walking leg is built from a five-bone native Three.js chain: coxa, merus, carpus, dactylus root and a terminal foot-tip effector. The segment meshes are attached to their anatomical parent bones. The coxa and merus form a fixed, shallow outward-and-upward proximal assembly from the carapace to a visibly elevated knee. FABRIK begins at that knee and solves only the distal carpus/propodus assembly and dactylus; it cannot rotate the proximal bones and collapse or invert the thigh profile. The distal segments turn down and outward from the knee toward the substrate. Shore crabs receive four walking-leg pairs; hermit crabs receive three. The FABRIK target is the terminal dactyl tip, not the ankle joint at the proximal end of the dactylus.
 
-All walking-leg bones for an individual crab are bound into a Three.js `Skeleton`. The solver receives each chain in effector-to-root order. The current FABRIK configuration is bounded to thirty-two iterations per renderer update. The coxa and merus are deliberately excluded from the FABRIK chain and retain their authored outward/upward rest profile. The solver chain begins at the knee and applies bounded, side-mirrored hinge constraints only to the carpus/propodus visual assembly and dactylus. The distal reach is 0.60 units (0.34 + 0.26), allowing ordinary ground contacts without asking FABRIK to invert the proximal leg. This makes the elevated knee a structural invariant rather than a preferred solver outcome. The rest profile now turns progressively from lateral extension to a ventral dactyl tip. The merus is no longer left unconstrained: doing so allowed the solver to roll the limb out of its intended bend plane and approach unnaturally straight configurations. After each solve, local bone rotations are temporally damped using the renderer frame delta, suppressing branch-switch snaps without moving committed world-space footholds. Foothold targets retain 12% flexion reserve from the coxa socket rather than demanding full chain extension.
+All walking-leg bones for an individual crab are bound into a Three.js `Skeleton`. The solver receives each chain in effector-to-root order. The current FABRIK configuration is bounded to thirty-two iterations per renderer update. The coxa and merus are deliberately excluded from the FABRIK chain and retain their authored outward/upward rest profile. The solver chain begins at the knee and applies bounded, side-mirrored hinge constraints only to the carpus/propodus visual assembly and dactylus. The distal reach is 0.60 units (0.34 + 0.26), allowing ordinary ground contacts without asking FABRIK to invert the proximal leg. This makes the elevated knee a structural invariant rather than a preferred solver outcome. The rest profile now turns progressively from lateral extension to a ventral dactyl tip. After each solve, local bone rotations are temporally damped using the renderer frame delta, suppressing branch-switch snaps without moving committed world-space footholds. Foothold targets retain 12% flexion reserve from the coxa socket rather than demanding full chain extension.
 
 The project-owned `createIKSolver` factory also exposes CCD through the same interface. CCD is available for later claw or specialised chain work; it is not needlessly run alongside FABRIK for the same leg.
 
