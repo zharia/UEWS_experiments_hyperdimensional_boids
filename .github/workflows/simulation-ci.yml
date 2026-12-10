@@ -1,0 +1,50 @@
+name: Simulation CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: simulation-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Compile, test & browser runtime
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install project dependencies
+        run: npm install --no-package-lock
+
+      - name: Install browser smoke-test runner
+        run: npm install --no-save --no-package-lock playwright
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Typecheck application and site
+        run: npm run lint
+
+      - name: Run simulation and regression tests
+        run: npm test
+
+      - name: Build production simulation and site
+        run: npm run build
+
+      - name: Smoke-test production browser runtime
+        run: npm run test:browser

@@ -10,6 +10,7 @@
     "build:site": "astro build",
     "preview": "vite preview",
     "test": "vitest run",
+    "test:browser": "node scripts/smoke-browser.mjs",
     "benchmark": "node --expose-gc --import tsx scripts/benchmark-baseline.ts",
     "clean": "rm -rf dist site-dist server.js",
     "lint": "astro sync && tsc --noEmit"
