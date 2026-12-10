@@ -24,7 +24,7 @@ export const CRAB_WALKING_LEG_ANATOMY: SkeletalAnatomyDefinition = {
   rootJointId: 'coxa',
   joints: [
     { id: 'coxa', parentId: null, segmentLength: 0, kind: 'ball_socket', axis: [0, 0, 1], angularLimits: [-0.82, 0.82] },
-    { id: 'merus', parentId: 'coxa', segmentLength: 0.14, kind: 'hinge', axis: [0, 1, 0], angularLimits: [-1.4, 1.4], preferredBend: [0, 1, 0] },
+    { id: 'merus', parentId: 'coxa', segmentLength: 0.14, kind: 'hinge', axis: [0, 1, 0], angularLimits: [-0.72, 0.72], preferredBend: [0, 1, 0] },
     { id: 'carpus', parentId: 'merus', segmentLength: 0.32, kind: 'hinge', axis: [0, 1, 0], angularLimits: [-1.15, 1.15], preferredBend: [0, 1, 0] },
     { id: 'dactylus', parentId: 'carpus', segmentLength: 0.28, kind: 'hinge', axis: [0, 1, 0], angularLimits: [-1.05, 1.05] },
     { id: 'foot_tip', parentId: 'dactylus', segmentLength: 0.20, kind: 'fixed' },
@@ -276,13 +276,7 @@ export class CrabArticulationRig {
             max: CRAB_WALKING_LEG_ANATOMY.joints[2].angularLimits?.[1] ?? 1.15,
             twist: [-0.12, 0.12],
           },
-          {
-            type: jointTypes.HINGE,
-            axis: [...(CRAB_WALKING_LEG_ANATOMY.joints[1].axis ?? [0, 1, 0])],
-            min: CRAB_WALKING_LEG_ANATOMY.joints[1].angularLimits?.[0] ?? -0.72,
-            max: CRAB_WALKING_LEG_ANATOMY.joints[1].angularLimits?.[1] ?? 0.72,
-            twist: [-0.12, 0.12],
-          },
+          null, // merus remains free: the library's hinge projection destabilises reachable footholds
           null, // proximal socket remains free; coxa is anchored by the body transform
         ],
         this.legs.find((leg) => leg.chainName === chain.name)!.target,
