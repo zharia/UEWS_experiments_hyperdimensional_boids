@@ -391,6 +391,9 @@ export class EcologySimulation {
       const agentSpatialIndex = livingAgents.length >= 24
         ? new SpatialHash3D(livingAgents, 6.5)
         : undefined;
+      const resourceSpatialIndex = this.resources.resources.length >= 32
+        ? new SpatialHash3D(this.resources.resources, 6.5)
+        : undefined;
 
       for (const agent of this.agents) {
         if (agent.lifecycle === 'dead') continue;
@@ -458,7 +461,10 @@ export class EcologySimulation {
         });
 
         // Collect perceived resources
-        const perceivedRes = this.resources.resources
+        const nearbyResources = resourceSpatialIndex
+          ? resourceSpatialIndex.query(agent.position, sensoryRadius)
+          : this.resources.resources;
+        const perceivedRes = nearbyResources
           .map((r) => {
             const check = agent.perception.canPerceive(
               agent.position,
