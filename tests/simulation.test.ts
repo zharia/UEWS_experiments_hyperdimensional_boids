@@ -53,6 +53,20 @@ describe('Master Ecology Simulation Coordinator', () => {
 
     expect(sim.clock.simulationTime).toBeCloseTo(1.6, 1);
   });
+
+  it('computes habitat occupancy once for an entire perception pass', () => {
+    const sim = new EcologySimulation(43);
+    const originalGetOccupancy = sim.habitats.getOccupancy.bind(sim.habitats);
+    let occupancyPasses = 0;
+    sim.habitats.getOccupancy = (agents) => {
+      occupancyPasses++;
+      return originalGetOccupancy(agents);
+    };
+
+    sim.update(0.1);
+
+    expect(occupancyPasses).toBe(1);
+  });
 });
 
 
