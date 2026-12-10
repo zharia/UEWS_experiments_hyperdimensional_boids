@@ -162,3 +162,8 @@ The baseline profile identified the coarse fish grid as a dominant stress-tier c
 **Not yet verified:** post-change speedup, full spatial-query parity against brute force, browser/GPU performance, and the effect of the finer grid on macro-fish queries. The historical baseline remains valid only as the pre-change measurement.
 
 The broader low-cost/high-reward work is tracked under M5.2 in the development roadmap. In particular, adaptive fidelity, shared environmental interaction fields, behavioural memory, cross-species event coupling, succession and rendering LOD remain separate engineering slices rather than being represented as already implemented.
+
+
+### Local-perception broad phase (2026-12-10)
+
+`EcologySimulation` now builds a conservative `SpatialHash3D` for living agents on perception ticks when the population reaches 24. Each agent queries only intersecting spatial cells using the larger of its visual and auditory radii; the existing `PerceptionSystem.canPerceive()` remains authoritative for exact distance, field-of-view and toroidal temporal filtering. Populations below the threshold retain the direct scan to avoid index-build overhead. Candidate completeness is covered by `tests/spatial_hash_3d.test.ts`. This is an algorithmic reduction in candidate comparisons for larger populations, not yet a measured speedup; resource perception remains a separate linear scan.
