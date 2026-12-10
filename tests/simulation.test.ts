@@ -1,5 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { EcologySimulation } from '../src/simulation/EcologySimulation';
+import { ResourceSystem } from '../src/ecology/resources/ResourceSystem';
+import { SeededRandom } from '../src/core/random/SeededRandom';
+import { DiscreteEnvironmentalFieldGrid } from '../src/space/fields/EnvironmentalField';
+import { Vector3D } from '../src/space/physical/Vector3D';
 
 describe('Master Ecology Simulation Coordinator', () => {
   it('should exhibit identical deterministic execution given the same seed', () => {
@@ -48,5 +52,21 @@ describe('Master Ecology Simulation Coordinator', () => {
     }
 
     expect(sim.clock.simulationTime).toBeCloseTo(1.6, 1);
+  });
+});
+
+
+describe('Seeded ecological resources', () => {
+  it('reproduces resource IDs and stochastic dissolution with the same PRNG seed', () => {
+    const run = () => {
+      const random = new SeededRandom(9127);
+      const resources = new ResourceSystem(random);
+      const fields = new DiscreteEnvironmentalFieldGrid();
+      resources.addFoodPellet(new Vector3D(1, 2, 3), 0, 1.25);
+      resources.addDetritus(new Vector3D(-1, -2, -3), 0, 0.75, 'origin');
+      for (let i = 0; i < 30; i++) resources.update(0.1, i * 0.1, fields);
+      return resources.toJSON();
+    };
+    expect(run()).toEqual(run());
   });
 });
