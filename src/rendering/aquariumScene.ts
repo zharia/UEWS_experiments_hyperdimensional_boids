@@ -1923,6 +1923,24 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
           this.boidSim.update(fixedDt, this.tmpWeatherBoidFlow);
           this.microFaunaSim.update(fixedDt, this.dayNightCycle.currentPhase);
           floraTextureChanged = this.floraSim.update(fixedDt) || floraTextureChanged;
+
+          // Botanical growth, senescence, spore dispersal and detritus now share
+          // the same committed quantum as fish and micro-fauna. The renderer still
+          // owns only material uniforms, projection and GPU uploads.
+          if (this.coralObjects?.plantLifecycleSim) {
+            const plantBiome = sampleBiomeAt(this.boidSim.currentTimeW, this.currentBiomeSample);
+            this.coralObjects.plantLifecycleSim.activeBiomeContext = {
+              w: plantBiome.w,
+              aliennessBias: plantBiome.aliennessBias,
+              preferredLineages: plantBiome.preferredLineages,
+            };
+            this.coralObjects.plantLifecycleSim.update(
+              fixedDt,
+              1.0,
+              this.tmpWeatherBoidFlow,
+              this.boidSim.currentTimeW
+            );
+          }
         });
         this.boidInterpolationAlpha = fixedAdvance.interpolationAlpha;
       } else {
@@ -2359,22 +2377,17 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
       }
     }
 
-    // 5b. Update Botanical Plant Lifecycle (Biome presence along w, Spore Colonization, Senescence, Detritus & Rebirth)
-    if (this.coralObjects && this.coralObjects.plantLifecycleSim) {
+    // Plant lifecycle state is advanced by the shared 60 Hz scheduler above.
+    // This render-stage section only refreshes the latest biome context for inspection/UI.
+    if (this.coralObjects?.plantLifecycleSim) {
       this.coralObjects.plantLifecycleSim.setPaused(isSimPaused);
       this.coralObjects.plantLifecycleSim.activeBiomeContext = {
         w: biome.w,
         aliennessBias: biome.aliennessBias,
         preferredLineages: biome.preferredLineages,
       };
-      this.coralObjects.plantLifecycleSim.update(
-        simDt,
-        isSimPaused ? 0.0 : 1.0,
-        effectiveFlow,
-        this.boidSim.currentTimeW
-      );
-      benchmarkEngine.markStage('plantLifecycle');
     }
+    benchmarkEngine.markStage('plantLifecycle');
 
     // 5c. Update 4D Geological Formations & Hydrothermal Vents
     let activeVentCount = 0;
