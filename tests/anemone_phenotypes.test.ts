@@ -15,6 +15,33 @@ import { LandscapeEvolutionSystem } from '../src/landscape/LandscapeEvolutionSys
 import { LandscapeProjection } from '../src/landscape/LandscapeProjection';
 import { BoidSimulation4D } from '../src/simulation/boids4D';
 
+
+function expectOutwardWinding(geometry: THREE.BufferGeometry): void {
+  const positions = geometry.getAttribute('position');
+  const normals = geometry.getAttribute('normal');
+  const indices = geometry.getIndex();
+  expect(indices).not.toBeNull();
+  let checkedFaces = 0;
+  for (let i = 0; i < indices!.count; i += 3) {
+    const ia = indices!.getX(i);
+    const ib = indices!.getX(i + 1);
+    const ic = indices!.getX(i + 2);
+    const a = new THREE.Vector3().fromBufferAttribute(positions, ia);
+    const b = new THREE.Vector3().fromBufferAttribute(positions, ib);
+    const c = new THREE.Vector3().fromBufferAttribute(positions, ic);
+    const faceNormal = b.sub(a).cross(c.sub(a));
+    if (faceNormal.lengthSq() < 1e-12) continue;
+    const vertexNormal = new THREE.Vector3()
+      .fromBufferAttribute(normals, ia)
+      .add(new THREE.Vector3().fromBufferAttribute(normals, ib))
+      .add(new THREE.Vector3().fromBufferAttribute(normals, ic))
+      .normalize();
+    expect(faceNormal.normalize().dot(vertexNormal)).toBeGreaterThan(0.05);
+    checkedFaces++;
+  }
+  expect(checkedFaces).toBeGreaterThan(0);
+}
+
 describe('Multi-Phenotype Sea Anemone Ecosystem', () => {
   it('provides all 6 distinct morphologies and wide pigment/pattern diversity across 30 individuals', () => {
     const catalog = buildAnemonePhenotypeCatalog();
@@ -65,6 +92,28 @@ describe('Multi-Phenotype Sea Anemone Ecosystem', () => {
 
     colGeo.dispose();
     tentGeo.dispose();
+  });
+
+  it('keeps radial-lathe and tentacle triangle winding aligned with outward vertex normals', () => {
+    const column = createAnemoneColumnGeometry();
+    const tentacle = createAnemoneTentacleGeometry();
+    expectOutwardWinding(column);
+    expectOutwardWinding(tentacle);
+    column.dispose();
+    tentacle.dispose();
+  });
+
+  it('gives every cerianthid a proportionate exposed column and independently sampled double whorl', () => {
+    const tubes = buildAnemonePhenotypeCatalog().filter((spec) => spec.morphology === 'cerianthid_tube');
+    expect(tubes).toHaveLength(5);
+    for (const spec of tubes) {
+      expect(spec.columnHeight).toBeGreaterThanOrEqual(0.75);
+      expect(spec.discRadius).toBeGreaterThanOrEqual(0.22);
+      expect(spec.tentacleCount).toBeGreaterThanOrEqual(38);
+    }
+    const iceCyan = tubes.find((spec) => spec.commonName === 'Ice-Cyan Cerianthid Tube');
+    expect(iceCyan?.columnHeight).toBe(0.88);
+    expect(iceCyan?.tentacleCount).toBe(40);
   });
 
   it('anchors every phenotype flush onto coral domes, central mound, rocks, and sand across cyclical Tau (0..100)', () => {

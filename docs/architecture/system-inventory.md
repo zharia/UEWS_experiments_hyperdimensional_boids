@@ -260,3 +260,10 @@ Underwater weather is now advanced inside the shared 60 Hz scheduler. Regime int
 ### Longitudinal boid pigment and skin-pattern evolution (2026-12-10)
 
 The morphology manager retains each organism's baseline pigment signature while continuously deriving a bounded expressed phenotype from simulation time, deterministic individual phase, biome exposure and stress. Colour variant, Turing frequency, iridescence and photophore density evolve independently. The fish fragment shader advances Turing-pattern coordinates and applies a per-individual chromatophore hue cycle. The existing packed `aEidonomy` attribute is reused; no additional vertex attribute or draw call is introduced. Behavioural chromatophore flush remains a faster, separate physiological response. Test: `tests/boid_pigment_evolution.test.ts`.
+
+
+## Anemone geometry and morphology integrity (2026-12-10)
+
+The shared radial-lathe column and tentacle meshes use outward-facing triangle winding consistent with their analytic vertex normals. This is a rendering invariant, not a material workaround: front-face culling remains enabled, and tests inspect every non-degenerate indexed triangle against its interpolated vertex normal. The meshes use higher circumferential tessellation to reduce faceting without increasing draw-call count.
+
+Cerianthid populations use separately sampled outer marginal and inner labial whorls rather than splitting one golden-angle sequence. Their exposed columns and oral discs have proportions appropriate to the double-whorl form. The tube column shader uses radial wall normals after its constant-radius deformation. Regression coverage checks winding, morphology proportions, finite geometry, anchoring, disturbance retraction, raycast inspection, and lifecycle disposal.

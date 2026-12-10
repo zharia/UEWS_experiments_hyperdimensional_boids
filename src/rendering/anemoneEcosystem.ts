@@ -444,10 +444,10 @@ export function buildAnemonePhenotypeCatalog(): AnemonePhenotypeSpec[] {
       anchorZ: 3.6,
       preferredW: 15,
       wBandwidth: 80,
-      columnHeight: 0.48,
-      discRadius: 0.20,
-      ruffleAmp: 0.02,
-      tentacleCount: 38,
+      columnHeight: 0.82,
+      discRadius: 0.24,
+      ruffleAmp: 0.025,
+      tentacleCount: 40,
       tentacleLength: 1.05,
       tentacleRadius: 0.024,
       bulbCenter: 0.0,
@@ -476,10 +476,10 @@ export function buildAnemonePhenotypeCatalog(): AnemonePhenotypeSpec[] {
       anchorZ: 3.4,
       preferredW: 48,
       wBandwidth: 80,
-      columnHeight: 0.52,
-      discRadius: 0.19,
-      ruffleAmp: 0.02,
-      tentacleCount: 36,
+      columnHeight: 0.88,
+      discRadius: 0.24,
+      ruffleAmp: 0.025,
+      tentacleCount: 40,
       tentacleLength: 1.12,
       tentacleRadius: 0.023,
       bulbCenter: 0.0,
@@ -508,10 +508,10 @@ export function buildAnemonePhenotypeCatalog(): AnemonePhenotypeSpec[] {
       anchorZ: 3.5,
       preferredW: 30,
       wBandwidth: 78,
-      columnHeight: 0.44,
-      discRadius: 0.18,
-      ruffleAmp: 0.02,
-      tentacleCount: 34,
+      columnHeight: 0.76,
+      discRadius: 0.23,
+      ruffleAmp: 0.025,
+      tentacleCount: 38,
       tentacleLength: 0.98,
       tentacleRadius: 0.024,
       bulbCenter: 0.0,
@@ -540,10 +540,10 @@ export function buildAnemonePhenotypeCatalog(): AnemonePhenotypeSpec[] {
       anchorZ: -3.4,
       preferredW: 68,
       wBandwidth: 82,
-      columnHeight: 0.54,
-      discRadius: 0.21,
-      ruffleAmp: 0.02,
-      tentacleCount: 38,
+      columnHeight: 0.90,
+      discRadius: 0.25,
+      ruffleAmp: 0.025,
+      tentacleCount: 40,
       tentacleLength: 1.15,
       tentacleRadius: 0.022,
       bulbCenter: 0.0,
@@ -572,10 +572,10 @@ export function buildAnemonePhenotypeCatalog(): AnemonePhenotypeSpec[] {
       anchorZ: 3.3,
       preferredW: 85,
       wBandwidth: 82,
-      columnHeight: 0.46,
-      discRadius: 0.19,
-      ruffleAmp: 0.02,
-      tentacleCount: 34,
+      columnHeight: 0.80,
+      discRadius: 0.24,
+      ruffleAmp: 0.025,
+      tentacleCount: 38,
       tentacleLength: 1.02,
       tentacleRadius: 0.024,
       bulbCenter: 0.0,
@@ -1085,7 +1085,7 @@ export function buildAnemonePhenotypeCatalog(): AnemonePhenotypeSpec[] {
  * Base anchor foot extends down to y = -0.24 so sloped mounts remain 100% embedded.
  */
 export function createAnemoneColumnGeometry(): THREE.BufferGeometry {
-  const radialSegs = 28;
+  const radialSegs = 40;
   // (r, y) profile points from buried pedal anchor foot -> stalk -> oral skirt -> central mouth
   const profile: Array<[number, number]> = [
     [0.02, -0.24],
@@ -1157,8 +1157,11 @@ export function createAnemoneColumnGeometry(): THREE.BufferGeometry {
       const b = a + 1;
       const c = (j + 1) * cols + i;
       const d = c + 1;
-      indices.push(a, b, d);
-      indices.push(a, d, c);
+      // The profile advances from the buried foot toward the oral disc while
+      // theta advances counter-clockwise. Reverse the old order: it produced
+      // inward geometric normals and FrontSide rendering culled the exterior.
+      indices.push(a, d, b);
+      indices.push(a, c, d);
     }
   }
 
@@ -1179,7 +1182,7 @@ export function createAnemoneColumnGeometry(): THREE.BufferGeometry {
  * helical corkscrew spirals, and terminal glowing pom-pom orbs.
  */
 export function createAnemoneTentacleGeometry(): THREE.BufferGeometry {
-  const radialSegs = 7;
+  const radialSegs = 10;
   // y levels from buried root (-0.08) up to rounded dome tip (1.0)
   const rings: Array<[number, number]> = [
     [-0.08, 1.05],
@@ -1244,8 +1247,11 @@ export function createAnemoneTentacleGeometry(): THREE.BufferGeometry {
       const b = a + 1;
       const c = (j + 1) * cols + i;
       const d = c + 1;
-      indices.push(a, b, d);
-      indices.push(a, d, c);
+      // The profile advances from the buried foot toward the oral disc while
+      // theta advances counter-clockwise. Reverse the old order: it produced
+      // inward geometric normals and FrontSide rendering culled the exterior.
+      indices.push(a, d, b);
+      indices.push(a, c, d);
     }
   }
 
@@ -1441,8 +1447,7 @@ export class AnemoneEcosystem {
       // Distribute tentacles naturally on the oral disc according to species morphology
       for (let k = 0; k < spec.tentacleCount; k++) {
         const frac = k / Math.max(1, spec.tentacleCount - 1);
-        const angle = k * goldenAngle + seededRand(tIdx * 7.1) * 0.35;
-
+        let angle = k * goldenAngle + seededRand(tIdx * 7.1) * 0.35;
         let isInnerWhorl = false;
         let radialNorm = 0.55;
         let tiltOut = 0.25;
@@ -1450,8 +1455,16 @@ export class AnemoneEcosystem {
         let radFactor = 0.88 + seededRand(tIdx * 17.9) * 0.24;
 
         if (spec.morphology === 'cerianthid_tube') {
-          // Concentric double-whorl: outer sweeping marginal ring + upright inner labial tuft
-          isInnerWhorl = k >= Math.floor(spec.tentacleCount * 0.62);
+          // Build each whorl as its own evenly sampled radial population. Splitting
+          // one golden-angle sequence leaves the smaller inner whorl unevenly phased.
+          const outerWhorlCount = Math.ceil(spec.tentacleCount * 0.62);
+          const innerWhorlCount = spec.tentacleCount - outerWhorlCount;
+          isInnerWhorl = k >= outerWhorlCount;
+          const whorlIndex = isInnerWhorl ? k - outerWhorlCount : k;
+          const whorlCount = isInnerWhorl ? innerWhorlCount : outerWhorlCount;
+          const whorlPhase = isInnerWhorl ? Math.PI / Math.max(1, innerWhorlCount) : 0.0;
+          angle = (whorlIndex / Math.max(1, whorlCount)) * Math.PI * 2
+            + whorlPhase + (seededRand(tIdx * 7.1) - 0.5) * 0.16;
           if (isInnerWhorl) {
             radialNorm = 0.28 + seededRand(tIdx * 5.3) * 0.16;
             tiltOut = 0.12 + seededRand(tIdx * 9.7) * 0.12;
@@ -1657,6 +1670,11 @@ export class AnemoneEcosystem {
           vWorldPos = worldPos.xyz;
 
           vec3 n = normal;
+          // The tube shader replaces the lathe profile with a constant-radius
+          // cylinder, so its correct wall normal is radial rather than the
+          // generic profile normal inherited from the undeformed mesh.
+          vec3 tubeWallNormal = vec3(cos(angle), 0.0, sin(angle));
+          n = normalize(mix(n, tubeWallNormal, isTube * isAbove * (1.0 - isOral)));
           n.y += lobeWave * ruffle * 0.35 * isOral;
           vNormalWorld = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * normalize(n));
 
