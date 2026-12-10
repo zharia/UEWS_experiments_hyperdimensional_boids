@@ -42,7 +42,18 @@ describe('Reusable skeletal articulation architecture', () => {
     expect(Math.cos(CRAB_REST_ANGLES.coxa)).toBeLessThan(0);
     expect(Math.cos(CRAB_REST_ANGLES.merus)).toBeLessThan(0);
     expect(Math.cos(CRAB_REST_ANGLES.carpus)).toBeGreaterThan(0);
-    expect(Math.sin(CRAB_REST_ANGLES.merus)).toBeGreaterThan(0.8);
+    expect(Math.sin(CRAB_REST_ANGLES.merus)).toBeGreaterThan(0.96);
+    // The proximal span must gain more horizontal reach than vertical rise:
+    // a raised knee, but not a steeply ascending thigh.
+    const proximalRise =
+      0.14 * -Math.cos(CRAB_REST_ANGLES.coxa) +
+      0.32 * -Math.cos(CRAB_REST_ANGLES.merus);
+    const proximalReach =
+      0.14 * Math.sin(CRAB_REST_ANGLES.coxa) +
+      0.32 * Math.sin(CRAB_REST_ANGLES.merus);
+    expect(proximalRise).toBeGreaterThan(0);
+    expect(proximalRise).toBeLessThan(proximalReach * 0.25);
+    expect(proximalReach).toBeGreaterThan(0.42);
     // The rendered leg segments bend in local XY; hinge axes must be normal to that plane.
     expect(CRAB_WALKING_LEG_ANATOMY.joints.filter((joint) => joint.kind === 'hinge').every((joint) => joint.axis?.[0] === 0 && joint.axis?.[1] === 0 && Math.abs(joint.axis?.[2] ?? 0) === 1)).toBe(true);
 

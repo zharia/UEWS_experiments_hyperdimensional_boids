@@ -210,3 +210,13 @@ coordinated metachronal wave without frame-random jitter, while preserving plant
 stance anchors and the existing terrain-aware IK target solver. The variation is
 deterministic for a given entity and limb, so identical simulation inputs remain
 reproducible.
+
+
+### Proximal leg profile
+
+The coxa and merus are authored as a shallow outward-and-upward span, not a
+steeply rising thigh. Their combined horizontal reach should substantially
+exceed their vertical rise; the knee is the high point and the carpus is the
+first segment that turns down towards the substrate. Regression coverage checks
+the combined proximal reach/rise ratio so future angle changes cannot quietly
+reintroduce an early-dropping or excessively steep profile.

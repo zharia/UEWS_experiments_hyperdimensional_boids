@@ -38,7 +38,7 @@ export function getCrabHingeConstraint(joint: CrabHingeJoint, side: -1 | 1): Rec
   };
 }
 
-export const CRAB_REST_ANGLES = { coxa: 1.92, merus: 2.12, carpus: 0.78, dactylus: 0.55 } as const;
+export const CRAB_REST_ANGLES = { coxa: 1.78, merus: 1.82, carpus: 0.78, dactylus: 0.55 } as const;
 
 /** Stable per-animal/per-limb variation: organic, reproducible, and allocation-free at runtime. */
 function crabLegVariation(entityId: string, side: number, pairIndex: number): number {
@@ -172,11 +172,10 @@ export class CrabArticulationRig {
         if (options.isHermit) coxa.scale.set(0.56, 0.62, 0.62);
 
         const coxaMesh = new THREE.Mesh(geometries.coxa, materials.coxa);
-        // Rest angles are measured from the downward vertical. The coxa and
-        // merus must rise away from the carapace: the merus is the conspicuous
-        // proximal thigh and its distal end forms an elevated knee. The carpus
-        // then reverses into a descending, outward slant; the dactylus points
-        // down to the substrate. This avoids the old drooping thigh silhouette.
+        // Rest angles are measured from the downward vertical. The coxa and merus form a shallow outward/upward proximal span. The
+        // merus is the conspicuous thigh and its distal end forms the knee;
+        // only beyond that joint should the carpus reverse into a descending,
+        // outward slant. The dactylus points down to the substrate.
         const { coxa: coxaAngle, merus: merusAngle, carpus: carpusAngle, dactylus: dactylAngle } = CRAB_REST_ANGLES;
         coxaMesh.rotation.z = -side * (Math.PI - coxaAngle);
         coxa.add(coxaMesh);
