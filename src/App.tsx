@@ -34,6 +34,7 @@ export default function App() {
   const [floraSim] = useState(() => new ProceduralFloraSimulation(1024, 512));
   const [ecologySim] = useState(() => new EcologySimulation());
   const [sceneManager, setSceneManager] = useState<AquariumSceneManager | null>(null);
+  const [sceneStartupError, setSceneStartupError] = useState<string | null>(null);
 
   // App UI State (starts collapsed for maximum immersion)
   const [currentTool, setCurrentTool] = useState<InteractionTool>('inspect');
@@ -150,12 +151,21 @@ export default function App() {
   useEffect(() => {
     if (!canvasContainerRef.current) return;
 
-    const manager = new AquariumSceneManager(
-      canvasContainerRef.current,
-      boidSim,
-      floraSim,
-      ecologySim
-    );
+    let manager: AquariumSceneManager;
+    try {
+      manager = new AquariumSceneManager(
+        canvasContainerRef.current,
+        boidSim,
+        floraSim,
+        ecologySim
+      );
+      setSceneStartupError(null);
+    } catch (error) {
+      const detail = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+      console.error('[Chronos Aquarium] Scene initialisation failed:', error);
+      setSceneStartupError(detail);
+      return;
+    }
     manager.onOrganismSelect = (org) => {
       setInspectedOrganism(org);
       if (org) {
@@ -683,6 +693,20 @@ export default function App() {
     >
       {/* Three.js 2.5D Canvas Viewport */}
       <div ref={canvasContainerRef} className="absolute inset-0 w-full h-full" />
+      {sceneStartupError && (
+        <section
+          role="alert"
+          className="absolute inset-0 z-[100] flex items-center justify-center bg-slate-950/95 p-6 text-slate-100"
+        >
+          <div className="w-full max-w-2xl rounded-lg border border-rose-500/40 bg-slate-900 p-6 shadow-2xl">
+            <h1 className="text-lg font-semibold text-rose-300">Aquarium initialisation failed</h1>
+            <p className="mt-2 text-sm text-slate-300">
+              The application loaded, but its Three.js scene could not be created. The diagnostic below identifies the startup failure.
+            </p>
+            <pre className="mt-4 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded bg-black/40 p-3 text-xs text-rose-100">{sceneStartupError}</pre>
+          </div>
+        </section>
+      )}
 
       {/* Interactive Flora Cleaning & Feeding Touch/Click Overlay */}
       <FloraOverlay

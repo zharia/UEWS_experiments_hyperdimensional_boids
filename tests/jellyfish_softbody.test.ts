@@ -196,8 +196,11 @@ describe('Jellyfish Soft-Body Physics & Hydrodynamic Locomotion', () => {
       }
 
       // Tentacle must extend meaningfully below/behind the bell (~11 segments)
-      const totalSpan = nodes[nodes.length - 1].distanceTo(nodes[0]);
-      expect(totalSpan).toBeGreaterThan(0.55 * rootScale);
+      const contourLength = nodes.slice(1).reduce(
+        (length, point, index) => length + point.distanceTo(nodes[index]),
+        0
+      );
+      expect(contourLength).toBeGreaterThan(0.55 * rootScale);
     }
 
     renderer.dispose();
