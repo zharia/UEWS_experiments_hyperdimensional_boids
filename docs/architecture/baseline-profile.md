@@ -133,3 +133,9 @@ The historical measurements in Sections 4–5 describe the pre-optimization base
 - `VolumetricEcologyField.step()`: profile its active 30 Hz step before changing the numerical method or grid resolution. Any lower-rate or sparse update must preserve diffusion stability, positivity, and elapsed-time invariance.
 - `LandscapeProjection`: keyframe normals are already interpolated with keyframe positions. Investigate the reported P95 spikes with stage-level attribution before removing or throttling normal updates; stale normals would create visibly incorrect lighting.
 - Allocation pressure: replace hot-path temporary collections only where allocation profiles identify them, not by speculative broad rewrites.
+
+## Seeded stochastic update integrity (2026-12-10)
+
+The boid simulation now routes its stochastic operations through its owned `SeededRandom` instance: firefly spawning, food-pellet identifiers and initial drift, pellet perturbation, firefly Brownian flutter, and temporal-velocity perturbation. Food IDs are monotonic within a simulation instance rather than derived from random text. This removes direct `Math.random()` calls from `src/simulation/boids4D.ts` and makes these stochastic paths reproducible when initialized and advanced with the same seed and call sequence.
+
+Regression coverage: `tests/boid_seed_determinism.test.ts`. This does not yet establish whole-application determinism: other simulation subsystems, wall-clock inputs, and PRNG state persistence remain separate audit items. No runtime test or benchmark result is claimed in this documentation change.
