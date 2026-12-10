@@ -97,6 +97,22 @@ export class EcologySimulation {
   private readonly nearbyResourceCandidates: EcologicalResource[] = [];
   private readonly agentSpatialIndex = new SpatialHash3D<EcologicalAgent>([], 6.5);
   private readonly resourceSpatialIndex = new SpatialHash3D<EcologicalResource>([], 6.5);
+  private readonly agentSchedulePhases = new WeakMap<
+    EcologicalAgent,
+    { perception: number; behaviour: number }
+  >();
+
+  private getAgentSchedulePhases(agent: EcologicalAgent): { perception: number; behaviour: number } {
+    let phases = this.agentSchedulePhases.get(agent);
+    if (!phases) {
+      phases = {
+        perception: stablePhaseOffset(agent.id, SimulationClock.PERIOD_PERCEPTION),
+        behaviour: stablePhaseOffset(agent.id, SimulationClock.PERIOD_BEHAVIOUR),
+      };
+      this.agentSchedulePhases.set(agent, phases);
+    }
+    return phases;
+  }
 
   public bounds: TankBounds3D = {
     minX: -14.0,
@@ -477,7 +493,7 @@ export class EcologySimulation {
         const perceptionPeriodsElapsed = elapsedPhasePeriods(
           previousSimTime,
           simTime,
-          stablePhaseOffset(agent.id, perceptionPeriod),
+          this.getAgentSchedulePhases(agent).perception,
           perceptionPeriod
         );
         if (perceptionPeriodsElapsed === 0) continue;
@@ -657,7 +673,7 @@ export class EcologySimulation {
         const behaviourPeriodsElapsed = elapsedPhasePeriods(
           previousSimTime,
           simTime,
-          stablePhaseOffset(agent.id, behaviourPeriod),
+          this.getAgentSchedulePhases(agent).behaviour,
           behaviourPeriod
         );
         if (behaviourPeriodsElapsed === 0) continue;
