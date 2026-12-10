@@ -38,8 +38,8 @@ Runtime stepping is split across two unsynchronized clocks:
 
 | Loop | Driver & Location | Fixed/Dynamic Step | Subsystems Stepped | Clock Coupling Issues |
 | :--- | :--- | :--- | :--- | :--- |
-| **Loop A (Render Frame)** | `requestAnimationFrame` in `AquariumSceneManager.render()` (`aquariumScene.ts`) | `dt = min(clock.getDelta(), 0.05)` | Tour camera & vignette, weather, `boidSim.update(dt)`, `bridgeEcologicalStateToBoids()`, flora, `landscapeSim`, `volumetricField` (~30Hz), `plantLifecycleSim`, `geologicalFormations` (+ `GpuLavaSimulation`), corals/anemones/seaweeds, `microFaunaSim`, `taxonomicOrders`, `benthicNovelties`, WebGL shaders, `AcousticProjection` → `aquariumAudio` | Advances even while `ecologySim.clock.isPaused === true`; runs `volumetricField`, `microFaunaSim`, `plantLifecycleSim`, and `waveElapsedTime` even when `boidSim.timeFlowDirection === 0`. |
-| **Loop B (Ecology Interval)** | React `setInterval(..., 300)` in `App.tsx:159-214` | Fixed `rawDt = 0.3s` | `ecologySim.observer.update()`, `ecologySim.update(0.3, floraSim.coverage, cleanStrength)`, React `stats` telemetry | Uses wall-clock timer with hardcoded `0.3s` step regardless of frame rate, `boidSim` pause (`timeFlowDirection === 0`), or browser background throttling. Does **not** read `boidSim.currentTimeW` or `boidSim.timeSpeed`. |
+| **Loop A (Render Frame)** | `requestAnimationFrame` in `AquariumSceneManager.render()` (`aquariumScene.ts`) | `dt = min(clock.getDelta(), 0.05)`; ecology internally accumulates and advances at fixed 1/60 s | Tour camera & vignette, weather, `boidSim.update(dt)`, `bridgeEcologicalStateToBoids()`, flora, `landscapeSim`, `volumetricField` (~30Hz), `ecologySim.update(dt)`, `plantLifecycleSim`, `geologicalFormations` (+ `GpuLavaSimulation`), corals/anemones/seaweeds, `microFaunaSim`, `taxonomicOrders`, `benthicNovelties`, WebGL shaders, `AcousticProjection` → `aquariumAudio` | Ecology integration is fixed-step and frame-partition independent for equal accepted elapsed time; other renderer-owned systems still use render delta. Pause coupling across subsystems remains incomplete. |
+| **Loop B (Telemetry Interval)** | React `setInterval(..., 300)` in `App.tsx` | 300 ms wall-clock cadence | React `stats` telemetry and inspected-organism UI synchronization only | Does not advance simulation state; browser throttling affects telemetry refresh, not the ecology timestep. |
 
 ### 2.3 Exact Frame Execution & Event Flow (`AquariumSceneManager.render()`)
 
@@ -54,7 +54,7 @@ Runtime stepping is split across two unsynchronized clocks:
 
 ### 2.4 Event & Multi-Scalar Stepping inside `EcologySimulation.update()` (`src/simulation/EcologySimulation.ts:227-648`)
 
-`SimulationClock.advance(rawDtSeconds)` gates six frequency channels inside Loop B:
+`SimulationClock.advance(rawDtSeconds)` gates six frequency channels inside the fixed-step ecology loop:
 - **Always (`simDt > 0`, 60Hz threshold when driven smoothly; ~3.3Hz actual due to 300ms interval)**: `environment.update()`, `environmental.observer`, `anticScheduler.update()`, agent kinematics integration, agent `metabolism`, acoustic perception.
 - **10 Hz (`PERIOD_PERCEPTION`)**: `AcousticDerivationEngine.update()`, agent sensory sampling (`fields`, neighbors, acoustics).
 - **2 Hz (`PERIOD_BEHAVIOUR`)**: `habitats.updateOccupancies()`, agent behaviour evaluation, feeding & reproduction checks, `populations.synchronize()`.
@@ -181,3 +181,8 @@ Regression coverage extends the existing spatial-hash suite with reusable-buffer
 The existing episodic memory system already recorded food discoveries and startling hazards, but only food memories influenced subsequent behaviour. Memory identifiers now use per-agent monotonic IDs rather than `Math.random()`, and the next ID is reconstructed from persisted records. Salient-memory selection scans in place rather than allocating a filtered list. `BehaviourSystem` now uses a remembered hazard location as the flee target when no live hazard is perceived, and a positively valued `shelter_found` memory can produce a migration candidate under elevated fear. `EcologySimulation` records shelter discovery on entry to a cave-shelter habitat, with re-entry reinforcing the existing memory.
 
 The steering contract was also corrected: a `flee` target denotes the threat position, because `SteeringSubstrate.flee()` computes a force away from that point. Acoustic and visible hazard candidates now pass the threat location rather than an already-computed escape point. Tests cover deterministic IDs, restore continuation, and remembered threat/refuge targeting. Crab obstacle-bypass memory remains a separate unfinished part of this workstream.
+
+
+### Fixed-step cognitive ecology integration (2026-12-10)
+
+`EcologySimulation.update()` now accumulates render deltas and executes its authoritative coordinator in fixed 1/60-second steps. It accepts at most 200 ms (12 steps) per call, preventing unbounded catch-up after stalls; excess whole-step backlog is discarded while the fractional remainder is retained. The return value aggregates `simDt`, new/completed antics, and acoustic events from all executed substeps. Calls with no explicit delta retain the legacy wall-clock fallback path. Tests compare identical seeded runs at 30 Hz and 60 Hz render partitions and assert the 12-step stall bound. This fixes the cognitive ecology coordinator's variable-step integration; it does not yet unify clocks across the entire aquarium or stagger per-agent perception/behaviour.
