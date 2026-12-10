@@ -93,11 +93,13 @@ export interface EcologicalEvent {
 export interface IEventLedgerJSON {
   events: EcologicalEvent[];
   maxEvents: number;
+  nextEventSequence?: number;
 }
 
 export class EcologicalEventLedger {
   private _events: EcologicalEvent[] = [];
   public maxEvents: number;
+  private _nextEventSequence = 1;
 
   constructor(maxEvents: number = 300) {
     this.maxEvents = maxEvents;
@@ -118,7 +120,7 @@ export class EcologicalEventLedger {
     id?: string;
   }): EcologicalEvent {
     const event: EcologicalEvent = {
-      id: config.id || `evt_${Math.random().toString(36).substring(2, 9)}_${Math.floor(config.timestamp)}`,
+      id: config.id ?? `evt_${config.timestamp.toFixed(3)}_${this._nextEventSequence++}`,
       timestamp: config.timestamp,
       eventType: config.eventType,
       participants: config.participants || [],
@@ -199,12 +201,14 @@ export class EcologicalEventLedger {
 
   public clear(): void {
     this._events = [];
+    this._nextEventSequence = 1;
   }
 
   public toJSON(): IEventLedgerJSON {
     return {
       events: [...this._events],
       maxEvents: this.maxEvents,
+      nextEventSequence: this._nextEventSequence,
     };
   }
 
@@ -212,6 +216,9 @@ export class EcologicalEventLedger {
     if (json && Array.isArray(json.events)) {
       this._events = [...json.events];
       this.maxEvents = json.maxEvents || 300;
+      this._nextEventSequence = Number.isInteger(json.nextEventSequence)
+        ? Math.max(1, json.nextEventSequence!)
+        : this._events.length + 1;
     }
   }
 }
