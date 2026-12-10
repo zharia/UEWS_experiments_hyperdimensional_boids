@@ -395,6 +395,11 @@ All remaining milestones stay **Not started** until explicitly executed and veri
 7. **Succession and habitat evolution**: local colonisation/competition/disturbance rules using existing plant lifecycle and habitat systems; avoid a second competing world-state authority.
 8. **Visual LOD**: distance/importance tiers with hysteresis, instanced geometry and shader-side detail reduction. Rendering LOD must never alter authoritative ecology.
 
+### Implemented low-cost perception-pass reuse (2026-12-10)
+- Habitat occupancy is now computed once per perception pass and reused for every observer's suitability evaluation.
+- Regression test: `tests/simulation.test.ts` asserts exactly one occupancy scan for a perception pass.
+- This removes repeated O(agents × agents) occupancy reconstruction within a pass; no wall-clock gain is claimed without a comparable benchmark.
+
 ### Acceptance criteria
 - All spatial queries match brute-force results for randomized and adversarial fixtures, including tank edges and toroidal-`w` wrap.
 - Each workload tier reports total simulation cost, spatial build/query cost, candidate counts, P50/P95/P99 and allocation growth.
