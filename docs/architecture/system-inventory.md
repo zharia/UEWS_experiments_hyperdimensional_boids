@@ -122,6 +122,10 @@ Classifications strictly follow M0.1 rules: `tested` (core invariants covered by
 
 ---
 
+### Headless kernel boundary (2026-12-10)
+
+`tests/headless_simulation_boundary.test.ts` constructs `BoidSimulation4D` and `EcologySimulation` without importing or constructing `AquariumSceneManager`, Three.js scene objects, React components, canvas, or DOM. It verifies seeded replay determinism for identical inputs and fixed-step cognitive-ecology consistency across 30 Hz and 60 Hz caller partitions. This proves the two simulation kernels are independently executable; it does not yet establish that renderer-owned volumetric, weather, terrain, or flora systems have been fully extracted from the aquarium orchestration layer.
+
 ## 5. Test Suite Inventory & Untested Critical Paths
 
 All **40** files under `/tests/*.test.ts` pass under Vitest (332 individual `it(...)` tests observed at audit time). Grouping by coverage depth:
