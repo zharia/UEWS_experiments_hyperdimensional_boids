@@ -34,11 +34,12 @@ export class SimulationFrameClock {
       : 0;
   }
 
-  public advance(rawFrameDt: number, paused: boolean): SimulationFrameStep {
+  public advance(rawFrameDt: number, paused: boolean, timeScale = 1): SimulationFrameStep {
     const frameDt = Number.isFinite(rawFrameDt)
       ? Math.min(SimulationFrameClock.MAX_FRAME_DT_SECONDS, Math.max(0, rawFrameDt))
       : 0;
-    const simDt = paused ? 0 : frameDt;
+    const safeTimeScale = Number.isFinite(timeScale) ? Math.max(0, Math.min(100, timeScale)) : 1;
+    const simDt = paused ? 0 : frameDt * safeTimeScale;
     this._elapsedTime += simDt;
     return { frameDt, simDt, elapsedTime: this._elapsedTime };
   }
