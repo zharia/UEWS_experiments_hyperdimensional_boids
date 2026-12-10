@@ -1,6 +1,6 @@
 # Skeletal Articulation, Inverse Kinematics & Terrain Contact
 
-**Status:** first integrated implementation committed in source; crab walking legs use constrained FABRIK, shrimp abdomen uses native Three.js bones, and BVH terrain queries are registered against the live sand mesh and refitted after terrain deformation. Fish axial skeletons and claw IK remain follow-on work.  
+**Status:** first integrated implementation committed in source; crab walking legs use constrained FABRIK, chelipeds use native two-bone skeletons with a constrained dactyl hinge, shrimp abdomen uses native Three.js bones, and BVH terrain queries are registered against the live sand mesh and refitted after terrain deformation. Fish axial skeletons and claw IK remain follow-on work.  
 **Design objective:** reuse established geometric solvers while keeping anatomy, gait, contact policy and ecological state project-owned.
 
 ## 1. Implemented architecture
@@ -74,7 +74,7 @@ Anatomy definitions are independent of mesh vertex topology. Mesh replacement or
 | Carpus | Merus | 0.32 | Hinge |
 | Dactylus | Carpus | 0.28 | Terminal / fixed |
 
-This is the first articulated approximation matching the existing procedural crab geometry, not a claim that it exhausts decapod limb anatomy. Cheliped anatomy remains a separate procedural rig. Future species-specific refinement can insert basis/ischium or subdivide the propodus without changing the IK solver interface.
+This is the first articulated approximation matching the existing procedural crab geometry, not a claim that it exhausts decapod limb anatomy. Cheliped anatomy is now a separate two-bone propodus/dactylus rig with a constrained hinge; task-driven grasp IK remains a later extension. Future species-specific refinement can insert basis/ischium or subdivide the propodus without changing the IK solver interface.
 
 ## 4. Crab implementation
 
@@ -134,7 +134,7 @@ The caller owns the semantic decision about which meshes are walkable. The autho
 
 | Organism | Current implementation | Next justified extension |
 |---|---|---|
-| Shore and hermit crabs | Bone chains + FABRIK + stance/swing targets | Species-specific anatomical subdivision; separate cheliped IK; register actual walkable seabed geometry |
+| Shore and hermit crabs | Walking-leg Bone chains + FABRIK; cheliped propodus/dactylus Bone chains with constrained hinge; stance/swing targets | Species-specific anatomical subdivision; task-driven cheliped grasp IK; register actual walkable seabed geometry |
 | Ghost shrimp | Six abdominal somites are now native Three.js bones and share a hierarchical Skeleton; existing metachronal pleopod and somite controllers remain | FABRIK/CCD only if a concrete end-effector task emerges |
 | Fish | Existing single-manifold GPU morphology and travelling-wave locomotion retained | Add a small axial/fin skeleton only if it can coexist with the current GPU manifold without duplicating deformation |
 | Anemones and jellyfish | Existing compliant tentacle / soft-body Verlet systems retained | Reuse the anatomical schema for appendage metadata; do not force soft tissue into rigid bones |
@@ -159,7 +159,7 @@ No FPS gain is claimed. The added IK cost and visual benefit must be measured in
 
 New tests are provided in:
 
-- `tests/articulation.test.ts`: anatomical schema validation, FABRIK/CCD adapter construction and solving, BVH raycast/walkability filtering, and shrimp bone hierarchy.
+- `tests/articulation.test.ts`: anatomical schema validation, FABRIK/CCD adapter construction and solving, BVH raycast/walkability filtering, and shrimp bone hierarchy. `tests/crab_behavior.test.ts` also verifies the cheliped bone/skeleton structure and bounded pincer hinge.
 - `tests/crab_behavior.test.ts`: crab walking-leg Bone hierarchy, solver-backed pose finiteness, and world-space stance-anchor persistence.
 
 Visual acceptance still requires running the aquarium and inspecting crabs traversing open sand, grass boundaries, irregular rocks, coral margins and narrow passages. Automated tests cannot prove natural-looking gait or eliminate all visual foot sliding.
@@ -168,7 +168,7 @@ Visual acceptance still requires running the aquarium and inspecting crabs trave
 
 - Automatically register the authoritative walkable seabed mesh with `MicroFaunaRenderer`.
 - Validate the exact published IK package artefact, upstream maintenance and licence metadata before production distribution.
-- Refine crab anatomy against the target species and add independent cheliped IK.
+- Refine crab anatomy against the target species and add task-driven cheliped grasp IK. The current cheliped rig constrains pincer articulation but does not solve for object-contact targets.
 - Consider fish axial bones only as a measured extension to the existing GPU manifold.
 - Do not convert every appendage into a rigid body.
 - Do not introduce Rapier without a concrete interaction that requires physical joint forces.

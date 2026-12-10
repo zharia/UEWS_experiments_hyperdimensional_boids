@@ -22,6 +22,7 @@ import {
 } from './proceduralMorphology';
 import { createMicroFaunaMaps } from './surfaceMaps';
 import { CrabArticulationRig, CrabLegRig } from '../articulation/CrabLegArticulation';
+import { CrabChelipedArticulationRig } from '../articulation/CrabChelipedArticulation';
 import { TerrainContactIndex } from '../articulation/TerrainContact';
 
 
@@ -225,10 +226,11 @@ interface EntityRenderNode {
   category: string;
 
   // Crab Rig Components
-  leftClaw?: THREE.Group;
-  rightClaw?: THREE.Group;
-  leftDactyl?: THREE.Object3D;
-  rightDactyl?: THREE.Object3D;
+  leftClaw?: THREE.Bone;
+  rightClaw?: THREE.Bone;
+  leftDactyl?: THREE.Bone;
+  rightDactyl?: THREE.Bone;
+  crabChelipedRigs?: CrabChelipedArticulationRig[];
   crabLegs?: CrabLegRig[];
   crabArticulation?: CrabArticulationRig;
   crabAntennules?: THREE.Group;
@@ -1208,7 +1210,7 @@ export class MicroFaunaRenderer {
 
     // 3. Chelipeds (Claws): Articulated Arm, Swollen Propodus Palm & Hinged Dactylus Pivot
     const buildClaw = (isLeft: boolean, clawScale: number) => {
-      const clawGroup = new THREE.Group();
+      const clawGroup = new THREE.Bone();
       const side = isLeft ? -1 : 1;
 
       if (isHermit) {
@@ -1228,7 +1230,7 @@ export class MicroFaunaRenderer {
         palm.scale.set(clawScale * 0.84, clawScale * 0.84, clawScale * 0.84);
         clawGroup.add(palm);
 
-        const dactylPivot = new THREE.Group();
+        const dactylPivot = new THREE.Bone();
         dactylPivot.position.set(armTip.x, armTip.y + 0.038 * clawScale, armTip.z + 0.024 * clawScale);
         dactylPivot.rotation.set(0.22, -side * 0.18, -side * 0.10, 'YXZ');
 
@@ -1240,7 +1242,7 @@ export class MicroFaunaRenderer {
         clawGroup.position.set(side * 0.082, 0.072, 0.165);
         root.add(clawGroup);
 
-        return { clawGroup, dactyl: dactylPivot as THREE.Object3D };
+        return { clawGroup, dactyl: dactylPivot as THREE.Bone };
       }
 
       // Shore crab cheliped posture
@@ -1305,6 +1307,10 @@ export class MicroFaunaRenderer {
       }
     );
     const crabLegs = crabArticulation.legs;
+    const crabChelipedRigs = [
+      new CrabChelipedArticulationRig(left.clawGroup, left.dactyl),
+      new CrabChelipedArticulationRig(right.clawGroup, right.dactyl),
+    ];
 
 
     return {
@@ -1316,6 +1322,7 @@ export class MicroFaunaRenderer {
       rightDactyl: right.dactyl,
       crabLegs,
       crabArticulation,
+      crabChelipedRigs,
       crabAntennules: antennuleGroup,
       crabEyestalks: eyestalkGroups,
       shell: shellMesh,
@@ -2094,6 +2101,9 @@ export class MicroFaunaRenderer {
         if (node.rightDactyl) node.rightDactyl.rotation.z = 0;
       }
     }
+
+    // Apply anatomical cheliped hinge limits after the state machine selects poses.
+    node.crabChelipedRigs?.forEach((rig) => rig.update());
 
     // 3. Eyestalks & Antennules: Periscope Threat/Food Scanning + Socket Flick
     if (node.crabEyestalks && node.crabEyestalks.length >= 2) {
