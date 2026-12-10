@@ -389,7 +389,7 @@ export class AquariumSceneManager {
   private isDestroyed: boolean = false;
   private isTabHidden: boolean = typeof document !== 'undefined' ? document.visibilityState === 'hidden' : false;
   private readonly simulationFrameClock = new SimulationFrameClock();
-  private readonly boidStepAccumulator = new FixedStepAccumulator(1 / 60, 4);
+  private readonly aquariumStepAccumulator = new FixedStepAccumulator(1 / 60, 4);
   private boidRenderPrevious = new WeakMap<Boid4D, Float32Array>();
   private boidInterpolationAlpha = 1;
   private wasSimulationPaused = false;
@@ -1841,12 +1841,10 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
         }
       }
 
-      // 1a. Update Observer wall-clock idle tracking & step EcologySimulation on simulation dt
+      // 1a. Observer idle tracking is presentation/wall-clock work; authoritative
+      // ecology advancement occurs beside fish physics in the shared fixed-step loop.
       if (this.ecologySim) {
         this.ecologySim.observer.update();
-        if (simDt > 0) {
-          this.ecologySim.update(simDt, this.floraSim.coverage, this.ecologyDisturbanceStrength);
-        }
       }
 
       // 1b. Update Dynamic Underwater Weather Engine & Modulate Mode-1 Internal Wave Climate
@@ -1884,9 +1882,20 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
       this.tmpWeatherBoidFlow.y = (envFlow ? envFlow.y : 0) + weather.surgeFlowY;
       this.tmpWeatherBoidFlow.z = (envFlow ? envFlow.z : 0) + weather.surgeFlowZ;
       if (simDt > 0) {
-        const fixedAdvance = this.boidStepAccumulator.advance(simDt, (fixedDt) => {
-          // Capture authoritative state immediately before each fixed integration step.
-          // These snapshots are read-only presentation history, never physics inputs.
+        const fixedAdvance = this.aquariumStepAccumulator.advance(simDt, (fixedDt) => {
+          // All authoritative kernels consume the same canonical quantum in a
+          // stable order. Ecology observes the prior completed fish state, as
+          // it did before scheduler unification; fish then advances for this tick.
+          if (this.ecologySim) {
+            this.ecologySim.stepFixed(
+              fixedDt,
+              this.floraSim.coverage,
+              this.ecologyDisturbanceStrength
+            );
+          }
+
+          // Capture authoritative fish state immediately before each fixed step.
+          // These snapshots are presentation history only, never physics inputs.
           for (const boid of this.boidSim.boids) {
             let previous = this.boidRenderPrevious.get(boid);
             if (!previous) {
