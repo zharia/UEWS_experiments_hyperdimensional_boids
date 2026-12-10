@@ -150,6 +150,13 @@ export class VolumetricEcologyField {
   private readonly chronoLensBiomeCache: BiomeSample = createEmptyBiomeSample();
   private readonly defaultInternalWaveField: InternalWaveField = new InternalWaveField();
   private readonly iwSample: InternalWaveSample = createEmptyInternalWaveSample();
+  private readonly iwHorizontalSample = {
+    phase: 0,
+    etaNorm: 0,
+    dEtaDxNorm: 0,
+    d2EtaDx2Norm: 0,
+    troughConcentration: 0.5,
+  };
 
   // Pre-allocated fluid vortex pool for interactive current painting (zero GC)
   private readonly vortexPool: FluidVortex[] = Array.from({ length: 6 }, () => ({
@@ -616,6 +623,11 @@ export class VolumetricEcologyField {
         const cachedCurrY = this.cachedStaticCurrY[cIdx];
         const cachedCurrZ = this.cachedStaticCurrZ[cIdx];
 
+        // Horizontal wave phase/shape is constant through this vertical column.
+        // Compute its trigonometric/hyperbolic terms once, then reuse them for all
+        // unmasked voxel heights in the column.
+        const iwHorizontal = iwField.prepareHorizontal(wx, wz, elapsedTime, this.iwHorizontalSample);
+
         // Track downward optical attenuation for self-shading (top -> bottom)
         let overheadBloomSum = 0.0;
         let overheadSiltSum = 0.0;
@@ -633,7 +645,7 @@ export class VolumetricEcologyField {
           }
 
           // Local 3D hydrodynamic velocity + divergence-free Mode-1 Internal Wave orbital flow
-          const iw = iwField.evaluateAt(wx, wy, wz, elapsedTime, this.iwSample, false);
+          const iw = iwField.evaluateAt(wx, wy, wz, elapsedTime, this.iwSample, false, iwHorizontal);
           let vx = cachedCurrX * 0.55 + gFlowX * 1.6 + iw.vx * 0.65 + Math.sin(wy * 0.4 + elapsedTime * 0.35) * 0.12;
           let vy = cachedCurrY * 0.4 + gFlowY * 1.2 + iw.vy * 0.65 + Math.cos(wx * 0.3 + wz * 0.3 + elapsedTime * 0.3) * 0.05;
           let vz = cachedCurrZ * 0.55 + gFlowZ * 1.6 + iw.vz * 0.65 + Math.cos(wy * 0.35 - elapsedTime * 0.28) * 0.10;
