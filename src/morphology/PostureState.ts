@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { MorphologicalSignature, hashBoidId } from './MorphologicalSignature';
+import { MorphologicalSignature } from './MorphologicalSignature';
 
 /**
  * Instantaneous Physical Posture, Strouhal Kinematics & Chromatophore State (Task 005 + Option 3).
