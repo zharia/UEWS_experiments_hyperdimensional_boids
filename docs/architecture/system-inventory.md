@@ -64,6 +64,10 @@ Runtime stepping is split across two unsynchronized clocks:
 
 ---
 
+### 2.7 Gravity and buoyancy
+
+`GravityField` (`src/space/fields/GravityField.ts`) supplies uniform downward acceleration in +Y-up aquarium coordinates and computes net vertical acceleration from relative body/fluid density. Fish use per-species relative-density profiles; gravity is applied after inertial-mass normalization so gravitational acceleration remains mass-independent. Passive plankton settle while depth-keeping plankton counteract the field through their existing depth controller. Food pellets receive gravity plus vertical exponential water drag. Spatially varying currents and internal-wave velocities remain independent field contributions. Tests: `tests/gravity_field.test.ts` and `tests/species_buoyancy.test.ts`.
+
 ### 2.6 Habitat succession
 
 `HabitatManager.update()` advances cover density only for `VEGETATION` and `BENTHIC_SUBSTRATE` habitats. Local nutrient, illumination, and oxygen samples determine logistic growth suitability; occupancy above 65% of habitat capacity imposes grazing pressure; environmental disturbance causes exponential cover loss. Open-water and cave profiles are unchanged. The update runs on the ecology channel and modifies the already-persisted `Habitat.environment.coverDensity` field; it adds no parallel habitat state. Tests: `tests/habitat_succession.test.ts`.
