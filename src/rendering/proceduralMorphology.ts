@@ -402,7 +402,7 @@ export function createHighDetailCrabLegGeometries(): {
   const cpVerts: number[] = [];
   const cpUvs: number[] = [];
   const cpIndices: number[] = [];
-  const cpLength = 0.28;
+  const cpLength = 0.34;
 
   for (let ir = 0; ir <= cpRings; ir++) {
     const t = ir / cpRings;
@@ -439,7 +439,7 @@ export function createHighDetailCrabLegGeometries(): {
   const dactylVerts: number[] = [];
   const dactylUvs: number[] = [];
   const dactylIndices: number[] = [];
-  const dactylLength = 0.20;
+  const dactylLength = 0.26;
 
   for (let ir = 0; ir <= dactylRings; ir++) {
     const t = ir / dactylRings;

@@ -125,9 +125,14 @@ describe('Extended Crab Behavior & Multi-Species Morphology', () => {
         // knee. Descent is permitted only distal to that knee.
         const socketWorld = leg.coxaGroup.getWorldPosition(new THREE.Vector3());
         const kneeWorld = leg.kneeGroup.getWorldPosition(new THREE.Vector3());
+        const socketLocalFrame = node.group.worldToLocal(socketWorld.clone());
+        const kneeLocalFrame = node.group.worldToLocal(kneeWorld.clone());
         const proximalReach = Math.hypot(kneeWorld.x - socketWorld.x, kneeWorld.z - socketWorld.z);
         expect(proximalReach).toBeGreaterThan(0.30);
         expect(kneeWorld.y - socketWorld.y).toBeGreaterThan(0.035);
+        expect(leg.side * (kneeLocalFrame.x - socketLocalFrame.x)).toBeGreaterThan(0.30);
+        // The proximal thigh is a fixed anatomical frame, not an IK degree of freedom.
+        expect(leg.merusBone.quaternion.angleTo(new THREE.Quaternion())).toBeLessThan(1e-6);
 
         // The terminal foothold remains outward/downward from the socket and
         // the solved terminal bone must converge on the real contact target.

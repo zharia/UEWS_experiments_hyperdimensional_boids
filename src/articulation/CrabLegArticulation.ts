@@ -42,9 +42,8 @@ export function getCrabHingeConstraint(joint: CrabHingeJoint, side: -1 | 1): Rec
 export function getCrabCoxaConstraint(): Record<string, unknown> {
   return {
     type: FABRIKSolver.JOINTTYPES.BALLSOCKET,
-    axis: [0, 1, 0],
+    axis: [0, 0, 1],
     polar: [0, 0.34],
-    azimuth: [-0.32, 0.32],
     twist: [-0.08, 0.08],
   };
 }
@@ -305,11 +304,16 @@ export class CrabArticulationRig {
           previousPose: [coxa, merus, knee, ankle].map((bone) => bone.quaternion.clone()),
         });
 
-        // Full anatomical reach is essential. A knee-rooted two-link chain
-        // cannot reach the foothold and folds the terminal dactyl backwards.
-        // Keep all links in IK, while constraining the proximal socket and thigh.
+        // The coxa and merus are the authored proximal stance frame: they extend
+        // laterally and slightly dorsally to an elevated knee. They are not
+        // solver degrees of freedom. Only the distal carpus/propodus assembly
+        // and dactylus solve to the foothold; their 0.60-unit combined reach
+        // keeps ordinary ground contacts inside the reachable workspace.
+        // Letting FABRIK rotate the proximal pair caused knee inversion,
+        // particularly on mirrored limbs where the solver could choose the
+        // opposite bend branch.
         this.pendingChains.push({
-          indices: [baseIndex + 4, baseIndex + 3, baseIndex + 2, baseIndex + 1, baseIndex],
+          indices: [baseIndex + 4, baseIndex + 3, baseIndex + 2],
           name: `leg.${side}.${pairIndex}`,
         });
       }
@@ -346,8 +350,6 @@ export class CrabArticulationRig {
           null,
           getCrabHingeConstraint('dactylus', chain.name.includes('.-1.') ? -1 : 1),
           getCrabHingeConstraint('carpus', chain.name.includes('.-1.') ? -1 : 1),
-          getCrabHingeConstraint('merus', chain.name.includes('.-1.') ? -1 : 1),
-          getCrabCoxaConstraint(),
         ],
         this.legs.find((leg) => leg.chainName === chain.name)!.target,
         chain.name
