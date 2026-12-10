@@ -198,6 +198,13 @@ Acceptance: phase effects can be disabled, measured independently, and traced to
 
 Acceptance: a local event can influence another organism after its source action, without global omniscience or renderer dependence. Further producers (alarm, sediment, shelter) should be added only where authoritative source events exist.
 
+### Habitat succession — abiotic growth and disturbance response (implemented 2026-12-10)
+- `HabitatManager.update()` now evolves cover density in vegetative and benthic habitats from local nutrient, illumination, and oxygen fields.
+- Cover follows a bounded logistic growth step; occupancy above 65% of nominal capacity adds grazing pressure, while environmental disturbance applies exponential cover loss.
+- Open-water and cave habitats are deliberately excluded: this is habitat-specific succession, not indiscriminate greening.
+- The update is driven by the ecology simulation's accumulated ecology interval and the authoritative environmental disturbance scalar. Cover remains part of the existing habitat profile and therefore uses existing habitat serialization.
+- Tests cover favourable growth, disturbance loss, untouched habitat classes, and finite bounded state under extreme intervals.
+
 # M4 — Environmental Memory & Field Coupling
 
 Goal: give the environment persistent spatial memory that feeds back into organisms and habitats.
