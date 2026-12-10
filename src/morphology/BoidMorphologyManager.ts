@@ -12,6 +12,14 @@ import {
 } from './MorphologicalSignature';
 import { PostureState, PostureManager, PostureInputs } from './PostureState';
 
+function deterministicPhenotypePhase(id: string | number, seed: number): number {
+  let hash = (hashBoidId(id) ^ seed) >>> 0;
+  hash = Math.imul(hash ^ (hash >>> 16), 0x45d9f3b);
+  hash = Math.imul(hash ^ (hash >>> 16), 0x45d9f3b);
+  hash = (hash ^ (hash >>> 16)) >>> 0;
+  return (hash / 4294967296) * Math.PI * 2;
+}
+
 export interface BoidMorphologyTelemetry {
   id: string | number;
   signature: MorphologicalSignature;
@@ -158,7 +166,7 @@ export class BoidMorphologyManager {
         };
         this.phenotypeBaselines.set(organismId, baseline);
       }
-      const phase = (hashBoidId(organismId) ^ this.seed) / 4294967296 * Math.PI * 2;
+      const phase = deterministicPhenotypePhase(organismId, this.seed);
       const pigmentCycle = Math.sin(this.phenotypeTime * 0.115 + phase);
       const patternCycle = Math.sin(this.phenotypeTime * 0.073 + phase * 1.71);
       const iridescenceCycle = Math.sin(this.phenotypeTime * 0.19 + phase * 2.37);
