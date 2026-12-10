@@ -14,6 +14,9 @@ type Leg = {
   pairIndex: number;
   coxaGroup: THREE.Bone;
   merusBone: THREE.Bone;
+  basiischiumBone: THREE.Bone;
+  carpusBone: THREE.Bone;
+  propodusBone: THREE.Bone;
   kneeGroup: THREE.Bone;
   ankleGroup: THREE.Bone;
   footTipGroup: THREE.Bone;
