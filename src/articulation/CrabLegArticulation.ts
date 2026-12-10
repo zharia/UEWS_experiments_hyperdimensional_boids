@@ -20,7 +20,7 @@ import type { TerrainContactIndex } from './TerrainContact';
 
 export const CRAB_HINGE_LIMITS = {
   basiischium: [-0.12, 0.12],
-  merus: [-0.20, 0.20],
+  merus: [-0.20, 0.24],
   carpus: [-0.35, 1.25],
   propodus: [-0.24, 0.82],
   dactylus: [-0.18, 1.05],
@@ -339,7 +339,7 @@ export class CrabArticulationRig {
         // Solve the complete six-podomere chain while proximal hinges remain
         // bounded around the outward/upward knee trajectory.
         this.pendingChains.push({
-          indices: [baseIndex + 6, baseIndex + 5, baseIndex + 4, baseIndex + 3, baseIndex + 2, baseIndex + 1, baseIndex],
+          indices: [baseIndex + 6, baseIndex + 5, baseIndex + 4, baseIndex + 3],
           name: `leg.${side}.${pairIndex}`,
         });
       }
@@ -356,10 +356,15 @@ export class CrabArticulationRig {
       leg.scratchLocal.copy(leg.scratchWorld);
       root.worldToLocal(leg.scratchLocal);
 
-      leg.footTipGroup.getWorldPosition(leg.scratchWorld);
-      leg.homeLocal.copy(leg.scratchWorld);
+      // The distal chain begins at the carpus (knee), not at the coxa.
+      // Place its rest foothold at 88% of the knee-to-tip reach so the
+      // three distal links retain flexion reserve without asking proximal
+      // joints to collapse the elevated thigh.
+      leg.kneeGroup.getWorldPosition(leg.scratchWorld);
+      const kneeLocal = root.worldToLocal(leg.scratchWorld.clone());
+      leg.footTipGroup.getWorldPosition(leg.homeLocal);
       root.worldToLocal(leg.homeLocal);
-      leg.homeLocal.sub(leg.scratchLocal).multiplyScalar(0.88).add(leg.scratchLocal);
+      leg.homeLocal.sub(kneeLocal).multiplyScalar(0.88).add(kneeLocal);
     }
     this.skeleton = new THREE.Skeleton(this.bones);
     this.solver = createIKSolver(this.skeleton, 'fabrik', {
@@ -377,9 +382,6 @@ export class CrabArticulationRig {
           getCrabHingeConstraint('dactylus', chain.name.includes('.-1.') ? -1 : 1),
           getCrabHingeConstraint('propodus', chain.name.includes('.-1.') ? -1 : 1),
           getCrabHingeConstraint('carpus', chain.name.includes('.-1.') ? -1 : 1),
-          getCrabHingeConstraint('merus', chain.name.includes('.-1.') ? -1 : 1),
-          getCrabHingeConstraint('basiischium', chain.name.includes('.-1.') ? -1 : 1),
-          getCrabCoxaConstraint(),
         ],
         this.legs.find((leg) => leg.chainName === chain.name)!.target,
         chain.name
@@ -508,7 +510,7 @@ export class CrabArticulationRig {
     this.root.updateWorldMatrix(true, true);
     this.solver.update();
     if (this.hasSolvedPose) {
-      const poseAlpha = 1 - Math.exp(-Math.max(0, Math.min(deltaSeconds, 0.05)) * 18);
+      const poseAlpha = 1 - Math.exp(-Math.max(0, Math.min(deltaSeconds, 0.05)) * 12);
       for (const leg of this.legs) {
         const poseBones = [leg.coxaGroup, leg.basiischiumBone, leg.merusBone, leg.kneeGroup, leg.propodusBone, leg.ankleGroup];
         for (let i = 0; i < poseBones.length; i++) {
