@@ -179,3 +179,12 @@ Visual acceptance still requires running the aquarium and inspecting crabs trave
 The first functional articulation path is now present: **project-owned anatomy → Three.js bones/skeleton → FABRIK through a solver adapter → persistent stance/swing targets → optional BVH terrain contact → existing renderer**. Shrimp abdominal somites also use native bones. CCD is available through the adapter for future chains, while Rapier remains deliberately absent.
 
 This establishes the reusable substrate without replacing the simulation's existing GPU fish morphology or compliant jellyfish/anemone dynamics.
+
+
+### Runtime locomotion invariant
+
+Crab velocity changes are bounded once per simulation frame against the velocity
+at frame entry, after behavioural state selection and again after stuck-recovery
+steering. This makes the acceleration envelope apply consistently to waypoint
+steering and state-machine overrides (including transitions into stationary
+behaviours), rather than relying solely on the steering helper's local limiter.

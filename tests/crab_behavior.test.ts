@@ -115,6 +115,10 @@ describe('Extended Crab Behavior & Multi-Species Morphology', () => {
     const { sim, boidSim } = createCrabTestSetup(1);
     boidSim.obstacles = [];
     boidSim.extraObstacles = [];
+    // Keep this a locomotion test: random fish and food can legitimately trigger
+    // defensive/eating transitions and obscure the waypoint-steering response.
+    boidSim.boids.length = 0;
+    boidSim.foodPellets.length = 0;
     const crab = sim.entities[0];
     crab.x = 0;
     crab.z = 0;
@@ -144,6 +148,24 @@ describe('Extended Crab Behavior & Multi-Species Morphology', () => {
     expect(maxVelocityChange).toBeLessThanOrEqual(0.048);
     expect(Number.isFinite(crab.rotationY)).toBe(true);
     expect(Math.hypot(crab.vx, crab.vz)).toBeLessThanOrEqual(0.72);
+  });
+
+  it('limits acceleration when a behavioural state requests an immediate stop', () => {
+    const { sim, boidSim } = createCrabTestSetup(1);
+    boidSim.boids.length = 0;
+    boidSim.foodPellets.length = 0;
+    const crab = sim.entities[0];
+    crab.state = 'eating';
+    crab.stateTimer = 5;
+    crab.vx = 0.5;
+    crab.vz = -0.2;
+
+    const before = Math.hypot(crab.vx, crab.vz);
+    sim.update(1 / 60, 0.25);
+    const velocityChange = Math.hypot(crab.vx - 0.5, crab.vz + 0.2);
+
+    expect(velocityChange).toBeLessThanOrEqual(0.048);
+    expect(Math.hypot(crab.vx, crab.vz)).toBeLessThan(before);
   });
 
   it('triggers territorial sparring between nearby crabs and resolves dominance into retreat', () => {

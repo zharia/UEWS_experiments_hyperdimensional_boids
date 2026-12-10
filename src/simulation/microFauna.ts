@@ -1008,12 +1008,31 @@ export class MicroFaunaSimulation {
   // ==================== CRAB BEHAVIOR ====================
   private updateCrab(crab: MicroFaunaEntity, dt: number, dayNightPhase: number = 0.25) {
     if (dt <= 0) return;
+
+    // State transitions may request a stop or a new gait directly. Capture the
+    // frame-entry velocity so every path, not only steering calls, obeys the
+    // same acceleration envelope.
+    const frameStartVx = crab.vx;
+    const frameStartVz = crab.vz;
+    const isHermit = crab.species === 'hermit_crab';
+    const maxCrabAcceleration = isHermit ? 2.4 : 2.8;
+    const enforceFrameAccelerationLimit = () => {
+      const dvx = crab.vx - frameStartVx;
+      const dvz = crab.vz - frameStartVz;
+      const delta = Math.hypot(dvx, dvz);
+      const maxDelta = maxCrabAcceleration * dt;
+      if (delta > maxDelta && delta > 1e-8) {
+        const scale = maxDelta / delta;
+        crab.vx = frameStartVx + dvx * scale;
+        crab.vz = frameStartVz + dvz * scale;
+      }
+    };
+
     crab.stateTimer -= dt;
     crab.crabSeekBypassTimer = Math.max(0, (crab.crabSeekBypassTimer ?? 0) - dt);
     crab.crabBypassMemoryTimer = Math.max(0, (crab.crabBypassMemoryTimer ?? 0) - dt);
     crab.eyestalkFlick = ((crab.eyestalkFlick ?? 0) + dt) % 4.5;
 
-    const isHermit = crab.species === 'hermit_crab';
     const dominance = crab.crabDominance ?? (isHermit ? 0.8 : 1.1);
     let burrowDepth = crab.crabBurrowDepth ?? 0;
     let crouch = crab.crabCrouch ?? 0;
@@ -1476,6 +1495,10 @@ export class MicroFaunaSimulation {
     posePitch += (targetPosePitch - posePitch) * Math.min(1, dt * 8.0);
     crab.alertness = Math.max(0, crab.alertness - dt * 0.22);
 
+    // Enforce the same acceleration bound for state-machine velocity overrides
+    // (e.g. eating/defensive stops) as for ordinary waypoint steering.
+    enforceFrameAccelerationLimit();
+
     // 6. Apply motion, obstacle push-out, gait phase & strict full-leg-span seabed grounding
     crab.x = Math.max(-12.3, Math.min(12.3, crab.x + crab.vx * dt));
     crab.z = Math.max(-4.6, Math.min(4.6, crab.z + crab.vz * dt));
@@ -1536,6 +1559,10 @@ export class MicroFaunaSimulation {
       crab.crabProgressTimer = 0;
       crab.crabStuckTimer = 0;
     }
+
+    // Stuck-recovery may invoke steering after position integration; constrain
+    // that final velocity too, relative to the same frame-entry velocity.
+    enforceFrameAccelerationLimit();
 
     const speed = Math.hypot(crab.vx, crab.vz);
     const gaitDelta = crab.state === 'burrowing' ? dt * 9.5 : speed * dt * 6.8;
