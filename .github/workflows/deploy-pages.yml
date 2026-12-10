@@ -22,10 +22,16 @@ jobs:
           node-version: '22'
       - name: Install dependencies
         run: npm install --no-package-lock
+      - name: Install browser smoke-test runner
+        run: npm install --no-save --no-package-lock playwright
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
       - name: Typecheck simulation
         run: npm run lint
       - name: Run simulation tests
         run: npm test
+      - name: Verify production browser runtime
+        run: npm run test:browser
       - name: Configure GitHub Pages
         id: pages
         uses: actions/configure-pages@v5
