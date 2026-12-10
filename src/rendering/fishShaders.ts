@@ -509,14 +509,19 @@ export function createFishShaderMaterial(): THREE.ShaderMaterial {
           finalColor *= compressedPeak / fishPeak;
         }
 
-        float finAlphaMod = 1.0 - finMembrane * 0.22 * (1.0 - fresnel);
-        gl_FragColor = vec4(finalColor, vTemporalAlpha * finAlphaMod);
+        // Pigment and fin pattern masks affect colour/lighting only. They must
+        // never punch translucent bands through the organism's body surface.
+        // Temporal alpha is reserved exclusively for intentional 4D slice echoes.
+        gl_FragColor = vec4(finalColor, clamp(vTemporalAlpha, 0.0, 1.0));
       }
     `,
+    // The fish is a closed, opaque skin manifold in the present slice.
+    // Depth writes prevent back surfaces and overlapping instances bleeding
+    // through the visible skin. Temporal echoes retain their shader alpha.
     transparent: true,
-    depthWrite: false,
+    depthWrite: true,
     blending: THREE.NormalBlending,
-    side: THREE.DoubleSide,
+    side: THREE.FrontSide,
   });
 
   return material;
