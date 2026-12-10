@@ -301,10 +301,16 @@ export class CrabArticulationRig {
   private setGroundTarget(leg: CrabLegRig, localX: number, localZ: number, lift: number): void {
     this._local.set(localX, leg.homeLocal.y, localZ);
     this.root.localToWorld(this._world.copy(this._local));
-    const initialGroundY = this.groundHeight(this._world.x, this._world.z, this._world.y);
-    this.clearFootTarget(this._world.x, this._world.z, initialGroundY, leg.side);
-    // Re-sample after horizontal obstacle projection; the seabed is not planar.
-    const contactY = this.groundHeight(this._world.x, this._world.z, this._world.y);
+    const initialX = this._world.x;
+    const initialZ = this._world.z;
+    const initialGroundY = this.groundHeight(initialX, initialZ, this._world.y);
+    this.clearFootTarget(initialX, initialZ, initialGroundY, leg.side);
+    // Re-sample only if obstacle projection changed X/Z; ordinary footholds
+    // therefore require one BVH query rather than two.
+    const wasProjected = Math.abs(this._world.x - initialX) + Math.abs(this._world.z - initialZ) > 1e-5;
+    const contactY = wasProjected
+      ? this.groundHeight(this._world.x, this._world.z, this._world.y)
+      : initialGroundY;
     this._world.y = contactY + 0.025 + lift;
     leg.scratchWorld.copy(this._world);
     leg.scratchLocal.copy(this._world);
