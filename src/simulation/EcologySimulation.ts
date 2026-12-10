@@ -398,6 +398,10 @@ export class EcologySimulation {
       // Occupancy is a snapshot of this perception pass. Compute it once,
       // rather than rebuilding the same population map for every observer.
       const occupancyMap = this.habitats.getOccupancy(this.agents);
+      // Reuse broad-phase candidate buffers across observers; perception below
+      // still performs the authoritative exact 3D/4D and sensory checks.
+      const nearbyAgentCandidates: EcologicalAgent[] = [];
+      const nearbyResourceCandidates: typeof this.resources.resources = [];
 
       for (const agent of this.agents) {
         if (agent.lifecycle === 'dead') continue;
@@ -432,7 +436,7 @@ export class EcologySimulation {
           agent.perception.config.auditoryRadius
         );
         const nearbyAgents = agentSpatialIndex
-          ? agentSpatialIndex.query(agent.position, sensoryRadius)
+          ? agentSpatialIndex.queryInto(agent.position, sensoryRadius, nearbyAgentCandidates)
           : livingAgents;
         const perceivedAgentCheckPairs = nearbyAgents
           .filter((other) => other.id !== agent.id)
@@ -465,7 +469,7 @@ export class EcologySimulation {
 
         // Collect perceived resources
         const nearbyResources = resourceSpatialIndex
-          ? resourceSpatialIndex.query(agent.position, sensoryRadius)
+          ? resourceSpatialIndex.queryInto(agent.position, sensoryRadius, nearbyResourceCandidates)
           : this.resources.resources;
         const perceivedRes = nearbyResources
           .map((r) => {
