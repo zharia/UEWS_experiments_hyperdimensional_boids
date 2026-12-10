@@ -15,6 +15,12 @@ export class SpatialHash3D<T extends SpatialPosition3D> {
     if (!Number.isFinite(cellSize) || cellSize <= 0) {
       throw new RangeError('SpatialHash3D cellSize must be finite and positive');
     }
+    this.rebuild(items);
+  }
+
+  /** Rebuilds membership while retaining existing bucket arrays. */
+  public rebuild(items: readonly T[]): void {
+    for (const bucket of this.cells.values()) bucket.length = 0;
 
     for (const item of items) {
       const p = item.position;
