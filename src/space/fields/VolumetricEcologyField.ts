@@ -448,6 +448,7 @@ export class VolumetricEcologyField {
 
     const iwField = input.internalWaveField ?? this.defaultInternalWaveField;
     const wPhase = w * ((Math.PI * 2.0) / 100.0);
+    const weatherShear = input.weatherShearBoost ?? 0.0;
 
     for (let iz = 0; iz < this.nz; iz++) {
       const wz = this.minZ + (iz + 0.5) * this.dz;
@@ -498,7 +499,6 @@ export class VolumetricEcologyField {
         const dSchoolBed2 = (wx - schoolX) ** 2 + (wz - schoolZ) ** 2 + (bedElev - schoolY) ** 2;
         const schoolBedStir = dSchoolBed2 < 24.0 ? (1.0 - dSchoolBed2 / 24.0) * schoolAct * 0.45 : 0.0;
 
-        const weatherShear = input.weatherShearBoost ?? 0.0;
         const tau = Math.min(
           1.5,
           speedSq * 0.68 * slopeAmplify * crestExpose + biomeTurb * 0.22 + schoolBedStir + weatherShear * 0.55
@@ -593,6 +593,17 @@ export class VolumetricEcologyField {
     // -------------------------------------------------------------------------
     const critShear = 0.34;
     const nyMinus1 = this.ny - 1;
+    // Grid transforms and input-derived source strengths are invariant throughout
+    // this voxel pass; hoist them out of the 4,704-voxel inner loop.
+    const invSpanX = this.nx / (this.maxX - this.minX);
+    const invSpanY = this.ny / (this.maxY - this.minY);
+    const invSpanZ = this.nz / (this.maxZ - this.minZ);
+    const maxFx = this.nx - 1.001;
+    const maxFy = this.ny - 1.001;
+    const maxFz = this.nz - 1.001;
+    const strideZ = this.ny * this.nx;
+    const weatherBloom = input.weatherBloomBoost ?? 0.0;
+    const weatherBiolum = input.weatherBiolumBoost ?? 0.0;
 
     for (let iz = 0; iz < this.nz; iz++) {
       const wz = this.minZ + (iz + 0.5) * this.dz;
@@ -708,14 +719,6 @@ export class VolumetricEcologyField {
           }
 
           // Backtrace coordinates for bloom & biolum (neutrally buoyant -> identical grid cell & weights)
-          const invSpanX = this.nx / (this.maxX - this.minX);
-          const invSpanY = this.ny / (this.maxY - this.minY);
-          const invSpanZ = this.nz / (this.maxZ - this.minZ);
-          const maxFx = this.nx - 1.001;
-          const maxFy = this.ny - 1.001;
-          const maxFz = this.nz - 1.001;
-          const strideZ = this.ny * this.nx;
-
           const bx = wx - vx * dt;
           const by = wy - vy * dt;
           const bz = wz - vz * dt;
@@ -828,7 +831,6 @@ export class VolumetricEcologyField {
           // whereas Beer-Lambert solar irradiance stays strictly stationary in physical depth y (Eq. 6).
           const eqYNorm = Math.max(0.0, Math.min(1.0, (iw.isopycnalEquilibriumY - this.minY) / Math.max(1.0, this.maxY - this.minY)));
           const localNutrient = baseNutrient * (0.55 + 0.45 * (1.0 - eqYNorm * 0.6)) * (0.92 + iw.nutrients * 0.16);
-          const weatherBloom = input.weatherBloomBoost ?? 0.0;
           const bloomGrowth = (0.115 * irradiance * localNutrient + weatherBloom * 0.06) * (1.0 - advBloom) * (0.28 + advBloom);
           const bloomDecay = 0.042 * advBloom;
           const nextB = Math.min(0.95, Math.max(0.01, advBloom + (bloomGrowth - bloomDecay) * dt));
@@ -844,7 +846,6 @@ export class VolumetricEcologyField {
           const nextS = Math.min(0.95, Math.max(0.0, advSilt + (siltResuspension - siltDecay) * dt));
 
           // Bioluminescent plankton glow (abyssal + circadian night + travelling Milky Sea wave + internal wave shear)
-          const weatherBiolum = input.weatherBiolumBoost ?? 0.0;
           const nightDrive = Math.max(abyssalGlow, circadianNight * 0.85, weatherBiolum * 0.9);
           const milkyWave = 0.5 + 0.5 * Math.sin(wx * 0.32 + wz * 0.24 - elapsedTime * 1.35);
           const iwShearBoost = Math.min(0.28, Math.hypot(iw.vx, iw.vy) * 0.1);
