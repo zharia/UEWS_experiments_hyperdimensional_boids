@@ -17,7 +17,7 @@ import { SeededRandom } from '../core/random/SeededRandom';
 import { SimulationClock } from '../core/clock/SimulationClock';
 import { elapsedPhasePeriods, stablePhaseOffset } from '../core/clock/StaggeredSchedule';
 import { DiscreteEnvironmentalFieldGrid } from '../space/fields/EnvironmentalField';
-import { ResourceSystem } from '../ecology/resources/ResourceSystem';
+import { EcologicalResource, ResourceSystem } from '../ecology/resources/ResourceSystem';
 import { EcologicalAgent } from '../agents/agent/EcologicalAgent';
 import { AnticScheduler } from '../antics/scheduler/AnticScheduler';
 import { AnticHistory } from '../antics/history/AnticHistory';
@@ -89,6 +89,14 @@ export class EcologySimulation {
   public acousticField: AcousticField;
   public acousticDerivation: AcousticDerivation;
   public acousticProjection: AcousticProjection;
+
+  // Reused perception working sets. Staggered per-agent perception runs every
+  // fixed tick, so these must persist across ticks rather than allocate per slice.
+  private readonly livingAgentBuffer: EcologicalAgent[] = [];
+  private readonly nearbyAgentCandidates: EcologicalAgent[] = [];
+  private readonly nearbyResourceCandidates: EcologicalResource[] = [];
+  private readonly agentSpatialIndex = new SpatialHash3D<EcologicalAgent>([], 6.5);
+  private readonly resourceSpatialIndex = new SpatialHash3D<EcologicalResource>([], 6.5);
 
   public bounds: TankBounds3D = {
     minX: -14.0,
@@ -451,21 +459,18 @@ export class EcologySimulation {
       // For larger populations, avoid testing every organism against every other
       // organism. The hash is only a conservative 3D broad phase; canPerceive()
       // remains authoritative for exact distance, FOV and toroidal-w semantics.
-      const livingAgents = this.agents.filter((candidate) => candidate.lifecycle !== 'dead');
-      const agentSpatialIndex = livingAgents.length >= 24
-        ? new SpatialHash3D(livingAgents, 6.5)
-        : undefined;
-      const resourceSpatialIndex = this.resources.resources.length >= 32
-        ? new SpatialHash3D(this.resources.resources, 6.5)
-        : undefined;
+      const livingAgents = this.livingAgentBuffer;
+      livingAgents.length = 0;
+      for (const candidate of this.agents) {
+        if (candidate.lifecycle !== 'dead') livingAgents.push(candidate);
+      }
+      const useAgentIndex = livingAgents.length >= 24;
+      if (useAgentIndex) this.agentSpatialIndex.rebuild(livingAgents);
+      const useResourceIndex = this.resources.resources.length >= 32;
+      if (useResourceIndex) this.resourceSpatialIndex.rebuild(this.resources.resources);
 
-      // Occupancy is a snapshot of this perception pass. Compute it once,
-      // rather than rebuilding the same population map for every observer.
+      // Occupancy is a snapshot of this perception slice. Compute it once.
       const occupancyMap = this.habitats.getOccupancy(this.agents);
-      // Reuse broad-phase candidate buffers across observers; perception below
-      // still performs the authoritative exact 3D/4D and sensory checks.
-      const nearbyAgentCandidates: EcologicalAgent[] = [];
-      const nearbyResourceCandidates: typeof this.resources.resources = [];
 
       for (const agent of this.agents) {
         if (agent.lifecycle === 'dead') continue;
@@ -520,8 +525,8 @@ export class EcologySimulation {
           agent.perception.config.visualRadius,
           agent.perception.config.auditoryRadius
         );
-        const nearbyAgents = agentSpatialIndex
-          ? agentSpatialIndex.queryInto(agent.position, sensoryRadius, nearbyAgentCandidates)
+        const nearbyAgents = useAgentIndex
+          ? this.agentSpatialIndex.queryInto(agent.position, sensoryRadius, this.nearbyAgentCandidates)
           : livingAgents;
         const perceivedAgentCheckPairs = nearbyAgents
           .filter((other) => other.id !== agent.id)
@@ -553,8 +558,8 @@ export class EcologySimulation {
         });
 
         // Collect perceived resources
-        const nearbyResources = resourceSpatialIndex
-          ? resourceSpatialIndex.queryInto(agent.position, sensoryRadius, nearbyResourceCandidates)
+        const nearbyResources = useResourceIndex
+          ? this.resourceSpatialIndex.queryInto(agent.position, sensoryRadius, this.nearbyResourceCandidates)
           : this.resources.resources;
         const perceivedRes = nearbyResources
           .map((r) => {
