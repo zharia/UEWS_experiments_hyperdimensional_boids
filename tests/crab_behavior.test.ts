@@ -473,6 +473,9 @@ describe('Extended Crab Behavior & Multi-Species Morphology', () => {
 
     expect(crab.x).toBeGreaterThan(0.8);
     expect(crab.crabDetourTimer ?? 0).toBeLessThan(1.2);
+    expect(crab.crabBypassMemoryTimer ?? 0).toBeGreaterThan(0);
+    expect(crab.crabBypassMemoryX).toBeCloseTo(-1.2, 5);
+    expect(crab.crabBypassMemorySign).toBe(1);
     expect(Number.isFinite(crab.rotationY)).toBe(true);
   });
 
