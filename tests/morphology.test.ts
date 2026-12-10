@@ -143,14 +143,13 @@ describe('Task 005 — Morphological Expression & Individual Boid Identity', () 
 
       expect(posture.compression).toBe(0.0);
       expect(posture.twist).toBe(0.0);
-      expect(posture.propulsionTension).toBe(0.25);
-      // Resting curvature preserves subtle individual bias
-      expect(posture.curvature).toBeCloseTo(
-        signature.curvatureTendency + signature.asymmetryBias * 0.5,
-        3
-      );
-      // Deterministic wavePhase
+      expect(posture.propulsionTension).toBe(0.0);
+      // Neutral posture is anatomically straight; individual curvature bias
+      // is reserved for active turning rather than embedded in the rest pose.
+      expect(posture.curvature).toBe(0.0);
+      // Neutral wave phase is deterministic and starts without a stroke.
       const posture2 = PostureManager.createDefaultPosture(signature);
+      expect(posture.wavePhase).toBe(0.0);
       expect(posture.wavePhase).toBe(posture2.wavePhase);
     });
 
