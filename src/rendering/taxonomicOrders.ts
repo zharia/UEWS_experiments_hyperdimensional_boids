@@ -282,7 +282,7 @@ export class TaxonomicOrdersManager {
   private readonly _rayPt: THREE.Vector3 = new THREE.Vector3();
   private visualLodAccumulator = 0;
   private readonly visualLodInterval = 1 / 30;
-  private readonly visualLodDistanceSq = 36 * 36;
+  private readonly visualLodDistanceSq = 25 * 25;
 
   constructor(
     scene: THREE.Scene,
