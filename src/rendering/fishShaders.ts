@@ -345,7 +345,7 @@ export function createFishShaderMaterial(): THREE.ShaderMaterial {
         } else if (spIdx == 3) {
           // 3. Golden Guppy (Fancy Cobra/Flame): sunlit gold anterior, emerald/opal cobra speckles, fiery orange-crimson tail fan
           vec3 goldBody = shiftMorphHue(baseColor, centeredVar * 0.72);
-          vec3 flameTail = shiftMorphHue(stripeColor, centeredVar * 0.42);
+          vec3 flameTail = shiftMorphHue(stripeColor, centeredVar * 0.78);
           vec3 cobraSpotCol = mix(vec3(0.16, 0.78, 0.58), vec3(0.12, 0.14, 0.18), step(0.55, colorVariant));
 
           float tailTransition = 1.0 - smoothstep(0.20, 0.56, vSpineT);
@@ -360,7 +360,7 @@ export function createFishShaderMaterial(): THREE.ShaderMaterial {
         } else if (spIdx == 4) {
           // 4. Azure Discus (Symphysodon): warm cinnamon-ochre base, 7 dark vertical bars, electric turquoise labyrinth striations, ruby rim
           vec3 discusBase = shiftMorphHue(baseColor, centeredVar * 0.70);
-          vec3 turqStripe = shiftMorphHue(stripeColor, centeredVar * 0.26);
+          vec3 turqStripe = shiftMorphHue(stripeColor, centeredVar * 0.62);
           float vertBars = smoothstep(0.35, 0.85, sin(vSpineT * 24.0 + 0.6));
           organismColor = mix(discusBase, discusBase * 0.45, vertBars * 0.42);
 
@@ -374,7 +374,7 @@ export function createFishShaderMaterial(): THREE.ShaderMaterial {
           photophoreGlow = turqBand * 0.55 + rimBand * 0.28;
         } else {
           // 5. Bioluminescent Tang: royal ultraviolet-plum body, neon magenta reef bars & unmistakable canary-gold tail wedge
-          vec3 tangBody = shiftMorphHue(baseColor, centeredVar * 0.35);
+          vec3 tangBody = shiftMorphHue(baseColor, centeredVar * 0.72);
           vec3 tangBar = shiftMorphHue(stripeColor, centeredVar * 0.66);
           float warp = sin(vLocalPos.y * 8.5 + vSpineT * 3.0 + patternDrift) * 0.42;
           float labyrinth = sin((vSpineT * turingFreq + warp + patternDrift) * 1.6);
