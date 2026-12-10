@@ -60,8 +60,7 @@ export class PostureManager {
    * Creates an anatomically neutral rest posture. Individual morphology must not
    * introduce a permanent spinal bend; curvature belongs to active locomotion.
    */
-  public static createDefaultPosture(signature: MorphologicalSignature): PostureState {
-    // Deterministic initial wave phase derived from signature ID (Task 006)
+  public static createDefaultPosture(_signature: MorphologicalSignature): PostureState {
     return {
       curvature: 0.0,
       compression: 0.0,
@@ -95,9 +94,12 @@ export class PostureManager {
     const turnScale =
       signature.locomotionRegime === 1 ? 0.62 : signature.locomotionRegime === 3 ? 0.78 : 0.96;
     const rawCurvature = inputs.turnCurvature * turnScale * flex;
-    // Rest curvature is exactly zero. Stable individual asymmetry remains a
-    // morphological trait, not a permanent whole-body spinal deformation.
-    out.curvature = Math.max(-0.92, Math.min(0.92, rawCurvature));
+    // Individual curvature tendency modulates active turns only; it must never
+    // become a static bend in a neutral or straight-swimming organism.
+    const turnLoad = Math.min(1.0, Math.abs(rawCurvature));
+    const morphologyTurnBias =
+      (signature.curvatureTendency + signature.asymmetryBias * 0.4) * turnLoad;
+    out.curvature = Math.max(-0.92, Math.min(0.92, rawCurvature + morphologyTurnBias));
 
     // 2. Axial Compression Target (smooth blend between cruise stretch and gentle burst compression)
     if (inputs.behaviourType === 'flee' || inputs.accelerationMagnitude > 2.2) {
