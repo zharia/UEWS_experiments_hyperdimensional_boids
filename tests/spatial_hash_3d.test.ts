@@ -54,4 +54,41 @@ describe('SpatialHash3D', () => {
     expect(index.query({ x: 0, y: 0, z: 0 }, -1)).toEqual([]);
     expect(index.query({ x: 0, y: 0, z: 0 }, Number.NaN)).toEqual([]);
   });
+
+  it('reuses and clears a caller-owned candidate buffer', () => {
+    const items: Item[] = [
+      { id: 1, position: { x: 0, y: 0, z: 0 } },
+      { id: 2, position: { x: 20, y: 20, z: 20 } },
+    ];
+    const index = new SpatialHash3D(items, 2);
+    const buffer: Item[] = [];
+
+    const first = index.queryInto({ x: 0, y: 0, z: 0 }, 1, buffer);
+    expect(first).toBe(buffer);
+    expect(first.map((item) => item.id)).toEqual([1]);
+
+    const second = index.queryInto({ x: 20, y: 20, z: 20 }, 1, buffer);
+    expect(second).toBe(buffer);
+    expect(second.map((item) => item.id)).toEqual([2]);
+  });
+
+  it('retains dense-cell completeness without duplicating entries', () => {
+    const items = Array.from({ length: 500 }, (_, id) => ({
+      id,
+      position: { x: 0.01 * (id % 10), y: 0.01 * (id % 7), z: 0.01 * (id % 5) },
+    }));
+    const index = new SpatialHash3D(items, 4.5);
+    const candidates = index.query({ x: 0, y: 0, z: 0 }, 0);
+    expect(candidates).toHaveLength(items.length);
+    expect(new Set(candidates.map((item) => item.id)).size).toBe(items.length);
+  });
+
+  it('returns an empty reusable buffer for non-finite query coordinates', () => {
+    const index = new SpatialHash3D<Item>([
+      { id: 1, position: { x: 0, y: 0, z: 0 } },
+    ]);
+    const buffer: Item[] = [{ id: 99, position: { x: 0, y: 0, z: 0 } }];
+    expect(index.queryInto({ x: Number.NaN, y: 0, z: 0 }, 1, buffer)).toEqual([]);
+  });
+
 });
