@@ -194,7 +194,8 @@ export class MorphologicalGrammar {
     // 4. CONTROLLED ASYMMETRY BIAS
     // -------------------------------------------------------------------------
     const asym = signature.asymmetryBias;
-    z += asym * profile * (1.0 - t * 0.5) * 0.16;
+    // Asymmetry may alter cross-sectional anatomy, but must not displace the
+    // longitudinal centreline: that creates a permanent tail sweep.
     y *= 1.0 + asym * 0.22 * Math.sin(t * Math.PI);
 
     // -------------------------------------------------------------------------
@@ -463,7 +464,7 @@ export class MorphologicalGrammar {
 
         // 4. Controlled Asymmetry Bias
         float asym = sig.w;
-        z += asym * profile * (1.0 - t * 0.5) * 0.16;
+        // Preserve the longitudinal centreline; asymmetry is cross-sectional only.
         y *= (1.0 + asym * 0.22 * sin(t * 3.14159265));
 
         // 5. Torsional Twist & Banking
