@@ -400,6 +400,12 @@ All remaining milestones stay **Not started** until explicitly executed and veri
 - Regression test: `tests/simulation.test.ts` asserts exactly one occupancy scan for a perception pass.
 - This removes repeated O(agents × agents) occupancy reconstruction within a pass; no wall-clock gain is claimed without a comparable benchmark.
 
+### Implemented volumetric sampling fast path (2026-12-10)
+- `VolumetricEcologyField` now requests kinematics/nutrients-only samples from `InternalWaveField`, avoiding unused irradiance, temperature, temperature-anomaly and oxygen profile calculations at every voxel and benthic column.
+- The complete `evaluateAt()` result remains the default for all other callers.
+- Regression test compares full and lean kinematic/nutrient outputs across linear, weakly nonlinear and soliton modes.
+- Performance benefit remains unquantified pending a comparable benchmark run.
+
 ### Acceptance criteria
 - All spatial queries match brute-force results for randomized and adversarial fixtures, including tank edges and toroidal-`w` wrap.
 - Each workload tier reports total simulation cost, spatial build/query cost, candidate counts, P50/P95/P99 and allocation growth.
