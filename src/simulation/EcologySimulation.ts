@@ -1107,6 +1107,8 @@ export class EcologySimulation {
   }
 
   public reset(): void {
+    this.fixedStepAccumulator = 0;
+    this.feedingEventsSinceEcology = 0;
     this.clock.reset(0, 1.0);
     this.initializeDefaultPopulation();
     this.phaseEngine.currentPhase = 'COLONISATION';
@@ -1169,6 +1171,8 @@ export class EcologySimulation {
    * Restores full world state from snapshot
    */
   public restoreWorldState(state: IWorldStateV02): void {
+    this.fixedStepAccumulator = 0;
+    this.feedingEventsSinceEcology = 0;
     this.clock.restoreSnapshot(state.clock);
     this.phaseEngine.fromJSON(state.phaseState);
     this.agents = state.agents.map((json) => EcologicalAgent.fromJSON(json));
