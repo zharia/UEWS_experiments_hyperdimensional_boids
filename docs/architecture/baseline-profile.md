@@ -171,3 +171,10 @@ The 3D advection/reaction loop now computes grid inverse spans, interpolation bo
 The volumetric 3D transport loop samples a regular grid: every voxel in an `(x,z)` column shares the same horizontal wave phase and wave-shape terms at a given solver time. Previously `InternalWaveField.evaluateAt()` recomputed the phase and the mode-specific trigonometric/hyperbolic shape for every vertical voxel. It now exposes `prepareHorizontal()`; the volumetric solver computes that shape once per `(x,z)` column and reuses it for all unmasked vertical samples. The prepared record and output sample are preallocated, so the new path introduces no per-column heap allocation.
 
 The default `evaluateAt()` API remains compatible and computes its own horizontal sample when none is supplied. Regression coverage compares prepared and ordinary samples across all three wave modes and five depths. The change reduces repeated horizontal shape evaluations from one per unmasked voxel to one per horizontal column (336 preparations per solver step); vertical eigenfunction and nutrient calculations remain per voxel. No measured timing gain is claimed pending a same-host benchmark.
+
+
+## Vertical Mode-1 profile reuse (2026-12-10)
+
+The volumetric solver samples the same 14 voxel-centre depths on every horizontal column. The Mode-1 vertical eigenfunction `phi(y)` and its derivative depend only on depth, so the solver now prepares both values once per vertical level per step and reuses them for every horizontal column. The benthic bed sample at `y = -6.35` has its own preallocated prepared value. No interpolation or approximation is introduced: the same sine/cosine expressions are evaluated at the original coordinates, merely moved out of the repeated column loops.
+
+Regression coverage compares ordinary and prepared vertical sampling across all three internal-wave modes and seven depths. This removes repeated vertical sine/cosine evaluations from the 4,704-voxel and 336-column sampling paths. Runtime impact remains unmeasured pending a controlled benchmark.
