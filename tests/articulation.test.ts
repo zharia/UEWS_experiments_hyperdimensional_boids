@@ -77,7 +77,8 @@ describe('Reusable skeletal articulation architecture', () => {
 
     // The production sand mesh deforms as the 4D landscape evolves. A BVH
     // refit must track vertex movement without rebuilding the hierarchy.
-    floor.position.y = -1.25;
+    geometry.translate(0, 0, 1.25);
+    geometry.attributes.position.needsUpdate = true;
     floor.updateMatrixWorld(true);
     index.refit(floor);
     const movedHit = index.raycastDown(0.25, 0, -0.4, 5);
