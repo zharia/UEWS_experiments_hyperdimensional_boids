@@ -407,6 +407,7 @@ All remaining milestones stay **Not started** until explicitly executed and veri
 - Performance benefit remains unquantified pending a comparable benchmark run.
 - Grid inverse spans, interpolation bounds, Z stride and weather source strengths are hoisted out of the per-voxel/per-column loops; the numerical stencil and update order are unchanged.
 - Internal-wave phase and mode-specific horizontal shape are prepared once per `(x,z)` column and reused at every voxel depth. The prepared sample is allocation-free; parity tests cover all three wave modes. Timing remains unmeasured.
+- Mode-1 vertical eigenfunction and derivative are prepared once per solver step for each of the 14 voxel-centre depths, plus the separate benthic sampling depth; all horizontal columns reuse these exact-depth values. Parity tests cover all three wave modes; timing remains unmeasured.
 
 ### Acceptance criteria
 - All spatial queries match brute-force results for randomized and adversarial fixtures, including tank edges and toroidal-`w` wrap.
