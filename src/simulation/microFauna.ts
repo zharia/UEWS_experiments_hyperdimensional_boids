@@ -1211,6 +1211,22 @@ export class MicroFaunaSimulation {
           crab.stateTimer = 1.6 + Math.random() * 2.4;
           crab.vx = 0;
           crab.vz = 0;
+        } else if (roll < burrowBias + (isHermit ? 0.76 : 0.68)) {
+          // Short self-maintenance episode: alternating cheliped/antenna grooming.
+          crab.state = 'grooming';
+          crab.stateTimer = 1.2 + Math.random() * 1.4;
+          crab.vx = 0;
+          crab.vz = 0;
+        } else if (roll < burrowBias + (isHermit ? 0.84 : 0.76)) {
+          crab.state = isHermit ? 'shell_inspection' : 'claw_waving';
+          crab.stateTimer = 1.0 + Math.random() * 1.3;
+          crab.vx = 0;
+          crab.vz = 0;
+        } else if (roll < burrowBias + (isHermit ? 0.91 : 0.84)) {
+          crab.state = 'scavenging';
+          crab.stateTimer = 1.5 + Math.random() * 1.8;
+          crab.vx = 0;
+          crab.vz = 0;
         } else {
           const wp = this.pickWalkableCrabWaypoint(crab, isHermit ? 3.8 : 4.8);
           crab.targetX = wp.x;
@@ -1229,6 +1245,38 @@ export class MicroFaunaSimulation {
         if (Math.random() < dt * 0.28) {
           this.onSedimentPuff?.(crab.x, crab.z, 0.18);
         }
+      }
+    } else if (crab.state === 'grooming' || crab.state === 'shell_inspection' || crab.state === 'claw_waving') {
+      crab.vx *= 0.55;
+      crab.vz *= 0.55;
+      crab.crabSiftPhase = ((crab.crabSiftPhase ?? 0) + dt * (crab.state === 'claw_waving' ? 4.2 : 2.8)) % (Math.PI * 20);
+      if (crab.state === 'shell_inspection') {
+        targetPosePitch = 0.11 + Math.sin(crab.animCycle * 2.4) * 0.035;
+      } else if (crab.state === 'claw_waving') {
+        targetPosePitch = -0.10;
+        crab.alertness = Math.max(crab.alertness, 0.12);
+      } else {
+        targetPosePitch = 0.045;
+      }
+      if (crab.stateTimer <= 0) {
+        crab.state = 'foraging';
+        crab.stateTimer = 2.0 + Math.random() * 2.5;
+        const wp = this.pickWalkableCrabWaypoint(crab, 2.8);
+        crab.targetX = wp.x;
+        crab.targetZ = wp.z;
+      }
+    } else if (crab.state === 'scavenging') {
+      crab.vx *= 0.62;
+      crab.vz *= 0.62;
+      crab.crabSiftPhase = ((crab.crabSiftPhase ?? 0) + dt * 3.8) % (Math.PI * 20);
+      targetPosePitch = 0.12;
+      if (Math.random() < dt * 0.7) this.onSedimentPuff?.(crab.x, crab.z, 0.16);
+      if (crab.stateTimer <= 0) {
+        crab.state = 'foraging';
+        crab.stateTimer = 2.2 + Math.random() * 2.4;
+        const wp = this.pickWalkableCrabWaypoint(crab, 3.2);
+        crab.targetX = wp.x;
+        crab.targetZ = wp.z;
       }
     } else if (crab.state === 'sifting') {
       crab.vx *= 0.72;
