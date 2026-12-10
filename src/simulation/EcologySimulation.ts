@@ -44,6 +44,7 @@ import {
   toroidalMidpointW,
 } from '../space/Metric4D';
 import { SpatialHash3D } from '../utils/SpatialHash3D';
+import { EcologicalSignalField } from '../ecology/events/EcologicalSignalField';
 
 export interface EcologyTelemetry {
   currentPhase: string;
@@ -89,12 +90,14 @@ export class EcologySimulation {
   public acousticField: AcousticField;
   public acousticDerivation: AcousticDerivation;
   public acousticProjection: AcousticProjection;
+  public ecologicalSignals: EcologicalSignalField;
 
   // Reused perception working sets. Staggered per-agent perception runs every
   // fixed tick, so these must persist across ticks rather than allocate per slice.
   private readonly livingAgentBuffer: EcologicalAgent[] = [];
   private readonly nearbyAgentCandidates: EcologicalAgent[] = [];
   private readonly nearbyResourceCandidates: EcologicalResource[] = [];
+  private readonly nearbySignalCandidates: import('../ecology/events/EcologicalSignalField').EcologicalSignal[] = [];
   private readonly agentSpatialIndex = new SpatialHash3D<EcologicalAgent>([], 6.5);
   private readonly resourceSpatialIndex = new SpatialHash3D<EcologicalResource>([], 6.5);
   private readonly agentSchedulePhases = new WeakMap<
@@ -142,6 +145,7 @@ export class EcologySimulation {
     this.populations = new PopulationManager();
     this.habitats = new HabitatManager();
     this.eventLedger = new EcologicalEventLedger(300);
+    this.ecologicalSignals = new EcologicalSignalField(256);
     this.environment = new EnvironmentalWorldManager(this.random);
 
     this.acousticField = new AcousticField();
@@ -457,6 +461,7 @@ export class EcologySimulation {
 
     this.observer.update();
     this.environment.update(simDt, simTime);
+    this.ecologicalSignals.update(simDt);
 
     // 1. Locomotion & Steering (Runs every tick, ~60Hz)
     for (const agent of this.agents) {
@@ -491,6 +496,18 @@ export class EcologySimulation {
 
       for (const agent of this.agents) {
         if (agent.lifecycle === 'dead') continue;
+        const localSignals = this.ecologicalSignals.queryInto(agent.position, 10.0, this.nearbySignalCandidates);
+        for (const signal of localSignals) {
+          const distance = agent.position.distanceTo(signal.position);
+          const proximity = Math.max(0, 1 - distance / 10.0);
+          const perceivedStrength = signal.intensity * proximity;
+          if (signal.type === 'feeding') {
+            agent.drives.add('curiosity', perceivedStrength * 0.08);
+          } else if (signal.type === 'disturbance' || signal.type === 'alarm') {
+            agent.drives.add('fear', perceivedStrength * 0.06);
+          }
+        }
+
         const perceptionPeriodsElapsed = elapsedPhasePeriods(
           previousSimTime,
           simTime,
@@ -796,6 +813,7 @@ export class EcologySimulation {
                 const energyAfter = agent.energy;
                 const hungerAfter = agent.drives.get('hunger');
                 this.feedingEventsSinceEcology++;
+                this.ecologicalSignals.emit('feeding', agent.position, Math.min(1, taken / 0.5), 8.0);
 
                 const perceivedEntry = agent.lastPerceptionSummary?.perceivedResources.find(
                   (r) => r.id === res.id
