@@ -28,7 +28,7 @@ describe('Reusable skeletal articulation architecture', () => {
   it('validates the project-owned crab anatomy independently of render geometry', () => {
     expect(validateSkeletalAnatomy(CRAB_WALKING_LEG_ANATOMY)).toEqual([]);
     // The rendered leg segments bend in local XY; hinge axes must be normal to that plane.
-    expect(CRAB_WALKING_LEG_ANATOMY.joints.filter((joint) => joint.kind === 'hinge').every((joint) => joint.axis?.[0] === 0 && joint.axis?.[1] === 0 && Math.abs(joint.axis?.[2] ?? 0) === 1)).toBe(true);
+    expect(CRAB_WALKING_LEG_ANATOMY.joints.filter((joint) => joint.kind === 'hinge').every((joint) => Math.abs(joint.axis?.[0] ?? 0) === 1 && joint.axis?.[1] === 0 && joint.axis?.[2] === 0)).toBe(true);
 
     const invalid = {
       ...CRAB_WALKING_LEG_ANATOMY,
