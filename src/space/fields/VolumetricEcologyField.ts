@@ -97,6 +97,8 @@ export class VolumetricEcologyField {
   public readonly nz = 12;
   public readonly totalVoxels: number;
   public readonly totalColumns: number;
+  /** Monotonic version incremented after each completed field step. */
+  public revision: number = 0;
 
   public readonly minX = VOL_TANK_MIN_X;
   public readonly maxX = VOL_TANK_MAX_X;
@@ -967,6 +969,7 @@ export class VolumetricEcologyField {
     }
 
     this.packTextures();
+    this.revision++;
   }
 
   private worldToGridX(x: number): number {
