@@ -1977,7 +1977,7 @@ export class MicroFaunaRenderer {
 
       switch (entity.category) {
         case 'crab':
-          this.animateCrab(node, entity);
+          this.animateCrab(node, entity, dt);
           break;
         case 'snail':
           this.animateSnail(node, entity);
@@ -1992,7 +1992,7 @@ export class MicroFaunaRenderer {
     }
   }
 
-  private animateCrab(node: EntityRenderNode, entity: MicroFaunaEntity) {
+  private animateCrab(node: EntityRenderNode, entity: MicroFaunaEntity, dt: number) {
     const cycle = entity.animCycle;
     const isMoving = Math.abs(entity.vx) > 0.05 || Math.abs(entity.vz) > 0.05;
     const gait = entity.crabGaitPhase ?? cycle * 3.4;
