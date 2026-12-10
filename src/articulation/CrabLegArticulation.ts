@@ -525,20 +525,11 @@ export class CrabArticulationRig {
     }
     this.root.updateWorldMatrix(true, true);
 
-    // An unreachable planted target must be released rather than pulling the
-    // entire limb into a singular, fully extended configuration indefinitely.
-    for (const leg of this.legs) {
-      if (leg.wasSwing || !leg.anchorValid) continue;
-      leg.footTipGroup.getWorldPosition(leg.scratchWorld);
-      if (leg.scratchWorld.distanceTo(leg.stanceAnchorWorld) > 0.32 * this.root.scale.x) {
-        // Replant beneath the currently reachable distal joint. This is a
-        // one-time contact release, not a repeated target reset each frame.
-        const contactY = this.groundHeight(leg.scratchWorld.x, leg.scratchWorld.z, leg.scratchWorld.y);
-        leg.stanceAnchorWorld.set(leg.scratchWorld.x, contactY + 0.025, leg.scratchWorld.z);
-        leg.anchorValid = true;
-        leg.wasSwing = false;
-      }
-    }
+    // A planted stance anchor is a world-space constraint. Never rewrite it
+    // merely because the current pose solver has residual error: doing so
+    // converts solver error into visible foot sliding and violates stance.
+    // The next solve must continue to pursue the original contact point.
+
   }
 
   public dispose(): void {
