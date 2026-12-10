@@ -564,6 +564,28 @@ describe('Extended Crab Behavior & Multi-Species Morphology', () => {
     expect(bypassTriggered).toBe(true);
     expect(Math.hypot(crab.x + 0.8, crab.z - 4.35)).toBeGreaterThan(0.5);
   });
+  it('runs the expanded grooming, shell-inspection, claw-display and scavenging antics', () => {
+    const { sim } = createCrabTestSetup(2);
+    const shore = sim.entities.find((e) => e.species === 'shore_crab')!;
+    const hermit = sim.entities.find((e) => e.species === 'hermit_crab')!;
+    const episodes = [
+      [shore, 'grooming'],
+      [hermit, 'shell_inspection'],
+      [shore, 'claw_waving'],
+      [hermit, 'scavenging'],
+    ] as const;
+
+    for (const [crab, state] of episodes) {
+      crab.state = state;
+      crab.stateTimer = 0.65;
+      const initialPhase = crab.crabSiftPhase ?? 0;
+      for (let i = 0; i < 12; i++) sim.update(1 / 60, 0.25);
+      expect(Number.isFinite(crab.crabSiftPhase)).toBe(true);
+      expect(crab.crabSiftPhase).not.toBe(initialPhase);
+      expect(Number.isFinite(crab.x) && Number.isFinite(crab.y) && Number.isFinite(crab.z)).toBe(true);
+    }
+  });
+
 });
 
 
