@@ -12,6 +12,7 @@ import { BiomeSample, createEmptyBiomeSample, sampleBiomeAt } from '../../biome/
 import {
   InternalWaveField,
   InternalWaveSample,
+  InternalWaveVerticalSample,
   createEmptyInternalWaveSample,
 } from './InternalWaveField';
 
@@ -157,6 +158,11 @@ export class VolumetricEcologyField {
     d2EtaDx2Norm: 0,
     troughConcentration: 0.5,
   };
+  private readonly iwVerticalSamples: InternalWaveVerticalSample[] = Array.from(
+    { length: this.ny },
+    () => ({ phi: 0, dPhiDy: 0 })
+  );
+  private readonly iwBedVerticalSample: InternalWaveVerticalSample = { phi: 0, dPhiDy: 0 };
 
   // Pre-allocated fluid vortex pool for interactive current painting (zero GC)
   private readonly vortexPool: FluidVortex[] = Array.from({ length: 6 }, () => ({
@@ -455,6 +461,14 @@ export class VolumetricEcologyField {
 
     const iwField = input.internalWaveField ?? this.defaultInternalWaveField;
     const wPhase = w * ((Math.PI * 2.0) / 100.0);
+    // The Mode-1 vertical eigenfunction depends only on depth. Prepare the
+    // regular voxel-centre profile once, rather than evaluating sin/cos in
+    // every voxel sample. The benthic sampling depth is prepared separately.
+    for (let iy = 0; iy < this.ny; iy++) {
+      const wy = this.minY + (iy + 0.5) * this.dy;
+      iwField.prepareVertical(wy, this.iwVerticalSamples[iy]);
+    }
+    iwField.prepareVertical(-6.35, this.iwBedVerticalSample);
     const weatherShear = input.weatherShearBoost ?? 0.0;
 
     for (let iz = 0; iz < this.nz; iz++) {
@@ -494,7 +508,7 @@ export class VolumetricEcologyField {
           currZ = this.cachedStaticCurrZ[cIdx];
         }
 
-        const iwBed = iwField.evaluateAt(wx, -6.35, wz, elapsedTime, this.iwSample, false);
+        const iwBed = iwField.evaluateAt(wx, -6.35, wz, elapsedTime, this.iwSample, false, undefined, this.iwBedVerticalSample);
         const vx = currX * 0.55 + gFlowX * 1.4 + iwBed.vx * 0.45;
         const vz = currZ * 0.55 + gFlowZ * 1.4 + iwBed.vz * 0.45;
         const speedSq = vx * vx + vz * vz;
@@ -645,7 +659,7 @@ export class VolumetricEcologyField {
           }
 
           // Local 3D hydrodynamic velocity + divergence-free Mode-1 Internal Wave orbital flow
-          const iw = iwField.evaluateAt(wx, wy, wz, elapsedTime, this.iwSample, false, iwHorizontal);
+          const iw = iwField.evaluateAt(wx, wy, wz, elapsedTime, this.iwSample, false, iwHorizontal, this.iwVerticalSamples[iy]);
           let vx = cachedCurrX * 0.55 + gFlowX * 1.6 + iw.vx * 0.65 + Math.sin(wy * 0.4 + elapsedTime * 0.35) * 0.12;
           let vy = cachedCurrY * 0.4 + gFlowY * 1.2 + iw.vy * 0.65 + Math.cos(wx * 0.3 + wz * 0.3 + elapsedTime * 0.3) * 0.05;
           let vz = cachedCurrZ * 0.55 + gFlowZ * 1.6 + iw.vz * 0.65 + Math.cos(wy * 0.35 - elapsedTime * 0.28) * 0.10;
