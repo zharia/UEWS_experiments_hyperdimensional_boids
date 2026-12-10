@@ -24,9 +24,9 @@ export const CRAB_WALKING_LEG_ANATOMY: SkeletalAnatomyDefinition = {
   rootJointId: 'coxa',
   joints: [
     { id: 'coxa', parentId: null, segmentLength: 0, kind: 'ball_socket', axis: [0, 0, 1], angularLimits: [-0.82, 0.82] },
-    { id: 'merus', parentId: 'coxa', segmentLength: 0.14, kind: 'hinge', axis: [1, 0, 0], angularLimits: [-0.72, 0.72], preferredBend: [0, 1, 0] },
-    { id: 'carpus', parentId: 'merus', segmentLength: 0.32, kind: 'hinge', axis: [1, 0, 0], angularLimits: [-1.15, 1.15], preferredBend: [0, 1, 0] },
-    { id: 'dactylus', parentId: 'carpus', segmentLength: 0.28, kind: 'hinge', axis: [1, 0, 0], angularLimits: [-1.05, 1.05] },
+    { id: 'merus', parentId: 'coxa', segmentLength: 0.14, kind: 'hinge', axis: [0, 1, 0], angularLimits: [-0.72, 0.72], preferredBend: [0, 1, 0] },
+    { id: 'carpus', parentId: 'merus', segmentLength: 0.32, kind: 'hinge', axis: [0, 1, 0], angularLimits: [-1.15, 1.15], preferredBend: [0, 1, 0] },
+    { id: 'dactylus', parentId: 'carpus', segmentLength: 0.28, kind: 'hinge', axis: [0, 1, 0], angularLimits: [-1.05, 1.05] },
     { id: 'foot_tip', parentId: 'dactylus', segmentLength: 0.20, kind: 'fixed' },
   ],
 };
@@ -247,7 +247,7 @@ export class CrabArticulationRig {
     }
     this.skeleton = new THREE.Skeleton(this.bones);
     this.solver = createIKSolver(this.skeleton, 'fabrik', {
-      iterations: 2,
+      iterations: 8,
       thresholdTargetSq: 0.0009,
       thresholdIterSqDist: 0.000001,
       constraintsEnabler: true,
@@ -270,7 +270,7 @@ export class CrabArticulationRig {
 
           null, // diagnostic: isolate distal hinge
 
-          null, // diagnostic: isolate proximal ball-socket projection
+          null, // proximal socket remains unconstrained; distal joints enforce planar flexion
         ],
         this.legs.find((leg) => leg.chainName === chain.name)!.target,
         chain.name
