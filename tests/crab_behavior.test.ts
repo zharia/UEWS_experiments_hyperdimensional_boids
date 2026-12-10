@@ -81,6 +81,58 @@ describe('Extended Crab Behavior & Multi-Species Morphology', () => {
     renderer.destroy();
   });
 
+  it('builds anatomically descending walking legs and solves to the terminal dactyl tip', () => {
+    const { sim } = createCrabTestSetup(4);
+    const scene = new THREE.Scene();
+    const renderer = new MicroFaunaRenderer(scene, sim);
+    renderer.update(1 / 60);
+
+    const nodes = (renderer as unknown as {
+      nodes: Map<string, {
+        group: THREE.Group;
+        crabArticulation?: {
+          legs: Array<{
+            side: number;
+            coxaGroup: THREE.Bone;
+            merusBone: THREE.Bone;
+            kneeGroup: THREE.Bone;
+            ankleGroup: THREE.Bone;
+            footTipGroup: THREE.Bone;
+          }>;
+          skeleton: THREE.Skeleton;
+        };
+      }>;
+    }).nodes;
+
+    for (const crab of sim.entities) {
+      const node = nodes.get(crab.id)!;
+      const rig = node.crabArticulation!;
+      node.group.updateWorldMatrix(true, true);
+      expect(rig.legs).toHaveLength(crab.species === 'hermit_crab' ? 6 : 8);
+      expect(rig.skeleton.bones).toHaveLength(rig.legs.length * 5);
+
+      for (const leg of rig.legs) {
+        expect(leg.merusBone.parent).toBe(leg.coxaGroup);
+        expect(leg.kneeGroup.parent).toBe(leg.merusBone);
+        expect(leg.ankleGroup.parent).toBe(leg.kneeGroup);
+        expect(leg.footTipGroup.parent).toBe(leg.ankleGroup);
+
+        const coxaWorld = leg.coxaGroup.getWorldPosition(new THREE.Vector3());
+        const tipWorld = leg.footTipGroup.getWorldPosition(new THREE.Vector3());
+        const coxaLocal = node.group.worldToLocal(coxaWorld);
+        const tipLocal = node.group.worldToLocal(tipWorld);
+
+        // Every walking leg must project outward from its socket and down
+        // toward the substrate; no proximal segment may invert the silhouette.
+        expect(leg.side * (tipLocal.x - coxaLocal.x)).toBeGreaterThan(0.14);
+        expect(tipLocal.y - coxaLocal.y).toBeLessThan(-0.25);
+        expect(Number.isFinite(tipLocal.x + tipLocal.y + tipLocal.z)).toBe(true);
+      }
+    }
+
+    renderer.destroy();
+  });
+
   it('turns smoothly toward foraging waypoints without instant rotation snapping and advances gait phase', () => {
     const { sim, boidSim } = createCrabTestSetup(1);
     for (const f of boidSim.boids) {

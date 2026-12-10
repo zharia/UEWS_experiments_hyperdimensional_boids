@@ -72,7 +72,7 @@ Anatomy definitions are independent of mesh vertex topology. Mesh replacement or
 | Coxa | Body/root | 0 | Ball-socket |
 | Merus | Coxa | 0.14 | Hinge |
 | Carpus | Merus | 0.32 | Hinge |
-| Dactylus | Carpus | 0.28 | Terminal / fixed |
+| Dactylus | Carpus | 0.20 | Bounded terminal hinge; terminal tip is the IK effector |
 
 This is the first articulated approximation matching the existing procedural crab geometry, not a claim that it exhausts decapod limb anatomy. Cheliped anatomy is now a separate three-bone merus/propodus/dactylus chain with a constrained hinge; task-driven grasp IK remains a later extension. Future species-specific refinement can insert basis/ischium or subdivide the propodus without changing the IK solver interface.
 
@@ -80,9 +80,9 @@ This is the first articulated approximation matching the existing procedural cra
 
 ### 4.1 Bone hierarchy and solver
 
-Each walking leg is now built from native Three.js `Bone` objects. The existing carapace, coxa, merus, carpus/propodus and dactylus meshes are attached to the corresponding bones. Shore crabs receive four walking-leg pairs; hermit crabs receive three.
+Each walking leg is built from a five-bone native Three.js chain: coxa, merus, carpus, dactylus root and a terminal foot-tip effector. The segment meshes are attached to their anatomical parent bones. The proximal and middle rest vectors descend outward from the carapace; the distal segments turn down toward the substrate. Shore crabs receive four walking-leg pairs; hermit crabs receive three. The FABRIK target is the terminal dactyl tip, not the ankle joint at the proximal end of the dactylus.
 
-All walking-leg bones for an individual crab are bound into a Three.js `Skeleton`. The solver receives each chain in effector-to-root order. The current FABRIK configuration is bounded to two iterations per renderer update and uses hinge constraints for distal flexion and a ball-socket constraint at the coxa.
+All walking-leg bones for an individual crab are bound into a Three.js `Skeleton`. The solver receives each chain in effector-to-root order. The current FABRIK configuration is bounded to two iterations per renderer update and uses bounded hinge constraints at the dactylus, carpus and merus, with a ball-socket constraint at the coxa.
 
 The project-owned `createIKSolver` factory also exposes CCD through the same interface. CCD is available for later claw or specialised chain work; it is not needlessly run alongside FABRIK for the same leg.
 
@@ -164,7 +164,7 @@ No FPS gain is claimed. The added IK cost and visual benefit must be measured in
 New tests are provided in:
 
 - `tests/articulation.test.ts`: anatomical schema validation, FABRIK/CCD adapter construction and solving, BVH raycast/walkability filtering, and shrimp abdominal/appendage bone hierarchy. `tests/crab_behavior.test.ts` also verifies the cheliped bone/skeleton structure and bounded pincer hinge.
-- `tests/crab_behavior.test.ts`: crab walking-leg Bone hierarchy, solver-backed pose finiteness, and world-space stance-anchor persistence.
+- `tests/crab_behavior.test.ts`: crab walking-leg Bone hierarchy, descending/outward rest silhouette, terminal dactyl-tip effector placement, solver-backed pose finiteness, and world-space stance-anchor persistence.
 
 Visual acceptance still requires running the aquarium and inspecting crabs traversing open sand, grass boundaries, irregular rocks, coral margins and narrow passages. Automated tests cannot prove natural-looking gait or eliminate all visual foot sliding.
 

@@ -26,7 +26,7 @@ export const CRAB_WALKING_LEG_ANATOMY: SkeletalAnatomyDefinition = {
     { id: 'coxa', parentId: null, segmentLength: 0, kind: 'ball_socket', axis: [0, 1, 0], angularLimits: [-0.82, 0.82] },
     { id: 'merus', parentId: 'coxa', segmentLength: 0.14, kind: 'hinge', axis: [0, 0, 1], angularLimits: [-0.72, 0.72], preferredBend: [0, 1, 0] },
     { id: 'carpus', parentId: 'merus', segmentLength: 0.32, kind: 'hinge', axis: [0, 0, 1], angularLimits: [-1.15, 1.15], preferredBend: [0, 1, 0] },
-    { id: 'dactylus', parentId: 'carpus', segmentLength: 0.28, kind: 'fixed' },
+    { id: 'dactylus', parentId: 'carpus', segmentLength: 0.20, kind: 'hinge', axis: [0, 0, 1], angularLimits: [-0.24, 0.24] },
   ],
 };
 
@@ -35,8 +35,10 @@ export interface CrabLegRig {
   coxaGroup: THREE.Bone;
   /** Merus-to-carpus joint. */
   kneeGroup: THREE.Bone;
-  /** Distal ankle / dactylus attachment. */
+  /** Dactylus root / distal ankle articulation. */
   ankleGroup: THREE.Bone;
+  /** Terminal dactyl tip; this is the actual ground-contact IK effector. */
+  footTipGroup: THREE.Bone;
   merusBone: THREE.Bone;
   side: number;
   pairIndex: number;
@@ -127,44 +129,60 @@ export class CrabArticulationRig {
         if (options.isHermit) coxa.scale.set(0.56, 0.62, 0.62);
 
         const coxaMesh = new THREE.Mesh(geometries.coxa, materials.coxa);
-        coxaMesh.rotation.z = -side * (Math.PI * 0.14);
+        const coxaAngle = 0.95; // outward and distinctly ventral
+        const merusAngle = 1.18; // broad lateral reach with a descending profile
+        const carpusAngle = 0.24; // distal limb turns toward the substrate
+        const dactylAngle = 0.12;
+        coxaMesh.rotation.z = -side * (Math.PI - coxaAngle);
         coxa.add(coxaMesh);
 
         const coxaLength = CRAB_WALKING_LEG_ANATOMY.joints[1].segmentLength;
-        const coxaTipX = side * coxaLength * Math.sin(Math.PI * 0.14);
-        const coxaTipY = coxaLength * Math.cos(Math.PI * 0.14);
+        const coxaTipX = side * coxaLength * Math.sin(coxaAngle);
+        const coxaTipY = -coxaLength * Math.cos(coxaAngle);
         const merus = new THREE.Bone();
         merus.name = `crab.${entity.id}.leg.${side}.${pairIndex}.merus`;
         merus.position.set(coxaTipX, coxaTipY, 0);
         coxa.add(merus);
 
         const merusMesh = new THREE.Mesh(geometries.merus, materials.merus);
-        merusMesh.rotation.z = -side * (Math.PI * 0.36);
+        merusMesh.rotation.z = -side * (Math.PI - merusAngle);
         merus.add(merusMesh);
 
         const merusLength = CRAB_WALKING_LEG_ANATOMY.joints[2].segmentLength;
-        const merusTipX = side * merusLength * Math.sin(Math.PI * 0.36);
-        const merusTipY = merusLength * Math.cos(Math.PI * 0.36);
+        const merusTipX = side * merusLength * Math.sin(merusAngle);
+        const merusTipY = -merusLength * Math.cos(merusAngle);
         const knee = new THREE.Bone();
         knee.name = `crab.${entity.id}.leg.${side}.${pairIndex}.carpus`;
         knee.position.set(merusTipX, merusTipY, 0);
         merus.add(knee);
 
         const carpusMesh = new THREE.Mesh(geometries.carpus, materials.merus);
-        carpusMesh.rotation.z = -side * (Math.PI * 0.68);
+        carpusMesh.rotation.z = -side * (Math.PI - carpusAngle);
         knee.add(carpusMesh);
 
         const carpusLength = CRAB_WALKING_LEG_ANATOMY.joints[3].segmentLength;
-        const carpusTipX = side * carpusLength * Math.sin(Math.PI * 0.68);
-        const carpusTipY = carpusLength * Math.cos(Math.PI * 0.68);
+        const carpusTipX = side * carpusLength * Math.sin(carpusAngle);
+        const carpusTipY = -carpusLength * Math.cos(carpusAngle);
         const ankle = new THREE.Bone();
         ankle.name = `crab.${entity.id}.leg.${side}.${pairIndex}.dactylus`;
         ankle.position.set(carpusTipX, carpusTipY, 0);
         knee.add(ankle);
 
         const dactylMesh = new THREE.Mesh(geometries.dactylus, materials.dactylus);
-        dactylMesh.rotation.z = -side * (Math.PI * 0.85);
+        dactylMesh.rotation.z = -side * (Math.PI - dactylAngle);
         ankle.add(dactylMesh);
+
+        // The terminal bone sits at the anatomical claw tip, not at the ankle.
+        // FABRIK therefore solves the point that actually touches the substrate.
+        const dactylLength = CRAB_WALKING_LEG_ANATOMY.joints[3].segmentLength;
+        const footTip = new THREE.Bone();
+        footTip.name = `crab.${entity.id}.leg.${side}.${pairIndex}.foot-tip`;
+        footTip.position.set(
+          side * dactylLength * Math.sin(dactylAngle),
+          -dactylLength * Math.cos(dactylAngle),
+          0
+        );
+        ankle.add(footTip);
 
         root.add(coxa);
         const target = new THREE.Object3D();
@@ -172,7 +190,7 @@ export class CrabArticulationRig {
         target.visible = false;
         root.add(target);
 
-        const bones = [coxa, merus, knee, ankle];
+        const bones = [coxa, merus, knee, ankle, footTip];
         const baseIndex = this.bones.length;
         this.bones.push(...bones);
         const homeLocal = new THREE.Vector3();
@@ -183,6 +201,7 @@ export class CrabArticulationRig {
           merusBone: merus,
           kneeGroup: knee,
           ankleGroup: ankle,
+          footTipGroup: footTip,
           side,
           pairIndex,
           target,
@@ -200,7 +219,7 @@ export class CrabArticulationRig {
         // Hinge limits constrain the two distal flexion joints; the coxa
         // retains bounded multi-axis freedom for crab-like lateral reach.
         this.pendingChains.push({
-          indices: [baseIndex + 3, baseIndex + 2, baseIndex + 1, baseIndex],
+          indices: [baseIndex + 4, baseIndex + 3, baseIndex + 2, baseIndex + 1, baseIndex],
           name: `leg.${side}.${pairIndex}`,
         });
       }
@@ -210,7 +229,7 @@ export class CrabArticulationRig {
     // Derive rest footholds from the actual transformed bone hierarchy. This
     // preserves the coxa yaw and hermit-specific socket scale.
     for (const leg of this.legs) {
-      leg.ankleGroup.getWorldPosition(leg.scratchWorld);
+      leg.footTipGroup.getWorldPosition(leg.scratchWorld);
       leg.scratchLocal.copy(leg.scratchWorld);
       root.worldToLocal(leg.scratchLocal);
       leg.homeLocal.copy(leg.scratchLocal);
@@ -231,9 +250,23 @@ export class CrabArticulationRig {
           null,
           {
             type: jointTypes.HINGE,
+            axis: [...(CRAB_WALKING_LEG_ANATOMY.joints[3].axis ?? [0, 0, 1])],
+            min: CRAB_WALKING_LEG_ANATOMY.joints[3].angularLimits?.[0] ?? -0.24,
+            max: CRAB_WALKING_LEG_ANATOMY.joints[3].angularLimits?.[1] ?? 0.24,
+            twist: [-0.08, 0.08],
+          },
+          {
+            type: jointTypes.HINGE,
             axis: [...(CRAB_WALKING_LEG_ANATOMY.joints[2].axis ?? [0, 0, 1])],
             min: CRAB_WALKING_LEG_ANATOMY.joints[2].angularLimits?.[0] ?? -1.15,
             max: CRAB_WALKING_LEG_ANATOMY.joints[2].angularLimits?.[1] ?? 1.15,
+            twist: [-0.12, 0.12],
+          },
+          {
+            type: jointTypes.HINGE,
+            axis: [...(CRAB_WALKING_LEG_ANATOMY.joints[1].axis ?? [0, 0, 1])],
+            min: CRAB_WALKING_LEG_ANATOMY.joints[1].angularLimits?.[0] ?? -0.72,
+            max: CRAB_WALKING_LEG_ANATOMY.joints[1].angularLimits?.[1] ?? 0.72,
             twist: [-0.12, 0.12],
           },
           {
@@ -373,7 +406,7 @@ export class CrabArticulationRig {
     // entire limb into a singular, fully extended configuration indefinitely.
     for (const leg of this.legs) {
       if (leg.wasSwing || !leg.anchorValid) continue;
-      leg.ankleGroup.getWorldPosition(leg.scratchWorld);
+      leg.footTipGroup.getWorldPosition(leg.scratchWorld);
       if (leg.scratchWorld.distanceTo(leg.stanceAnchorWorld) > 0.32 * this.root.scale.x) {
         // Replant beneath the currently reachable distal joint. This is a
         // one-time contact release, not a repeated target reset each frame.
