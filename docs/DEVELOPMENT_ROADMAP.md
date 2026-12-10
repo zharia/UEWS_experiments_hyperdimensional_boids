@@ -389,7 +389,7 @@ All remaining milestones stay **Not started** until explicitly executed and veri
 
 ### Next implementation slices
 1. **Spatial-index validation and tuning**: brute-force parity fixtures, boundary cases, density-skew tests, and small/nominal/stress benchmark comparison. Tune cell size from measured total build + query cost, not candidate count alone.
-2. **Adaptive simulation fidelity**: fixed-step authoritative simulation, per-agent staggered perception/behaviour schedules, and render interpolation. Visibility may influence fidelity only if deterministic outcomes remain independent of camera/HUD state; prefer ecological activity and interaction relevance as scheduling inputs.
+2. **Adaptive simulation fidelity**: fixed-step authoritative simulation is now implemented in `EcologySimulation.update()` (60 Hz, at most 12 catch-up steps per call); next add deterministic per-agent staggered perception/behaviour schedules and render interpolation. Visibility may influence fidelity only if deterministic outcomes remain independent of camera/HUD state; prefer ecological activity and interaction relevance as scheduling inputs.
 3. **Field solver cost reduction**: profile memory bandwidth and diffusion passes; evaluate fused stencil passes or sparse active regions while retaining positivity, conservation/accounting, and timestep invariance.
 4. **Landscape projection**: isolate keyframe evaluation, normal generation and buffer upload costs; only update derived data when source geometry changes.
 5. **Behavioural memory**: compact, decaying memories for food, threat, shelter and successful obstacle bypass. Keep memories bounded and seeded.
