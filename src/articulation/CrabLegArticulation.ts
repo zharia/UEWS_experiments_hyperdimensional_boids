@@ -280,13 +280,7 @@ export class CrabArticulationRig {
             max: CRAB_WALKING_LEG_ANATOMY.joints[1].angularLimits?.[1] ?? 0.72,
             twist: [-0.12, 0.12],
           },
-          {
-            type: jointTypes.BALLSOCKET,
-            axis: [...(CRAB_WALKING_LEG_ANATOMY.joints[0].axis ?? [0, 1, 0])],
-            twist: [-0.62, 0.62],
-            polar: [0, 1.05],
-            azimuth: [-0.82, 0.82],
-          },
+          null, // diagnostic: isolate proximal ball-socket projection
         ],
         this.legs.find((leg) => leg.chainName === chain.name)!.target,
         chain.name
