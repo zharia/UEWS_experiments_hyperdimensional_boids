@@ -139,7 +139,7 @@ export class BehaviourSystem {
         type: 'flee',
         score: startleScore,
         urgency: Math.min(1.0, 0.65 + topStartle.perceivedIntensity * 0.35),
-        targetPosition: topStartle.position,
+        targetPosition: escapeTarget,
         reason: `Acoustic startle reflex: evading sudden ${topStartle.sourceType.replace(/_/g, ' ')} shock at (${topStartle.position.x.toFixed(1)}, ${topStartle.position.y.toFixed(1)}) (loudness ${(topStartle.perceivedIntensity * 100).toFixed(0)}%)`,
       });
     }

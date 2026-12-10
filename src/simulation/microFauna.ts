@@ -237,6 +237,16 @@ export class MicroFaunaSimulation {
     return getSandBedHeight(x, z);
   }
 
+  /** Bounded foot contact: natural ridges support planted legs, but decorative
+   * formations cannot lift the crab body wholesale off the sand. */
+  private sampleCrabFootingY(x: number, z: number): number {
+    const sandY = getSandBedHeight(x, z);
+    if (!this.surfaceHeightResolver) return sandY;
+    const resolvedY = this.surfaceHeightResolver(x, z, sandY);
+    if (!Number.isFinite(resolvedY)) return sandY;
+    return Math.max(sandY, Math.min(resolvedY, sandY + 0.85));
+  }
+
   public initPopulation() {
     this.entities = [];
     this.lastGrazeTime.clear();
@@ -1477,24 +1487,24 @@ export class MicroFaunaSimulation {
     const sandH = this.sampleCrabTerrainY(crab.x, crab.z);
 
     // Sample full 13-point terrain footprint (center + inner belly ring + outer 8-leg & diagonal tips)
-    const hRight = this.sampleCrabTerrainY(crab.x + cosY * legReachX, crab.z - sinY * legReachX);
-    const hLeft = this.sampleCrabTerrainY(crab.x - cosY * legReachX, crab.z + sinY * legReachX);
-    const hFront = this.sampleCrabTerrainY(crab.x + sinY * legReachZ, crab.z + cosY * legReachZ);
-    const hBack = this.sampleCrabTerrainY(crab.x - sinY * legReachZ, crab.z - cosY * legReachZ);
+    const hRight = this.sampleCrabFootingY(crab.x + cosY * legReachX, crab.z - sinY * legReachX);
+    const hLeft = this.sampleCrabFootingY(crab.x - cosY * legReachX, crab.z + sinY * legReachX);
+    const hFront = this.sampleCrabFootingY(crab.x + sinY * legReachZ, crab.z + cosY * legReachZ);
+    const hBack = this.sampleCrabFootingY(crab.x - sinY * legReachZ, crab.z - cosY * legReachZ);
 
     const diagX = legReachX * 0.72;
     const diagZ = legReachZ * 0.72;
-    const hFR = this.sampleCrabTerrainY(crab.x + cosY * diagX + sinY * diagZ, crab.z - sinY * diagX + cosY * diagZ);
-    const hFL = this.sampleCrabTerrainY(crab.x - cosY * diagX + sinY * diagZ, crab.z + sinY * diagX + cosY * diagZ);
-    const hBR = this.sampleCrabTerrainY(crab.x + cosY * diagX - sinY * diagZ, crab.z - sinY * diagX - cosY * diagZ);
-    const hBL = this.sampleCrabTerrainY(crab.x - cosY * diagX - sinY * diagZ, crab.z + sinY * diagX - cosY * diagZ);
+    const hFR = this.sampleCrabFootingY(crab.x + cosY * diagX + sinY * diagZ, crab.z - sinY * diagX + cosY * diagZ);
+    const hFL = this.sampleCrabFootingY(crab.x - cosY * diagX + sinY * diagZ, crab.z + sinY * diagX + cosY * diagZ);
+    const hBR = this.sampleCrabFootingY(crab.x + cosY * diagX - sinY * diagZ, crab.z - sinY * diagX - cosY * diagZ);
+    const hBL = this.sampleCrabFootingY(crab.x - cosY * diagX - sinY * diagZ, crab.z + sinY * diagX - cosY * diagZ);
 
     const innerX = legReachX * 0.48;
     const innerZ = legReachZ * 0.48;
-    const hMidR = this.sampleCrabTerrainY(crab.x + cosY * innerX, crab.z - sinY * innerX);
-    const hMidL = this.sampleCrabTerrainY(crab.x - cosY * innerX, crab.z + sinY * innerX);
-    const hMidF = this.sampleCrabTerrainY(crab.x + sinY * innerZ, crab.z + cosY * innerZ);
-    const hMidB = this.sampleCrabTerrainY(crab.x - sinY * innerZ, crab.z - cosY * innerZ);
+    const hMidR = this.sampleCrabFootingY(crab.x + cosY * innerX, crab.z - sinY * innerX);
+    const hMidL = this.sampleCrabFootingY(crab.x - cosY * innerX, crab.z + sinY * innerX);
+    const hMidF = this.sampleCrabFootingY(crab.x + sinY * innerZ, crab.z + cosY * innerZ);
+    const hMidB = this.sampleCrabFootingY(crab.x - sinY * innerZ, crab.z - cosY * innerZ);
 
     const highestSubstrate = Math.max(
       sandH,
@@ -1521,10 +1531,10 @@ export class MicroFaunaSimulation {
     // Align crab orientation smoothly to terrain slope across its actual body/leg span
     const slopeSpanX = 0.65 * scale;
     const slopeSpanZ = 0.50 * scale;
-    const sR = this.sampleCrabTerrainY(crab.x + slopeSpanX, crab.z);
-    const sL = this.sampleCrabTerrainY(crab.x - slopeSpanX, crab.z);
-    const sF = this.sampleCrabTerrainY(crab.x, crab.z + slopeSpanZ);
-    const sB = this.sampleCrabTerrainY(crab.x, crab.z - slopeSpanZ);
+    const sR = this.sampleCrabFootingY(crab.x + slopeSpanX, crab.z);
+    const sL = this.sampleCrabFootingY(crab.x - slopeSpanX, crab.z);
+    const sF = this.sampleCrabFootingY(crab.x, crab.z + slopeSpanZ);
+    const sB = this.sampleCrabFootingY(crab.x, crab.z - slopeSpanZ);
     const slopeX = (sR - sL) / (2 * slopeSpanX);
     const slopeZ = (sF - sB) / (2 * slopeSpanZ);
 

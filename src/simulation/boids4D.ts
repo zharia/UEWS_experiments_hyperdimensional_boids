@@ -975,9 +975,10 @@ export class BoidSimulation4D {
     // 2. Update food pellets (sink gently with water drag)
     for (let i = this.foodPellets.length - 1; i >= 0; i--) {
       const food = this.foodPellets[i];
-      // Dense food particles accelerate under gravity, with vertical water
-      // drag producing a finite settling speed instead of unbounded free-fall.
-      food.vy = (food.vy + this.gravityField.netVerticalAcceleration(1.2) * clampedDt) * Math.exp(-1.8 * clampedDt);
+      // Food pellets are dense particulate matter, not neutrally buoyant fish.
+      // A bounded terminal-speed approximation keeps settling perceptible.
+      const previousY = food.y;
+      food.vy = Math.max(-2.4, (food.vy - 2.4 * clampedDt) * Math.exp(-0.9 * clampedDt));
       food.x += food.vx * clampedDt;
       food.y += food.vy * clampedDt;
       food.z += food.vz * clampedDt;
@@ -1003,23 +1004,23 @@ export class BoidSimulation4D {
         const nx = (food.x - obs.x) / obs.rx;
         const ny = (food.y - obs.y) / obs.ry;
         const nz = (food.z - obs.z) / obs.rz;
-        const distSq = nx * nx + ny * ny + nz * nz;
-        if (distSq < 1.02 && food.y >= obs.y) {
-          const horizDistSq = nx * nx + nz * nz;
-          if (horizDistSq < 0.78) {
-            const surfaceY = obs.y + obs.ry * Math.sqrt(Math.max(0, 1.0 - horizDistSq));
-            if (food.y <= surfaceY + 0.12) {
-              food.y = surfaceY + 0.06;
-              food.vy = 0;
-              food.vx *= 0.8;
-              food.vz *= 0.8;
-              break;
-            }
-          } else if (horizDistSq < 1.02) {
-            // Deflect gently outward down steep obstacle shoulders instead of freezing mid-water
-            food.vx += nx * 0.45 * clampedDt;
-            food.vz += nz * 0.45 * clampedDt;
+        const horizDistSq = nx * nx + nz * nz;
+        if (horizDistSq < 1.0) {
+          // Resolve the swept vertical segment against the ellipsoid crest.
+          const surfaceY = obs.y + obs.ry * Math.sqrt(Math.max(0, 1.0 - horizDistSq));
+          const clearance = Math.max(0.025, (food.radius ?? 0.15) * 0.35);
+          if (previousY >= surfaceY - clearance && food.y <= surfaceY + clearance) {
+            food.y = surfaceY + clearance;
+            food.vy = 0;
+            food.vx *= 0.8;
+            food.vz *= 0.8;
+            break;
           }
+        } else if (horizDistSq < 1.18 && food.y < obs.y + obs.ry * 0.5) {
+          // Deflect around lower shoulders without creating a mid-water shelf.
+          const invLen = 1 / Math.max(0.001, Math.sqrt(horizDistSq));
+          food.vx += nx * invLen * 0.45 * clampedDt;
+          food.vz += nz * invLen * 0.45 * clampedDt;
         }
       }
 

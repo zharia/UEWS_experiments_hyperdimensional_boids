@@ -43,7 +43,7 @@ export class EcologicalSignalField {
     for (let i = this.signals.length - 1; i >= 0; i--) {
       const signal = this.signals[i];
       signal.intensity *= Math.exp(-signal.decayRate * decayTime);
-      if (signal.intensity < 0.005) this.signals.splice(i, 1);
+      if (signal.intensity < 0.03) this.signals.splice(i, 1);
     }
   }
 

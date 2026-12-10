@@ -54,7 +54,7 @@ describe('Master Ecology Simulation Coordinator', () => {
     expect(sim.clock.simulationTime).toBeCloseTo(1.6, 1);
   });
 
-  it('computes habitat occupancy once for an entire perception pass', () => {
+  it('computes one habitat occupancy snapshot per fixed-step perception pass', () => {
     const sim = new EcologySimulation(43);
     const originalGetOccupancy = sim.habitats.getOccupancy.bind(sim.habitats);
     let occupancyPasses = 0;
@@ -65,7 +65,8 @@ describe('Master Ecology Simulation Coordinator', () => {
 
     sim.update(0.1);
 
-    expect(occupancyPasses).toBe(1);
+    // A 0.1s update contains six authoritative 60Hz steps; each step owns one snapshot.
+    expect(occupancyPasses).toBe(6);
   });
 });
 

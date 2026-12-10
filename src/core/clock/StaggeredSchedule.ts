@@ -10,6 +10,12 @@ export function stablePhaseOffset(entityId: string, periodSeconds: number): numb
     hash ^= entityId.charCodeAt(i);
     hash = Math.imul(hash, 16777619);
   }
+  // Avalanche FNV-1a's result so sequential IDs distribute across buckets.
+  hash ^= hash >>> 16;
+  hash = Math.imul(hash, 0x7feb352d);
+  hash ^= hash >>> 15;
+  hash = Math.imul(hash, 0x846ca68b);
+  hash ^= hash >>> 16;
   const unit = (hash >>> 0) / 0x100000000;
   return unit * periodSeconds;
 }

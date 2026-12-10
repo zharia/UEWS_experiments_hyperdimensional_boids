@@ -20,6 +20,7 @@ describe('living boid pigment and skin-pattern evolution', () => {
     manager.update(boids, 1 / 60, { x: 0.1, y: 0, z: 0 }, 0.1);
 
     const initialA = { ...manager.getSignature('pigment_a', 2) };
+    const initialExpressed = Array.from(manager.attrEidonomy.slice(0, 4));
 
     for (let i = 0; i < 900; i++) {
       manager.update(boids, 1 / 60, { x: 0.1, y: 0, z: 0 }, 0.8);
@@ -27,9 +28,13 @@ describe('living boid pigment and skin-pattern evolution', () => {
 
     const evolvedA = manager.getSignature('pigment_a', 2);
     const evolvedB = manager.getSignature('pigment_b', 2);
-    expect(Math.abs(evolvedA.colorVariant - initialA.colorVariant)).toBeGreaterThan(0.025);
-    expect(Math.abs(evolvedA.turingFrequency - initialA.turingFrequency)).toBeGreaterThan(0.1);
-    expect(Math.abs(evolvedA.iridescenceBase - initialA.iridescenceBase)).toBeGreaterThan(0.02);
+    const expressedA = Array.from(manager.attrEidonomy.slice(0, 4));
+    // Genotype remains immutable; acclimation is expressed only in GPU phenotype data.
+    expect(evolvedA.colorVariant).toBe(initialA.colorVariant);
+    expect(evolvedA.turingFrequency).toBe(initialA.turingFrequency);
+    expect(evolvedA.iridescenceBase).toBe(initialA.iridescenceBase);
+    expect(Math.abs(expressedA[0] - initialExpressed[0])).toBeGreaterThan(0.001);
+    expect(Math.abs(expressedA[1] - initialExpressed[1])).toBeGreaterThan(0.02);
     expect(evolvedA.colorVariant).toBeGreaterThanOrEqual(0);
     expect(evolvedA.colorVariant).toBeLessThanOrEqual(1);
     expect(evolvedA.iridescenceBase).toBeGreaterThanOrEqual(0.15);

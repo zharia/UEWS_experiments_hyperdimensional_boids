@@ -171,18 +171,18 @@ export class BoidMorphologyManager {
       const phase = baseline.phase;
       const pigmentCycle = Math.sin(this.phenotypeTime * 0.115 + phase);
       const patternCycle = Math.sin(this.phenotypeTime * 0.073 + phase * 1.71);
-      const iridescenceCycle = Math.sin(this.phenotypeTime * 0.19 + phase * 2.37);
+      const iridescenceCycle = Math.sin(this.phenotypeTime * 0.27 + phase * 2.37);
       const biomeAdaptation = Math.max(0, Math.min(1, biomeAbyssalGlow));
       const stressAdaptation = Math.max(0, Math.min(1, b.fearDrive ?? 0));
-      sig.colorVariant = Math.max(0, Math.min(1,
+      const expressedColorVariant = Math.max(0, Math.min(1,
         baseline.colorVariant + pigmentCycle * 0.19 + biomeAdaptation * 0.11 + stressAdaptation * 0.06
       ));
-      sig.turingFrequency = Math.max(4, baseline.turingFrequency *
+      const expressedTuringFrequency = Math.max(4, baseline.turingFrequency *
         (1 + patternCycle * 0.18 + biomeAdaptation * 0.07));
-      sig.iridescenceBase = Math.max(0.15, Math.min(1,
-        baseline.iridescenceBase + iridescenceCycle * 0.18 + biomeAdaptation * 0.12
+      const expressedIridescence = Math.max(0.15, Math.min(1,
+        baseline.iridescenceBase + iridescenceCycle * 0.28 + biomeAdaptation * 0.12
       ));
-      sig.photophoreBase = Math.max(0.1, Math.min(1,
+      const expressedPhotophore = Math.max(0.1, Math.min(1,
         baseline.photophoreBase + Math.sin(this.phenotypeTime * 0.21 + phase * 2.9) * 0.12 + biomeAdaptation * 0.16
       ));
 
@@ -304,10 +304,10 @@ export class BoidMorphologyManager {
       this.attrGielis[i4 + 3] = sig.gielisN3;
 
       // vec4 aEidonomy: eidonomyPattern + turingFrequency*0.01, floor(colorVariant*100) + iridescenceBase*0.98, chromatophoreFlush, photophoreBase
-      this.attrEidonomy[i4 + 0] = sig.eidonomyPattern + sig.turingFrequency * 0.01;
-      this.attrEidonomy[i4 + 1] = Math.floor(sig.colorVariant * 100) + sig.iridescenceBase * 0.98;
+      this.attrEidonomy[i4 + 0] = sig.eidonomyPattern + expressedTuringFrequency * 0.01;
+      this.attrEidonomy[i4 + 1] = Math.floor(expressedColorVariant * 100) + expressedIridescence * 0.98;
       this.attrEidonomy[i4 + 2] = currentPosture.chromatophoreFlush;
-      this.attrEidonomy[i4 + 3] = sig.photophoreBase + currentPosture.ecoPlasticity * 0.25;
+      this.attrEidonomy[i4 + 3] = expressedPhotophore + currentPosture.ecoPlasticity * 0.25;
     }
   }
 

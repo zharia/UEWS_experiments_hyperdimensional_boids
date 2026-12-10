@@ -296,6 +296,7 @@ describe('Sprint M1.2: Three-clock separation (w, simulationTime, wallTime)', ()
     // Verify AquariumSceneManager gates background tab delta and physics on pause state
     expect(sceneSrc).toMatch(/visibilitychange/);
     expect(sceneSrc).toMatch(/if\s*\(\s*this\.isTabHidden\s*\)/);
-    expect(sceneSrc).toMatch(/const simDt = isSimPaused \? 0 : dt;/);
+    expect(sceneSrc).toMatch(/simulationFrameClock\.advance\([^;]*isSimPaused/);
+    expect(sceneSrc).toMatch(/const simDt = frameStep\.simDt;/);
   });
 });

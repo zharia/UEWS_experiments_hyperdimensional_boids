@@ -7,7 +7,7 @@ describe('render-only position interpolation', () => {
     const current = { x: 10, y: 6, z: 0 };
     const out = { x: 0, y: 0, z: 0 };
 
-    interpolatePositionInto(previous, current.x, current.y, current.z, 0.25, out);
+    interpolatePositionInto(previous, current.x, current.y, current.z, 0.25, out, 12);
 
     expect(out).toEqual({ x: 2.5, y: 3, z: 3 });
     expect(Array.from(previous)).toEqual([0, 2, 4]);
