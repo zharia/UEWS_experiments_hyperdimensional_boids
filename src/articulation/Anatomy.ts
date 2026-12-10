@@ -27,6 +27,14 @@ export interface SkeletalAnatomyDefinition {
   readonly species: string;
   readonly rootJointId: string;
   readonly joints: readonly AnatomicalJointDefinition[];
+  readonly podomeres?: readonly { readonly id: string; readonly segmentLength: number }[];
+  readonly articulations?: readonly {
+    readonly id: string;
+    readonly plane: 'horizontal' | 'vertical';
+    readonly degreesOfFreedom: number;
+    readonly axis: readonly [number, number, number];
+    readonly limits: readonly [number, number];
+  }[];
 }
 
 export function validateSkeletalAnatomy(definition: SkeletalAnatomyDefinition): string[] {
