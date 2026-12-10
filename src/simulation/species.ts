@@ -8,6 +8,7 @@ import { BoidSpeciesConfig } from '../types';
 export const SPECIES_CONFIGS: BoidSpeciesConfig[] = [
   {
     name: 'Titan Leviathan',
+    relativeDensity: 0.985,
     regime: 'macro_pelagic',
     // Imperial pelagic slate-indigo dorsum with burnished gold crest & amber photophores
     bodyColor: [0.13, 0.16, 0.34],
@@ -21,6 +22,7 @@ export const SPECIES_CONFIGS: BoidSpeciesConfig[] = [
   },
   {
     name: 'Celestial Ray',
+    relativeDensity: 0.975,
     regime: 'macro_pelagic',
     // Velvety abyssal teal-navy dorsal disc, pearl-ivory ventral belly, aqua constellations
     bodyColor: [0.06, 0.24, 0.38],
@@ -34,6 +36,7 @@ export const SPECIES_CONFIGS: BoidSpeciesConfig[] = [
   },
   {
     name: 'Neon Tetra',
+    relativeDensity: 1.012,
     regime: 'meso_schooling',
     // Authentic Paracheirodon: hyper-vivid electric neon-cyan upper stripe, scarlet-crimson rear belly, hyaline fins
     bodyColor: [0.06, 0.72, 1.0],
@@ -47,6 +50,7 @@ export const SPECIES_CONFIGS: BoidSpeciesConfig[] = [
   },
   {
     name: 'Golden Guppy',
+    relativeDensity: 0.995,
     regime: 'meso_schooling',
     // Sunlit marigold-gold body transitioning into fiery tangerine-vermilion cobra caudal fan
     bodyColor: [0.98, 0.76, 0.2],
@@ -60,6 +64,7 @@ export const SPECIES_CONFIGS: BoidSpeciesConfig[] = [
   },
   {
     name: 'Azure Discus',
+    relativeDensity: 1.008,
     regime: 'meso_schooling',
     // Warm cinnamon-terracotta disc overlaid with electric turquoise striations and ruby fin rims
     bodyColor: [0.72, 0.38, 0.2],
@@ -73,6 +78,7 @@ export const SPECIES_CONFIGS: BoidSpeciesConfig[] = [
   },
   {
     name: 'Bioluminescent Tang',
+    relativeDensity: 1.018,
     regime: 'meso_schooling',
     // Royal ultraviolet-plum body with neon orchid-magenta bars and canary-gold caudal tail blade
     bodyColor: [0.3, 0.1, 0.56],
