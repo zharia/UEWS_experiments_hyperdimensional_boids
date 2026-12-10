@@ -45,6 +45,36 @@ describe('Garwood, Musgrave & Lucas (2020) — Life in Internal Waves', () => {
       }
     });
 
+    it('keeps transport kinematics identical when thermodynamic diagnostics are skipped', () => {
+      for (const mode of ['linear', 'weakly_nonlinear', 'soliton'] as const) {
+        const iw = new InternalWaveField({
+          mode,
+          nonlinearity: 0.72,
+          amplitude: 1.35,
+          wavelength: 14.0,
+          waveSpeed: 0.55,
+          propagationAngleRad: 0.31,
+        });
+        const full = createEmptyInternalWaveSample();
+        const lean = createEmptyInternalWaveSample();
+        for (const [x, y, z, time] of [[-8.2, -5.1, 2.4, 3.7], [0, 0, 0, 0], [11.4, 4.8, -3.2, 19.1]]) {
+          iw.evaluateAt(x, y, z, time, full);
+          iw.evaluateAt(x, y, z, time, lean, false);
+          expect(lean.etaUp).toBeCloseTo(full.etaUp, 12);
+          expect(lean.uProp).toBeCloseTo(full.uProp, 12);
+          expect(lean.vx).toBeCloseTo(full.vx, 12);
+          expect(lean.vy).toBeCloseTo(full.vy, 12);
+          expect(lean.vz).toBeCloseTo(full.vz, 12);
+          expect(lean.isopycnalEquilibriumY).toBeCloseTo(full.isopycnalEquilibriumY, 12);
+          expect(lean.nutrients).toBeCloseTo(full.nutrients, 12);
+          expect(lean.irradiance).toBe(0);
+          expect(lean.temperature).toBe(0);
+          expect(lean.temperatureAnomaly).toBe(0);
+          expect(lean.oxygen).toBe(0);
+        }
+      }
+    });
+
     it('reproduces depression wave troughs, Box 2 stationary irradiance vs along-isopycnal temperature, and Ewing (1950) surface slicks', () => {
       const iw = new InternalWaveField({
         mode: 'weakly_nonlinear',
