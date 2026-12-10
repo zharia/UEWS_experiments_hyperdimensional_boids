@@ -2970,8 +2970,8 @@ export class GeologicalFormationManager {
   }
 
   /**
-   * Returns climbable stepped basalt column or travertine terrace elevation if (x, z) lies over a terrace,
-   * allowing crabs and snails to walk seamlessly onto basalt & travertine steps!
+   * Returns the top elevation of stepped basalt columns or travertine terraces.
+   * Surface-attached fauna such as snails may use these elevations; sand crabs deliberately do not.
    */
   public getSurfaceElevationOverride(x: number, z: number, baseSandY: number): number {
     let maxTop = baseSandY;
