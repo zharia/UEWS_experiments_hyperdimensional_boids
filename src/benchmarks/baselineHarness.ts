@@ -218,7 +218,7 @@ function scaleEcologyAgentsToTarget(ecologySim: EcologySimulation, targetCount: 
 }
 
 /**
- * Isolated neighbor-query cost audit matching BoidSimulation4D's 7x4x3 spatial partition
+ * Isolated neighbor-query cost audit matching BoidSimulation4D's 2.25-unit spatial partition
  * and 4D toroidal distance kernel, compared against an all-pairs brute-force 4D scan.
  * Executed separately after the main simulation loop so production BoidSimulation4D.update()
  * carries zero measurement branches.
@@ -229,7 +229,7 @@ export function measureNeighborQueryCost(
 ): NeighborQueryProfile {
   const boids = boidSim.boids;
   const boidCount = boids.length;
-  const cellSize = 4.5;
+  const cellSize = 2.25;
   const invCellSize = 1.0 / cellSize;
   const minX = boidSim.bounds.minX;
   const maxX = boidSim.bounds.maxX;
@@ -281,14 +281,15 @@ export function measureNeighborQueryCost(
       const bcz = Math.max(0, Math.min(colsZ - 1, Math.floor((b.z - minZ) * invCellSize)));
       let neighborCount = 0;
 
+      const cellRange = Math.ceil(nRadius * invCellSize);
       cellLoop:
-      for (let ox = -1; ox <= 1; ox++) {
+      for (let ox = -cellRange; ox <= cellRange; ox++) {
         const nx = bcx + ox;
         if (nx < 0 || nx >= colsX) continue;
-        for (let oy = -1; oy <= 1; oy++) {
+        for (let oy = -cellRange; oy <= cellRange; oy++) {
           const ny = bcy + oy;
           if (ny < 0 || ny >= colsY) continue;
-          for (let oz = -1; oz <= 1; oz++) {
+          for (let oz = -cellRange; oz <= cellRange; oz++) {
             const nz = bcz + oz;
             if (nz < 0 || nz >= colsZ) continue;
 
@@ -817,7 +818,7 @@ export function formatBaselineMarkdownReport(report: BaselineSuiteReport): strin
     );
   }
 
-  lines.push('', '## Neighbor-Query Cost Breakdown (7x4x3 Spatial Grid vs All-Pairs Brute Force)', '');
+  lines.push('', '## Neighbor-Query Cost Breakdown (2.25-unit Spatial Grid vs All-Pairs Brute Force)', '');
   lines.push(
     '| Fixture | Boids | Grid Build (ms) | Spatial Lookup (ms) | Spatial Total (ms) | Brute-Force O(N^2) (ms) | Speedup | Candidates / Boid | Matched Neighbors / Boid |'
   );
