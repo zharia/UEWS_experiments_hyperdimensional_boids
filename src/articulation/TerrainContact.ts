@@ -16,8 +16,8 @@ type BVHMesh = THREE.Mesh & { raycast: typeof acceleratedRaycast };
 export interface TerrainContactHit {
   readonly point: THREE.Vector3;
   readonly normal: THREE.Vector3;
-  readonly object: THREE.Mesh | null;
-  readonly distance: number;
+  object: THREE.Mesh | null;
+  distance: number;
 }
 
 export class TerrainContactIndex {
