@@ -38,6 +38,18 @@ export function getCrabHingeConstraint(joint: CrabHingeJoint, side: -1 | 1): Rec
   };
 }
 
+/** Bounded thorax-to-coxa ball joint; prevents socket inversion during IK. */
+export function getCrabCoxaConstraint(): Record<string, unknown> {
+  return {
+    type: FABRIKSolver.JOINTTYPES.BALLSOCKET,
+    axis: [0, 1, 0],
+    polar: [0, 0.34],
+    azimuth: [-0.32, 0.32],
+    twist: [-0.08, 0.08],
+  };
+}
+
+
 export const CRAB_REST_ANGLES = { coxa: 1.78, merus: 1.82, carpus: 0.78, dactylus: 0.55 } as const;
 
 /** Stable per-animal/per-limb variation: organic, reproducible, and allocation-free at runtime. */
@@ -293,17 +305,11 @@ export class CrabArticulationRig {
           previousPose: [coxa, merus, knee, ankle].map((bone) => bone.quaternion.clone()),
         });
 
-        // IK-threejs chain order is effector -> parent -> ... -> root.
-        // The proximal coxa/merus profile is deliberately outside the IK chain.
-        // Only carpus and dactylus flexion are solved, in the authored sagittal
-        // plane. Their hinge limits are mirrored for left/right limbs.
-        // Keep the coxa and merus as an authored proximal assembly. FABRIK
-        // starts at the knee, not the body socket: allowing the solver to rotate
-        // either proximal bone lets foot-target optimisation collapse the
-        // required outward/upward thigh profile. The distal two joints retain
-        // enough freedom to place the dactyl tip while the knee remains raised.
+        // Full anatomical reach is essential. A knee-rooted two-link chain
+        // cannot reach the foothold and folds the terminal dactyl backwards.
+        // Keep all links in IK, while constraining the proximal socket and thigh.
         this.pendingChains.push({
-          indices: [baseIndex + 4, baseIndex + 3, baseIndex + 2],
+          indices: [baseIndex + 4, baseIndex + 3, baseIndex + 2, baseIndex + 1, baseIndex],
           name: `leg.${side}.${pairIndex}`,
         });
       }
@@ -340,6 +346,8 @@ export class CrabArticulationRig {
           null,
           getCrabHingeConstraint('dactylus', chain.name.includes('.-1.') ? -1 : 1),
           getCrabHingeConstraint('carpus', chain.name.includes('.-1.') ? -1 : 1),
+          getCrabHingeConstraint('merus', chain.name.includes('.-1.') ? -1 : 1),
+          getCrabCoxaConstraint(),
         ],
         this.legs.find((leg) => leg.chainName === chain.name)!.target,
         chain.name
