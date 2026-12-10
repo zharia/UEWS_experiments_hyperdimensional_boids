@@ -19,8 +19,8 @@ import { getSandBedHeight } from '../simulation/microFauna';
 import type { TerrainContactIndex } from './TerrainContact';
 
 export const CRAB_HINGE_LIMITS = {
-  basiischium: [-0.16, 0.28],
-  merus: [-0.28, 0.92],
+  basiischium: [-0.12, 0.12],
+  merus: [-0.20, 0.20],
   carpus: [-0.35, 1.25],
   propodus: [-0.24, 0.82],
   dactylus: [-0.18, 1.05],
@@ -45,8 +45,8 @@ export function getCrabCoxaConstraint(): Record<string, unknown> {
   return {
     type: FABRIKSolver.JOINTTYPES.BALLSOCKET,
     axis: [0, 0, 1],
-    polar: [0, 0.34],
-    twist: [-0.08, 0.08],
+    polar: [0, 0.18],
+    twist: [-0.04, 0.04],
   };
 }
 
@@ -108,8 +108,8 @@ export const CRAB_WALKING_LEG_ANATOMY: SkeletalAnatomyDefinition = {
   rootJointId: 'coxa',
   joints: [
     { id: 'coxa', parentId: null, segmentLength: 0, kind: 'ball_socket', axis: [0, 0, 1], angularLimits: [-0.34, 0.34] },
-    { id: 'basiischium', parentId: 'coxa', segmentLength: 0.14, kind: 'hinge', axis: [0, 0, 1], angularLimits: [-0.16, 0.28] },
-    { id: 'merus', parentId: 'basiischium', segmentLength: 0.11, kind: 'hinge', axis: [0, 0, 1], angularLimits: [-0.28, 0.92] },
+    { id: 'basiischium', parentId: 'coxa', segmentLength: 0.14, kind: 'hinge', axis: [0, 0, 1], angularLimits: [-0.12, 0.12] },
+    { id: 'merus', parentId: 'basiischium', segmentLength: 0.11, kind: 'hinge', axis: [0, 0, 1], angularLimits: [-0.20, 0.20] },
     { id: 'carpus', parentId: 'merus', segmentLength: 0.32, kind: 'hinge', axis: [0, 0, 1], angularLimits: [-0.35, 1.25] },
     { id: 'propodus', parentId: 'carpus', segmentLength: 0.09, kind: 'hinge', axis: [0, 0, 1], angularLimits: [-0.24, 0.82] },
     { id: 'dactylus', parentId: 'propodus', segmentLength: 0.23, kind: 'hinge', axis: [0, 0, 1], angularLimits: [-0.18, 1.05] },
@@ -125,8 +125,8 @@ export const CRAB_WALKING_LEG_ANATOMY: SkeletalAnatomyDefinition = {
   ],
   articulations: [
     { id: 'TC', plane: 'horizontal', degreesOfFreedom: 2, axis: [0, 1, 0], limits: [-0.34, 0.34] },
-    { id: 'CB', plane: 'vertical', degreesOfFreedom: 1, axis: [1, 0, 0], limits: [-0.16, 0.28] },
-    { id: 'BM', plane: 'horizontal', degreesOfFreedom: 1, axis: [0, 1, 0], limits: [-0.28, 0.92] },
+    { id: 'CB', plane: 'vertical', degreesOfFreedom: 1, axis: [1, 0, 0], limits: [-0.12, 0.12] },
+    { id: 'BM', plane: 'horizontal', degreesOfFreedom: 1, axis: [0, 1, 0], limits: [-0.20, 0.20] },
     { id: 'MC', plane: 'vertical', degreesOfFreedom: 1, axis: [1, 0, 0], limits: [-0.35, 1.25] },
     { id: 'CP', plane: 'horizontal', degreesOfFreedom: 1, axis: [0, 1, 0], limits: [-0.24, 0.82] },
     { id: 'PD', plane: 'vertical', degreesOfFreedom: 1, axis: [1, 0, 0], limits: [-0.18, 1.05] },
