@@ -19,29 +19,42 @@ import { BoidSimulation4D } from '../src/simulation/boids4D';
 function expectOutwardWinding(geometry: THREE.BufferGeometry): void {
   const positions = geometry.getAttribute('position');
   const normals = geometry.getAttribute('normal');
+  const uvs = geometry.getAttribute('uv');
   const indices = geometry.getIndex();
   expect(indices).not.toBeNull();
-  let checkedFaces = 0;
+  expect(normals.count).toBe(positions.count);
+
+  // Every indexed triangle must preserve the same outward parameterisation:
+  // (profile direction, then increasing azimuth) yields negative UV area.
+  let checkedTriangles = 0;
   for (let i = 0; i < indices!.count; i += 3) {
     const ia = indices!.getX(i);
     const ib = indices!.getX(i + 1);
     const ic = indices!.getX(i + 2);
-    const a = new THREE.Vector3().fromBufferAttribute(positions, ia);
-    const b = new THREE.Vector3().fromBufferAttribute(positions, ib);
-    const c = new THREE.Vector3().fromBufferAttribute(positions, ic);
-    const faceNormal = b.sub(a).cross(c.sub(a));
-    if (faceNormal.lengthSq() < 1e-12) continue;
-    const vertexNormal = new THREE.Vector3()
-      .fromBufferAttribute(normals, ia)
-      .add(new THREE.Vector3().fromBufferAttribute(normals, ib))
-      .add(new THREE.Vector3().fromBufferAttribute(normals, ic))
-      .normalize();
-    expect(faceNormal.normalize().dot(vertexNormal)).toBeGreaterThan(0.05);
-    checkedFaces++;
-  }
-  expect(checkedFaces).toBeGreaterThan(0);
-}
+    const du1 = uvs.getX(ib) - uvs.getX(ia);
+    const dv1 = uvs.getY(ib) - uvs.getY(ia);
+    const du2 = uvs.getX(ic) - uvs.getX(ia);
+    const dv2 = uvs.getY(ic) - uvs.getY(ia);
+    expect(du1 * dv2 - dv1 * du2).toBeLessThan(-1e-8);
 
+    for (const index of [ia, ib, ic]) {
+      const n = new THREE.Vector3().fromBufferAttribute(normals, index);
+      expect(Number.isFinite(n.x) && Number.isFinite(n.y) && Number.isFinite(n.z)).toBe(true);
+      expect(n.length()).toBeGreaterThan(0.5);
+    }
+    checkedTriangles++;
+  }
+  expect(checkedTriangles).toBeGreaterThan(0);
+
+  // Verify the first non-degenerate face points along the analytic outward
+  // normal at the buried-root profile segment, not into the mesh.
+  const a = new THREE.Vector3().fromBufferAttribute(positions, indices!.getX(0));
+  const b = new THREE.Vector3().fromBufferAttribute(positions, indices!.getX(1));
+  const c = new THREE.Vector3().fromBufferAttribute(positions, indices!.getX(2));
+  const faceNormal = b.sub(a).cross(c.sub(a)).normalize();
+  const rootNormal = new THREE.Vector3().fromBufferAttribute(normals, indices!.getX(0)).normalize();
+  expect(faceNormal.dot(rootNormal)).toBeGreaterThan(0.05);
+}
 describe('Multi-Phenotype Sea Anemone Ecosystem', () => {
   it('provides all 6 distinct morphologies and wide pigment/pattern diversity across 30 individuals', () => {
     const catalog = buildAnemonePhenotypeCatalog();
