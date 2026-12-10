@@ -163,7 +163,7 @@ Regression coverage compares full and lean results over linear, weakly nonlinear
 
 ## Volumetric solver loop-invariant hoisting (2026-12-10)
 
-The 3D advection/reaction loop now computes grid inverse spans, interpolation bounds, Z stride, and weather source strengths once per solver step rather than once per voxel. The benthic column loop similarly reads the weather shear input once per step. These values are invariant during a call to `step()`; moving their evaluation does not change the stencil, interpolation, boundary handling, or numerical update order. This is a source-level reduction in repeated arithmetic/property reads; no timing gain is claimed until the baseline harness is rerun.
+The 3D advection/reaction loop now computes grid inverse spans, interpolation bounds, Z stride, and weather source strengths once per solver step rather than once per voxel. The benthic column loop similarly reads the weather shear input once per step. These values are invariant during a call to `step()`; moving their evaluation does not change the stencil, interpolation, boundary handling, or numerical update order. This is a source-level reduction in repeated arithmetic/property reads; no timing gain is claimed until the baseline harness is rerun. The volumetric voxel loop also hoists the airstone's horizontal distance/updraft and the school-wake horizontal offsets/squared terms out of the vertical loop. The school-distance addition order is preserved to avoid changing floating-point threshold behaviour. The per-voxel vertical separation and all force application remain unchanged; no timing gain is claimed.
 
 
 ## Internal-wave horizontal-column reuse (2026-12-10)
