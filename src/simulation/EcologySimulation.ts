@@ -442,6 +442,32 @@ export class EcologySimulation {
     return { simDt, newAntics, completedAntics, acousticEvents };
   }
 
+  /**
+   * Advances exactly one authoritative ecology quantum.
+   *
+   * AquariumSceneManager uses this entry point inside the aquarium-wide
+   * fixed-step scheduler. The legacy update(rawDt) API retains its own
+   * accumulator for standalone callers and tests.
+   */
+  public stepFixed(
+    fixedDt: number = EcologySimulation.FIXED_STEP_SECONDS,
+    algaeCoverage: number = 20.0,
+    disturbanceStrength: number = 0.0
+  ): {
+    simDt: number;
+    newAntics: Antic[];
+    completedAntics: Antic[];
+    acousticEvents: AcousticEvent[];
+  } {
+    if (!Number.isFinite(fixedDt) || fixedDt <= 0) {
+      return { simDt: 0, newAntics: [], completedAntics: [], acousticEvents: [] };
+    }
+    if (Math.abs(fixedDt - EcologySimulation.FIXED_STEP_SECONDS) > 1e-9) {
+      throw new RangeError('EcologySimulation.stepFixed requires the canonical 1/60-second quantum');
+    }
+    return this.updateFixedStep(fixedDt, algaeCoverage, disturbanceStrength);
+  }
+
   private updateFixedStep(rawDt?: number, algaeCoverage: number = 20.0, disturbanceStrength: number = 0.0): {
     simDt: number;
     newAntics: Antic[];
