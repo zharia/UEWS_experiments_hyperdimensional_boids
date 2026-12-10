@@ -46,6 +46,7 @@ export class LandscapeProjection {
   public keyframeStepW: number = 0.12;
   public volumetricField?: VolumetricEcologyField;
   private erosionFrameCounter: number = 0;
+  private lastErosionRevision: number = -1;
 
   // Smooth keyframe interpolation buffers (zero per-frame allocations)
   private kfWA: number = 0;
@@ -75,6 +76,7 @@ export class LandscapeProjection {
   public attachVolumetricField(field: VolumetricEcologyField): void {
     this.volumetricField = field;
     this.erosionInitialized = false;
+    this.lastErosionRevision = -1;
   }
 
   public static getActive(): LandscapeProjection | null {
@@ -380,22 +382,34 @@ export class LandscapeProjection {
       }
     }
 
-    // Layer live Shields hydraulic sand scour / deposition smoothly every frame (no 8-frame snap)
+    // The benthic field advances at 30 Hz while this projection may run at
+    // display refresh. Sample its bilinear erosion map only when the field
+    // revision changes; continue applying the cached vertex displacement on
+    // every projection so the 4D terrain interpolation remains smooth.
     if (this.volumetricField) {
       const smoothed = this.smoothedErosion!;
-      const blend = !this.erosionInitialized || force ? 1.0 : 0.2;
+      const erosionChanged = this.volumetricField.revision !== this.lastErosionRevision;
+      if (erosionChanged) {
+        // 0.36 equals two successive 0.2 blends at 60 Hz, preserving the
+        // former smoothing response over one nominal 30 Hz field interval.
+        const blend = !this.erosionInitialized || force ? 1.0 : 0.36;
+        for (let i = 0; i < vertexCount; i++) {
+          const i3 = i * 3;
+          const targetErosion = this.volumetricField.getErosionDisplacementAt(pArr[i3], -pArr[i3 + 1]);
+          smoothed[i] = blend >= 1.0
+            ? targetErosion
+            : smoothed[i] + (targetErosion - smoothed[i]) * blend;
+        }
+        this.erosionInitialized = true;
+        this.lastErosionRevision = this.volumetricField.revision;
+      }
+
       for (let i = 0; i < vertexCount; i++) {
         const i3 = i * 3;
-        const vx = pArr[i3];
-        const vz = -pArr[i3 + 1];
-        const targetErosion = this.volumetricField.getErosionDisplacementAt(vx, vz);
-        const er = blend >= 1.0 ? targetErosion : smoothed[i] + (targetErosion - smoothed[i]) * blend;
-        smoothed[i] = er;
-        const adjustedElev = this.cachedHeightGrid[i] + er;
+        const adjustedElev = this.cachedHeightGrid[i] + smoothed[i];
         this.cachedHeightGrid[i] = adjustedElev;
         pArr[i3 + 2] = adjustedElev - basePosY;
       }
-      this.erosionInitialized = true;
     }
 
     this.erosionFrameCounter++;
