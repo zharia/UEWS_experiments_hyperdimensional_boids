@@ -663,7 +663,7 @@ export class EcologySimulation {
       }
     }
 
-    // 3. Behaviour, Drives, and Lifecycle (~2Hz, using true accumulated interval channelDts.behaviour)
+    // 3. Drives and Lifecycle (0.5s per agent, phase-staggered)
     let feedingCountThisTick = 0;
     {
       const behaviourPeriod = SimulationClock.PERIOD_BEHAVIOUR;
