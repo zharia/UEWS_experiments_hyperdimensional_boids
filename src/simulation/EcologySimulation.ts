@@ -465,10 +465,10 @@ export class EcologySimulation {
     if (Math.abs(fixedDt - EcologySimulation.FIXED_STEP_SECONDS) > 1e-9) {
       throw new RangeError('EcologySimulation.stepFixed requires the canonical 1/60-second quantum');
     }
-    return this.updateFixedStep(fixedDt, algaeCoverage, disturbanceStrength);
+    return this.updateFixedStep(fixedDt, algaeCoverage, disturbanceStrength, false);
   }
 
-  private updateFixedStep(rawDt?: number, algaeCoverage: number = 20.0, disturbanceStrength: number = 0.0): {
+  private updateFixedStep(rawDt?: number, algaeCoverage: number = 20.0, disturbanceStrength: number = 0.0, applyTimeScale: boolean = true): {
     simDt: number;
     newAntics: Antic[];
     completedAntics: Antic[];
@@ -476,7 +476,7 @@ export class EcologySimulation {
   } {
     const safeAlgae = Number.isFinite(algaeCoverage) ? Math.max(0, Math.min(100, algaeCoverage)) : 20.0;
     const safeDisturb = Number.isFinite(disturbanceStrength) ? Math.max(0, Math.min(1, disturbanceStrength)) : 0.0;
-    const { simDt, triggers, channelDts } = this.clock.advance(rawDt);
+    const { simDt, triggers, channelDts } = this.clock.advance(rawDt, applyTimeScale);
     const simTime = this.clock.simulationTime;
     let newAntics: Antic[] = [];
     let completedAntics: Antic[] = [];
