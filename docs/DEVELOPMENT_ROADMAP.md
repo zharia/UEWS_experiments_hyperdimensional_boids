@@ -438,7 +438,7 @@ All remaining milestones stay **Not started** until explicitly executed and veri
 8. **Visual LOD**: distance/importance tiers with hysteresis, instanced geometry and shader-side detail reduction. Rendering LOD must never alter authoritative ecology.
 
 ### Distant taxonomic-order update throttling (2026-12-10)
-- `TaxonomicOrdersManager` now keeps all shader time/night-glow uniforms current every render frame, but defers CPU-side instance transforms, terrain-normal sampling and local response updates to a 30 Hz cadence when the camera is more than 36 world units from the aquarium origin.
+- `TaxonomicOrdersManager` now keeps all shader time/night-glow uniforms current every render frame, but defers CPU-side instance transforms, terrain-normal sampling and local response updates to a 30 Hz cadence when the camera is more than 25 world units from the aquarium origin.
 - The deferred render delta is accumulated and supplied to the next visual update (bounded by the manager's existing 50 ms integration cap); near views retain the original per-frame update path.
 - This is presentation-only: no boid/ecology kernel, random stream, event history, or authoritative clock is gated by the LOD decision.
 - Scope is intentionally narrow: the taxonomic-order manager only. Hysteresis, per-instance importance tiers, and measured frame-time benefit remain outstanding; no FPS gain or absence of visible popping is claimed.
