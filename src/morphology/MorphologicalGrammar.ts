@@ -320,7 +320,6 @@ export class MorphologicalGrammar {
     if (signature.surfaceComplexity > 0.05) {
       const ripple = Math.sin(x * 12.0 + posture.wavePhase * 1.5) * 0.012 * signature.surfaceComplexity;
       y += ripple;
-      z += ripple * 0.5;
     }
 
     return { x, y, z };
@@ -553,7 +552,6 @@ export class MorphologicalGrammar {
         if (sig.z > 0.05) {
           float ripple = sin(x * 12.0 + wavePhase * 1.5) * 0.012 * sig.z;
           y += ripple;
-          z += ripple * 0.5;
         }
 
         return vec3(x, y, z);
