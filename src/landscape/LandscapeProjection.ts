@@ -202,6 +202,7 @@ export class LandscapeProjection {
       this.kfValidA = false;
       this.kfValidB = false;
       this.erosionInitialized = false;
+      this.lastErosionRevision = -1;
     }
 
     // Preserve baseline undeformed logical vertex coordinates and grid bounds
@@ -225,6 +226,7 @@ export class LandscapeProjection {
       this.kfValidA = false;
       this.kfValidB = false;
       this.erosionInitialized = false;
+      this.lastErosionRevision = -1;
     }
 
     const basePosY = mesh.position.y; // Typically -6.8
