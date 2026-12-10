@@ -84,6 +84,45 @@ describe('Garwood, Musgrave & Lucas (2020) — Life in Internal Waves', () => {
       }
     });
 
+    it('reuses prepared vertical eigenfunctions without changing wave samples', () => {
+      for (const mode of ['linear', 'weakly_nonlinear', 'soliton'] as const) {
+        const iw = new InternalWaveField({
+          mode,
+          nonlinearity: 0.67,
+          amplitude: 1.31,
+          wavelength: 15.2,
+          waveSpeed: 0.58,
+        });
+        const horizontal = {
+          phase: 0,
+          etaNorm: 0,
+          dEtaDxNorm: 0,
+          d2EtaDx2Norm: 0,
+          troughConcentration: 0.5,
+        };
+        const vertical = { phi: 0, dPhiDy: 0 };
+        const ordinary = createEmptyInternalWaveSample();
+        const prepared = createEmptyInternalWaveSample();
+        const x = 3.4;
+        const z = -4.7;
+        const time = 12.25;
+        iw.prepareHorizontal(x, z, time, horizontal);
+
+        for (const y of [-6.2, -4.1, -1.0, 0.0, 2.6, 5.9, 6.2]) {
+          iw.prepareVertical(y, vertical);
+          iw.evaluateAt(x, y, z, time, ordinary, false, horizontal);
+          iw.evaluateAt(x, y, z, time, prepared, false, horizontal, vertical);
+          expect(prepared.etaUp).toBeCloseTo(ordinary.etaUp, 13);
+          expect(prepared.uProp).toBeCloseTo(ordinary.uProp, 13);
+          expect(prepared.vx).toBeCloseTo(ordinary.vx, 13);
+          expect(prepared.vy).toBeCloseTo(ordinary.vy, 13);
+          expect(prepared.vz).toBeCloseTo(ordinary.vz, 13);
+          expect(prepared.isopycnalEquilibriumY).toBeCloseTo(ordinary.isopycnalEquilibriumY, 13);
+          expect(prepared.nutrients).toBeCloseTo(ordinary.nutrients, 13);
+        }
+      }
+    });
+
     it('keeps transport kinematics identical when thermodynamic diagnostics are skipped', () => {
       for (const mode of ['linear', 'weakly_nonlinear', 'soliton'] as const) {
         const iw = new InternalWaveField({
