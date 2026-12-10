@@ -2083,6 +2083,23 @@ export class MicroFaunaRenderer {
 
         if (node.leftDactyl) node.leftDactyl.rotation.z = -0.25 - snapL * 0.52;
         if (node.rightDactyl) node.rightDactyl.rotation.z = 0.25 + snapR * 0.52;
+      } else if (entity.state === 'claw_waving' || entity.state === 'courtship_dance') {
+        // Deliberate asymmetric cheliped signal; distinct from aggressive sparring.
+        const wave = Math.sin(cycle * (entity.state === 'courtship_dance' ? 3.1 : 4.4));
+        node.leftClaw.rotation.z = -0.34 + wave * 0.16;
+        node.rightClaw.rotation.z = 0.72 + Math.max(0, wave) * 0.38;
+        node.leftClaw.rotation.x = -0.12;
+        node.rightClaw.rotation.x = -0.34 + wave * 0.18;
+        if (node.leftDactyl) node.leftDactyl.rotation.z = -0.08;
+        if (node.rightDactyl) node.rightDactyl.rotation.z = 0.12 + Math.max(0, wave) * 0.42;
+      } else if (entity.state === 'grooming' || entity.state === 'shell_inspection' || entity.state === 'scavenging') {
+        const grooming = Math.sin((entity.crabSiftPhase ?? cycle * 3.0) * 1.15);
+        node.leftClaw.rotation.z = -0.18 + grooming * 0.12;
+        node.rightClaw.rotation.z = 0.18 - grooming * 0.12;
+        node.leftClaw.rotation.x = -0.20 + Math.max(0, grooming) * 0.22;
+        node.rightClaw.rotation.x = -0.20 + Math.max(0, -grooming) * 0.22;
+        if (node.leftDactyl) node.leftDactyl.rotation.z = -Math.max(0, grooming) * 0.30;
+        if (node.rightDactyl) node.rightDactyl.rotation.z = Math.max(0, -grooming) * 0.30;
       } else if (entity.state === 'sifting') {
         // Deposit feeding: alternating rapid claw dips from substrate to mouthparts
         const sift = entity.crabSiftPhase ?? cycle * 5.0;
