@@ -125,6 +125,7 @@ export class EcologySimulation {
 
   private _agentIdCounter: number = 100;
   private fixedStepAccumulator: number = 0;
+  private feedingEventsSinceEcology: number = 0;
   private static readonly FIXED_STEP_SECONDS = 1 / 60;
   private static readonly MAX_FIXED_STEPS_PER_UPDATE = 12;
 
@@ -664,8 +665,7 @@ export class EcologySimulation {
     }
 
     // 3. Drives and Lifecycle (0.5s per agent, phase-staggered)
-    let feedingCountThisTick = 0;
-    {
+        {
       const behaviourPeriod = SimulationClock.PERIOD_BEHAVIOUR;
       const previousSimTime = simTime - simDt;
       for (let i = this.agents.length - 1; i >= 0; i--) {
@@ -795,7 +795,7 @@ export class EcologySimulation {
                 agent.consumeFood(taken, simTime);
                 const energyAfter = agent.energy;
                 const hungerAfter = agent.drives.get('hunger');
-                feedingCountThisTick++;
+                this.feedingEventsSinceEcology++;
 
                 const perceivedEntry = agent.lastPerceptionSummary?.perceivedResources.find(
                   (r) => r.id === res.id
@@ -970,7 +970,8 @@ export class EcologySimulation {
 
       const speeds = this.agents.map((a) => a.velocity.length());
       const totalBiomass = this.populations.calculateTotalBiomass(this.agents);
-      this.environment.recordAgentActivity(speeds, feedingCountThisTick, totalBiomass);
+      this.environment.recordAgentActivity(speeds, this.feedingEventsSinceEcology, totalBiomass);
+      this.feedingEventsSinceEcology = 0;
     }
 
     // 6. Succession & Ecological Phase Transitions (~0.02Hz)
