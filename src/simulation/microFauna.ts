@@ -198,6 +198,8 @@ export class MicroFaunaSimulation {
   public onCleanerStationEvent?: (x: number, y: number, z: number) => void;
   public onSedimentPuff?: (x: number, z: number, strength?: number) => void;
   public surfaceHeightResolver?: (x: number, z: number, baseSandY: number) => number;
+  /** Optional natural micro-ridge contact profile; excludes geological display meshes. */
+  public crabFootingHeightResolver?: (x: number, z: number, baseSandY: number) => number;
   public deskLampState: { active: boolean; x: number; y: number; z: number } = {
     active: false,
     x: -11.2,
@@ -241,8 +243,8 @@ export class MicroFaunaSimulation {
    * formations cannot lift the crab body wholesale off the sand. */
   private sampleCrabFootingY(x: number, z: number): number {
     const sandY = getSandBedHeight(x, z);
-    if (!this.surfaceHeightResolver) return sandY;
-    const resolvedY = this.surfaceHeightResolver(x, z, sandY);
+    if (!this.crabFootingHeightResolver) return sandY;
+    const resolvedY = this.crabFootingHeightResolver(x, z, sandY);
     if (!Number.isFinite(resolvedY)) return sandY;
     return Math.max(sandY, Math.min(resolvedY, sandY + 0.85));
   }

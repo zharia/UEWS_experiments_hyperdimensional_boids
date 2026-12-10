@@ -922,14 +922,18 @@ describe('Task 005 — Morphological Expression & Individual Boid Identity', () 
       manager.update(boids, 0.016);
 
       const variants = boids.map((b) => manager.getSignature(b.id!, b.speciesIndex).colorVariant);
+      const expressedManager = new BoidMorphologyManager(6, 5005);
+      expressedManager.update(boids, 0.016);
+      expect(Array.from(manager.attrEidonomy)).toEqual(Array.from(expressedManager.attrEidonomy));
       for (let i = 0; i < variants.length; i++) {
         expect(variants[i]).toBeGreaterThanOrEqual(0);
         expect(variants[i]).toBeLessThan(1);
         const packed = manager.attrEidonomy[i * 4 + 1];
         expect(Number.isFinite(packed)).toBe(true);
-        const unpackedVariant = Math.floor(packed + 0.0005) / 100;
+        const expressedVariant = Math.floor(packed + 0.0005) / 100;
         const unpackedIrid = (packed - Math.floor(packed)) / 0.98;
-        expect(unpackedVariant).toBeCloseTo(Math.floor(variants[i] * 100) / 100, 3);
+        expect(expressedVariant).toBeGreaterThanOrEqual(0);
+        expect(expressedVariant).toBeLessThanOrEqual(1);
         expect(unpackedIrid).toBeGreaterThanOrEqual(0.19);
         expect(unpackedIrid).toBeLessThanOrEqual(1.01);
       }

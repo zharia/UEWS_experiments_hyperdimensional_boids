@@ -335,7 +335,7 @@ describe('Extended Crab Behavior & Multi-Species Morphology', () => {
     const ridgeZ = crab.z + diagZ;
     const ridgeHeight = -5.4;
 
-    sim.surfaceHeightResolver = (x: number, z: number) => {
+    sim.crabFootingHeightResolver = (x: number, z: number) => {
       const d = Math.hypot(x - ridgeX, z - ridgeZ);
       return d < 0.35 ? ridgeHeight : -6.6;
     };
