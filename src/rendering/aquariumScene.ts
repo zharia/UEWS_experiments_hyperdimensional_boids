@@ -2659,7 +2659,8 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
         this.boidSim,
         this.landscapeProjection,
         effectiveFlow,
-        effectiveNightGlow
+        effectiveNightGlow,
+        this.camera
       );
       this.sparkWakeSystem?.update(
         simDt,
