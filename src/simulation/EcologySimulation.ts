@@ -983,7 +983,7 @@ export class EcologySimulation {
       const ecologyDt = channelDts.ecology > 0 ? channelDts.ecology : simDt;
       this.fields.update(ecologyDt, simTime);
       this.resources.update(ecologyDt, simTime, this.fields);
-      this.habitats.update(this.agents, this.fields, this.resources.resources, ecologyDt);
+      this.habitats.update(this.agents, this.fields, this.resources.resources, ecologyDt, this.environment.disturbance);
       this.populations.synchronize(this.agents, simTime);
 
       const speeds = this.agents.map((a) => a.velocity.length());
