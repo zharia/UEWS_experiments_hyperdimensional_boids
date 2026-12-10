@@ -167,3 +167,10 @@ The broader low-cost/high-reward work is tracked under M5.2 in the development r
 ### Local-perception broad phase (2026-12-10)
 
 `EcologySimulation` now builds a conservative `SpatialHash3D` for living agents on perception ticks when the population reaches 24. Each agent queries only intersecting spatial cells using the larger of its visual and auditory radii; the existing `PerceptionSystem.canPerceive()` remains authoritative for exact distance, field-of-view and toroidal temporal filtering. Populations below the threshold retain the direct scan to avoid index-build overhead. Candidate completeness is covered by `tests/spatial_hash_3d.test.ts`. This is an algorithmic reduction in candidate comparisons for larger populations, not yet a measured speedup; resource perception now uses the same broad phase at 32 or more resources. Resource creation IDs and stochastic dissolution are routed through the ecology-owned seeded PRNG; resource RNG state is not yet persisted.
+
+
+### Spatial-query candidate-buffer reuse (2026-12-10)
+
+`SpatialHash3D.queryInto()` now fills caller-owned arrays, clearing and reusing them between observers. `EcologySimulation` owns one agent-candidate buffer and one resource-candidate buffer per perception pass, avoiding fresh broad-phase result arrays for every observer. The existing exact `PerceptionSystem.canPerceive()` checks and downstream perceived-entity records remain unchanged. The allocating `query()` convenience API remains available for non-hot-path callers.
+
+Regression coverage extends the existing spatial-hash suite with reusable-buffer identity/clearing, dense-cell completeness/no-duplicates, non-finite query handling, and brute-force neighbour inclusion at negative coordinates and cell boundaries. This validates broad-phase conservatism; it does not yet establish optimal cell sizing or a performance gain.
