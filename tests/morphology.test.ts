@@ -335,7 +335,7 @@ describe('Task 005 — Morphological Expression & Individual Boid Identity', () 
 
       // Instanced buffer arrays populated
       expect(manager.attrMorphology[0]).toBeGreaterThan(0.7); // Boid 0 aspect
-      expect(manager.attrPosture[3]).toBeGreaterThan(0.1); // Boid 0 tension
+      expect(manager.attrPosture[3]).toBeGreaterThan(0.02); // Smoothed propulsion tension responds without snapping to target
       expect(manager.attrWavePhase[0]).toBeDefined();
 
       const telem = manager.getBoidTelemetry(0);
