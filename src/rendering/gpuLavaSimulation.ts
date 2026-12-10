@@ -134,13 +134,28 @@ export function sampleVolcanoConeHeight(vx: number, vz: number): number {
   if (y > 2.7 && vz > 0.25) {
     rimNotch -= 0.18 * Math.min(1.0, (vz - 0.25) / 0.45) * Math.min(1.0, (y - 2.7) / 0.45);
   }
-  return y + rimNotch;
+  return y + rimNotch - sampleVolcanoSpillwayCutDepth(vx, vz);
 }
 
 function spillwayCenterX(vz: number): number {
   const t = Math.max(0, Math.min(1, (vz - 0.65) / 1.85));
   const smooth = t * t * (3 - 2 * t);
   return 0.06 + 0.62 * smooth + 0.14 * Math.sin(Math.max(0, vz - 0.65) * 2.5);
+}
+
+/**
+ * Depth of the incised primary lava channel, in volcano-local metres.
+ * Shared by the cone mesh and lava terrain sampler so the river occupies
+ * a real cut in the volcano rather than sitting on a separate decal.
+ */
+export function sampleVolcanoSpillwayCutDepth(vx: number, vz: number): number {
+  if (vz < 0.48 || vz > 2.62) return 0;
+  const width = 0.22 + Math.max(0, vz - 0.75) * 0.10;
+  const distance = Math.abs(vx - spillwayCenterX(vz));
+  const across = Math.exp(-Math.pow(distance / width, 4));
+  const entry = Math.max(0, Math.min(1, (vz - 0.48) / 0.22));
+  const exit = Math.max(0, Math.min(1, (2.62 - vz) / 0.34));
+  return 0.19 * across * Math.min(entry, exit);
 }
 
 /**
@@ -172,7 +187,7 @@ export function sampleVolcanoApronHeight(lx: number, lz: number): {
   // Braided spillway channel running from crater notch (0.06, 0.74) down front slope onto apron (0.75, 2.35)
   const channelX = spillwayCenterX(vz);
   const dChannel = Math.abs(vx - channelX);
-  const channelWidth = 0.32 + Math.max(0, vz - 0.75) * 0.18;
+  const channelWidth = 0.29 + Math.max(0, vz - 0.75) * 0.16;
   const inSpillway = vz > 0.54 ? Math.exp(-(dChannel * dChannel) / (channelWidth * channelWidth)) : 0.0;
 
   // Crater breach throat ramp ensures magma pours smoothly over rim notch from dome (y ~ 2.86m)
@@ -182,8 +197,8 @@ export function sampleVolcanoApronHeight(lx: number, lz: number): {
       : 0.0;
 
   // Raised pillow-basalt toe bench (stands above surrounding sand ripples at y_local ~ 0.24..0.36)
-  const toeDist = Math.hypot((vx - 0.72) / 1.18, (vz - 2.15) / 0.88);
-  const toeBench = Math.max(0, 1.0 - toeDist) * 0.26;
+  const toeDist = Math.hypot((vx - 0.72) / 0.82, (vz - 2.15) / 0.66);
+  const toeBench = Math.max(0, 1.0 - toeDist) * 0.18;
 
   const microUndulation =
     0.025 * Math.sin(vx * 3.8 + vz * 2.9) +
@@ -217,7 +232,7 @@ export function sampleVolcanoApronHeight(lx: number, lz: number): {
   const d1 = Math.hypot(vx - 0.06, vz - 0.74);
   const d2 = Math.hypot(vx - 0.48, vz - 1.48);
   const ventPrimary = Math.exp(-(d1 * d1) / (0.20 * 0.20));
-  const ventSecondary = 0.68 * Math.exp(-(d2 * d2) / (0.16 * 0.16));
+  const ventSecondary = 0.24 * Math.exp(-(d2 * d2) / (0.16 * 0.16));
   const ventRate = Math.min(1.0, ventPrimary + ventSecondary) * (edgeMask > 0.15 ? 1.0 : 0.0);
 
   return { elevation, roughness, ventRate, edgeMask };
