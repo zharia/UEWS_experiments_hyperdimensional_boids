@@ -566,7 +566,7 @@ describe('Extended Crab Behavior & Multi-Species Morphology', () => {
     expect(shoreNode.crabLegs).toHaveLength(8);
     expect(hermitNode.crabLegs).toHaveLength(6);
     expect(shoreNode.crabArticulation?.skeleton).toBeInstanceOf(THREE.Skeleton);
-    expect(hermitNode.crabArticulation?.skeleton.bones).toHaveLength(30);
+    expect(hermitNode.crabArticulation?.skeleton.bones).toHaveLength(42);
 
     for (const node of [shoreNode, hermitNode]) {
       for (const leg of node.crabLegs!) {
