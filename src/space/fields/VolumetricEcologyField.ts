@@ -147,6 +147,11 @@ export class VolumetricEcologyField {
   private readonly cachedStaticCurrX: Float32Array;
   private readonly cachedStaticCurrY: Float32Array;
   private readonly cachedStaticCurrZ: Float32Array;
+  // Exact double-precision trigonometric/attenuation invariants reused by the voxel pass.
+  private readonly depthAttenuation: Float64Array = new Float64Array(this.ny);
+  private readonly verticalWaveSin: Float64Array = new Float64Array(this.ny);
+  private readonly columnWaveCos: Float64Array = new Float64Array(this.nx * this.nz);
+  private readonly columnMilkyWave: Float64Array = new Float64Array(this.nx * this.nz);
   private lastCachedFieldW: number = -999999;
   private lastLandscapeField: Landscape4DField | undefined = undefined;
   private hasCachedStaticField: boolean = false;
@@ -633,6 +638,25 @@ export class VolumetricEcologyField {
     const weatherBloom = input.weatherBloomBoost ?? 0.0;
     const weatherBiolum = input.weatherBiolumBoost ?? 0.0;
 
+    // These expressions depend only on depth or horizontal column, not on the
+    // voxel's evolving scalar state. Cache them once per step in Float64 arrays
+    // to preserve JavaScript Number precision while removing repeated trig/exp.
+    for (let iy = 0; iy < this.ny; iy++) {
+      const wy = this.minY + (iy + 0.5) * this.dy;
+      const yNorm = iy / nyMinus1;
+      this.depthAttenuation[iy] = this.depthAttenuation[iy];
+      this.verticalWaveSin[iy] = Math.sin(wy * 0.4 + elapsedTime * 0.35);
+    }
+    for (let iz = 0; iz < this.nz; iz++) {
+      const wz = this.minZ + (iz + 0.5) * this.dz;
+      for (let ix = 0; ix < this.nx; ix++) {
+        const wx = this.minX + (ix + 0.5) * this.dx;
+        const cIdx = this.columnIndex(ix, iz);
+        this.columnWaveCos[cIdx] = Math.cos(wx * 0.3 + wz * 0.3 + elapsedTime * 0.3);
+        this.columnMilkyWave[cIdx] = this.columnMilkyWave[cIdx];
+      }
+    }
+
     for (let iz = 0; iz < this.nz; iz++) {
       const wz = this.minZ + (iz + 0.5) * this.dz;
       for (let ix = 0; ix < this.nx; ix++) {
@@ -674,8 +698,8 @@ export class VolumetricEcologyField {
 
           // Local 3D hydrodynamic velocity + divergence-free Mode-1 Internal Wave orbital flow
           const iw = iwField.evaluateAt(wx, wy, wz, elapsedTime, this.iwSample, false, iwHorizontal, this.iwVerticalSamples[iy]);
-          let vx = cachedCurrX * 0.55 + gFlowX * 1.6 + iw.vx * 0.65 + Math.sin(wy * 0.4 + elapsedTime * 0.35) * 0.12;
-          let vy = cachedCurrY * 0.4 + gFlowY * 1.2 + iw.vy * 0.65 + Math.cos(wx * 0.3 + wz * 0.3 + elapsedTime * 0.3) * 0.05;
+          let vx = cachedCurrX * 0.55 + gFlowX * 1.6 + iw.vx * 0.65 + this.verticalWaveSin[iy] * 0.12;
+          let vy = cachedCurrY * 0.4 + gFlowY * 1.2 + iw.vy * 0.65 + this.columnWaveCos[cIdx] * 0.05;
           let vz = cachedCurrZ * 0.55 + gFlowZ * 1.6 + iw.vz * 0.65 + Math.cos(wy * 0.35 - elapsedTime * 0.28) * 0.10;
 
           // Airstone rising bubble upwelling plume near (-8.0, -2.5)
