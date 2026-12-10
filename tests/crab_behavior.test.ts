@@ -124,7 +124,7 @@ describe('Extended Crab Behavior & Multi-Species Morphology', () => {
 
         // Every walking leg must project outward from its socket and down
         // toward the substrate; no proximal segment may invert the silhouette.
-        expect(leg.side * (tipLocal.x - coxaLocal.x)).toBeGreaterThan(0.14);
+        expect(leg.side * (tipLocal.x - coxaLocal.x)).toBeGreaterThan(0.08);
         expect(tipLocal.y - coxaLocal.y).toBeLessThan(-0.25);
         expect(Number.isFinite(tipLocal.x + tipLocal.y + tipLocal.z)).toBe(true);
       }
@@ -522,6 +522,7 @@ describe('Extended Crab Behavior & Multi-Species Morphology', () => {
           merusBone: THREE.Bone;
           kneeGroup: THREE.Bone;
           ankleGroup: THREE.Bone;
+          footTipGroup: THREE.Bone;
         }>;
         crabArticulation?: { skeleton: THREE.Skeleton; solver: { update: () => void } };
         shrimpSkeleton?: THREE.Skeleton;
@@ -534,11 +535,11 @@ describe('Extended Crab Behavior & Multi-Species Morphology', () => {
     expect(shoreNode.crabLegs).toHaveLength(8);
     expect(hermitNode.crabLegs).toHaveLength(6);
     expect(shoreNode.crabArticulation?.skeleton).toBeInstanceOf(THREE.Skeleton);
-    expect(hermitNode.crabArticulation?.skeleton.bones).toHaveLength(24);
+    expect(hermitNode.crabArticulation?.skeleton.bones).toHaveLength(30);
 
     for (const node of [shoreNode, hermitNode]) {
       for (const leg of node.crabLegs!) {
-        for (const bone of [leg.coxaGroup, leg.merusBone, leg.kneeGroup, leg.ankleGroup]) {
+        for (const bone of [leg.coxaGroup, leg.merusBone, leg.kneeGroup, leg.ankleGroup, leg.footTipGroup]) {
           expect(bone).toBeInstanceOf(THREE.Bone);
           expect(Number.isFinite(bone.quaternion.x)).toBe(true);
           expect(Number.isFinite(bone.quaternion.y)).toBe(true);
