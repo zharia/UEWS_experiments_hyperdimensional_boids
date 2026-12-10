@@ -174,3 +174,10 @@ The broader low-cost/high-reward work is tracked under M5.2 in the development r
 `SpatialHash3D.queryInto()` now fills caller-owned arrays, clearing and reusing them between observers. `EcologySimulation` owns one agent-candidate buffer and one resource-candidate buffer per perception pass, avoiding fresh broad-phase result arrays for every observer. The existing exact `PerceptionSystem.canPerceive()` checks and downstream perceived-entity records remain unchanged. The allocating `query()` convenience API remains available for non-hot-path callers.
 
 Regression coverage extends the existing spatial-hash suite with reusable-buffer identity/clearing, dense-cell completeness/no-duplicates, non-finite query handling, and brute-force neighbour inclusion at negative coordinates and cell boundaries. This validates broad-phase conservatism; it does not yet establish optimal cell sizing or a performance gain.
+
+
+### Behavioural memory integration (2026-12-10)
+
+The existing episodic memory system already recorded food discoveries and startling hazards, but only food memories influenced subsequent behaviour. Memory identifiers now use per-agent monotonic IDs rather than `Math.random()`, and the next ID is reconstructed from persisted records. Salient-memory selection scans in place rather than allocating a filtered list. `BehaviourSystem` now uses a remembered hazard location as the flee target when no live hazard is perceived, and a positively valued `shelter_found` memory can produce a migration candidate under elevated fear. `EcologySimulation` records shelter discovery on entry to a cave-shelter habitat, with re-entry reinforcing the existing memory.
+
+The steering contract was also corrected: a `flee` target denotes the threat position, because `SteeringSubstrate.flee()` computes a force away from that point. Acoustic and visible hazard candidates now pass the threat location rather than an already-computed escape point. Tests cover deterministic IDs, restore continuation, and remembered threat/refuge targeting. Crab obstacle-bypass memory remains a separate unfinished part of this workstream.
