@@ -442,6 +442,40 @@ describe('Extended Crab Behavior & Multi-Species Morphology', () => {
     expect(crab.x).toBeGreaterThan(-0.6);
   });
 
+  it('releases a committed detour once the obstacle is behind the crab', () => {
+    const { sim, boidSim } = createCrabTestSetup(1);
+    for (const f of boidSim.boids) f.y = 0;
+    boidSim.obstacles = [];
+    boidSim.setGeologicalFeatures(
+      [{ id: 'passed_rock', x: -1.2, y: -6.3, z: 0, rx: 1.0, ry: 0.9, rz: 1.0 }],
+      [],
+      [],
+      []
+    );
+
+    const crab = sim.entities[0];
+    crab.species = 'shore_crab';
+    crab.sizeScale = 1.0;
+    crab.x = 0.15;
+    crab.z = 0;
+    crab.y = getSandBedHeight(crab.x, crab.z) + 0.14;
+    crab.state = 'seeking_food';
+    crab.stateTimer = 8;
+    crab.targetX = 3.5;
+    crab.targetZ = 0;
+    crab.crabDetourSign = 1;
+    crab.crabDetourTimer = 1.2;
+    crab.crabDetourObsIndex = 0;
+    crab.crabSteerDirX = 1;
+    crab.crabSteerDirZ = 0;
+
+    for (let i = 0; i < 90; i++) sim.update(1 / 60, 0.25);
+
+    expect(crab.x).toBeGreaterThan(0.8);
+    expect(crab.crabDetourTimer ?? 0).toBeLessThan(1.2);
+    expect(Number.isFinite(crab.rotationY)).toBe(true);
+  });
+
   it('navigates around multi-rock pockets and triggers stuck-progress bypass when pinned against barriers', () => {
     const { sim, boidSim } = createCrabTestSetup(1);
     for (const f of boidSim.boids) {
