@@ -645,6 +645,14 @@ export class VolumetricEcologyField {
         // Reuse the horizontal wave shape prepared during the benthic column pass.
         const iwHorizontal = this.iwHorizontalSamples[cIdx];
 
+        // These horizontal source offsets are constant throughout the vertical
+        // column; only the vertical separation changes per voxel.
+        const airDist2 = (wx + 8.0) ** 2 + (wz + 2.5) ** 2;
+        const airUpdraft = airDist2 < 6.0 ? (1.0 - airDist2 / 6.0) * 1.15 : 0.0;
+        const schoolDx = wx - schoolX;
+        const schoolDz = wz - schoolZ;
+        const schoolHorizontalDist2 = schoolDx * schoolDx + schoolDz * schoolDz;
+
         // Track downward optical attenuation for self-shading (top -> bottom)
         let overheadBloomSum = 0.0;
         let overheadSiltSum = 0.0;
@@ -668,10 +676,7 @@ export class VolumetricEcologyField {
           let vz = cachedCurrZ * 0.55 + gFlowZ * 1.6 + iw.vz * 0.65 + Math.cos(wy * 0.35 - elapsedTime * 0.28) * 0.10;
 
           // Airstone rising bubble upwelling plume near (-8.0, -2.5)
-          const airDist2 = (wx + 8.0) ** 2 + (wz + 2.5) ** 2;
-          if (airDist2 < 6.0) {
-            vy += (1.0 - airDist2 / 6.0) * 1.15;
-          }
+          vy += airUpdraft;
 
           // Hydrothermal vent convective thermal updraft plumes
           if (vents && vents.length > 0) {
@@ -688,14 +693,12 @@ export class VolumetricEcologyField {
           }
 
           // School kinetic swirl wake
-          const sdx = wx - schoolX;
           const sdy = wy - schoolY;
-          const sdz = wz - schoolZ;
-          const sDist2 = sdx * sdx + sdy * sdy + sdz * sdz;
+          const sDist2 = schoolHorizontalDist2 + sdy * sdy;
           if (sDist2 < 18.0 && sDist2 > 0.05) {
             const swirl = (1.0 - sDist2 / 18.0) * schoolAct * 0.55;
-            vx += -sdz * swirl * 0.35;
-            vz += sdx * swirl * 0.35;
+            vx += -schoolDz * swirl * 0.35;
+            vz += schoolDx * swirl * 0.35;
           }
 
           // Interactive user-painted fluid vortices (internal + external pool)
