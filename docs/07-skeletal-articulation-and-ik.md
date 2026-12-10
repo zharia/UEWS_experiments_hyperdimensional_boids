@@ -72,7 +72,8 @@ Anatomy definitions are independent of mesh vertex topology. Mesh replacement or
 | Coxa | Body/root | 0 | Ball-socket |
 | Merus | Coxa | 0.14 | Hinge |
 | Carpus | Merus | 0.32 | Hinge |
-| Dactylus | Carpus | 0.20 | Bounded terminal hinge; terminal tip is the IK effector |
+| Dactylus | Carpus | 0.28 | Bounded terminal hinge |
+| Foot tip | Dactylus | 0.20 | Fixed terminal effector; ground-contact target |
 
 This is the first articulated approximation matching the existing procedural crab geometry, not a claim that it exhausts decapod limb anatomy. Cheliped anatomy is now a separate three-bone merus/propodus/dactylus chain with a constrained hinge; task-driven grasp IK remains a later extension. Future species-specific refinement can insert basis/ischium or subdivide the propodus without changing the IK solver interface.
 

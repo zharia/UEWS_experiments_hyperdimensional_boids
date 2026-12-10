@@ -26,7 +26,8 @@ export const CRAB_WALKING_LEG_ANATOMY: SkeletalAnatomyDefinition = {
     { id: 'coxa', parentId: null, segmentLength: 0, kind: 'ball_socket', axis: [0, 1, 0], angularLimits: [-0.82, 0.82] },
     { id: 'merus', parentId: 'coxa', segmentLength: 0.14, kind: 'hinge', axis: [0, 0, 1], angularLimits: [-0.72, 0.72], preferredBend: [0, 1, 0] },
     { id: 'carpus', parentId: 'merus', segmentLength: 0.32, kind: 'hinge', axis: [0, 0, 1], angularLimits: [-1.15, 1.15], preferredBend: [0, 1, 0] },
-    { id: 'dactylus', parentId: 'carpus', segmentLength: 0.20, kind: 'hinge', axis: [0, 0, 1], angularLimits: [-0.24, 0.24] },
+    { id: 'dactylus', parentId: 'carpus', segmentLength: 0.28, kind: 'hinge', axis: [0, 0, 1], angularLimits: [-0.24, 0.24] },
+    { id: 'foot_tip', parentId: 'dactylus', segmentLength: 0.20, kind: 'fixed' },
   ],
 };
 
@@ -174,7 +175,7 @@ export class CrabArticulationRig {
 
         // The terminal bone sits at the anatomical claw tip, not at the ankle.
         // FABRIK therefore solves the point that actually touches the substrate.
-        const dactylLength = CRAB_WALKING_LEG_ANATOMY.joints[3].segmentLength;
+        const dactylLength = CRAB_WALKING_LEG_ANATOMY.joints[4].segmentLength;
         const footTip = new THREE.Bone();
         footTip.name = `crab.${entity.id}.leg.${side}.${pairIndex}.foot-tip`;
         footTip.position.set(
@@ -216,7 +217,7 @@ export class CrabArticulationRig {
         });
 
         // IK-threejs chain order is effector -> parent -> ... -> root.
-        // Hinge limits constrain the two distal flexion joints; the coxa
+        // Hinge limits constrain the dactylus, carpus and merus; the coxa
         // retains bounded multi-axis freedom for crab-like lateral reach.
         this.pendingChains.push({
           indices: [baseIndex + 4, baseIndex + 3, baseIndex + 2, baseIndex + 1, baseIndex],
@@ -260,13 +261,6 @@ export class CrabArticulationRig {
             axis: [...(CRAB_WALKING_LEG_ANATOMY.joints[2].axis ?? [0, 0, 1])],
             min: CRAB_WALKING_LEG_ANATOMY.joints[2].angularLimits?.[0] ?? -1.15,
             max: CRAB_WALKING_LEG_ANATOMY.joints[2].angularLimits?.[1] ?? 1.15,
-            twist: [-0.12, 0.12],
-          },
-          {
-            type: jointTypes.HINGE,
-            axis: [...(CRAB_WALKING_LEG_ANATOMY.joints[1].axis ?? [0, 0, 1])],
-            min: CRAB_WALKING_LEG_ANATOMY.joints[1].angularLimits?.[0] ?? -0.72,
-            max: CRAB_WALKING_LEG_ANATOMY.joints[1].angularLimits?.[1] ?? 0.72,
             twist: [-0.12, 0.12],
           },
           {
