@@ -390,6 +390,7 @@ export class AquariumSceneManager {
   private isTabHidden: boolean = typeof document !== 'undefined' ? document.visibilityState === 'hidden' : false;
   private readonly simulationFrameClock = new SimulationFrameClock();
   private readonly aquariumStepAccumulator = new FixedStepAccumulator(1 / 60, 16);
+  private weatherSimulationTime = 0;
   private boidRenderPrevious = new WeakMap<Boid4D, Float32Array>();
   private boidInterpolationAlpha = 1;
   private wasSimulationPaused = false;
@@ -1867,7 +1868,8 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
           // texture is regenerated for this committed simulation quantum.
           // Weather smoothing, regime cycling, thunder RNG and surge phase advance
           // on the same committed quantum as the organisms they influence.
-          const weatherStep = this.weatherSystem.update(fixedDt, elapsedTime - simDt + fixedDt);
+          this.weatherSimulationTime += fixedDt;
+          const weatherStep = this.weatherSystem.update(fixedDt, this.weatherSimulationTime);
           if (weatherStep.thunderJustTriggered) {
             aquariumAudio.playDistantThunder(weatherStep.intensityScale);
           }
