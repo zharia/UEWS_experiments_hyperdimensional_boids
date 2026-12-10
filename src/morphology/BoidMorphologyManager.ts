@@ -52,6 +52,7 @@ export class BoidMorphologyManager {
     turingFrequency: number;
     iridescenceBase: number;
     photophoreBase: number;
+    phase: number;
   }> = new Map();
   private phenotypeTime = 0;
 
@@ -163,10 +164,11 @@ export class BoidMorphologyManager {
           turingFrequency: sig.turingFrequency,
           iridescenceBase: sig.iridescenceBase,
           photophoreBase: sig.photophoreBase,
+          phase: deterministicPhenotypePhase(organismId, this.seed),
         };
         this.phenotypeBaselines.set(organismId, baseline);
       }
-      const phase = deterministicPhenotypePhase(organismId, this.seed);
+      const phase = baseline.phase;
       const pigmentCycle = Math.sin(this.phenotypeTime * 0.115 + phase);
       const patternCycle = Math.sin(this.phenotypeTime * 0.073 + phase * 1.71);
       const iridescenceCycle = Math.sin(this.phenotypeTime * 0.19 + phase * 2.37);
