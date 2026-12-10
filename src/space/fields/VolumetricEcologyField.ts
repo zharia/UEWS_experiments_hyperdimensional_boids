@@ -486,7 +486,7 @@ export class VolumetricEcologyField {
           currZ = this.cachedStaticCurrZ[cIdx];
         }
 
-        const iwBed = iwField.evaluateAt(wx, -6.35, wz, elapsedTime, this.iwSample);
+        const iwBed = iwField.evaluateAt(wx, -6.35, wz, elapsedTime, this.iwSample, false);
         const vx = currX * 0.55 + gFlowX * 1.4 + iwBed.vx * 0.45;
         const vz = currZ * 0.55 + gFlowZ * 1.4 + iwBed.vz * 0.45;
         const speedSq = vx * vx + vz * vz;
@@ -622,7 +622,7 @@ export class VolumetricEcologyField {
           }
 
           // Local 3D hydrodynamic velocity + divergence-free Mode-1 Internal Wave orbital flow
-          const iw = iwField.evaluateAt(wx, wy, wz, elapsedTime, this.iwSample);
+          const iw = iwField.evaluateAt(wx, wy, wz, elapsedTime, this.iwSample, false);
           let vx = cachedCurrX * 0.55 + gFlowX * 1.6 + iw.vx * 0.65 + Math.sin(wy * 0.4 + elapsedTime * 0.35) * 0.12;
           let vy = cachedCurrY * 0.4 + gFlowY * 1.2 + iw.vy * 0.65 + Math.cos(wx * 0.3 + wz * 0.3 + elapsedTime * 0.3) * 0.05;
           let vz = cachedCurrZ * 0.55 + gFlowZ * 1.6 + iw.vz * 0.65 + Math.cos(wy * 0.35 - elapsedTime * 0.28) * 0.10;
