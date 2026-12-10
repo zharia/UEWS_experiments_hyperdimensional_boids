@@ -80,6 +80,7 @@ import {
 } from './volumetricGodRays';
 import { PhaseShiftEffectsManager } from './phaseShiftEffects';
 import { TankCloseUpTourDirector, stepAutoFocusVignette } from './tankTourDirector';
+import { SimulationFrameClock } from '../core/clock/SimulationFrameClock';
 
 interface CircadianKeyframe {
   phase: number;
@@ -385,7 +386,7 @@ export class AquariumSceneManager {
   private animFrameId: number = 0;
   private isDestroyed: boolean = false;
   private isTabHidden: boolean = typeof document !== 'undefined' ? document.visibilityState === 'hidden' : false;
-  private simElapsedTime: number = 0;
+  private readonly simulationFrameClock = new SimulationFrameClock();
   private ecologyDisturbanceStrength: number = 0;
   private currentPreset: LightingPreset = 'daylight';
   private deskLampEnabled: boolean = true;
@@ -394,7 +395,7 @@ export class AquariumSceneManager {
   private lastFpsTime: number = performance.now();
 
   public get elapsedSimulationTime(): number {
-    return this.simElapsedTime;
+    return this.simulationFrameClock.elapsedTime;
   }
 
   public setEcologyDisturbance(strength: number): void {
@@ -1723,11 +1724,11 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
 
     try {
       benchmarkEngine.beginFrame();
-      const dt = Math.min(Math.max(0, this.clock.getDelta()), 0.05);
       const isSimPaused = this.boidSim.isPaused || (this.ecologySim?.clock.isPaused ?? false);
-      const simDt = isSimPaused ? 0 : dt;
-      this.simElapsedTime += simDt;
-      const elapsedTime = this.simElapsedTime;
+      const frameStep = this.simulationFrameClock.advance(this.clock.getDelta(), isSimPaused);
+      const dt = frameStep.frameDt;
+      const simDt = frameStep.simDt;
+      const elapsedTime = frameStep.elapsedTime;
 
       // 1. Camera Viewport Motion (Parallax, Zen/Passive Close-Up Tour, or Organism Tracking)
       const targetPassive = this.isPassiveMode ? 1.0 : 0.0;
