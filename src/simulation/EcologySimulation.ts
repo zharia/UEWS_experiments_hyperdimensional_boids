@@ -407,8 +407,22 @@ export class EcologySimulation {
         if (agent.lifecycle === 'dead') continue;
 
         // Habitat occupancy and suitability evaluation
+        const previousHabitatId = agent.currentHabitatId;
         const currentHabitat = this.habitats.getHabitatAt(agent.position);
         agent.currentHabitatId = currentHabitat?.id;
+        // Record refuge discovery on entry, not every perception tick. Re-entry
+        // reinforces the same compact memory rather than creating duplicates.
+        if (currentHabitat?.type === 'CAVE_SHELTER' && previousHabitatId !== currentHabitat.id) {
+          agent.memory.addMemory(
+            'shelter_found',
+            currentHabitat.center,
+            simTime,
+            0.65,
+            0.35,
+            currentHabitat.id,
+            { habitatId: currentHabitat.id }
+          );
+        }
 
         let migrationTarget: { habitatId: string; position: Vector3D; suitabilityDelta: number } | undefined;
         if (currentHabitat) {
