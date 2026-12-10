@@ -383,6 +383,13 @@ export class EcologySimulation {
     // 2. Perception (10Hz)
     if (triggers.perception) {
       const recentAcousticEvents = this.acousticDerivation.getRecentEvents();
+      // For larger populations, avoid testing every organism against every other
+      // organism. The hash is only a conservative 3D broad phase; canPerceive()
+      // remains authoritative for exact distance, FOV and toroidal-w semantics.
+      const livingAgents = this.agents.filter((candidate) => candidate.lifecycle !== 'dead');
+      const agentSpatialIndex = livingAgents.length >= 24
+        ? new SpatialHash3D(livingAgents, 6.5)
+        : undefined;
 
       for (const agent of this.agents) {
         if (agent.lifecycle === 'dead') continue;
@@ -413,8 +420,15 @@ export class EcologySimulation {
         }
 
         // Collect perceived agents within non-omniscient sensory radius
-        const perceivedAgentCheckPairs = this.agents
-          .filter((other) => other.id !== agent.id && other.lifecycle !== 'dead')
+        const sensoryRadius = Math.max(
+          agent.perception.config.visualRadius,
+          agent.perception.config.auditoryRadius
+        );
+        const nearbyAgents = agentSpatialIndex
+          ? agentSpatialIndex.query(agent.position, sensoryRadius)
+          : livingAgents;
+        const perceivedAgentCheckPairs = nearbyAgents
+          .filter((other) => other.id !== agent.id)
           .map((other) => {
             const check = agent.perception.canPerceive(
               agent.position,
@@ -423,10 +437,7 @@ export class EcologySimulation {
               other.position,
               other.latentState
             );
-            return {
-              other,
-              check,
-            };
+            return { other, check };
           })
           .filter((item) => item.check.perceivable);
 
