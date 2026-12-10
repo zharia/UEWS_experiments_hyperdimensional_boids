@@ -347,6 +347,32 @@ describe('Extended Crab Behavior & Multi-Species Morphology', () => {
     expect(Number.isFinite(crab.roll)).toBe(true);
   });
 
+  it('keeps crabs on the seabed instead of treating raised geological surfaces as walkable terrain', () => {
+    const { sim, boidSim } = createCrabTestSetup(1);
+    const crab = sim.entities[0];
+    boidSim.obstacles = [];
+    boidSim.extraObstacles = [];
+    crab.species = 'shore_crab';
+    crab.x = -9.5;
+    crab.z = 0;
+    crab.state = 'resting';
+    crab.stateTimer = 5;
+    crab.vx = 0;
+    crab.vz = 0;
+
+    const seabed = getSandBedHeight(crab.x, crab.z);
+    // Geological formations expose raised top surfaces for surface-attached
+    // fauna. A sand crab must not inherit that elevation and become perched.
+    sim.surfaceHeightResolver = () => seabed + 2.4;
+
+    sim.update(1 / 60, 0.25);
+
+    expect(crab.y).toBeLessThan(seabed + 0.5);
+    expect(crab.y).toBeGreaterThanOrEqual(seabed + 0.05);
+    expect(Math.abs(crab.x + 9.5)).toBeLessThan(0.02);
+    expect(Math.abs(crab.z)).toBeLessThan(0.02);
+  });
+
   it('lifts walking and burrowing crab knees upward rather than bending downward into sediment', () => {
     const { sim } = createCrabTestSetup(2);
     const scene = new THREE.Scene();
