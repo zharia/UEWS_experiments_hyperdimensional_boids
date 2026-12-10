@@ -156,7 +156,7 @@ export class BehaviourSystem {
       }
 
       if (threatLevel > 0.3) {
-        const escapeTarget = selfPos.clone().addScaled(escapeDir.normalize(), 8.0);
+        escapeDir.normalize();
         candidates.push({
           type: 'flee',
           score: threatLevel * 2.5, // High priority override
