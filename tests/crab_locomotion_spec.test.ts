@@ -358,6 +358,7 @@ describe('Crab locomotion specification — contact and trajectory', () => {
       crab.stateTimer = 30;
       crab.vx = 0.3;
       crab.vz = 0;
+      f.renderer.update(1 / 60);
       const legs = f.nodes.get(crab.id)!.crabArticulation!.legs;
       const leg = legs[0];
       const groundY = world(leg.target).y;
