@@ -92,4 +92,35 @@ describe('Seeded ecological resources', () => {
     const next = restored.addFoodPellet(new Vector3D(1, 0, 0), 1);
     expect(restored.resources.filter((resource) => resource.id === next.id)).toHaveLength(1);
   });
+
+  it('produces identical ecology state across different render-frame partitions', () => {
+    const run = (frameDelta: number, frames: number) => {
+      const sim = new EcologySimulation(1907);
+      for (let i = 0; i < frames; i++) sim.update(frameDelta);
+      return {
+        tickCount: sim.clock.tickCount,
+        simulationTime: sim.clock.simulationTime,
+        positions: sim.agents.map((agent) => [
+          agent.position.x,
+          agent.position.y,
+          agent.position.z,
+          agent.energy,
+        ]),
+      };
+    };
+
+    const sixtyHz = run(1 / 60, 60);
+    const thirtyHz = run(1 / 30, 30);
+    expect(thirtyHz.tickCount).toBe(sixtyHz.tickCount);
+    expect(thirtyHz.simulationTime).toBeCloseTo(sixtyHz.simulationTime, 10);
+    expect(thirtyHz.positions).toEqual(sixtyHz.positions);
+  });
+
+  it('bounds catch-up work to twelve fixed steps after a long stall', () => {
+    const sim = new EcologySimulation(1908);
+    sim.update(0.5);
+    expect(sim.clock.tickCount).toBe(12);
+    expect(sim.clock.simulationTime).toBeCloseTo(0.2, 10);
+  });
+
 });
