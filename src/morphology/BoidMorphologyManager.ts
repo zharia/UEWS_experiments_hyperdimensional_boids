@@ -8,6 +8,7 @@ import { SPECIES_CONFIGS } from '../simulation/species';
 import {
   MorphologicalSignature,
   generateMorphologicalSignature,
+  hashBoidId,
 } from './MorphologicalSignature';
 import { PostureState, PostureManager, PostureInputs } from './PostureState';
 
@@ -38,6 +39,13 @@ export class BoidMorphologyManager {
   private postures: Map<string | number, PostureState> = new Map();
   private prevVelocities: Map<string | number, { vx: number; vy: number; vz: number; ax: number; ay: number; az: number }> = new Map();
   private indexToId: Map<number, string | number> = new Map();
+  private phenotypeBaselines: Map<string | number, {
+    colorVariant: number;
+    turingFrequency: number;
+    iridescenceBase: number;
+    photophoreBase: number;
+  }> = new Map();
+  private phenotypeTime = 0;
 
   // Pre-allocated typed arrays for WebGL instanced buffer attributes (zero-allocation loop)
   public attrMorphology: Float32Array; // vec4: aspect, bodyDepth, taper, massDistribution
@@ -127,7 +135,9 @@ export class BoidMorphologyManager {
     biomeAbyssalGlow: number = 0
   ): void {
     const count = Math.min(boids.length, this.maxCount);
-    const clampedDt = Math.max(0.001, Math.min(0.1, dt));
+    const phenotypeDt = Number.isFinite(dt) ? Math.max(0, Math.min(0.1, dt)) : 0;
+    const clampedDt = Math.max(0.001, phenotypeDt);
+    this.phenotypeTime += phenotypeDt;
 
     for (let i = 0; i < count; i++) {
       const b = boids[i];
@@ -135,6 +145,36 @@ export class BoidMorphologyManager {
       this.indexToId.set(i, organismId);
       const sig = this.getSignature(organismId, b.speciesIndex);
       const currentPosture = this.getPosture(organismId, sig);
+
+      // Preserve the inherited genotype; render a continuously acclimating phenotype
+      // on top of it. Per-organism phase offsets prevent synchronized colour cycling.
+      let baseline = this.phenotypeBaselines.get(organismId);
+      if (!baseline) {
+        baseline = {
+          colorVariant: sig.colorVariant,
+          turingFrequency: sig.turingFrequency,
+          iridescenceBase: sig.iridescenceBase,
+          photophoreBase: sig.photophoreBase,
+        };
+        this.phenotypeBaselines.set(organismId, baseline);
+      }
+      const phase = (hashBoidId(organismId) ^ this.seed) / 4294967296 * Math.PI * 2;
+      const pigmentCycle = Math.sin(this.phenotypeTime * 0.115 + phase);
+      const patternCycle = Math.sin(this.phenotypeTime * 0.073 + phase * 1.71);
+      const iridescenceCycle = Math.sin(this.phenotypeTime * 0.19 + phase * 2.37);
+      const biomeAdaptation = Math.max(0, Math.min(1, biomeAbyssalGlow));
+      const stressAdaptation = Math.max(0, Math.min(1, b.fearDrive ?? 0));
+      sig.colorVariant = Math.max(0, Math.min(1,
+        baseline.colorVariant + pigmentCycle * 0.19 + biomeAdaptation * 0.11 + stressAdaptation * 0.06
+      ));
+      sig.turingFrequency = Math.max(4, baseline.turingFrequency *
+        (1 + patternCycle * 0.18 + biomeAdaptation * 0.07));
+      sig.iridescenceBase = Math.max(0.15, Math.min(1,
+        baseline.iridescenceBase + iridescenceCycle * 0.18 + biomeAdaptation * 0.12
+      ));
+      sig.photophoreBase = Math.max(0.1, Math.min(1,
+        baseline.photophoreBase + Math.sin(this.phenotypeTime * 0.21 + phase * 2.9) * 0.12 + biomeAdaptation * 0.16
+      ));
 
       // Bidirectional morphological hydrodynamics propagation to physics agent
       if (b.hydroDragCoeff === undefined) {
@@ -297,5 +337,7 @@ export class BoidMorphologyManager {
     this.postures.clear();
     this.prevVelocities.clear();
     this.indexToId.clear();
+    this.phenotypeBaselines.clear();
+    this.phenotypeTime = 0;
   }
 }
