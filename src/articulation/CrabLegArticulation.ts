@@ -82,10 +82,16 @@ export function getCrabLegGaitProfile(
   baseSwingFraction: number
 ): CrabLegGaitProfile {
   const variation = crabLegVariation(entityId, side, pairIndex);
-  const pairProgression = pairIndex * (isHermit ? 0.22 : 0.16);
+  // Brachyuran sideways walking uses an alternating tetrapod pattern:
+  // left P2/P4 + right P3/P5 form one support group; the opposing legs
+  // form the other. Hermit crabs retain a distinct diagonal progression.
+  const brachyuranGroup = ((pairIndex % 2) === (side > 0 ? 1 : 0)) ? 0 : 0.5;
+  const pairProgression = pairIndex * 0.22;
   const contralateralOffset = side > 0 ? 0.43 : 0;
+  const basePhase = isHermit ? pairProgression + contralateralOffset : brachyuranGroup;
+  const phaseJitter = (variation - 0.5) * (isHermit ? 0.08 : 0.03);
   return {
-    phaseOffset: wrapUnitPhase(pairProgression + contralateralOffset + (variation - 0.5) * 0.08),
+    phaseOffset: wrapUnitPhase(basePhase + phaseJitter),
     strideScale: 0.92 + variation * 0.16,
     swingScale: 0.88 + variation * 0.24,
     swingFraction: THREE.MathUtils.clamp(baseSwingFraction * (0.92 + variation * 0.16), 0.28, 0.44),

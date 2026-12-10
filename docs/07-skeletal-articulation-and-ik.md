@@ -225,3 +225,8 @@ reintroduce an early-dropping or excessively steep profile.
 ### Proximal-frame regression correction
 
 The full-chain experiment was rejected after its own post-solve test measured the knee 0.189 units below the coxa socket. That is a real inversion, not an acceptable solver variation. The production chain therefore fixes coxa and merus in their authored dorsal/lateral profile and solves only the distal links. The combined distal rest length was increased from 0.48 to 0.60 units to keep ground targets reachable without allowing the solver to flip the proximal assembly. The left/right hinge limits remain mirrored in the solver's per-bone frame; tests now assert the knee remains elevated and laterally outward on both sides after the render update.
+
+
+### Brachyuran sideways-walking coordination
+
+Shore-crab walking-leg phase is assigned as an alternating tetrapod support pattern rather than a uniform anterior-to-posterior phase ramp. The two diagonal support groups are offset by half a cycle: left P2/P4 with right P3/P5, then the opposing legs. A small deterministic per-limb phase perturbation prevents perfectly mechanical synchrony without destroying the support grouping. Hermit crabs retain a separate diagonal progression because their anomuran locomotor pattern is not interchangeable with brachyuran sideways walking. This follows the documented alternating support pattern in brachyuran crabs and avoids applying one generic gait to both taxa.

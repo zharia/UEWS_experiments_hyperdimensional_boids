@@ -31,6 +31,14 @@ describe('Reusable skeletal articulation architecture', () => {
         getCrabLegGaitProfile('crab-test', side as -1 | 1, pairIndex, false, 0.36)
       )
     );
+    const leftP2 = getCrabLegGaitProfile('crab-test', -1, 0, false, 0.36).phaseOffset;
+    const leftP3 = getCrabLegGaitProfile('crab-test', -1, 1, false, 0.36).phaseOffset;
+    const rightP2 = getCrabLegGaitProfile('crab-test', 1, 0, false, 0.36).phaseOffset;
+    const rightP3 = getCrabLegGaitProfile('crab-test', 1, 1, false, 0.36).phaseOffset;
+    const phaseDistance = (a: number, b: number) => Math.min(Math.abs(a - b), 1 - Math.abs(a - b));
+    expect(phaseDistance(leftP2, rightP3)).toBeLessThan(0.04);
+    expect(phaseDistance(leftP2, leftP3)).toBeGreaterThan(0.46);
+    expect(phaseDistance(leftP2, leftP3)).toBeLessThan(0.54);
     const repeated = getCrabLegGaitProfile('crab-test', -1, 0, false, 0.36);
     expect(repeated).toEqual(profiles[0]);
     expect(new Set(profiles.map((profile) => profile.phaseOffset)).size).toBe(8);
