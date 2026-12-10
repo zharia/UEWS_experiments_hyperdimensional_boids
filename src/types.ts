@@ -235,7 +235,12 @@ export type MicroFaunaState =
   | 'buried'
   | 'sparring'
   | 'retreating'
-  | 'sifting';
+  | 'sifting'
+  | 'grooming'
+  | 'shell_inspection'
+  | 'claw_waving'
+  | 'courtship_dance'
+  | 'scavenging';
 
 export interface MicroFaunaEntity {
   id: string;
