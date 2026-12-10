@@ -96,8 +96,8 @@ export class BoidSimulation4D {
   public activePreset: ProcessRegimePreset = 'balanced';
 
   // Spatial Partitioning Grid for O(N) neighbor lookup and wake dispersion
-  private readonly cellSize: number = 4.5;
-  private readonly invCellSize: number = 1.0 / 4.5;
+  private readonly cellSize: number = 2.25;
+  private readonly invCellSize: number = 1.0 / 2.25;
   private colsX: number = 7;
   private colsY: number = 4;
   private colsZ: number = 3;
@@ -1356,14 +1356,18 @@ export class BoidSimulation4D {
       const bcy = Math.max(0, Math.min(this.colsY - 1, Math.floor((b.y - this.bounds.minY) * this.invCellSize)));
       const bcz = Math.max(0, Math.min(this.colsZ - 1, Math.floor((b.z - this.bounds.minZ) * this.invCellSize)));
 
+      // Query the complete radius in cell space. The old fixed 3x3x3
+      // stencil was only correct while every interaction radius fit within
+      // one cell; a finer grid must expand the stencil or it can miss neighbours.
+      const cellRange = Math.ceil(nRadius * this.invCellSize);
       cellLoop:
-      for (let ox = -1; ox <= 1; ox++) {
+      for (let ox = -cellRange; ox <= cellRange; ox++) {
         const nx = bcx + ox;
         if (nx < 0 || nx >= this.colsX) continue;
-        for (let oy = -1; oy <= 1; oy++) {
+        for (let oy = -cellRange; oy <= cellRange; oy++) {
           const ny = bcy + oy;
           if (ny < 0 || ny >= this.colsY) continue;
-          for (let oz = -1; oz <= 1; oz++) {
+          for (let oz = -cellRange; oz <= cellRange; oz++) {
             const nz = bcz + oz;
             if (nz < 0 || nz >= this.colsZ) continue;
 
