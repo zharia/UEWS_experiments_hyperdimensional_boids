@@ -389,7 +389,7 @@ export class AquariumSceneManager {
   private isDestroyed: boolean = false;
   private isTabHidden: boolean = typeof document !== 'undefined' ? document.visibilityState === 'hidden' : false;
   private readonly simulationFrameClock = new SimulationFrameClock();
-  private readonly aquariumStepAccumulator = new FixedStepAccumulator(1 / 60, 4);
+  private readonly aquariumStepAccumulator = new FixedStepAccumulator(1 / 60, 16);
   private boidRenderPrevious = new WeakMap<Boid4D, Float32Array>();
   private boidInterpolationAlpha = 1;
   private wasSimulationPaused = false;
@@ -1730,7 +1730,8 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
 
     try {
       benchmarkEngine.beginFrame();
-      const isSimPaused = this.boidSim.isPaused || (this.ecologySim?.clock.isPaused ?? false);
+      const sharedTimeScale = this.ecologySim?.clock.timeScale ?? 1;
+      const isSimPaused = this.boidSim.isPaused || (this.ecologySim?.clock.isPaused ?? false) || sharedTimeScale <= 0;
       if (this.wasSimulationPaused && !isSimPaused) {
         // Re-anchor render history on resume so the frozen presentation cannot jump backwards.
         for (const boid of this.boidSim.boids) {
@@ -1745,7 +1746,7 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
         }
       }
       this.wasSimulationPaused = isSimPaused;
-      const frameStep = this.simulationFrameClock.advance(this.clock.getDelta(), isSimPaused);
+      const frameStep = this.simulationFrameClock.advance(this.clock.getDelta(), isSimPaused, sharedTimeScale);
       const dt = frameStep.frameDt;
       const simDt = frameStep.simDt;
       const elapsedTime = frameStep.elapsedTime;
