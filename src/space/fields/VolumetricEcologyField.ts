@@ -644,7 +644,7 @@ export class VolumetricEcologyField {
     for (let iy = 0; iy < this.ny; iy++) {
       const wy = this.minY + (iy + 0.5) * this.dy;
       const yNorm = iy / nyMinus1;
-      this.depthAttenuation[iy] = this.depthAttenuation[iy];
+      this.depthAttenuation[iy] = Math.exp(-1.15 * (1.0 - yNorm));
       this.verticalWaveSin[iy] = Math.sin(wy * 0.4 + elapsedTime * 0.35);
     }
     for (let iz = 0; iz < this.nz; iz++) {
@@ -653,7 +653,7 @@ export class VolumetricEcologyField {
         const wx = this.minX + (ix + 0.5) * this.dx;
         const cIdx = this.columnIndex(ix, iz);
         this.columnWaveCos[cIdx] = Math.cos(wx * 0.3 + wz * 0.3 + elapsedTime * 0.3);
-        this.columnMilkyWave[cIdx] = this.columnMilkyWave[cIdx];
+        this.columnMilkyWave[cIdx] = 0.5 + 0.5 * Math.sin(wx * 0.32 + wz * 0.24 - elapsedTime * 1.35);
       }
     }
 
