@@ -485,3 +485,14 @@ All remaining milestones stay **Not started** until explicitly executed and veri
 - Field and succession changes preserve numerical invariants and deterministic replay.
 - Cross-species events are bounded, reproducible, and tested for source/sink accounting.
 - Visual LOD produces no visible popping and does not change simulation state.
+
+
+### Aquarium-wide authoritative fixed-step scheduler (implemented 2026-12-10)
+
+- Replaced the fish-only accumulator with one aquarium-level 1/60-second accumulator. Every committed substep invokes cognitive ecology and fish physics with the identical fixed quantum, in a stable order (ecology first, fish second).
+- Added `EcologySimulation.stepFixed()` as an exact-quantum entry point. Its existing `update(rawDt)` accumulator remains for standalone callers and compatibility; the aquarium scene no longer invokes that independent accumulator.
+- The shared scheduler retains fractional time and backlog. Under the scene's existing 50 ms accepted-frame cap and four-substep budget, normal frames cannot exceed the budget. The simulation frame clock still represents accepted simulation time, while kernel clocks represent committed fixed substeps; they may differ by the retained fractional remainder.
+- Fish interpolation continues to use the shared accumulator remainder. It remains presentation-only and does not affect authoritative state.
+- Added `tests/ecology_shared_fixed_step.test.ts` for exact one-quantum advancement, rejection of noncanonical steps, and invalid-delta handling.
+
+**Remaining boundary:** other aquarium subsystems (flora, weather, sessile organisms, geological effects and rendering-side managers) have not all been moved into this scheduler. Their clocks must be audited individually before claiming whole-aquarium clock unification. CI has not yet been verified for this change.
