@@ -69,4 +69,13 @@ describe('Seeded ecological resources', () => {
     };
     expect(run()).toEqual(run());
   });
+
+  it('does not reuse a resource ID after restoring an existing snapshot', () => {
+    const source = new ResourceSystem(new SeededRandom(12));
+    source.addFoodPellet(new Vector3D(0, 0, 0), 0);
+    const restored = new ResourceSystem(new SeededRandom(12));
+    restored.fromJSON(source.toJSON());
+    const next = restored.addFoodPellet(new Vector3D(1, 0, 0), 1);
+    expect(restored.resources.filter((resource) => resource.id === next.id)).toHaveLength(1);
+  });
 });
