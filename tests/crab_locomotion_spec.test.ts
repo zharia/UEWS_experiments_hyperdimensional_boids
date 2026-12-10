@@ -1,0 +1,429 @@
+import { describe, expect, it } from 'vitest';
+import * as THREE from 'three';
+import {
+  CRAB_WALKING_LEG_ANATOMY,
+  getCrabLegGaitProfile,
+} from '../src/articulation/CrabLegArticulation';
+import { BoidSimulation4D } from '../src/simulation/boids4D';
+import { MicroFaunaSimulation } from '../src/simulation/microFauna';
+import { MicroFaunaRenderer } from '../src/rendering/microFaunaRender';
+import type { ProceduralFloraSimulation } from '../src/simulation/flora';
+
+type Leg = {
+  side: number;
+  pairIndex: number;
+  coxaGroup: THREE.Bone;
+  merusBone: THREE.Bone;
+  kneeGroup: THREE.Bone;
+  ankleGroup: THREE.Bone;
+  footTipGroup: THREE.Bone;
+  target: THREE.Object3D;
+  stanceAnchorWorld: THREE.Vector3;
+  anchorValid: boolean;
+  wasSwing: boolean;
+  phaseOffset: number;
+  swingFraction: number;
+};
+type CrabNode = {
+  group: THREE.Group;
+  crabArticulation?: { legs: Leg[]; skeleton: THREE.Skeleton };
+};
+type Fixture = {
+  sim: MicroFaunaSimulation;
+  boid: BoidSimulation4D;
+  renderer: MicroFaunaRenderer;
+  nodes: Map<string, CrabNode>;
+  dispose: () => void;
+};
+
+function fixture(): Fixture {
+  const boid = new BoidSimulation4D(41027);
+  boid.obstacles = [];
+  boid.extraObstacles = [];
+  boid.boids.length = 0;
+  boid.foodPellets.length = 0;
+  const flora = {
+    width: 512,
+    height: 256,
+    cleanRadius: () => undefined,
+  } as unknown as ProceduralFloraSimulation;
+  const sim = new MicroFaunaSimulation(boid, flora);
+  sim.setPopulationCounts({ crabs: 2, snails: 0, shrimp: 0, medusae: 0 });
+  const renderer = new MicroFaunaRenderer(new THREE.Scene(), sim);
+  const nodes = (renderer as unknown as { nodes: Map<string, CrabNode> }).nodes;
+  return { sim, boid, renderer, nodes, dispose: () => renderer.destroy() };
+}
+
+function world(object: THREE.Object3D): THREE.Vector3 {
+  return object.getWorldPosition(new THREE.Vector3());
+}
+
+function phaseDistance(a: number, b: number): number {
+  const d = Math.abs(((a - b) % 1 + 1) % 1);
+  return Math.min(d, 1 - d);
+}
+
+describe('Crab locomotion specification — morphology gates', () => {
+  it('defines all six brachyuran podomeres as independent anatomical elements', () => {
+    const anatomy = CRAB_WALKING_LEG_ANATOMY as unknown as {
+      podomeres?: Array<{ id: string; segmentLength: number }>;
+    };
+    expect(anatomy.podomeres?.map((part) => part.id)).toEqual([
+      'coxa', 'basiischium', 'merus', 'carpus', 'propodus', 'dactylus',
+    ]);
+    expect(anatomy.podomeres).toHaveLength(6);
+    for (const part of anatomy.podomeres ?? []) {
+      expect(Number.isFinite(part.segmentLength)).toBe(true);
+      expect(part.segmentLength).toBeGreaterThan(0);
+    }
+  });
+
+  it('represents TC, CB, BM, MC, CP and PD as six independently constrained articulations', () => {
+    const anatomy = CRAB_WALKING_LEG_ANATOMY as unknown as {
+      articulations?: Array<{
+        id: string;
+        plane: 'horizontal' | 'vertical';
+        degreesOfFreedom: number;
+        axis: [number, number, number];
+        limits: [number, number];
+      }>;
+    };
+    const joints = anatomy.articulations ?? [];
+    expect(joints.map((joint) => joint.id)).toEqual(['TC', 'CB', 'BM', 'MC', 'CP', 'PD']);
+    expect(joints).toHaveLength(6);
+    expect(joints.map((joint) => joint.plane)).toEqual([
+      'horizontal', 'vertical', 'horizontal', 'vertical', 'horizontal', 'vertical',
+    ]);
+    expect(joints[0].degreesOfFreedom).toBeGreaterThanOrEqual(2);
+    for (const joint of joints) {
+      expect(joint.degreesOfFreedom).toBeGreaterThanOrEqual(1);
+      expect(joint.axis).toHaveLength(3);
+      expect(joint.axis.every(Number.isFinite)).toBe(true);
+      expect(Math.hypot(...joint.axis)).toBeCloseTo(1, 5);
+      expect(joint.limits[0]).toBeLessThan(joint.limits[1]);
+      expect(joint.limits[1] - joint.limits[0]).toBeLessThanOrEqual(Math.PI * 2);
+    }
+  });
+
+  it('uses distinct horizontal- and vertical-plane joint axes rather than one universal hinge axis', () => {
+    const anatomy = CRAB_WALKING_LEG_ANATOMY as unknown as {
+      articulations?: Array<{ plane: string; axis: [number, number, number] }>;
+    };
+    const joints = anatomy.articulations ?? [];
+    const horizontal = joints.filter((joint) => joint.plane === 'horizontal');
+    const vertical = joints.filter((joint) => joint.plane === 'vertical');
+    expect(horizontal).toHaveLength(3);
+    expect(vertical).toHaveLength(3);
+    for (const h of horizontal) for (const v of vertical) {
+      expect(Math.abs(h.axis.reduce((sum, value, i) => sum + value * v.axis[i], 0))).toBeLessThan(0.02);
+    }
+  });
+
+  it('retains a positive outward and slightly upward proximal rest trajectory to the knee', () => {
+    const f = fixture();
+    try {
+      f.renderer.update(1 / 60);
+      const shore = f.sim.entities.find((entity) => entity.species === 'shore_crab')!;
+      const node = f.nodes.get(shore.id)!;
+      const legs = node.crabArticulation!.legs;
+      expect(legs).toHaveLength(8);
+      node.group.updateWorldMatrix(true, true);
+      for (const leg of legs) {
+        const socket = world(leg.coxaGroup);
+        const knee = world(leg.kneeGroup);
+        const socketLocal = node.group.worldToLocal(socket.clone());
+        const kneeLocal = node.group.worldToLocal(knee.clone());
+        const horizontal = Math.hypot(knee.x - socket.x, knee.z - socket.z);
+        const rise = knee.y - socket.y;
+        expect(leg.side * (kneeLocal.x - socketLocal.x)).toBeGreaterThan(0.30);
+        expect(horizontal).toBeGreaterThan(0.30);
+        expect(rise).toBeGreaterThan(0.035);
+        expect(rise).toBeLessThan(horizontal * 0.25);
+      }
+    } finally {
+      f.dispose();
+    }
+  });
+
+  it('creates separately addressable basis/ischium, carpus and propodus bones in every brachyuran leg', () => {
+    const f = fixture();
+    try {
+      f.renderer.update(1 / 60);
+      const shore = f.sim.entities.find((entity) => entity.species === 'shore_crab')!;
+      const bones = f.nodes.get(shore.id)!.crabArticulation!.skeleton.bones;
+      const names = bones.map((bone) => bone.name.toLowerCase());
+      for (const segment of ['basiischium', 'carpus', 'propodus']) {
+        expect(names.some((name) => name.includes(segment))).toBe(true);
+      }
+    } finally {
+      f.dispose();
+    }
+  });
+});
+
+describe('Crab locomotion specification — gait coordination', () => {
+  it('keeps the eight brachyuran legs in the documented alternating tetrapod groups', () => {
+    const phase = (side: -1 | 1, pair: number) =>
+      getCrabLegGaitProfile('specimen-A', side, pair, false, 0.36).phaseOffset;
+    const groupA = [phase(-1, 0), phase(-1, 2), phase(1, 1), phase(1, 3)];
+    const groupB = [phase(-1, 1), phase(-1, 3), phase(1, 0), phase(1, 2)];
+    for (const a of groupA) for (const b of groupA) expect(phaseDistance(a, b)).toBeLessThan(0.04);
+    for (const a of groupB) for (const b of groupB) expect(phaseDistance(a, b)).toBeLessThan(0.04);
+    for (const a of groupA) for (const b of groupB) expect(phaseDistance(a, b)).toBeGreaterThan(0.46);
+  });
+
+  it('is deterministic for a fixed animal identity and varies between individuals', () => {
+    const a = getCrabLegGaitProfile('animal-A', -1, 0, false, 0.36);
+    const repeat = getCrabLegGaitProfile('animal-A', -1, 0, false, 0.36);
+    const b = getCrabLegGaitProfile('animal-B', -1, 0, false, 0.36);
+    expect(repeat).toEqual(a);
+    expect(b.phaseOffset).not.toBe(a.phaseOffset);
+    expect(b.strideScale).not.toBe(a.strideScale);
+  });
+
+  it('keeps swing duty factor within a bounded biological operating interval', () => {
+    for (const identity of ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H']) {
+      for (const side of [-1, 1] as const) {
+        for (let pair = 0; pair < 4; pair++) {
+          const profile = getCrabLegGaitProfile(identity, side, pair, false, 0.36);
+          expect(profile.swingFraction).toBeGreaterThanOrEqual(0.28);
+          expect(profile.swingFraction).toBeLessThanOrEqual(0.44);
+          expect(profile.phaseOffset).toBeGreaterThanOrEqual(0);
+          expect(profile.phaseOffset).toBeLessThan(1);
+        }
+      }
+    }
+  });
+
+  it('does not apply the brachyuran tetrapod pattern to the hermit-crab controller', () => {
+    const brachyuran = getCrabLegGaitProfile('same-id', -1, 0, false, 0.36);
+    const hermit = getCrabLegGaitProfile('same-id', -1, 0, true, 0.36);
+    expect(phaseDistance(brachyuran.phaseOffset, hermit.phaseOffset)).toBeGreaterThan(0.05);
+  });
+});
+
+describe('Crab locomotion specification — kinematic integrity', () => {
+  it('preserves every segment length after constrained IK solving', () => {
+    const f = fixture();
+    try {
+      f.renderer.update(1 / 60);
+      const shore = f.sim.entities.find((entity) => entity.species === 'shore_crab')!;
+      const node = f.nodes.get(shore.id)!;
+      node.group.updateWorldMatrix(true, true);
+      for (const leg of node.crabArticulation!.legs) {
+        const lengths = [
+          [leg.coxaGroup, leg.merusBone, 0.14],
+          [leg.merusBone, leg.kneeGroup, 0.32],
+          [leg.kneeGroup, leg.ankleGroup, 0.34],
+          [leg.ankleGroup, leg.footTipGroup, 0.26],
+        ] as const;
+        for (const [a, b, expected] of lengths) {
+          expect(world(a).distanceTo(world(b))).toBeCloseTo(expected, 4);
+        }
+      }
+    } finally {
+      f.dispose();
+    }
+  });
+
+  it('reaches every terminal dactyl target within 0.08 units at rest', () => {
+    const f = fixture();
+    try {
+      f.renderer.update(1 / 60);
+      const shore = f.sim.entities.find((entity) => entity.species === 'shore_crab')!;
+      const node = f.nodes.get(shore.id)!;
+      node.group.updateWorldMatrix(true, true);
+      const errors = node.crabArticulation!.legs.map((leg) => world(leg.footTipGroup).distanceTo(world(leg.target)));
+      expect(errors).toHaveLength(8);
+      for (const error of errors) expect(error).toBeLessThan(0.08);
+    } finally {
+      f.dispose();
+    }
+  });
+
+  it.each([0, Math.PI / 4, Math.PI / 2, Math.PI, -Math.PI / 2])(
+    'maintains terminal contact error below 0.08 at body heading %s',
+    (heading) => {
+      const f = fixture();
+      try {
+        const crab = f.sim.entities.find((entity) => entity.species === 'shore_crab')!;
+        crab.rotationY = heading;
+        crab.state = 'foraging';
+        crab.stateTimer = 30;
+        crab.vx = 0.18;
+        crab.vz = 0.12;
+        for (let frame = 0; frame < 4; frame++) {
+          crab.crabGaitPhase = frame * Math.PI / 2;
+          f.renderer.update(1 / 60);
+        }
+        const node = f.nodes.get(crab.id)!;
+        node.group.updateWorldMatrix(true, true);
+        for (const leg of node.crabArticulation!.legs) {
+          expect(world(leg.footTipGroup).distanceTo(world(leg.target))).toBeLessThan(0.08);
+        }
+      } finally {
+        f.dispose();
+      }
+    }
+  );
+
+  it('keeps the complete articulated pose finite over a full gait cycle', () => {
+    const f = fixture();
+    try {
+      const crab = f.sim.entities.find((entity) => entity.species === 'shore_crab')!;
+      crab.state = 'foraging';
+      crab.stateTimer = 30;
+      crab.vx = 0.35;
+      crab.vz = -0.16;
+      for (let frame = 0; frame <= 120; frame++) {
+        crab.crabGaitPhase = frame * Math.PI * 2 / 120;
+        f.renderer.update(1 / 60);
+        const node = f.nodes.get(crab.id)!;
+        node.group.updateWorldMatrix(true, true);
+        for (const leg of node.crabArticulation!.legs) {
+          const points = [leg.coxaGroup, leg.merusBone, leg.kneeGroup, leg.ankleGroup, leg.footTipGroup, leg.target];
+          for (const point of points) {
+            const p = world(point);
+            expect([p.x, p.y, p.z].every(Number.isFinite)).toBe(true);
+          }
+        }
+      }
+    } finally {
+      f.dispose();
+    }
+  });
+
+  it('does not snap joint orientation between adjacent rendered frames', () => {
+    const f = fixture();
+    try {
+      const crab = f.sim.entities.find((entity) => entity.species === 'shore_crab')!;
+      crab.state = 'foraging';
+      crab.stateTimer = 30;
+      crab.vx = 0.3;
+      crab.vz = 0.1;
+      let previous: THREE.Quaternion[] | undefined;
+      for (let frame = 0; frame < 90; frame++) {
+        crab.crabGaitPhase = frame * 0.11;
+        f.renderer.update(1 / 60);
+        const legs = f.nodes.get(crab.id)!.crabArticulation!.legs;
+        const current = legs.flatMap((leg) => [leg.merusBone, leg.kneeGroup, leg.ankleGroup].map((bone) => bone.quaternion.clone()));
+        if (previous) {
+          for (let i = 0; i < current.length; i++) {
+            expect(previous[i].angleTo(current[i])).toBeLessThan(0.30);
+          }
+        }
+        previous = current;
+      }
+    } finally {
+      f.dispose();
+    }
+  });
+});
+
+describe('Crab locomotion specification — contact and trajectory', () => {
+  it('keeps planted stance anchors stationary in world space while the body moves', () => {
+    const f = fixture();
+    try {
+      const crab = f.sim.entities.find((entity) => entity.species === 'shore_crab')!;
+      crab.state = 'foraging';
+      crab.stateTimer = 30;
+      crab.vx = 0.25;
+      crab.vz = 0;
+      crab.crabGaitPhase = Math.PI;
+      f.renderer.update(1 / 60);
+      const legs = f.nodes.get(crab.id)!.crabArticulation!.legs;
+      const planted = legs.filter((leg) => leg.anchorValid && !leg.wasSwing);
+      expect(planted.length).toBeGreaterThan(0);
+      const anchors = planted.map((leg) => leg.stanceAnchorWorld.clone());
+      crab.x += 0.08;
+      f.renderer.update(1 / 60);
+      for (let i = 0; i < planted.length; i++) {
+        expect(planted[i].stanceAnchorWorld.distanceTo(anchors[i])).toBeLessThan(1e-6);
+      }
+    } finally {
+      f.dispose();
+    }
+  });
+
+  it('lifts swing feet above their stance height and returns them to ground contact', () => {
+    const f = fixture();
+    try {
+      const crab = f.sim.entities.find((entity) => entity.species === 'shore_crab')!;
+      crab.state = 'foraging';
+      crab.stateTimer = 30;
+      crab.vx = 0.3;
+      crab.vz = 0;
+      const legs = f.nodes.get(crab.id)!.crabArticulation!.legs;
+      const leg = legs[0];
+      const groundY = world(leg.target).y;
+      crab.crabGaitPhase = (1 - leg.phaseOffset) * Math.PI * 2 + leg.swingFraction * Math.PI * 0.5;
+      f.renderer.update(1 / 60);
+      const apexY = world(leg.target).y;
+      expect(apexY - groundY).toBeGreaterThan(0.06);
+      crab.crabGaitPhase = (1 - leg.phaseOffset) * Math.PI * 2 + leg.swingFraction * Math.PI * 2;
+      f.renderer.update(1 / 60);
+      const landingY = world(leg.target).y;
+      expect(Math.abs(landingY - groundY)).toBeLessThan(0.12);
+    } finally {
+      f.dispose();
+    }
+  });
+
+  it('moves swing footholds along the body-relative stride axis, not an accidental world axis', () => {
+    const f = fixture();
+    try {
+      const crab = f.sim.entities.find((entity) => entity.species === 'shore_crab')!;
+      crab.state = 'foraging';
+      crab.stateTimer = 30;
+      crab.vx = 0.3;
+      crab.vz = 0;
+      const node = f.nodes.get(crab.id)!;
+      const leg = node.crabArticulation!.legs[0];
+      const sample = (heading: number) => {
+        crab.rotationY = heading;
+        const base = (1 - leg.phaseOffset) * Math.PI * 2;
+        crab.crabGaitPhase = base + leg.swingFraction * Math.PI * 0.25;
+        f.renderer.update(1 / 60);
+        const a = world(leg.target);
+        crab.crabGaitPhase = base + leg.swingFraction * Math.PI * 0.75;
+        f.renderer.update(1 / 60);
+        const b = world(leg.target);
+        return b.sub(a);
+      };
+      const zero = sample(0);
+      const quarterTurn = sample(Math.PI / 2);
+      expect(Math.abs(zero.length())).toBeGreaterThan(0.01);
+      expect(Math.abs(quarterTurn.length())).toBeGreaterThan(0.01);
+      // A body-relative stride rotates with the crab; a world-axis stride does not.
+      const rotatedExpected = zero.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2);
+      expect(quarterTurn.distanceTo(rotatedExpected)).toBeLessThan(0.08);
+    } finally {
+      f.dispose();
+    }
+  });
+
+  it('keeps contact targets finite and above the seabed under repeated terrain-height changes', () => {
+    const f = fixture();
+    try {
+      const crab = f.sim.entities.find((entity) => entity.species === 'shore_crab')!;
+      crab.state = 'foraging';
+      crab.stateTimer = 30;
+      crab.vx = 0.22;
+      crab.vz = 0.14;
+      f.sim.crabFootingHeightResolver = (x, z) => -6.3 + 0.16 * Math.sin(x * 1.7) * Math.cos(z * 1.3);
+      for (let frame = 0; frame < 100; frame++) {
+        crab.crabGaitPhase = frame * 0.13;
+        f.renderer.update(1 / 60);
+        const legs = f.nodes.get(crab.id)!.crabArticulation!.legs;
+        for (const leg of legs) {
+          const p = world(leg.target);
+          const expectedGround = f.sim.crabFootingHeightResolver(p.x, p.z, -6.3);
+          expect(Number.isFinite(p.x + p.y + p.z)).toBe(true);
+          expect(p.y).toBeGreaterThanOrEqual(expectedGround + 0.015);
+        }
+      }
+    } finally {
+      f.dispose();
+    }
+  });
+});
