@@ -627,7 +627,17 @@ export class EcologySimulation {
           this.acousticField,
           agent.speciesTraits.traits.acousticSensory
         );
+        const hadStartle = agent.startleCooldown > 0;
         agent.registerAcousticStimulation(perceivedAcoustics, acousticSensoryState, simTime);
+        if (!hadStartle && agent.startleCooldown > 0) {
+          const startlingEvent = perceivedAcoustics.find((event) => event.isStartling);
+          this.ecologicalSignals.emit(
+            'alarm',
+            agent.position,
+            startlingEvent?.perceivedIntensity ?? 0.5,
+            6.0
+          );
+        }
 
         const canReproNow = agent.canReproduce(simTime);
         agent.lastPerceptionSummary = {
