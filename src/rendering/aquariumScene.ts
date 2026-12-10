@@ -1859,6 +1859,7 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
       // canonical 60 Hz schedule as fish and cognitive ecology.
       this.floraSim.setPaused(isSimPaused);
       this.microFaunaSim.setPaused(isSimPaused);
+      this.coralObjects?.plantLifecycleSim?.setPaused(isSimPaused);
       let floraTextureChanged = false;
 
       if (simDt > 0) {
@@ -2380,7 +2381,6 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
     // Plant lifecycle state is advanced by the shared 60 Hz scheduler above.
     // This render-stage section only refreshes the latest biome context for inspection/UI.
     if (this.coralObjects?.plantLifecycleSim) {
-      this.coralObjects.plantLifecycleSim.setPaused(isSimPaused);
       this.coralObjects.plantLifecycleSim.activeBiomeContext = {
         w: biome.w,
         aliennessBias: biome.aliennessBias,
