@@ -255,3 +255,8 @@ The aquarium's single 1/60-second accumulator now advances four authoritative ke
 ### Weather and volumetric cadence alignment (2026-12-10)
 
 Underwater weather is now advanced inside the shared 60 Hz scheduler. Regime interpolation, automatic weather cycling, thunder probability/cooldown and surge phase therefore advance only when simulation time is committed; fish receive the updated flow and internal-wave regime before their same-quantum physics update. The weather snapshot remains stable while paused or while the accumulator has not yet committed a full quantum. The volumetric ecology field retains its lower 30 Hz cadence, but now consumes exact 1/30-second steps and subtracts each completed quantum rather than resetting its accumulator to zero. This removes dropped fractional simulation time and correctly services multiple due field steps during accelerated simulation. The field still samples the latest scene inputs for all catch-up steps in a render; this is a bounded approximation, not historical input reconstruction.
+
+
+### Longitudinal boid pigment and skin-pattern evolution (2026-12-10)
+
+The morphology manager retains each organism's baseline pigment signature while continuously deriving a bounded expressed phenotype from simulation time, deterministic individual phase, biome exposure and stress. Colour variant, Turing frequency, iridescence and photophore density evolve independently. The fish fragment shader advances Turing-pattern coordinates and applies a per-individual chromatophore hue cycle. The existing packed `aEidonomy` attribute is reused; no additional vertex attribute or draw call is introduced. Behavioural chromatophore flush remains a faster, separate physiological response. Test: `tests/boid_pigment_evolution.test.ts`.
