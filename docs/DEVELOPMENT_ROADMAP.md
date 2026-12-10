@@ -489,7 +489,7 @@ All remaining milestones stay **Not started** until explicitly executed and veri
 
 ### Aquarium-wide authoritative fixed-step scheduler (implemented 2026-12-10)
 
-- Replaced the fish-only accumulator with one aquarium-level 1/60-second accumulator. Every committed substep invokes cognitive ecology and fish physics with the identical fixed quantum, in a stable order (ecology first, fish second).
+- Replaced the fish-only accumulator with one aquarium-level 1/60-second accumulator (16-step safety budget). Every committed substep invokes cognitive ecology and fish physics with the identical fixed quantum, in a stable order (ecology first, fish second). The ecology clock's selected time scale is applied once at the scene boundary, so 2x/5x controls accelerate fish, ecology and other scene-time-driven systems together; the ecology clock does not multiply it a second time.
 - Added `EcologySimulation.stepFixed()` as an exact-quantum entry point. Its existing `update(rawDt)` accumulator remains for standalone callers and compatibility; the aquarium scene no longer invokes that independent accumulator.
 - The shared scheduler retains fractional time and backlog. Under the scene's existing 50 ms accepted-frame cap and four-substep budget, normal frames cannot exceed the budget. The simulation frame clock still represents accepted simulation time, while kernel clocks represent committed fixed substeps; they may differ by the retained fractional remainder.
 - Fish interpolation continues to use the shared accumulator remainder. It remains presentation-only and does not affect authoritative state.
