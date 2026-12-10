@@ -427,8 +427,7 @@ interface SharedGeometryCache {
   shrimpTelson: THREE.BufferGeometry;
   shrimpUropodExo: THREE.BufferGeometry;
   shrimpUropodEndo: THREE.BufferGeometry;
-  shrimpPereiopod: THREE.BufferGeometry;
-  shrimpPereiopodChela: THREE.BufferGeometry;
+  shrimpPereiopodSegments: THREE.BufferGeometry[];
   shrimpPleopod: THREE.BufferGeometry;
   shrimpEyeCornea: THREE.BufferGeometry;
   shrimpInternalOrgan: THREE.BufferGeometry;
@@ -794,8 +793,11 @@ export class MicroFaunaRenderer {
     const shrimpTelson = createShrimpTelsonGeometry();
     const shrimpUropodExo = createShrimpUropodGeometry(true);
     const shrimpUropodEndo = createShrimpUropodGeometry(false);
-    const shrimpPereiopod = createShrimpPereiopodGeometry(false);
-    const shrimpPereiopodChela = createShrimpPereiopodGeometry(true);
+    const shrimpPereiopodSegments = [
+      createShrimpPereiopodSegmentGeometry(0, 0.34),
+      createShrimpPereiopodSegmentGeometry(0.34, 0.68),
+      createShrimpPereiopodSegmentGeometry(0.68, 1),
+    ];
     const shrimpPleopod = new THREE.CylinderGeometry(0.007, 0.002, 0.15, 6);
     shrimpPleopod.translate(0, -0.075, 0);
     const shrimpEyeCornea = new THREE.SphereGeometry(0.034, 10, 8);
@@ -840,8 +842,7 @@ export class MicroFaunaRenderer {
       shrimpTelson,
       shrimpUropodExo,
       shrimpUropodEndo,
-      shrimpPereiopod,
-      shrimpPereiopodChela,
+      shrimpPereiopodSegments,
       shrimpPleopod,
       shrimpEyeCornea,
       shrimpInternalOrgan,
@@ -1811,15 +1812,14 @@ export class MicroFaunaRenderer {
           const segmentBone = segment === 0 ? rootJoint : new THREE.Bone();
           if (segment > 0) {
             segmentBone.name = `shrimp.pereiopod.${l}.${side < 0 ? 'left' : 'right'}.${segment === 1 ? 'merus' : 'dactylus'}`;
-            const length = (endT - bounds[segment - 1][0]) * 0.26;
+            const length = (startT - bounds[segment - 1][0]) * 0.26;
             const curveDelta = (Math.sin(startT * Math.PI * 0.6) - Math.sin(bounds[segment - 1][0] * Math.PI * 0.6)) * 0.04;
             segmentBone.position.set(0, -length, curveDelta);
             parent.add(segmentBone);
             parent = segmentBone;
             chain.push(segmentBone);
           }
-          const geometry = createShrimpPereiopodSegmentGeometry(startT, endT);
-          parent.add(new THREE.Mesh(geometry, this.materials.shrimpExoskeleton));
+          parent.add(new THREE.Mesh(this.geoCache.shrimpPereiopodSegments[segment], this.materials.shrimpExoskeleton));
         }
         root.add(rootJoint);
         shrimpPereiopods.push(rootJoint);
