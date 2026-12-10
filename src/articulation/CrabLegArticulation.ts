@@ -273,9 +273,14 @@ export class CrabArticulationRig {
             max: CRAB_WALKING_LEG_ANATOMY.joints[2].angularLimits?.[1] ?? 1.15,
             twist: [-0.12, 0.12],
           },
-          null, // proximal merus remains free while carpus and dactylus are constrained
-
-          null, // proximal socket remains unconstrained; distal joints enforce planar flexion
+          {
+            type: jointTypes.HINGE,
+            axis: [...(CRAB_WALKING_LEG_ANATOMY.joints[1].axis ?? [0, 1, 0])],
+            min: CRAB_WALKING_LEG_ANATOMY.joints[1].angularLimits?.[0] ?? -0.72,
+            max: CRAB_WALKING_LEG_ANATOMY.joints[1].angularLimits?.[1] ?? 0.72,
+            twist: [-0.12, 0.12],
+          },
+          null, // proximal socket remains free; coxa is anchored by the body transform
         ],
         this.legs.find((leg) => leg.chainName === chain.name)!.target,
         chain.name
