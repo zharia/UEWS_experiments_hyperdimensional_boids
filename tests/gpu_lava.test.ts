@@ -110,7 +110,7 @@ describe('GPU Lava Simulation Specification & Aquarium Integration', () => {
     expect(middle).toBeGreaterThan(0.12);
     expect(outside).toBeLessThan(0.01);
     expect(sampleVolcanoConeHeight(middleX, 1.55)).toBeLessThan(
-      sampleVolcanoConeHeight(middleX + 0.55, 1.55)
+      sampleVolcanoConeHeight(middleX - 0.55, 1.55)
     );
   });
 
