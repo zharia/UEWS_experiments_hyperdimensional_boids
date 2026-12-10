@@ -1848,40 +1848,12 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
         this.ecologySim.observer.update();
       }
 
-      // 1b. Update Dynamic Underwater Weather Engine & Modulate Mode-1 Internal Wave Climate
-      const weather = this.weatherSystem.update(simDt, elapsedTime);
-      if (simDt > 0 && weather.thunderJustTriggered) {
-        aquariumAudio.playDistantThunder(weather.intensityScale);
-      }
-
+      // Weather is authoritative simulation state: retain its last committed
+      // snapshot while paused or while the fixed-step accumulator has no quantum.
+      const weather = this.weatherSystem.snapshot;
       const iwField = this.boidSim.internalWaveField;
-      if (weather.activeWeather === 'tidal_surge') {
-        iwField.mode = 'weakly_nonlinear';
-        iwField.nonlinearity = 0.82;
-        iwField.amplitude = 1.65 * (0.7 + 0.3 * weather.intensityScale);
-        iwField.waveSpeed = 0.72;
-      } else if (weather.activeWeather === 'biolum_bloom') {
-        iwField.mode = 'soliton';
-        iwField.nonlinearity = 0.92;
-        iwField.amplitude = 1.45 * (0.7 + 0.3 * weather.intensityScale);
-        iwField.waveSpeed = 0.62;
-      } else if (weather.activeWeather === 'surface_storm' || weather.activeWeather === 'silt_squall') {
-        iwField.mode = 'linear';
-        iwField.nonlinearity = 0.15;
-        iwField.amplitude = 1.35 * (0.75 + 0.25 * weather.intensityScale);
-        iwField.waveSpeed = 0.68;
-      } else {
-        iwField.mode = 'weakly_nonlinear';
-        iwField.nonlinearity = 0.58;
-        iwField.amplitude = 1.05;
-        iwField.waveSpeed = 0.52;
-      }
-
-      // 2. Update 4D Boids simulation with Environmental & Weather Fluid Current (Task 006 Priority 4)
       const envFlow = this.ecologySim?.environment?.water?.flow;
-      this.tmpWeatherBoidFlow.x = (envFlow ? envFlow.x : 0) + weather.surgeFlowX;
-      this.tmpWeatherBoidFlow.y = (envFlow ? envFlow.y : 0) + weather.surgeFlowY;
-      this.tmpWeatherBoidFlow.z = (envFlow ? envFlow.z : 0) + weather.surgeFlowZ;
+
       // These systems own simulation state and therefore enter the same
       // canonical 60 Hz schedule as fish and cognitive ecology.
       this.floraSim.setPaused(isSimPaused);
@@ -1893,6 +1865,39 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
           // Stable authoritative order: cognitive ecology, fish, benthic fauna,
           // then glass flora. Snail grazing can clean the flora before its
           // texture is regenerated for this committed simulation quantum.
+          // Weather smoothing, regime cycling, thunder RNG and surge phase advance
+          // on the same committed quantum as the organisms they influence.
+          const weatherStep = this.weatherSystem.update(fixedDt, elapsedTime - simDt + fixedDt);
+          if (weatherStep.thunderJustTriggered) {
+            aquariumAudio.playDistantThunder(weatherStep.intensityScale);
+          }
+
+          if (weatherStep.activeWeather === 'tidal_surge') {
+            iwField.mode = 'weakly_nonlinear';
+            iwField.nonlinearity = 0.82;
+            iwField.amplitude = 1.65 * (0.7 + 0.3 * weatherStep.intensityScale);
+            iwField.waveSpeed = 0.72;
+          } else if (weatherStep.activeWeather === 'biolum_bloom') {
+            iwField.mode = 'soliton';
+            iwField.nonlinearity = 0.92;
+            iwField.amplitude = 1.45 * (0.7 + 0.3 * weatherStep.intensityScale);
+            iwField.waveSpeed = 0.62;
+          } else if (weatherStep.activeWeather === 'surface_storm' || weatherStep.activeWeather === 'silt_squall') {
+            iwField.mode = 'linear';
+            iwField.nonlinearity = 0.15;
+            iwField.amplitude = 1.35 * (0.75 + 0.25 * weatherStep.intensityScale);
+            iwField.waveSpeed = 0.68;
+          } else {
+            iwField.mode = 'weakly_nonlinear';
+            iwField.nonlinearity = 0.58;
+            iwField.amplitude = 1.05;
+            iwField.waveSpeed = 0.52;
+          }
+
+          this.tmpWeatherBoidFlow.x = (envFlow ? envFlow.x : 0) + weatherStep.surgeFlowX;
+          this.tmpWeatherBoidFlow.y = (envFlow ? envFlow.y : 0) + weatherStep.surgeFlowY;
+          this.tmpWeatherBoidFlow.z = (envFlow ? envFlow.z : 0) + weatherStep.surgeFlowZ;
+
           if (this.ecologySim) {
             this.ecologySim.stepFixed(
               fixedDt,
