@@ -231,6 +231,8 @@ Goal: scale population and field complexity without sacrificing determinism or m
 
 ### Sprint M5.1 — Neighbour-query correctness and profiling
 - **Partial implementation (2026-12-10)** — boid-owned stochastic updates now use the seeded PRNG (`tests/boid_seed_determinism.test.ts`); large-population ecological agent and resource perception use a conservative 3D spatial broad phase (`SpatialHash3D`, `tests/spatial_hash_3d.test.ts`); reusable candidate buffers now avoid one candidate-array allocation per observer; resource stochastic updates share the ecology PRNG (`tests/simulation.test.ts`); fish neighbour grid cell size/stencil refined. Indexed-vs-brute-force fish parity and measured before/after performance remain outstanding.
+
+- **Behavioural memory progress (2026-12-10)** — episodic memory IDs are now deterministic and restore-safe; salient-memory lookup no longer allocates a filtered array; remembered hazard locations can sustain spatial avoidance after the threat leaves view; entering a cave-shelter habitat records a refuge memory, which can later bias stressed agents toward that refuge. Food discovery memory already existed and remains integrated. Successful crab obstacle-bypass memory remains outstanding.
 - Audit spatial-grid handling of periodic w.
 - Compare indexed results with brute-force 4D queries on randomized fixtures.
 - Profile cell sizing, density skew, query radius, and update cost.
