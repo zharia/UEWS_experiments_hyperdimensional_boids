@@ -64,6 +64,10 @@ Runtime stepping is split across two unsynchronized clocks:
 
 ---
 
+### 2.5 Transient ecological signal coupling
+
+`EcologicalSignalField` (`src/ecology/events/EcologicalSignalField.ts`) is a bounded transient cue layer, distinct from the historical `EcologicalEventLedger`. It stores spatially local feeding/disturbance/alarm/sediment/shelter traces with deterministic monotonically assigned IDs and exponential half-life decay. Feeding currently emits a trace; nearby cognitive agents sample it on their staggered perception schedule, with feeding traces increasing curiosity and disturbance/alarm traces increasing fear. The field has a fixed capacity (default 256), FIFO overflow, and caller-owned query buffers. It is not persisted and does not own environmental concentrations; authoritative fields remain responsible for those quantities. Tests: `tests/ecological_signal_field.test.ts`.
+
 ## 3. Authoritative State Ownership Matrix
 
 | Domain | Authoritative Owner | Parallel / Shadow Copies | Sync / Projection Mechanism | Known Ownership Split or Drift |
