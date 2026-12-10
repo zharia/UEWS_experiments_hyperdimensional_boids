@@ -26,12 +26,12 @@ export const CRAB_HINGE_LIMITS = {
 
 export type CrabHingeJoint = keyof typeof CRAB_HINGE_LIMITS;
 
-/** IK-threejs uses a bone-aligned frame: +X maps to the normal of the authored XY bend plane. */
+/** IK-threejs expresses hinge axes in bind-local coordinates; +Z is normal to this rig's authored XY bend plane. */
 export function getCrabHingeConstraint(joint: CrabHingeJoint, side: -1 | 1): Record<string, unknown> {
   const [minimum, maximum] = CRAB_HINGE_LIMITS[joint];
   return {
     type: FABRIKSolver.JOINTTYPES.HINGE,
-    axis: [1, 0, 0],
+    axis: [0, 0, 1],
     min: side > 0 ? minimum : -maximum,
     max: side > 0 ? maximum : -minimum,
     twist: [-0.08, 0.08],

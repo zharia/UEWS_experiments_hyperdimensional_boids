@@ -103,7 +103,7 @@ The crab rig now uses a committed foothold model:
 - The target is projected away from the existing ellipsoidal obstacle bounds.
 - Contact height is sampled at the target rather than copied from the crab body.
 
-The tripod-like phase offsets are deterministic. Footholds are committed at the swing-to-stance transition rather than randomly resampled each frame, reducing foot sliding and target chatter.
+For brachyuran sideways walking, phase offsets form two alternating tetrapod support groups: left P2/P4 with right P3/P5, alternating against left P3/P5 with right P2/P4. Footholds are committed at the swing-to-stance transition rather than randomly resampled each frame, reducing foot sliding and target chatter.
 
 ### 4.3 Contact policy
 
@@ -200,33 +200,6 @@ behaviours), rather than relying solely on the steering helper's local limiter.
 The neutral walking-leg profile is deliberately not a drooping chain. Angles are measured from the downward vertical: coxa 1.92 rad and merus 2.12 rad both produce positive vertical offsets, lifting the proximal limb away from the carapace and placing the merus-to-carpus knee above the socket. The carpus at 0.78 rad reverses the trajectory and descends outwards; the dactylus continues down to the substrate. The articulation regression test asserts these signs so a future angle adjustment cannot silently return the thigh to a downward-sloping pose.
 
 
-### Metachronal crab gait and limb individuality
+### Brachyuran sideways gait and limb individuality
 
-Walking legs do not share one mirrored animation phase. Each leg receives a stable,
-entity-specific phase offset: a progression along each side with a deliberately
-non-half-cycle contralateral offset and a small deterministic perturbation. Stride
-length, swing height and swing duration also vary slightly per limb. This yields a
-coordinated metachronal wave without frame-random jitter, while preserving planted
-stance anchors and the existing terrain-aware IK target solver. The variation is
-deterministic for a given entity and limb, so identical simulation inputs remain
-reproducible.
-
-
-### Proximal leg profile
-
-The coxa and merus are authored as a shallow outward-and-upward span, not a
-steeply rising thigh. Their combined horizontal reach should substantially
-exceed their vertical rise; the knee is the high point and the carpus is the
-first segment that turns down towards the substrate. Regression coverage checks
-the combined proximal reach/rise ratio so future angle changes cannot quietly
-reintroduce an early-dropping or excessively steep profile.
-
-
-### Proximal-frame regression correction
-
-The full-chain experiment was rejected after its own post-solve test measured the knee 0.189 units below the coxa socket. That is a real inversion, not an acceptable solver variation. The production chain therefore fixes coxa and merus in their authored dorsal/lateral profile and solves only the distal links. The combined distal rest length was increased from 0.48 to 0.60 units to keep ground targets reachable without allowing the solver to flip the proximal assembly. The left/right hinge limits remain mirrored in the solver's per-bone frame; tests now assert the knee remains elevated and laterally outward on both sides after the render update.
-
-
-### Brachyuran sideways-walking coordination
-
-Shore-crab walking-leg phase is assigned as an alternating tetrapod support pattern rather than a uniform anterior-to-posterior phase ramp. The two diagonal support groups are offset by half a cycle: left P2/P4 with right P3/P5, then the opposing legs. A small deterministic per-limb phase perturbation prevents perfectly mechanical synchrony without destroying the support grouping. Hermit crabs retain a separate diagonal progression because their anomuran locomotor pattern is not interchangeable with brachyuran sideways walking. This follows the documented alternating support pattern in brachyuran crabs and avoids applying one generic gait to both taxa.
+The sideways-walking shore-crab profile uses the alternating tetrapod support pattern described for brachyurans: left P2/P4 and right P3/P5 alternate with the opposing group. Small deterministic per-limb phase perturbations preserve the support grouping without making every limb mechanically identical. A metachronal anterior-to-posterior wave is appropriate to forward-walking decapods such as *Libinia* and crayfish, not the default for a sideways-walking *Carcinus*-like crab. Hermit-crab locomotion remains a separate anomuran model and is not validated by the brachyuran gait evidence.

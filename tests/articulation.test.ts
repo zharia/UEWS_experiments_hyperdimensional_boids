@@ -31,14 +31,15 @@ describe('Reusable skeletal articulation architecture', () => {
         getCrabLegGaitProfile('crab-test', side as -1 | 1, pairIndex, false, 0.36)
       )
     );
-    const leftP2 = getCrabLegGaitProfile('crab-test', -1, 0, false, 0.36).phaseOffset;
-    const leftP3 = getCrabLegGaitProfile('crab-test', -1, 1, false, 0.36).phaseOffset;
-    const rightP2 = getCrabLegGaitProfile('crab-test', 1, 0, false, 0.36).phaseOffset;
-    const rightP3 = getCrabLegGaitProfile('crab-test', 1, 1, false, 0.36).phaseOffset;
+    const phase = (side: -1 | 1, pair: number) => getCrabLegGaitProfile('crab-test', side, pair, false, 0.36).phaseOffset;
     const phaseDistance = (a: number, b: number) => Math.min(Math.abs(a - b), 1 - Math.abs(a - b));
-    expect(phaseDistance(leftP2, rightP3)).toBeLessThan(0.04);
-    expect(phaseDistance(leftP2, leftP3)).toBeGreaterThan(0.46);
-    expect(phaseDistance(leftP2, leftP3)).toBeLessThan(0.54);
+    // Carcinus-like alternating tetrapod groups: L2/L4/R3/R5 and
+    // L3/L5/R2/R4. Verify every leg, not merely one diagonal pair.
+    const groupA = [phase(-1, 0), phase(-1, 2), phase(1, 1), phase(1, 3)];
+    const groupB = [phase(-1, 1), phase(-1, 3), phase(1, 0), phase(1, 2)];
+    for (const a of groupA) for (const b of groupA) expect(phaseDistance(a, b)).toBeLessThan(0.04);
+    for (const a of groupB) for (const b of groupB) expect(phaseDistance(a, b)).toBeLessThan(0.04);
+    for (const a of groupA) for (const b of groupB) expect(phaseDistance(a, b)).toBeGreaterThan(0.46);
     const repeated = getCrabLegGaitProfile('crab-test', -1, 0, false, 0.36);
     expect(repeated).toEqual(profiles[0]);
     expect(new Set(profiles.map((profile) => profile.phaseOffset)).size).toBe(8);
@@ -59,7 +60,7 @@ describe('Reusable skeletal articulation architecture', () => {
     expect(validateSkeletalAnatomy(CRAB_WALKING_LEG_ANATOMY)).toEqual([]);
     const right = getCrabHingeConstraint('carpus', 1);
     const left = getCrabHingeConstraint('carpus', -1);
-    expect(right.axis).toEqual([1, 0, 0]);
+    expect(right.axis).toEqual([0, 0, 1]);
     expect(left.min).toBeCloseTo(-(right.max as number));
     expect(left.max).toBeCloseTo(-(right.min as number));
     expect(CRAB_HINGE_LIMITS.merus[1]).toBeGreaterThan(Math.abs(CRAB_HINGE_LIMITS.merus[0]));
