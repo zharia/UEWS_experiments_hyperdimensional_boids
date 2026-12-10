@@ -87,7 +87,6 @@ describe('Extended Crab Behavior & Multi-Species Morphology', () => {
     boidSim.extraObstacles = [];
     const scene = new THREE.Scene();
     const renderer = new MicroFaunaRenderer(scene, sim);
-    renderer.update(1 / 60);
 
     const nodes = (renderer as unknown as {
       nodes: Map<string, {
@@ -95,17 +94,33 @@ describe('Extended Crab Behavior & Multi-Species Morphology', () => {
         crabArticulation?: {
           legs: Array<{
             side: number;
+            pairIndex: number;
             coxaGroup: THREE.Bone;
             merusBone: THREE.Bone;
             kneeGroup: THREE.Bone;
             ankleGroup: THREE.Bone;
             footTipGroup: THREE.Bone;
+            target: THREE.Object3D;
           }>;
           skeleton: THREE.Skeleton;
         };
       }>;
     }).nodes;
 
+    const diagnostics: Array<Record<string, unknown>> = [];
+    for (const crab of sim.entities) {
+      const node = nodes.get(crab.id)!;
+      node.group.position.set(crab.x, crab.y, crab.z);
+      node.group.rotation.set(crab.pitch, crab.rotationY, crab.roll, 'YXZ');
+      node.group.updateWorldMatrix(true, true);
+      for (const leg of node.crabArticulation!.legs) {
+        const socket = node.group.worldToLocal(leg.coxaGroup.getWorldPosition(new THREE.Vector3()));
+        const tip = node.group.worldToLocal(leg.footTipGroup.getWorldPosition(new THREE.Vector3()));
+        diagnostics.push({ stage: 'rest', species: crab.species, side: leg.side, pair: leg.pairIndex, dx: tip.x - socket.x, dy: tip.y - socket.y });
+      }
+    }
+
+    renderer.update(1 / 60);
     for (const crab of sim.entities) {
       const node = nodes.get(crab.id)!;
       const rig = node.crabArticulation!;
@@ -123,6 +138,7 @@ describe('Extended Crab Behavior & Multi-Species Morphology', () => {
         const tipWorld = leg.footTipGroup.getWorldPosition(new THREE.Vector3());
         const coxaLocal = node.group.worldToLocal(coxaWorld);
         const tipLocal = node.group.worldToLocal(tipWorld);
+        diagnostics.push({ stage: 'solved', species: crab.species, side: leg.side, pair: leg.pairIndex, dx: tipLocal.x - coxaLocal.x, dy: tipLocal.y - coxaLocal.y, target: leg.target.position.toArray() });
 
         // Every walking leg must project outward from its socket and down
         // toward the substrate; no proximal segment may invert the silhouette.
@@ -131,6 +147,7 @@ describe('Extended Crab Behavior & Multi-Species Morphology', () => {
         expect(Number.isFinite(tipLocal.x + tipLocal.y + tipLocal.z)).toBe(true);
       }
     }
+    console.log('Crab articulation rest/solve diagnostics', diagnostics);
 
     renderer.destroy();
   });
