@@ -1863,7 +1863,7 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
 
       if (simDt > 0) {
         const fixedAdvance = this.aquariumStepAccumulator.advance(simDt, (fixedDt) => {
-          // Stable authoritative order: cognitive ecology, fish, benthic fauna,
+          // Stable authoritative order: weather, cognitive ecology, fish, benthic fauna,
           // then glass flora. Snail grazing can clean the flora before its
           // texture is regenerated for this committed simulation quantum.
           // Weather smoothing, regime cycling, thunder RNG and surge phase advance
