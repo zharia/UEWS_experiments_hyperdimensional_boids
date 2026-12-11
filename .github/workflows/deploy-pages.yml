@@ -30,8 +30,6 @@ jobs:
         run: npm run lint
       - name: Run simulation tests
         run: npm test
-      - name: Verify production browser runtime
-        run: npm run test:browser
       - name: Configure GitHub Pages
         id: pages
         uses: actions/configure-pages@v5
@@ -47,6 +45,8 @@ jobs:
           test -s dist/research/index.html
           test -s dist/architecture/index.html
           touch dist/.nojekyll
+      - name: Verify production browser runtime
+        run: npm run test:browser
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
