@@ -746,8 +746,11 @@ export class CrabArticulationRig {
       const inSwing = phase < leg.swingFraction;
       if (inSwing) {
         const progress = phase / leg.swingFraction;
-        const xOffset = leg.side * (0.035 + crouch * 0.05);
-        const endX = leg.homeLocal.x + xOffset + stride * 0.5 * leg.strideScale;
+        // Sideways walking advances the foot along the travel axis. Do not
+        // add a permanent side-dependent outward bias: stance width comes from
+        // the leg's articulated pose and its planted contact, not a forced
+        // lateral shove on every swing.
+        const endX = leg.homeLocal.x + stride * 0.5 * leg.strideScale;
         const endZ = leg.homeLocal.z;
         if (!leg.wasSwing || !leg.swingStartValid) {
           // Preserve the committed world foothold exactly at lift-off. Project
@@ -762,7 +765,7 @@ export class CrabArticulationRig {
             leg.target.getWorldPosition(leg.swingStartWorld);
           } else {
             this._local.set(
-              leg.homeLocal.x + xOffset - stride * 0.5 * leg.strideScale,
+              leg.homeLocal.x - stride * 0.5 * leg.strideScale,
               leg.homeLocal.y,
               leg.homeLocal.z
             );
@@ -802,8 +805,7 @@ export class CrabArticulationRig {
           if (leg.wasSwing && leg.swingStartValid) {
             leg.stanceAnchorWorld.copy(leg.swingEndWorld);
           } else {
-            const xOffset = leg.side * (0.035 + crouch * 0.05);
-            this.setGroundTarget(leg, leg.homeLocal.x + xOffset + stride * 0.5 * leg.strideScale, leg.homeLocal.z, 0);
+            this.setGroundTarget(leg, leg.homeLocal.x + stride * 0.5 * leg.strideScale, leg.homeLocal.z, 0);
             leg.stanceAnchorWorld.copy(leg.scratchWorld);
           }
           leg.anchorValid = true;
