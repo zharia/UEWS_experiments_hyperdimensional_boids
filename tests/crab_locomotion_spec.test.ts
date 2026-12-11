@@ -704,6 +704,7 @@ describe('Crab locomotion specification — kinematic integrity', () => {
       const unconstrained = measure();
       console.info('CRAB_IK_DIAGNOSTIC', JSON.stringify({
         constrained,
+        mirrorComparison,
         jointConstraints,
         requestedVsApplied: Array.from(traces.values()).map((trace) => ({
           ...trace,
