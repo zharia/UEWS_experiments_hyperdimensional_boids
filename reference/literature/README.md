@@ -31,6 +31,8 @@ This directory records the primary scientific sources used to specify the *Carci
 
 14. Clarac, F. & Coulmance, M. (1971). “La marche latérale du crabe (*Carcinus*): Coordination des mouvements articulaires et régulation proprioceptive.” *Zeitschrift für Vergleichende Physiologie* 73:408–438. DOI: [10.1007/BF00297955](https://doi.org/10.1007/BF00297955); [publisher abstract](https://link.springer.com/article/10.1007/BF00297955). Direct 50-fps CB/MC/PD kinematics and EMG; leading/trailing asymmetry and proprioceptive regulation. Full text is subscription content.
 
+15. Schreiner, J.N. (2004). *Adaptations by the locomotor systems of terrestrial and amphibious crabs walking freely on land and underwater*. M.S. thesis, Louisiana State University. DOI: [10.31390/gradschool_theses.1349](https://doi.org/10.31390/gradschool_theses.1349); [LSU repository record](https://repository.lsu.edu/gradschool_theses/1349). Reports 3D kinematics, leading/trailing MC asymmetry, load-dependent stroke velocity/swing duration and PD strut/thrust role. Full figure/table extraction pending.
+
 ## Interpretation constraints
 
 - The tetrapod grouping is a broad support-phase pattern. It does not imply identical trajectories, exact phase locking under every speed/terrain condition, or a universal gait across all crab taxa.
