@@ -975,7 +975,7 @@ describe('Crab locomotion specification — kinematic integrity', () => {
             })) ?? [];
             const restore = (
               pose: THREE.Quaternion[],
-              states: Array<{ chain: NonNullable<typeof solverInternals.chains>[number]; constraints: Array<NonNullable<NonNullable<typeof solverInternals.chains>[number]['constraints']>[number]>; lastAngles: Array<number | null> }>,
+              states: NonNullable<typeof preConstraints>,
               enabled: boolean | undefined,
             ): void => {
               bones.forEach((bone, index) => bone.quaternion.copy(pose[index]));
@@ -987,7 +987,7 @@ describe('Crab locomotion specification — kinematic integrity', () => {
                   if (constraint) constraint._lastConstrainedAngle = state.lastAngles[index] ?? null;
                 });
               }
-              node.group.updateWorldMatrix(true, true);
+              f.nodes.get(crab.id)!.group.updateWorldMatrix(true, true);
             };
             const traceChainState = preConstraints.find((state) => state.chain.name === traceLeg.chainName);
             const trials = [
@@ -1005,7 +1005,7 @@ describe('Crab locomotion specification — kinematic integrity', () => {
                 );
               }
               originalSolverUpdate.call(this);
-              node.group.updateWorldMatrix(true, true);
+              f.nodes.get(crab.id)!.group.updateWorldMatrix(true, true);
               const tip = traceLeg.footTipGroup.getWorldPosition(new THREE.Vector3());
               const target = traceLeg.target.getWorldPosition(new THREE.Vector3());
               const jointChanges = [
