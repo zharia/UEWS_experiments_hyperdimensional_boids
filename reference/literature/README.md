@@ -35,6 +35,8 @@ This directory records the primary scientific sources used to specify the *Carci
 
 16. Libersat, F., Clarac, F. & Zill, S. (1987). “Force-sensitive mechanoreceptors of the dactyl of the crab: single-unit responses during walking and evaluation of function.” *Journal of Neurophysiology* 57(5):1618–1637. DOI: [10.1152/jn.1987.57.5.1618](https://doi.org/10.1152/jn.1987.57.5.1618); [PubMed](https://pubmed.ncbi.nlm.nih.gov/3585482/). Direct *Carcinus* evidence that dactyl force receptors fire during stance and are silent during swing.
 
+17. Bévengut, M., Libersat, F. & Clarac, F. (1986). “Dual locomotor activity selectively controlled by force- and contact-sensitive mechanoreceptors.” *Neuroscience Letters* 66(3):323–327. DOI: [10.1016/0304-3940(86)90039-X](https://doi.org/10.1016/0304-3940(86)90039-x); [PubMed](https://pubmed.ncbi.nlm.nih.gov/3725195/). Direct *Carcinus* evidence linking support contact, dactyl sensory activity and walking/swimming mode selection.
+
 ## Interpretation constraints
 
 - The tetrapod grouping is a broad support-phase pattern. It does not imply identical trajectories, exact phase locking under every speed/terrain condition, or a universal gait across all crab taxa.
