@@ -393,6 +393,8 @@ describe('Crab target pipeline diagnostics', () => {
         expect(coordinateRoundTripMaxRad, `hinge coordinate reconstruction error ${leg.chainName}`).toBeLessThan(1e-5);
         expect(jacobianStepConvergenceMax, `finite-difference Jacobian convergence ${leg.chainName}`).toBeLessThan(1e-3);
         expect(Number.isFinite(quaternionTangentJacobianErrorMax)).toBe(true);
+        expect(fixedFrontAxisErrorMax, `fixed hinge-axis Jacobian mismatch ${leg.chainName}`).toBeLessThan(1e-4);
+        expect(quaternionTangentJacobianErrorMax, `quaternion tangent Jacobian mismatch ${leg.chainName}`).toBeLessThan(1e-4);
         expect(columnNorms.every(Number.isFinite)).toBe(true);
         productionHingeJacobianAudit.push({
           side: leg.side,

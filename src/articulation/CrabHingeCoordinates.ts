@@ -67,7 +67,7 @@ export function writeCrabHingeCoordinate(
   const swingPosition = frame.swingRight.clone().applyAxisAngle(frame.swingFront, angle);
   const swingAxis = new THREE.Vector3().crossVectors(frame.boneDirection, swingPosition);
   const swing = new THREE.Quaternion();
-  if (swingAxis.lengthSq() < 1e-5) {
+  if (swingAxis.lengthSq() < 1e-12) {
     if (frame.boneDirection.dot(swingPosition) < -0.9999) {
       swingAxis.set(-frame.boneDirection.y, frame.boneDirection.x, frame.boneDirection.z)
         .cross(frame.boneDirection)

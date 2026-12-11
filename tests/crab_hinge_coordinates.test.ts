@@ -35,6 +35,18 @@ describe('production crab hinge coordinate mapping', () => {
     expect(readCrabHingeCoordinate(posed, frame, angle)).toBeCloseTo(angle, 9);
   });
 
+  it.each([
+    { name: 'vertical hinge neutral', front: new THREE.Vector3(-1, 0, 0), neutral: 0 },
+    { name: 'horizontal hinge neutral', front: new THREE.Vector3(0, 1, 0), neutral: 1.5 * Math.PI },
+  ])('preserves sub-milliradian motion at the $name', ({ front, neutral }) => {
+    const frame = makeFrame(front);
+    const bindPose = frame.bindRotation.clone();
+    const delta = 1e-4;
+    const posed = writeCrabHingeCoordinate(bindPose, frame, neutral + delta);
+    expect(posed.angleTo(bindPose)).toBeGreaterThan(0.5 * delta);
+    expect(readCrabHingeCoordinate(posed, frame, neutral + delta)).toBeCloseTo(neutral + delta, 8);
+  });
+
   it('preserves the bind-relative twist while changing the hinge swing coordinate', () => {
     const frame = makeFrame(new THREE.Vector3(-1, 0, 0));
     const twist = new THREE.Quaternion().setFromAxisAngle(frame.boneDirection, 0.027);
