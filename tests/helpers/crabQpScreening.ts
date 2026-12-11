@@ -13,6 +13,7 @@ type QpConstraint = {
 
 export interface CrabQpSolver {
   skeleton: THREE.Skeleton;
+  constraintsEnabler: boolean;
   _bindQuats: THREE.Quaternion[];
   _invBindQuats: THREE.Quaternion[];
   chains: Array<{
