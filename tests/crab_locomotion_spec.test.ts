@@ -368,6 +368,30 @@ describe('Crab locomotion specification — kinematic integrity', () => {
     }
   });
 
+  it('diagnoses unconstrained distal reach for the current solver fixture', () => {
+    const f = fixture();
+    try {
+      f.renderer.update(1 / 60);
+      const shore = f.sim.entities.find((entity) => entity.species === 'shore_crab')!;
+      const node = f.nodes.get(shore.id)!;
+      const rig = node.crabArticulation!;
+      const solver = rig.solver as { constraintsEnabler: boolean; update: () => void };
+      const before = rig.legs.map((leg) => world(leg.footTipGroup).distanceTo(world(leg.target)));
+      solver.constraintsEnabler = false;
+      solver.update();
+      node.group.updateWorldMatrix(true, true);
+      const after = rig.legs.map((leg) => ({
+        error: world(leg.footTipGroup).distanceTo(world(leg.target)),
+        target: world(leg.target).toArray(),
+        tip: world(leg.footTipGroup).toArray(),
+        knee: world(leg.kneeGroup).toArray(),
+      }));
+      console.info('CRAB_IK_DIAGNOSTIC', JSON.stringify({ before, after }));
+    } finally {
+      f.dispose();
+    }
+  });
+
   it('reaches every terminal dactyl target within 0.08 units at rest', () => {
     const f = fixture();
     try {
