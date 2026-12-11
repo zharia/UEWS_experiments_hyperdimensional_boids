@@ -70,12 +70,12 @@ Production crab walking legs use constrained CCD. The pinned FABRIK implementati
 
 ### Distal-chain boundary
 
-The distal IK chain must contain exactly four frames (dactyl tip, dactylus, propodus, carpus) and three active joint constraints. The carpus is the proximal anchor. The coxa, basiischium and merus must retain their authored support pose during distal target solving; their independent anatomical frames remain present but are not part of this distal IK solve. Tests must check both distal target convergence and proximal thigh invariance.
+The production distal IK chain contains exactly five frames in effector-to-root order: terminal dactyl tip, dactylus/PD, propodus/CP, carpus/MC and merus/BM. Four hinge constraints are active. The merus/BM joint is the proximal chain root; the coxa/TC and basiischium/CB retain their authored support pose during target solving. Tests must check distal target convergence and invariance of the proximal support-thigh frames.
 
 
 ### Empirical PD range gate
 
-The propodus-dactyl (PD) hinge's solver-facing interval must span 151° total for the *Carcinus maenas* reference, based on Vidal-Gadea et al. (2008), Table 3 (151 ± 11°). The implementation allocates 10° extension and the remaining 141° flexion from the near-extended bind pose because the paper reports total ROM rather than absolute flexion/extension endpoints. The wrapped interval width is asserted in the locomotion specification tests.
+The propodus-dactyl (PD) hinge's configured interval spans 151° total, corresponding to the total ROM attributed to *Carcinus maenas* in Vidal-Gadea et al. (2008), Table 3 (151 ± 11°). The current source allocates approximately 10.3° to the negative side and 140.7° to the positive side of the selected bind-neutral coordinate. These directional allocations are project-authored offsets, not measured extension/flexion endpoints: the cited total width alone does not establish the endpoint split or its anatomical sign. The wrapped interval width is asserted in the locomotion specification tests.
 
 
 ### Hinge branch continuity
