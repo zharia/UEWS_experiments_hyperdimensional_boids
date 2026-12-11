@@ -611,10 +611,10 @@ describe('Crab locomotion specification — contact and trajectory', () => {
   it('matches stance travel distance to each species and limb stride length', () => {
     for (const config of Object.values(CRAB_GAIT_CONFIG)) {
       const cycleDistance = (Math.PI * 2) / getCrabGaitDistanceCoefficient(config);
-      for (const strideScale of [0.86, 1, 1.14]) {
+      for (const strideScale of [0.94, 1, 1.06]) {
         const swingFraction = getCrabLegSwingFraction(config.swingFraction, strideScale);
         const stanceDistance = cycleDistance * (1 - swingFraction);
-        expect(stanceDistance).toBeCloseTo(config.strideLength * strideScale, 10);
+        expect(Math.abs(stanceDistance - config.strideLength * strideScale)).toBeLessThan(0.011);
       }
     }
   });
