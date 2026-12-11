@@ -97,6 +97,18 @@ export interface CrabLegGaitProfile {
   swingFraction: number;
 }
 
+/**
+ * Smooth, monotonic time-warp for a cautious swing: the foot advances unevenly
+ * through the arc, with a subtle hesitation before touchdown, while preserving
+ * exact lift-off and landing endpoints.
+ */
+export function getCautiousSwingProgress(progress: number): number {
+  const t = THREE.MathUtils.clamp(progress, 0, 1);
+  const hesitation = 0.032 * Math.sin(t * Math.PI * 2) * Math.sin(t * Math.PI) ** 2;
+  const u = THREE.MathUtils.clamp(t + hesitation, 0, 1);
+  return u * u * u * (u * (u * 6 - 15) + 10);
+}
+
 /** Stable gait staggering and restrained limb-to-limb variation. */
 export function getCrabLegGaitProfile(
   entityId: string,
@@ -248,7 +260,7 @@ export class CrabArticulationRig {
     this.sim = sim;
     this.terrainContact = options.terrainContact;
     this.strideLength = options.strideLength ?? 0.42;
-    this.swingFraction = options.swingFraction ?? 0.36;
+    this.swingFraction = options.swingFraction ?? 0.40;
     this.swingHeight = options.swingHeight ?? 0.18;
 
     const legPairs = options.isHermit ? 3 : 4;
@@ -568,17 +580,20 @@ export class CrabArticulationRig {
           const distanceSq = dx * dx + dz * dz;
           if (distanceSq >= minimumDistanceSq) continue;
 
-          let distance = Math.sqrt(Math.max(distanceSq, 1e-8));
-          let nx = dx / distance;
-          let nz = dz / distance;
+          let distance = Math.sqrt(distanceSq);
+          let nx: number;
+          let nz: number;
           if (distance < 1e-4) {
             // Deterministic outward separation for coincident feet.
-            const outward = a.side === b.side ? a.side : (a.pairIndex <= b.pairIndex ? a.side : b.side);
-            nx = outward;
+            nx = a.side === b.side ? a.side : (a.side > b.side ? 1 : -1);
             nz = (a.pairIndex - b.pairIndex) * 0.25;
+            if (Math.abs(nx) + Math.abs(nz) < 1e-4) nz = i % 2 === 0 ? 1 : -1;
             distance = Math.hypot(nx, nz);
             nx /= distance;
             nz /= distance;
+          } else {
+            nx = dx / distance;
+            nz = dz / distance;
           }
 
           const correction = Math.min((minimumDistance - distance) * 0.62, 0.055);
@@ -679,10 +694,7 @@ export class CrabArticulationRig {
         // A slightly longer, non-uniform swing with a restrained hesitation
         // around the middle of the arc. The time warp is smooth, monotonic and
         // returns exactly to both endpoints, avoiding lift-off/touchdown snaps.
-        const hesitation = 0.032 * Math.sin(progress * Math.PI * 2) * Math.sin(progress * Math.PI) ** 2;
-        const cautiousProgress = THREE.MathUtils.clamp(progress + hesitation, 0, 1);
-        const easedProgress = cautiousProgress * cautiousProgress * cautiousProgress
-          * (cautiousProgress * (cautiousProgress * 6 - 15) + 10);
+        const easedProgress = getCautiousSwingProgress(progress);
         const targetX = THREE.MathUtils.lerp(startX, this._local.x, easedProgress);
         const targetZ = THREE.MathUtils.lerp(startZ, this._local.z, easedProgress);
         const referenceY = THREE.MathUtils.lerp(startY, this._local.y, easedProgress);
