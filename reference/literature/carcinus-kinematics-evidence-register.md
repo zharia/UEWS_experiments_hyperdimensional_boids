@@ -195,3 +195,27 @@ The study recorded individual force-sensitive mechanoreceptors in the dactyl of 
 ### Consequence for stance-anchor tests
 
 A test that proves only that the rendered dactyl remains at a latched procedural world-space anchor validates anchor retention, not biological stance. A stronger software contract must separately test: (a) geometric substrate contact, (b) contact/load state, (c) anchor creation only on touchdown/contact, (d) anchor persistence while stance load is present, and (e) release when the limb enters swing/unloads. Without a force/sensory model, the simulation can validate only its explicit kinematic contact-state abstraction; it must not claim to reproduce the crab's mechanoreceptor control loop.
+
+## Contact-loss sensory gating and locomotion-mode transition (1986)
+
+Bévengut, M., Libersat, F. & Clarac, F. (1986). “Dual locomotor activity selectively controlled by force- and contact-sensitive mechanoreceptors.” *Neuroscience Letters* 66(3):323–327. DOI [10.1016/0304-3940(86)90039-X](https://doi.org/10.1016/0304-3940(86)90039-x). [PubMed record](https://pubmed.ncbi.nlm.nih.gov/3725195/).
+
+The authors recorded force- and contact-sensitive mechanoreceptors in the terminal segment of the last pair of walking legs in freely moving *Carcinus maenas*. The abstract reports receptor activity during stance and silence during swimming; loss of leg contact with the support coincided with the transition from walking to swimming. Selective electrical stimulation of the afferent fibres during swimming inhibited swimming.
+
+**Evidence class:** direct sensory physiology and behavioural intervention in *Carcinus*. It supports a contact-dependent locomotor-mode gate, but the accessible abstract does not provide the full sensory transfer function, thresholds, force magnitudes or timing distributions. Do not implement an arbitrary binary contact switch and claim it reproduces this neural mechanism.
+
+### Consequence for contact and gait-state architecture
+
+The current simulation's stance anchor is a geometric memory of a procedural target. Biological evidence instead supports a layered state model: geometric proximity/contact, mechanical loading, sensory afferent activity, and locomotor-mode selection are distinct. A minimal kinematic approximation may implement a documented contact proxy and a separately documented mode transition; it must not conflate these with force-resolved substrate mechanics or a validated neural circuit. The last-pair evidence is especially relevant to the model's posterior-most walking leg and should not be indiscriminately applied as an identical sensory rule to every leg.
+
+## Clarification of the 2008 kinematic and posture evidence
+
+Full-text inspection of Vidal-Gadea et al. (2008) confirms several important scope limits:
+
+- Six animals per species were filmed, with five to eight trials per animal, using three cameras and a 30-frame/s recording rate on an unobstructed, level felt substrate with a thin sand layer.
+- Figure 1's *Carcinus* dynamic trace is a **representative fourth-leg (L4) leading-leg stride**, not a pooled or leg-pair-complete trajectory dataset. It plots TC, CB, MC, CP and PD; BM is not included in that dynamic trace. Distal joint angles were measured directly, whereas TC and CB were inferred from landmark displacement.
+- Figure 5's individual-joint ROM distributions distinguish L2 and L5, with n=10 in the displayed boxplots; Table 3 reports aggregate joint ROM and must not be used as if it were a leg-specific signed limit.
+- Figure 8 separately reports resting joint angles by leg pair, including BM. Therefore BM is demonstrably part of the anatomical/resting-posture configuration. Its omission from the representative dynamic trace does **not** prove it is immobile or never varies during gait. The defensible conclusion is narrower: the cited dynamic trace does not establish a cyclic BM trajectory, so cyclic BM actuation remains unvalidated.
+- The authors report *Carcinus* L5 as shorter and wider and specialised for swimming. The four walking pairs L2–L5 therefore should not be assigned one undifferentiated locomotor role; L5's walking and swimming contexts need separate treatment.
+
+**Correction to interpretation:** retain BM in the skeleton and preserve its anatomical ROM and resting-posture contribution. Treat “BM as posture/orientation coordinate rather than cyclic gait actuator” as a testable modelling hypothesis, not a literature-established fact. A decisive test requires BM-resolved time series or direct neuromuscular evidence during the relevant gait and leg-pair conditions.
