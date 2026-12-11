@@ -218,3 +218,60 @@ The new signed-angle constraint sweep **passed** across all eight mirrored dista
 The failure log is available from the linked Actions run. The signed-angle test result is positive evidence that the tested hinge coordinate mapping and clamp behaviour are internally consistent with the vendored `JCHinge` implementation. It is not evidence that the chosen biological endpoint allocations are correct, nor that the constrained workspace can satisfy the gait targets.
 
 **Interpretation:** the angle-coordinate regression is now covered and passes, while the broader constrained-CCD locomotion defect remains unresolved. Do not alter anatomical ROM, relax contact/continuity thresholds, or add a preferred-posture term until the remaining residuals are isolated against the now-verified hinge mapping. CRAB-0.1 remains **in progress**. No local test run is claimed.
+
+
+## 11. Requested-versus-applied hinge diagnostics — Simulation CI #224
+
+Simulation CI run [#224](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/48800706370), head commit `964567097b90fefe37c25cd5ba2493ff400a80ad`, completed with:
+
+| CI stage | Result |
+|---|---|
+| Typecheck / lint | Pass |
+| Vitest | **Fail: 10 failed, 532 passed (542 total)** |
+| Production build | Pass |
+| Browser runtime smoke test | Pass |
+| Browser screenshot artifact | Not produced |
+
+The run added instrumentation immediately before each active `JCHinge._applyConstraintSwing` clamp. It records requested angles, applied angles, clamp count, endpoint hits and maximum clamp delta. This distinguishes a request outside the configured interval from a mere residual after solving.
+
+### 11.1 Diagnostic pose: constrained versus unconstrained residual
+
+| Side | Pair | Constrained residual | Unconstrained residual | Target-to-merus distance | Vertical target delta |
+|---:|---:|---:|---:|---:|---:|
+| -1 | 0 | 0.0252 | 0.0252 | 1.0764 | -0.6727 |
+| -1 | 1 | 0.0385 | 0.0289 | 1.0942 | -0.7009 |
+| -1 | 2 | 0.0464 | 0.0276 | 1.1005 | -0.7107 |
+| -1 | 3 | 0.0457 | 0.0272 | 1.1000 | -0.7098 |
+| +1 | 0 | 0.1617 | 0.0270 | 0.8579 | -0.1732 |
+| +1 | 1 | 0.1453 | 0.0299 | 0.8533 | -0.1486 |
+| +1 | 2 | 0.1406 | 0.0282 | 0.8522 | -0.1419 |
+| +1 | 3 | 0.1530 | 0.0291 | 0.8554 | -0.1599 |
+
+The unconstrained solver reaches every target to within 0.03 units. Constrained residuals are low on side -1 and substantially worse on side +1. All targets lie within the scalar radial reach estimate (maximum 1.1859 units), but that estimate is only a spherical bound; it does not describe the workspace produced by alternating hinge axes and finite joint intervals.
+
+### 11.2 Which constraints saturate
+
+The production chain constraint indices are: 1 = PD/dactylus, 2 = CP/propodus, 3 = MC/carpus, 4 = BM/merus.
+
+- **Side -1:** PD/dactylus requests begin around 5.81 rad, below its lower bound 6.103 rad, producing an initial clamp delta of about 0.284–0.290 rad on all four pairs. Later samples for pairs 1–3 move into the permitted unwrapped interval. MC/carpus remains mostly inside its interval in this diagnostic pose.
+- **Side +1:** MC/carpus requests remain around 5.63–5.68 rad, while its lower bound is 5.933 rad. All 11 recorded calls for each pair clamp to that lower endpoint, with maximum clamp deltas around 0.279–0.299 rad. PD/dactylus, CP/propodus and BM/merus do not show comparable clamp activity in this snapshot.
+- BM/merus and CP/propodus remain close to their neutral solver coordinates in this pose.
+
+This is materially more specific than the earlier generic saturation report: the active limiting joint differs by side (PD on side -1 during the initial request; MC on side +1 persistently). It does not establish that the ROM endpoints are biologically incorrect. The endpoint allocations remain provisional, and the target configurations may simply be outside the current joint-limited workspace.
+
+### 11.3 Interpretation and next falsification steps
+
+**Measured from CI:** target residuals, merus-relative target distances, vertical offsets, requested hinge angles, applied angles and endpoint clamp counts.
+
+**Inference:** a spherical radial reach clamp is insufficient to guarantee that a target is feasible under the current four-hinge chain. The side-dependent residual pattern is consistent with different joint-space boundary conditions, not with a universal total-chain-length deficit.
+
+**Not yet established:** whether the dominant cause is the authored target/terrain geometry, the asymmetric endpoint allocations, a bind-frame/axis convention error, or the CCD local-versus-parent quaternion composition. The vendored CCD implementation transforms effector and target vectors into the current bone's local frame, constructs a correction from those local vectors, then premultiplies the bone quaternion. That composition deserves an isolated rotated-parent regression test; source inspection alone is not sufficient grounds to patch the vendored solver.
+
+Next:
+1. Add a deterministic per-leg target/terrain fixture that holds body pose and heading constant while varying only target height and horizontal offset.
+2. Map the constrained reachable boundary for each chain by sweeping target coordinates and recording residual plus active endpoint. Do not infer feasibility from radial distance alone.
+3. Add a minimal CCD composition test with a rotated parent and known local target direction; compare premultiplication and postmultiplication against the expected world-space correction.
+4. Keep the production solver unchanged until that test identifies a reproducible frame-composition defect.
+5. Keep biological ROM values and locomotion acceptance thresholds unchanged pending evidence.
+
+The #224 Vitest failures remain the seven target-convergence failures, temporal continuity, stance contact and swing-target clearance. Typecheck, build and browser smoke pass; no screenshot was produced. No local test execution is claimed.
