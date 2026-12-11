@@ -28,24 +28,29 @@ export const CRAB_HINGE_LIMITS = {
 
 export type CrabHingeJoint = keyof typeof CRAB_HINGE_LIMITS;
 
-/** IK-threejs maps the supplied hinge axis from its canonical +Z bone frame into the authored bone frame. */
+/** Joint axes are authored in each joint's canonical bind-local frame. */
 export function getCrabHingeConstraint(joint: CrabHingeJoint, side: -1 | 1): Record<string, unknown> {
   const [minimum, maximum] = CRAB_HINGE_LIMITS[joint];
+  const isHorizontalPlane = joint === 'merus' || joint === 'propodus';
+  const axis: [number, number, number] = isHorizontalPlane
+    ? [0, 1, 0]
+    : [side > 0 ? 1 : -1, 0, 0];
   return {
     type: FABRIKSolver.JOINTTYPES.HINGE,
-    axis: [0, 0, 1],
+    axis,
     min: side > 0 ? minimum : -maximum,
     max: side > 0 ? maximum : -minimum,
-    twist: [-0.08, 0.08],
+    twist: [-0.04, 0.04],
   };
 }
 
-/** Bounded thorax-to-coxa ball joint; prevents socket inversion during IK. */
-export function getCrabCoxaConstraint(): Record<string, unknown> {
+/** Two-DOF thorax-coxa joint: unrestricted azimuth, bounded polar excursion. */
+export function getCrabCoxaConstraint(side: -1 | 1 = 1): Record<string, unknown> {
   return {
     type: FABRIKSolver.JOINTTYPES.BALLSOCKET,
-    axis: [0, 0, 1],
-    polar: [0, 0.18],
+    axis: [0, 1, 0],
+    polar: [0, 0.34],
+    azimuth: side > 0 ? [0, Math.PI * 2] : [0, Math.PI * 2],
     twist: [-0.04, 0.04],
   };
 }
@@ -116,12 +121,12 @@ export const CRAB_WALKING_LEG_ANATOMY: SkeletalAnatomyDefinition = {
   species: 'shore_crab|hermit_crab',
   rootJointId: 'coxa',
   joints: [
-    { id: 'coxa', parentId: null, segmentLength: 0, kind: 'ball_socket', axis: [0, 0, 1], angularLimits: [-0.34, 0.34] },
-    { id: 'basiischium', parentId: 'coxa', segmentLength: 0.14, kind: 'hinge', axis: [0, 0, 1], angularLimits: [-0.12, 0.12] },
-    { id: 'merus', parentId: 'basiischium', segmentLength: 0.11, kind: 'hinge', axis: [0, 0, 1], angularLimits: [-0.20, 0.20] },
-    { id: 'carpus', parentId: 'merus', segmentLength: 0.32, kind: 'hinge', axis: [0, 0, 1], angularLimits: [-0.35, 1.25] },
-    { id: 'propodus', parentId: 'carpus', segmentLength: 0.09, kind: 'hinge', axis: [0, 0, 1], angularLimits: [-0.24, 0.82] },
-    { id: 'dactylus', parentId: 'propodus', segmentLength: 0.23, kind: 'hinge', axis: [0, 0, 1], angularLimits: [-0.18, 1.05] },
+    { id: 'coxa', parentId: null, segmentLength: 0, kind: 'ball_socket', axis: [0, 1, 0], angularLimits: [-0.34, 0.34] },
+    { id: 'basiischium', parentId: 'coxa', segmentLength: 0.14, kind: 'hinge', axis: [1, 0, 0], angularLimits: [-0.12, 0.12] },
+    { id: 'merus', parentId: 'basiischium', segmentLength: 0.11, kind: 'hinge', axis: [0, 1, 0], angularLimits: [-0.20, 0.20] },
+    { id: 'carpus', parentId: 'merus', segmentLength: 0.32, kind: 'hinge', axis: [1, 0, 0], angularLimits: [-0.35, 1.25] },
+    { id: 'propodus', parentId: 'carpus', segmentLength: 0.09, kind: 'hinge', axis: [0, 1, 0], angularLimits: [-0.24, 0.82] },
+    { id: 'dactylus', parentId: 'propodus', segmentLength: 0.23, kind: 'hinge', axis: [1, 0, 0], angularLimits: [-0.18, 1.05] },
     { id: 'foot_tip', parentId: 'dactylus', segmentLength: 0.26, kind: 'fixed' },
   ],
   podomeres: [
@@ -159,7 +164,6 @@ export interface CrabLegRig {
   pairIndex: number;
   target: THREE.Object3D;
   stanceAnchorWorld: THREE.Vector3;
-  previousDactylQuaternion: THREE.Quaternion;
   wasSwing: boolean;
   anchorValid: boolean;
   homeLocal: THREE.Vector3;
@@ -343,7 +347,6 @@ export class CrabArticulationRig {
           pairIndex,
           target,
           stanceAnchorWorld: new THREE.Vector3(),
-          previousDactylQuaternion: ankle.quaternion.clone(),
           wasSwing: false,
           anchorValid: false,
           homeLocal,
@@ -359,14 +362,21 @@ export class CrabArticulationRig {
           chainName: `leg.${side}.${pairIndex}`,
         });
 
-        // Keep the elevated coxa–basiischium–merus thigh in its authored
-        // outward/upward profile. FABRIK solves only the distal carpus,
-        // propodus and dactylus assembly; the terminal foot remains the
-        // effector. This prevents ground-contact corrections from folding
-        // the entire proximal limb underneath the carapace.
+        // Solve the complete anatomical chain, from the terminal dactyl tip
+        // through PD/CP/MC/BM/CB to the TC socket. Joint-specific constraints
+        // preserve the alternating horizontal/vertical articulation planes.
         this.pendingChains.push({
-          indices: [baseIndex + 6, baseIndex + 5, baseIndex + 4, baseIndex + 3],
+          indices: [
+            baseIndex + 6, // dactyl tip (effector)
+            baseIndex + 5, // dactylus / PD
+            baseIndex + 4, // propodus / CP
+            baseIndex + 3, // carpus / MC
+            baseIndex + 2, // merus / BM
+            baseIndex + 1, // basiischium / CB
+            baseIndex,      // coxa / TC
+          ],
           name: `leg.${side}.${pairIndex}`,
+          side: side as -1 | 1,
         });
       }
     }
@@ -397,17 +407,20 @@ export class CrabArticulationRig {
       iterations: 32,
       thresholdTargetSq: 0.0009,
       thresholdIterSqDist: 0.000001,
-      constraintsEnabler: false,
+      constraintsEnabler: true,
     });
 
     for (const chain of this.pendingChains) {
       this.solver.createChain(
         chain.indices,
         [
-          null,
-          getCrabHingeConstraint('dactylus', chain.name.includes('.-1.') ? -1 : 1),
-          null, // propodus remains free to preserve terminal reach
-          getCrabHingeConstraint('carpus', chain.name.includes('.-1.') ? -1 : 1),
+          null, // terminal dactyl tip is the effector
+          getCrabHingeConstraint('dactylus', chain.side),
+          getCrabHingeConstraint('propodus', chain.side),
+          getCrabHingeConstraint('carpus', chain.side),
+          getCrabHingeConstraint('merus', chain.side),
+          getCrabHingeConstraint('basiischium', chain.side),
+          getCrabCoxaConstraint(chain.side),
         ],
         this.legs.find((leg) => leg.chainName === chain.name)!.target,
         chain.name
@@ -420,7 +433,7 @@ export class CrabArticulationRig {
     // stance contacts only after that authoritative transform is in place.
   }
 
-  private pendingChains: Array<{ indices: number[]; name: string }> = [];
+  private pendingChains: Array<{ indices: number[]; name: string; side: -1 | 1 }> = [];
 
   private groundHeight(x: number, z: number, referenceY: number): number {
     const hit = this.terrainContact?.raycastDown(x, referenceY + 2.0, z, 5.0, 0.58);
@@ -604,34 +617,15 @@ export class CrabArticulationRig {
       }
     }
 
-    // Retain a bounded dactyl rotation step for visual continuity, then
-    // immediately re-solve the terminal effector. The clamp is never the final
-    // operation on a contact frame: the final pose must satisfy the world-space
-    // target rather than leaving the tip displaced by cosmetic smoothing.
-    for (const leg of this.legs) {
-      leg.previousDactylQuaternion.copy(leg.ankleGroup.quaternion);
-    }
+    // Constraints are applied by the solver during the full-chain solve.
+    // Do not post-edit joint quaternions: such edits invalidate the solved
+    // terminal contact and create discontinuities on the next frame.
     this.root.updateWorldMatrix(true, true);
     this.solver.update();
     this.root.updateWorldMatrix(true, true);
 
-    if (isMoving) {
-      const maxDactylStep = 0.22;
-      for (const leg of this.legs) {
-        const angle = leg.previousDactylQuaternion.angleTo(leg.ankleGroup.quaternion);
-        if (angle > maxDactylStep) {
-          leg.ankleGroup.quaternion.slerpQuaternions(
-            leg.previousDactylQuaternion,
-            leg.ankleGroup.quaternion,
-            maxDactylStep / angle
-          ).normalize();
-        }
-      }
-      this.root.updateWorldMatrix(true, true);
-    }
-
-    // CCD refinement runs after continuity limiting so the actual terminal
-    // dactyl tip, not merely its invisible target, is the final constraint.
+    // Retry only when the actual dactyl effector remains outside contact
+    // tolerance. No quaternion smoothing or post-solve mutation is permitted.
     for (let retry = 0; retry < 3; retry++) {
       let maxContactError = 0;
       for (const leg of this.legs) {
