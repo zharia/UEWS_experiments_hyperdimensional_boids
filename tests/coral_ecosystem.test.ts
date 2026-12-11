@@ -44,11 +44,8 @@ describe('Benthic organism scale hierarchy', () => {
     expect(Math.min(...anemones.map((a) => a.sizeScale))).toBeGreaterThan(1.0);
 
     for (const coral of corals) {
-      expect(coral.hullRadiusXZ / coral.sizeScale).toBeCloseTo(
-        coral.hullRadiusXZ / coral.sizeScale,
-        8
-      );
-      expect(coral.hullHeight).toBeGreaterThan(0.8);
+      expect(coral.hullRadiusXZ).toBeGreaterThan(0.6);
+      expect(coral.hullHeight).toBeGreaterThan(0.9);
     }
   });
 });
