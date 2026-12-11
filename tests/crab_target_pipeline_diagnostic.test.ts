@@ -253,6 +253,7 @@ describe('Crab target pipeline diagnostics', () => {
         skeleton: THREE.Skeleton;
         _bindQuats: THREE.Quaternion[];
         _invBindQuats: THREE.Quaternion[];
+        constraintsEnabler: boolean;
         chains: Array<{
           name?: string;
           chain: number[];
@@ -451,7 +452,7 @@ describe('Crab target pipeline diagnostics', () => {
           Math.max(entry.minimum - coordinates[index], coordinates[index] - entry.maximum, 0)
         ));
         expect(maxBoundViolation, `QP joint-limit violation ${leg.chainName}`).toBeLessThan(1e-6);
-        expect(residual, `QP residual must remain finite ${leg.chainName}`).toBeFinite();
+        expect(Number.isFinite(residual), `QP residual must remain finite ${leg.chainName}`).toBe(true);
         qpCandidateResults.push({
           side: leg.side,
           pair: leg.pairIndex,
