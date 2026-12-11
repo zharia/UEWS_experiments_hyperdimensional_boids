@@ -371,8 +371,8 @@ export class CrabArticulationRig {
     }
     this.skeleton = new THREE.Skeleton(this.bones);
     this.solver = createIKSolver(this.skeleton, 'ccd', {
-      iterations: 32,
-      thresholdTargetSq: 0.0009,
+      iterations: 24,
+      thresholdTargetSq: 0.0016,
       thresholdIterSqDist: 0.000001,
       constraintsEnabler: false,
     });
