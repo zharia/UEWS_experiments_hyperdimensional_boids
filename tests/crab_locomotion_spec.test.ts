@@ -652,6 +652,48 @@ describe('Crab locomotion specification — kinematic integrity', () => {
       f.renderer.update(1 / 60);
       node.group.updateWorldMatrix(true, true);
       const constrained = measure();
+      // Compare the complete production hierarchy across the sagittal plane.
+      // For reflection S=diag(-1,1,1), positions transform as S*p while
+      // orientation quaternions transform as the corresponding axial vector:
+      // (x,y,z,w) -> (x,-y,-z,w). This is diagnostic only; no biological
+      // symmetry is assumed and no transform is modified.
+      const mirrorComparison = [0, 1, 2, 3].map((pairIndex) => {
+        const left = rig.legs.find((leg) => leg.side === -1 && leg.pairIndex === pairIndex)!;
+        const right = rig.legs.find((leg) => leg.side === 1 && leg.pairIndex === pairIndex)!;
+        const bones = [
+          ["coxa", left.coxaGroup, right.coxaGroup],
+          ["basiischium", left.basiischiumBone, right.basiischiumBone],
+          ["merus", left.merusBone, right.merusBone],
+          ["carpus", left.carpusBone, right.carpusBone],
+          ["propodus", left.propodusBone, right.propodusBone],
+          ["dactylus", left.ankleGroup, right.ankleGroup],
+          ["foot-tip", left.footTipGroup, right.footTipGroup],
+        ] as const;
+        const reflected = bones.map(([joint, l, r]) => {
+          const lp = l.getWorldPosition(new THREE.Vector3());
+          const rp = r.getWorldPosition(new THREE.Vector3());
+          const lq = l.getWorldQuaternion(new THREE.Quaternion());
+          const rq = r.getWorldQuaternion(new THREE.Quaternion());
+          const expectedPosition = new THREE.Vector3(-lp.x, lp.y, lp.z);
+          const expectedQuaternion = new THREE.Quaternion(lq.x, -lq.y, -lq.z, lq.w).normalize();
+          return {
+            joint,
+            positionError: expectedPosition.distanceTo(rp),
+            orientationErrorRad: expectedQuaternion.angleTo(rq),
+            leftLocalQuaternion: l.quaternion.toArray(),
+            rightLocalQuaternion: r.quaternion.toArray(),
+            leftWorldQuaternion: lq.toArray(),
+            rightWorldQuaternion: rq.toArray(),
+          };
+        });
+        const leftTarget = world(left.target);
+        const rightTarget = world(right.target);
+        return {
+          pairIndex,
+          targetPositionError: new THREE.Vector3(-leftTarget.x, leftTarget.y, leftTarget.z).distanceTo(rightTarget),
+          joints: reflected,
+        };
+      });
       const jointConstraints = solver.chains.map((chain) => chain.constraints.map((constraint) => constraint ? ({
         limits: constraint._limits,
         last: constraint._lastConstrainedAngle,
