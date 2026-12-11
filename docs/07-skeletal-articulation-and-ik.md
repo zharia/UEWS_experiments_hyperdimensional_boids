@@ -1,6 +1,6 @@
 # Skeletal Articulation, Inverse Kinematics & Terrain Contact
 
-**Status:** first integrated implementation committed in source; crab walking legs use constrained FABRIK, chelipeds use native three-bone merus/propodus/dactylus chains with a constrained dactyl hinge, shrimp abdomen and rigid appendage roots use a branched native Three.js skeleton, and BVH terrain queries are registered against the live sand mesh and refitted after terrain deformation. Fish axial skeletons remain follow-on work; task-driven cheliped grasp IK is out of scope.  
+**Status:** first integrated implementation committed in source; crab walking legs use constrained CCD, chelipeds use native three-bone merus/propodus/dactylus chains with a constrained dactyl hinge, shrimp abdomen and rigid appendage roots use a branched native Three.js skeleton, and BVH terrain queries are registered against the live sand mesh and refitted after terrain deformation. Fish axial skeletons remain follow-on work; task-driven cheliped grasp IK is out of scope.  
 **Design objective:** reuse established geometric solvers while keeping anatomy, gait, contact policy and ecological state project-owned.
 
 ## 1. Implemented architecture
@@ -9,7 +9,7 @@ The runtime now has four distinct layers:
 
 1. **Anatomy:** topology-independent joint definitions, segment lengths, joint kinds, axes, angular ranges and preferred bend directions.
 2. **Motion controller:** species-specific gait phase, stance/swing timing, foothold commitment, obstacle clearance and unreachable-contact release.
-3. **Algorithm adapters:** FABRIK and FABRIK are exposed behind a project-owned solver factory; the crab reference rig currently uses FABRIK.
+3. **Algorithm adapters:** CCD and FABRIK are exposed behind a project-owned solver factory; the crab reference rig currently uses CCD.
 4. **Rendering/contact:** Three.js `Bone`/`Skeleton` transforms drive articulated meshes. `three-mesh-bvh` accelerates downward raycasts against explicitly registered walkable meshes.
 
 Simulation coordinates and velocities remain authoritative. Skeletal transforms are presentation state; IK must never write back into ecological simulation state.
@@ -28,7 +28,7 @@ Simulation state + species behaviour
     Terrain contact + obstacle clearance
                 |
                 v
-    Project IK adapter -> FABRIK or FABRIK
+    Project IK adapter -> CCD or FABRIK
                 |
                 v
        Three.js Bone / Skeleton hierarchy
@@ -42,7 +42,7 @@ Simulation state + species behaviour
 | Library | Version / status | Responsibility |
 |---|---|---|
 | Three.js | Existing `^0.186.0` dependency | Bone hierarchy, Skeleton, transforms, quaternion/matrix operations |
-| Vendored IK-threejs | Upstream commit `7898f4a82c86adf5968d62b807b55e8884c6a29d`; see `vendor/ikthree` | FABRIK and FABRIK algorithms, with local fixes for hinge-axis singularity handling and omitted iteration defaults |
+| Vendored IK-threejs | Upstream commit `7898f4a82c86adf5968d62b807b55e8884c6a29d`; see `vendor/ikthree` | CCD and FABRIK algorithms, with local fixes for hinge-axis singularity handling and omitted iteration defaults |
 | `three-mesh-bvh` | `0.9.18`, direct dependency | BVH-accelerated raycasts and mesh spatial queries |
 | Rapier | Not added | Reserved for future cases requiring actual rigid-body joint dynamics |
 

@@ -290,7 +290,7 @@ describe('Crab locomotion specification — gait coordination', () => {
     try {
       const crab = f.sim.entities.find((entity) => entity.species === 'shore_crab')!;
       const solver = f.nodes.get(crab.id)!.crabArticulation!.solver as { constructor: { name: string } };
-      expect(solver.constructor.name).toBe('FABRIKSolver');
+      expect(solver.constructor.name).toBe('CCDIKSolver');
     } finally {
       f.dispose();
     }
