@@ -260,3 +260,12 @@ The constrained six-joint chain uses up to 128 FABRIK iterations per solve. The 
 ### Continuous wrapped hinge angles
 
 The CCD hinge adapter stores the last constrained angle in an unwrapped representation. Each new requested angle is mapped to its nearest equivalent modulo 2π, then clamped against the corresponding continuous interval. This removes the discontinuity at the atan2 branch cut; it is not a low-pass filter and does not delay a legitimate angular movement. The seeded adjacent-frame test is the acceptance gate.
+
+
+## 8. Neutral pose, ROM and preferred posture are distinct
+
+The bind-neutral coordinate is a solver-frame reference, not an assumed midpoint of the allowed interval and not necessarily the animal's habitual posture. Current hinge endpoints are authored as asymmetric excursions around the selected bind-neutral coordinate. The total widths are attributed to Vidal-Gadea et al. (2008), while the current directional endpoint allocations remain project assumptions until the source's measurement convention or an independent kinematic dataset establishes them.
+
+The runtime also has narrower operational bounds for CB and BM. These must remain distinct from full anatomical ROM. CRAB_REST_ANGLES are geometric rig-construction parameters, not a complete measured preferred-angle profile. The production CCD solver currently has no independent context-conditioned preferred-posture objective; it solves foot targets subject to hard joint constraints.
+
+The calibration contract is documented in [Crab Joint-Angle Calibration](research/crab-joint-angle-calibration.md). Do not centre intervals around zero, infer endpoints from total ROM, or use interval midpoints as neutral/preferred angles by default.
