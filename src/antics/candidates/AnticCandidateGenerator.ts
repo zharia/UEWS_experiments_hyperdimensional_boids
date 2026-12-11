@@ -23,7 +23,8 @@ export class AnticCandidateGenerator {
     agents: EcologicalAgent[],
     resources: EcologicalResource[],
     simTime: number,
-    isNightTime: boolean = false
+    isNightTime: boolean = false,
+    canReproduceSpecies?: (speciesId: string) => boolean
   ): AnticCandidate[] {
     const candidates: AnticCandidate[] = [];
 
@@ -108,7 +109,6 @@ export class AnticCandidateGenerator {
           antic.stateEffects.push({
             agentId: p.agentId,
             driveModifications: { hunger: -0.6 },
-            energyDelta: 25.0,
             memoryCreated: { eventType: 'feeding_event', valence: 0.9, strength: 1.0 },
           });
         }
@@ -238,7 +238,6 @@ export class AnticCandidateGenerator {
         antic.stateEffects.push({
           agentId: agent.id,
           driveModifications: { rest: -0.7 },
-          energyDelta: 15.0,
         });
 
         candidates.push({
@@ -276,6 +275,7 @@ export class AnticCandidateGenerator {
     for (let i = 0; i < availableAgents.length; i++) {
       const a1 = availableAgents[i];
       if (!a1.canReproduce(simTime)) continue;
+      if (canReproduceSpecies && !canReproduceSpecies(a1.species)) continue;
 
       for (let j = i + 1; j < availableAgents.length; j++) {
         const a2 = availableAgents[j];
@@ -362,7 +362,6 @@ export class AnticCandidateGenerator {
           antic.stateEffects.push({
             agentId: s.id,
             driveModifications: { hunger: -0.5 },
-            energyDelta: 20.0,
             memoryCreated: { eventType: 'detritus_scavenged', valence: 0.7, strength: 0.8 },
           });
         }

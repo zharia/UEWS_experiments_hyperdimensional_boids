@@ -438,6 +438,113 @@ export const EcosystemInspectorModal: React.FC<EcosystemInspectorModalProps> = (
                 </div>
               </div>
 
+              {/* Energy & Resource Accounting (Normalized EU & RU) */}
+              {(() => {
+                const acct = telemetry.energyResourceAccounting;
+                const traits = telemetry.traitSummary;
+                return (
+                  <>
+                    <div className="p-5 rounded-xl bg-slate-950/70 border border-slate-800 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h3 className="text-sm font-semibold uppercase tracking-wider text-slate-300">
+                          Energy &amp; Resource Accounting
+                        </h3>
+                        <span className="text-[11px] font-mono text-slate-400 tabular-nums">
+                          Units: {acct.energyUnit} · {acct.resourceUnit}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-2 md:grid-cols-5 gap-2.5 text-xs font-mono tabular-nums">
+                        <div className="p-2.5 rounded-lg bg-slate-900 border border-slate-800">
+                          <div className="text-[11px] text-slate-400">Vital &amp; Trophic</div>
+                          <div className="text-sm font-bold text-slate-100 mt-0.5">
+                            B:{acct.birthsTotal} · D:{acct.deathsTotal} · F:{acct.feedingEventsTotal}
+                          </div>
+                          <div className="text-[10px] text-slate-400">
+                            Starve {acct.starvationDeathsTotal} / Age {acct.senescenceDeathsTotal}
+                          </div>
+                        </div>
+                        <div className="p-2.5 rounded-lg bg-slate-900 border border-slate-800">
+                          <div className="text-[11px] text-slate-400">Energy Inflow (EU)</div>
+                          <div className="text-sm font-bold text-emerald-300 mt-0.5">
+                            +{acct.totalEnergyInflowEU.toFixed(1)} EU
+                          </div>
+                          <div className="text-[10px] text-slate-400">
+                            Stored {acct.energyBreakdown.foragingStoredEU.toFixed(1)} · Cap {acct.energyBreakdown.foragingOverflowEU.toFixed(1)}
+                          </div>
+                        </div>
+                        <div className="p-2.5 rounded-lg bg-slate-900 border border-slate-800">
+                          <div className="text-[11px] text-slate-400">Energy Outflow (EU)</div>
+                          <div className="text-sm font-bold text-amber-300 mt-0.5">
+                            -{acct.totalEnergyOutflowEU.toFixed(1)} EU
+                          </div>
+                          <div className="text-[10px] text-slate-400">
+                            Basal {acct.energyBreakdown.basalMetabolismEU.toFixed(1)} · Loco {acct.energyBreakdown.locomotionMetabolismEU.toFixed(1)}
+                          </div>
+                        </div>
+                        <div className="p-2.5 rounded-lg bg-slate-900 border border-slate-800">
+                          <div className="text-[11px] text-slate-400">Resource Stock (RU)</div>
+                          <div className="text-sm font-bold text-cyan-300 mt-0.5">
+                            {acct.currentResourceStockRU.toFixed(2)} RU
+                          </div>
+                          <div className="text-[10px] text-slate-400">
+                            In +{acct.totalResourceInflowRU.toFixed(2)} · Regen +{acct.resourceBreakdown.primaryProductionRU.toFixed(2)}
+                          </div>
+                        </div>
+                        <div className="p-2.5 rounded-lg bg-slate-900 border border-slate-800">
+                          <div className="text-[11px] text-slate-400">Resource Depletion</div>
+                          <div className="text-sm font-bold text-rose-300 mt-0.5">
+                            -{acct.totalResourceDepletedRU.toFixed(2)} RU
+                          </div>
+                          <div className="text-[10px] text-slate-400">
+                            Consumed {acct.totalResourceConsumedRU.toFixed(2)} · Decay {acct.resourceBreakdown.decayedExpiredRU.toFixed(2)}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="p-5 rounded-xl bg-slate-950/70 border border-slate-800 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h3 className="text-sm font-semibold uppercase tracking-wider text-slate-300">
+                          Lineage &amp; Heritable Traits
+                        </h3>
+                        <span className="text-[11px] font-mono text-slate-400 tabular-nums">
+                          Gen 0:{traits.founderCount} · Desc:{traits.descendantCount} · Max Gen:{traits.maxGeneration} · Lineages:{traits.distinctLineageRoots}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 text-xs font-mono tabular-nums">
+                        <div className="p-2.5 rounded-lg bg-slate-900 border border-slate-800">
+                          <div className="text-[11px] text-slate-400">Perception Range Scale</div>
+                          <div className="text-sm font-bold text-cyan-300 mt-0.5">
+                            {traits.traits.perceptionRangeScale.mean.toFixed(3)}x ± {traits.traits.perceptionRangeScale.stdDev.toFixed(3)}
+                          </div>
+                          <div className="text-[10px] text-slate-400">
+                            Range [{traits.traits.perceptionRangeScale.min.toFixed(2)}, {traits.traits.perceptionRangeScale.max.toFixed(2)}]
+                          </div>
+                        </div>
+                        <div className="p-2.5 rounded-lg bg-slate-900 border border-slate-800">
+                          <div className="text-[11px] text-slate-400">Locomotion Efficiency</div>
+                          <div className="text-sm font-bold text-emerald-300 mt-0.5">
+                            {traits.traits.locomotionEfficiency.mean.toFixed(3)}x ± {traits.traits.locomotionEfficiency.stdDev.toFixed(3)}
+                          </div>
+                          <div className="text-[10px] text-slate-400">
+                            Range [{traits.traits.locomotionEfficiency.min.toFixed(2)}, {traits.traits.locomotionEfficiency.max.toFixed(2)}]
+                          </div>
+                        </div>
+                        <div className="p-2.5 rounded-lg bg-slate-900 border border-slate-800">
+                          <div className="text-[11px] text-slate-400">Metabolic Demand Scale</div>
+                          <div className="text-sm font-bold text-amber-300 mt-0.5">
+                            {traits.traits.metabolicDemandScale.mean.toFixed(3)}x ± {traits.traits.metabolicDemandScale.stdDev.toFixed(3)}
+                          </div>
+                          <div className="text-[10px] text-slate-400">
+                            Range [{traits.traits.metabolicDemandScale.min.toFixed(2)}, {traits.traits.metabolicDemandScale.max.toFixed(2)}]
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </>
+                );
+              })()}
+
               {/* Community Diversity & Succession State */}
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                 <div className="p-5 rounded-xl bg-slate-950/70 border border-slate-800 space-y-3">

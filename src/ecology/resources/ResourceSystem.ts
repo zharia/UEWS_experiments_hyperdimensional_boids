@@ -125,10 +125,27 @@ export class ResourceSystem {
     return detritus;
   }
 
-  public update(simDt: number, simTime: number, fields?: ISpatialFieldProvider): void {
-    if (!Number.isFinite(simDt) || simDt <= 0) return;
+  public lastUpdateSummary: {
+    primaryProductionRU: number;
+    dissolvedRU: number;
+    decayedExpiredRU: number;
+  } = { primaryProductionRU: 0, dissolvedRU: 0, decayedExpiredRU: 0 };
+
+  public update(simDt: number, simTime: number, fields?: ISpatialFieldProvider): {
+    primaryProductionRU: number;
+    dissolvedRU: number;
+    decayedExpiredRU: number;
+  } {
+    if (!Number.isFinite(simDt) || simDt <= 0) {
+      this.lastUpdateSummary = { primaryProductionRU: 0, dissolvedRU: 0, decayedExpiredRU: 0 };
+      return this.lastUpdateSummary;
+    }
     const safeDt = Math.min(200.0, simDt);
     const safeTime = Number.isFinite(simTime) ? simTime : 0;
+
+    let primaryProductionRU = 0;
+    let dissolvedRU = 0;
+    let decayedExpiredRU = 0;
 
     for (let i = this.resources.length - 1; i >= 0; i--) {
       const res = this.resources[i];
@@ -142,59 +159,121 @@ export class ResourceSystem {
           );
         }
 
-        // Dissolve into water column if left unconsumed
-        if (fields && this.random.next() < 0.2) {
-          fields.add(res.position.x, res.position.y, res.position.z, 'food', Math.min(0.5, 0.01 * safeDt));
+        // Dissolve proportionally from solid resource pool into water-column dissolved food
+        if (fields && res.quantity > 0 && this.random.next() < 0.2) {
+          const bleed = Math.min(res.quantity, Math.min(0.5, 0.01 * safeDt));
+          if (bleed > 0) {
+            res.quantity = Math.max(0, res.quantity - bleed);
+            dissolvedRU += bleed;
+            fields.add(res.position.x, res.position.y, res.position.z, 'food', bleed);
+          }
         }
 
         if (safeTime - res.createdAt > res.decayTimeSeconds) {
-          // Decomposes into organic nutrients & consumes oxygen
+          // Remaining solid biomass mineralizes proportionally into nutrients & consumes oxygen
+          const remaining = Math.max(0, res.quantity);
+          decayedExpiredRU += remaining;
           if (fields) {
-            fields.add(res.position.x, res.position.y, res.position.z, 'nutrients', res.type === 'detritus' ? 0.35 : 0.15);
-            fields.add(res.position.x, res.position.y, res.position.z, 'oxygen', -0.05);
+            const nutrientFactor = res.type === 'detritus' ? 0.35 : 0.15;
+            fields.add(
+              res.position.x,
+              res.position.y,
+              res.position.z,
+              'nutrients',
+              Math.max(0.05, remaining * nutrientFactor)
+            );
+            fields.add(
+              res.position.x,
+              res.position.y,
+              res.position.z,
+              'oxygen',
+              -Math.max(0.01, remaining * 0.05)
+            );
           }
           this.resources.splice(i, 1);
           continue;
         }
       }
 
-      // Regrow biofilm and vegetation
-      if (res.regenerationRate > 0 && res.quantity < res.maxQuantity) {
-        // Regeneration boosted by light and nutrients
-        let boost = 1.0;
-        if (fields) {
-          const light = fields.sample(res.position.x, res.position.y, res.position.z, 'illumination');
-          const nut = fields.sample(res.position.x, res.position.y, res.position.z, 'nutrients');
-          boost = (0.5 + light) * (0.5 + nut);
+      // Logistic photosynthesis/regrowth for biofilm patches & vegetation fronds
+      if (res.regenerationRate > 0 && res.quantity < res.maxQuantity && res.maxQuantity > 0) {
+        const headroom = Math.max(0.1, 1.0 - res.quantity / res.maxQuantity);
+        let growthMultiplier = 1.0;
 
-          // Photosynthetic oxygen generation
-          if (res.type === 'vegetation_frond' || res.type === 'biofilm_patch') {
+        if (fields) {
+          const light = Math.max(0, Math.min(1, fields.sample(res.position.x, res.position.y, res.position.z, 'illumination')));
+          const nut = Math.max(0, Math.min(1, fields.sample(res.position.x, res.position.y, res.position.z, 'nutrients')));
+          // Michaelis-Menten / Monod saturation requires positive light and nutrients
+          const lightLimitation = light > 0 ? light / (light + 0.25) : 0;
+          const nutrientLimitation = nut > 0 ? nut / (nut + 0.15) : 0;
+          growthMultiplier = 4.0 * lightLimitation * nutrientLimitation;
+
+          // Photosynthetic oxygen generation proportional to irradiance
+          if ((res.type === 'vegetation_frond' || res.type === 'biofilm_patch') && light > 0) {
             fields.add(res.position.x, res.position.y, res.position.z, 'oxygen', Math.min(1.0, 0.02 * light * safeDt));
           }
         }
-        res.quantity = Math.min(res.maxQuantity, Math.max(0, res.quantity + res.regenerationRate * boost * safeDt));
+
+        const beforeQty = res.quantity;
+        const deltaQty = res.regenerationRate * growthMultiplier * headroom * safeDt;
+        const afterQty = Math.min(res.maxQuantity, Math.max(0, beforeQty + deltaQty));
+        const regrown = Math.max(0, afterQty - beforeQty);
+        res.quantity = afterQty;
+        primaryProductionRU += regrown;
+
+        // Primary producers absorb trace local nutrients proportional to biomass synthesized
+        if (fields && regrown > 0) {
+          const localNut = Math.max(0, fields.sample(res.position.x, res.position.y, res.position.z, 'nutrients'));
+          fields.add(res.position.x, res.position.y, res.position.z, 'nutrients', -Math.min(localNut, regrown * 0.15));
+        }
       }
     }
+
+    this.lastUpdateSummary = { primaryProductionRU, dissolvedRU, decayedExpiredRU };
+    return this.lastUpdateSummary;
   }
 
   public consume(resourceId: string, amount: number, fields?: ISpatialFieldProvider): number {
+    return this.consumeDetailed(resourceId, amount, fields).takenRU;
+  }
+
+  public consumeDetailed(
+    resourceId: string,
+    amount: number,
+    fields?: ISpatialFieldProvider
+  ): {
+    resourceType: ResourceType | null;
+    takenRU: number;
+    residualRemovedRU: number;
+  } {
+    if (!Number.isFinite(amount) || amount <= 0) {
+      return { resourceType: null, takenRU: 0, residualRemovedRU: 0 };
+    }
     const idx = this.resources.findIndex((r) => r.id === resourceId);
-    if (idx === -1) return 0;
-
-    const res = this.resources[idx];
-    const taken = Math.min(res.quantity, amount);
-    res.quantity -= taken;
-
-    // Metabolic excretion: feeding creates local nutrients
-    if (fields && taken > 0) {
-      fields.add(res.position.x, res.position.y, res.position.z, 'nutrients', taken * 0.08);
+    if (idx === -1) {
+      return { resourceType: null, takenRU: 0, residualRemovedRU: 0 };
     }
 
+    const res = this.resources[idx];
+    const available = Math.max(0, res.quantity);
+    const takenRU = Math.min(available, amount);
+    res.quantity = Math.max(0, available - takenRU);
+
+    // Metabolic excretion: feeding recycles local dissolved nutrients
+    if (fields && takenRU > 0) {
+      fields.add(res.position.x, res.position.y, res.position.z, 'nutrients', takenRU * 0.08);
+    }
+
+    let residualRemovedRU = 0;
     if ((res.type === 'food_pellet' || res.type === 'detritus') && res.quantity <= 0.01) {
+      residualRemovedRU = res.quantity;
+      if (fields && residualRemovedRU > 0) {
+        fields.add(res.position.x, res.position.y, res.position.z, 'nutrients', residualRemovedRU * 0.15);
+      }
       this.resources.splice(idx, 1);
     }
 
-    return taken;
+    return { resourceType: res.type, takenRU, residualRemovedRU };
   }
 
   public toJSON(): IResourceSystemJSON {

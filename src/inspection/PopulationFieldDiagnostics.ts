@@ -24,6 +24,10 @@ import {
   VolumetricEcologyField,
 } from '../space/fields/VolumetricEcologyField';
 import { SPECIES_CONFIGS } from '../simulation/species';
+import {
+  HeritableTraitPopulationSummary,
+  summarizeHeritableTraitPopulation,
+} from '../ecology/genetics/HeritableTraits';
 
 export type DiagnosticFieldChannelId =
   | EnvironmentalChannelId
@@ -155,6 +159,7 @@ export interface PopulationDiagnosticsSnapshot {
   succession: SuccessionDiagnostics;
   boidCohort: BoidCohortDiagnosticSummary | null;
   microFaunaCohort: MicroFaunaCohortDiagnosticSummary | null;
+  traitSummary: HeritableTraitPopulationSummary;
 }
 
 export interface UnifiedFieldChannelSummary {
@@ -775,6 +780,7 @@ export function buildPopulationDiagnostics(
     microFaunaCohort: options?.microFaunaSim
       ? summarizeMicroFauna(options.microFaunaSim)
       : null,
+    traitSummary: summarizeHeritableTraitPopulation(agents),
   };
 }
 

@@ -270,9 +270,10 @@ export function evaluateReproductiveGates(
   simTime: number
 ): CausalGateCheck[] {
   const rep = agent.speciesTraits.traits.reproduction;
+  const requiredEnergy = Math.max(rep.minEnergyToReproduce, rep.energyCost + 10.0);
   const elapsedRecovery = simTime - agent.lastReproductionTime;
   const stageOk = agent.lifecycle === 'mature' || agent.lifecycle === 'adult';
-  const energyOk = agent.energy >= rep.minEnergyToReproduce;
+  const energyOk = agent.energy >= requiredEnergy;
   const recoveryOk = elapsedRecovery >= rep.recoveryInterval;
   const healthOk = agent.health >= 65.0;
 
@@ -289,7 +290,7 @@ export function evaluateReproductiveGates(
       label: 'Metabolic energy reserve',
       passed: energyOk,
       observed: `${agent.energy.toFixed(1)}%`,
-      threshold: `>= ${rep.minEnergyToReproduce.toFixed(1)}%`,
+      threshold: `>= ${requiredEnergy.toFixed(1)}%`,
     },
     {
       gate: 'repro_cooldown',

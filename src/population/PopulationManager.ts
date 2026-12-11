@@ -9,22 +9,69 @@
 import { EcologicalAgent } from '../agents/agent/EcologicalAgent';
 import { Population, IPopulationJSON } from './Population';
 
+export const MAX_TOTAL_COGNITIVE_AGENTS = 100;
+
+export const DEFAULT_SPECIES_CARRYING_CAPACITIES: Record<string, number> = {
+  titan_discus: 8,
+  celestial_ray: 6,
+  azure_discus: 10,
+  neon_tetra: 25,
+  golden_guppy: 25,
+  bioluminescent_tang: 20,
+  hermit_crab: 12,
+  nerite_snail: 15,
+  shore_crab: 12,
+  mystery_snail: 15,
+  ghost_shrimp: 25,
+};
+
 export interface IPopulationManagerJSON {
   populations: IPopulationJSON[];
+  maxTotalPopulation?: number;
 }
 
 export class PopulationManager {
   private _populations: Map<string, Population> = new Map();
+  public maxTotalPopulation: number = MAX_TOTAL_COGNITIVE_AGENTS;
 
-  constructor() {}
+  constructor(maxTotalPopulation: number = MAX_TOTAL_COGNITIVE_AGENTS) {
+    this.maxTotalPopulation = Math.max(1, Math.floor(maxTotalPopulation));
+  }
 
   public getOrCreatePopulation(speciesId: string, carryingCapacity?: number): Population {
     let pop = this._populations.get(speciesId);
     if (!pop) {
-      pop = new Population(`pop_${speciesId}`, speciesId, carryingCapacity || 25);
+      const defaultCap = DEFAULT_SPECIES_CARRYING_CAPACITIES[speciesId] ?? 25;
+      pop = new Population(`pop_${speciesId}`, speciesId, carryingCapacity ?? defaultCap);
       this._populations.set(speciesId, pop);
     }
     return pop;
+  }
+
+  public setCarryingCapacity(speciesId: string, capacity: number): Population {
+    const clampedCap = Math.max(0, Math.floor(capacity));
+    const pop = this.getOrCreatePopulation(speciesId, clampedCap);
+    pop.carryingCapacity = clampedCap;
+    return pop;
+  }
+
+  public getRemainingCapacity(speciesId: string, agents: readonly EcologicalAgent[]): number {
+    const pop = this.getOrCreatePopulation(speciesId);
+    let liveTotal = 0;
+    let liveSpecies = 0;
+    for (let i = 0; i < agents.length; i++) {
+      const ag = agents[i];
+      if (ag.lifecycle === 'dead') continue;
+      liveTotal++;
+      if (ag.species === speciesId) liveSpecies++;
+    }
+    const speciesRemaining = Math.max(0, pop.carryingCapacity - liveSpecies);
+    const globalRemaining = Math.max(0, this.maxTotalPopulation - liveTotal);
+    return Math.min(speciesRemaining, globalRemaining);
+  }
+
+  public canAcceptBirth(speciesId: string, agents: readonly EcologicalAgent[]): boolean {
+    return this.getRemainingCapacity(speciesId, agents) >= 1;
   }
 
   public getPopulation(speciesId: string): Population | undefined {
@@ -118,11 +165,15 @@ export class PopulationManager {
   public toJSON(): IPopulationManagerJSON {
     return {
       populations: Array.from(this._populations.values()).map((p) => p.toJSON()),
+      maxTotalPopulation: this.maxTotalPopulation,
     };
   }
 
   public fromJSON(json: IPopulationManagerJSON): void {
     this._populations.clear();
+    if (json && typeof json.maxTotalPopulation === 'number' && Number.isFinite(json.maxTotalPopulation)) {
+      this.maxTotalPopulation = Math.max(1, Math.floor(json.maxTotalPopulation));
+    }
     if (json && Array.isArray(json.populations)) {
       for (const pJson of json.populations) {
         const pop = Population.fromJSON(pJson);

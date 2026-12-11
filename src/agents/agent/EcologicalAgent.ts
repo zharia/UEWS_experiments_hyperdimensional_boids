@@ -28,6 +28,37 @@ import {
 import { BehaviourSystem, ActiveBehaviour } from '../behaviour/BehaviourSystem';
 import { SteeringSubstrate, TankBounds3D } from '../locomotion/SteeringSubstrate';
 import { SpeciesRegistry, ISpecies } from '../../species/Species';
+import {
+  AGENT_MAX_ENERGY_EU,
+  LOCOMOTION_ENERGY_COST_PER_SPEED_SECOND,
+  MATURATION_GROWTH_COST_EU,
+} from '../../ecology/accounting/EnergyResourceAccounting';
+import {
+  AgentLineageRecord,
+  HeritableTraitVector,
+  normalizeHeritableTraits,
+} from '../../ecology/genetics/HeritableTraits';
+
+export const MIN_POST_REPRO_ENERGY_EU = 10.0;
+
+export interface MetabolicStepResult {
+  basalExpendedEU: number;
+  locomotionExpendedEU: number;
+  totalExpendedEU: number;
+}
+
+export interface LifecycleStepResult {
+  transitioned: boolean;
+  previousStage: LifecycleStage;
+  currentStage: LifecycleStage;
+  growthExpenditureEU: number;
+}
+
+export interface ConsumeFoodResult {
+  grossGainEU: number;
+  storedEU: number;
+  overflowEU: number;
+}
 
 export type LifecycleStage = 'birth' | 'juvenile' | 'mature' | 'senescent' | 'dead' | 'adult' | 'elder';
 
@@ -51,6 +82,8 @@ export interface IAgentJSON {
   lastReproductionTime?: number;
   generation?: number;
   currentHabitatId?: string;
+  heritableTraits?: HeritableTraitVector;
+  lineage?: AgentLineageRecord;
 }
 
 export interface AgentPerceivedEntitySummary {
@@ -105,6 +138,12 @@ export class EcologicalAgent {
   public isBursting: boolean = false;
   private _wanderAngle: number = 0;
 
+  // Heritable traits & pedigree lineage (M3.3)
+  public heritableTraits: HeritableTraitVector;
+  public lineage: AgentLineageRecord;
+  private readonly _baseVisualRadius: number;
+  private readonly _baseAuditoryRadius: number;
+
   // Acoustic Sensory State (Lateral Line & Otoliths)
   public lastPerceivedAcousticEvents: PerceivedAcousticEvent[] = [];
   public lastAcousticSensoryState?: PerceivedAcousticSensoryState;
@@ -117,7 +156,11 @@ export class EcologicalAgent {
     initialPos?: Vector3D,
     initialLatentW: number = 50.0,
     initialVel?: Vector3D,
-    initialWanderAngle?: number
+    initialWanderAngle?: number,
+    genetics?: {
+      heritableTraits?: Partial<HeritableTraitVector>;
+      lineage?: Partial<AgentLineageRecord>;
+    }
   ) {
     this.id = id;
     this.species = species;
@@ -132,34 +175,70 @@ export class EcologicalAgent {
     this.memory = new MemorySystem(24, 150.0);
     this.relationships = new RelationshipSystem();
     this.perception = new PerceptionSystem();
+    this._baseVisualRadius = this.perception.config.visualRadius;
+    this._baseAuditoryRadius = this.perception.config.auditoryRadius;
     this.behaviour = new BehaviourSystem();
     this.steering = new SteeringSubstrate();
     this._wanderAngle = initialWanderAngle ?? 0;
+
+    this.heritableTraits = normalizeHeritableTraits(genetics?.heritableTraits);
+    this.generation = genetics?.lineage?.generation ?? 0;
+    this.lineage = {
+      generation: this.generation,
+      parentIds: genetics?.lineage?.parentIds ?? null,
+      lineageRootId: genetics?.lineage?.lineageRootId ?? id,
+      birthTimeSeconds: genetics?.lineage?.birthTimeSeconds ?? 0,
+      birthHabitatId: genetics?.lineage?.birthHabitatId,
+    };
 
     // Apply species locomotion traits
     const sp = this.speciesTraits;
     this.steering.maxSpeed = sp.traits.movement.maxSpeed;
     this.steering.maxForce = sp.traits.movement.maxForce;
     this.steering.dragCoefficient = sp.traits.movement.dragCoefficient;
+    this.applyHeritableTraits();
+  }
+
+  public applyHeritableTraits(): void {
+    this.heritableTraits = normalizeHeritableTraits(this.heritableTraits);
+    this.perception.config.visualRadius = this._baseVisualRadius * this.heritableTraits.perceptionRangeScale;
+    this.perception.config.auditoryRadius = this._baseAuditoryRadius * this.heritableTraits.perceptionRangeScale;
   }
 
   public get speciesTraits(): ISpecies {
     return SpeciesRegistry.getOrFallback(this.species);
   }
 
-  public updateDrives(simDt: number): void {
-    if (this.lifecycle === 'dead' || !Number.isFinite(simDt) || simDt <= 0) return;
+  public updateDrives(simDt: number): MetabolicStepResult {
+    if (this.lifecycle === 'dead' || !Number.isFinite(simDt) || simDt <= 0) {
+      return { basalExpendedEU: 0, locomotionExpendedEU: 0, totalExpendedEU: 0 };
+    }
 
     const safeDt = Math.min(30.0, simDt);
     const sp = this.speciesTraits;
     const baseMetabolism = sp.traits.resourceRequirements.metabolicRate;
 
-    // Metabolic energy consumption
+    // Metabolic energy consumption split into basal maintenance and speed-coupled locomotion
     const speed = this.velocity.length();
     // Senescent organisms burn energy slightly less efficiently
     const senescenceFactor = this.lifecycle === 'senescent' || this.lifecycle === 'elder' ? 1.25 : 1.0;
-    const burnRate = (baseMetabolism + speed * 0.04) * senescenceFactor;
-    this.energy = Math.max(0, this.energy - burnRate * safeDt);
+    const basalRequested = Math.max(
+      0,
+      baseMetabolism * this.heritableTraits.metabolicDemandScale * senescenceFactor * safeDt
+    );
+    const locomotionRequested = Math.max(
+      0,
+      (speed * LOCOMOTION_ENERGY_COST_PER_SPEED_SECOND / Math.max(0.1, this.heritableTraits.locomotionEfficiency)) *
+        senescenceFactor *
+        safeDt
+    );
+    const totalRequested = basalRequested + locomotionRequested;
+    const energyBefore = this.energy;
+    this.energy = Math.max(0, energyBefore - totalRequested);
+    const totalExpendedEU = Math.max(0, energyBefore - this.energy);
+    const basalShare = totalRequested > 1e-12 ? basalRequested / totalRequested : 1.0;
+    const basalExpendedEU = totalExpendedEU * basalShare;
+    const locomotionExpendedEU = totalExpendedEU - basalExpendedEU;
 
     // Starvation dynamics
     if (this.energy <= 0.05) {
@@ -185,6 +264,8 @@ export class EcologicalAgent {
     this.latentState.set(LatentState.DIM_CURIOSITY, this.drives.get('curiosity'));
     this.latentState.set(LatentState.DIM_SOCIAL_AFFINITY, this.drives.get('socialisation'));
     this.latentState.set(LatentState.DIM_TERRITORIALITY, this.drives.get('territoriality'));
+
+    return { basalExpendedEU, locomotionExpendedEU, totalExpendedEU };
   }
 
   /**
@@ -225,21 +306,32 @@ export class EcologicalAgent {
   /**
    * Advances lifecycle stages dynamically based on age, energy, and health.
    */
-  public advanceLifecycle(simDt: number): { transitioned: boolean; previousStage: LifecycleStage; currentStage: LifecycleStage } {
+  public advanceLifecycle(simDt: number): LifecycleStepResult {
     if (this.lifecycle === 'dead' || !Number.isFinite(simDt) || simDt <= 0) {
-      return { transitioned: false, previousStage: this.lifecycle, currentStage: this.lifecycle };
+      return {
+        transitioned: false,
+        previousStage: this.lifecycle,
+        currentStage: this.lifecycle,
+        growthExpenditureEU: 0,
+      };
     }
 
     const prevStage = this.lifecycle;
     this.ageSeconds += Math.min(30.0, simDt);
     const sp = this.speciesTraits;
     const { juvenileDuration, matureDuration, maxLifespan } = sp.traits.lifespan;
+    let growthExpenditureEU = 0;
 
     // Check starvation or extreme age death
     if (this.health <= 0 || this.ageSeconds >= maxLifespan) {
       this.lifecycle = 'dead';
       this.velocity.multiplyScalar(0.2);
-      return { transitioned: true, previousStage: prevStage, currentStage: 'dead' };
+      return {
+        transitioned: true,
+        previousStage: prevStage,
+        currentStage: 'dead',
+        growthExpenditureEU: 0,
+      };
     }
 
     if (this.lifecycle === 'birth') {
@@ -249,6 +341,9 @@ export class EcologicalAgent {
     } else if (this.lifecycle === 'juvenile') {
       if (this.ageSeconds >= juvenileDuration && this.energy >= 30.0) {
         this.lifecycle = 'mature';
+        const before = this.energy;
+        this.energy = Math.max(0, before - MATURATION_GROWTH_COST_EU);
+        growthExpenditureEU = Math.max(0, before - this.energy);
       }
     } else if (this.lifecycle === 'mature' || this.lifecycle === 'adult') {
       if (this.ageSeconds >= (juvenileDuration + matureDuration) || this.health < 40.0) {
@@ -260,13 +355,18 @@ export class EcologicalAgent {
       transitioned: this.lifecycle !== prevStage,
       previousStage: prevStage,
       currentStage: this.lifecycle,
+      growthExpenditureEU,
     };
   }
 
   public canReproduce(simTime: number): boolean {
     if (this.lifecycle !== 'mature' && this.lifecycle !== 'adult') return false;
     const sp = this.speciesTraits;
-    if (this.energy < sp.traits.reproduction.minEnergyToReproduce) return false;
+    const requiredEnergy = Math.max(
+      sp.traits.reproduction.minEnergyToReproduce,
+      sp.traits.reproduction.energyCost + MIN_POST_REPRO_ENERGY_EU
+    );
+    if (this.energy < requiredEnergy) return false;
     if (simTime - this.lastReproductionTime < sp.traits.reproduction.recoveryInterval) return false;
     if (this.health < 65.0) return false;
     return true;
@@ -342,12 +442,18 @@ export class EcologicalAgent {
     this.position.z = Math.max(bounds.minZ, Math.min(bounds.maxZ, this.position.z));
   }
 
-  public consumeFood(nutritionAmount: number, simTime: number): void {
+  public consumeFood(nutritionAmount: number, simTime: number): ConsumeFoodResult {
+    const safeNutrition = Number.isFinite(nutritionAmount) && nutritionAmount > 0 ? nutritionAmount : 0;
     const sp = this.speciesTraits;
-    const gained = nutritionAmount * sp.traits.resourceRequirements.consumptionRate;
-    this.energy = Math.min(100.0, this.energy + gained);
+    const grossGainEU = safeNutrition * sp.traits.resourceRequirements.consumptionRate;
+    const energyBefore = this.energy;
+    const energyAfter = Math.min(AGENT_MAX_ENERGY_EU, energyBefore + grossGainEU);
+    this.energy = energyAfter;
+    const storedEU = Math.max(0, energyAfter - energyBefore);
+    const overflowEU = Math.max(0, grossGainEU - storedEU);
     this.drives.satisfy('hunger', 0.55);
-    this.memory.addMemory('food_discovered', this.position, simTime, 0.8, 1.0, undefined, { nutrition: nutritionAmount });
+    this.memory.addMemory('food_discovered', this.position, simTime, 0.8, 1.0, undefined, { nutrition: safeNutrition });
+    return { grossGainEU, storedEU, overflowEU };
   }
 
   public toJSON(): IAgentJSON {
@@ -371,6 +477,14 @@ export class EcologicalAgent {
       lastReproductionTime: this.lastReproductionTime,
       generation: this.generation,
       currentHabitatId: this.currentHabitatId,
+      heritableTraits: { ...this.heritableTraits },
+      lineage: {
+        generation: this.lineage.generation,
+        parentIds: this.lineage.parentIds ? [...this.lineage.parentIds] as [string, string] : null,
+        lineageRootId: this.lineage.lineageRootId,
+        birthTimeSeconds: this.lineage.birthTimeSeconds,
+        birthHabitatId: this.lineage.birthHabitatId,
+      },
     };
   }
 
@@ -402,8 +516,24 @@ export class EcologicalAgent {
     agent.burstPhase = json.burstPhase || 0;
     agent.isBursting = json.isBursting || false;
     agent.lastReproductionTime = json.lastReproductionTime ?? -100;
-    agent.generation = json.generation ?? 0;
+    agent.generation = json.generation ?? json.lineage?.generation ?? 0;
     agent.currentHabitatId = json.currentHabitatId;
+    agent.heritableTraits = normalizeHeritableTraits(json.heritableTraits);
+    agent.lineage = json.lineage
+      ? {
+          generation: json.lineage.generation ?? agent.generation,
+          parentIds: json.lineage.parentIds ? ([...json.lineage.parentIds] as [string, string]) : null,
+          lineageRootId: json.lineage.lineageRootId || json.id,
+          birthTimeSeconds: json.lineage.birthTimeSeconds ?? 0,
+          birthHabitatId: json.lineage.birthHabitatId,
+        }
+      : {
+          generation: agent.generation,
+          parentIds: null,
+          lineageRootId: json.id,
+          birthTimeSeconds: 0,
+        };
+    agent.applyHeritableTraits();
     return agent;
   }
 }

@@ -31,6 +31,7 @@ export class AnticScheduler {
   private _random: SeededRandom;
 
   public onReproduction?: (parentAId: string, parentBId: string, location: any) => void;
+  public onEnergyDelta?: (agent: EcologicalAgent, appliedDeltaEU: number, antic: Antic) => void;
 
   constructor(random?: SeededRandom, history?: AnticHistory) {
     this._random = random || new SeededRandom();
@@ -49,7 +50,8 @@ export class AnticScheduler {
     simTime: number,
     observerState: ObserverState = 'WATCHING',
     isNightTime: boolean = false,
-    eventLedger?: EcologicalEventLedger
+    eventLedger?: EcologicalEventLedger,
+    canReproduceSpecies?: (speciesId: string) => boolean
   ): { newlyActivated: Antic[]; completed: Antic[] } {
     const newlyActivated: Antic[] = [];
     const completed: Antic[] = [];
@@ -121,7 +123,8 @@ export class AnticScheduler {
         agents,
         resources,
         simTime,
-        isNightTime
+        isNightTime,
+        canReproduceSpecies
       );
 
       // Score candidates factoring in repetition suppression and stochasticity
@@ -272,7 +275,13 @@ export class AnticScheduler {
       }
 
       if (eff.energyDelta) {
-        ag.energy = Math.max(0, Math.min(100, ag.energy + eff.energyDelta));
+        const before = ag.energy;
+        const after = Math.max(0, Math.min(100, before + eff.energyDelta));
+        ag.energy = after;
+        const appliedDelta = after - before;
+        if (appliedDelta !== 0 && this.onEnergyDelta) {
+          this.onEnergyDelta(ag, appliedDelta, antic);
+        }
       }
 
       if (eff.memoryCreated) {
@@ -316,13 +325,11 @@ export class AnticScheduler {
         if (nextType === 'REPRODUCTIVE_SPAWNING') {
           chainedAntic.stateEffects.push({
             agentId: antic.participants[0].agentId,
-            energyDelta: -30.0,
             memoryCreated: { eventType: 'reproduction_event', valence: 1.0, strength: 1.0 },
           });
           if (antic.participants.length > 1) {
             chainedAntic.stateEffects.push({
               agentId: antic.participants[1].agentId,
-              energyDelta: -30.0,
               memoryCreated: { eventType: 'reproduction_event', valence: 1.0, strength: 1.0 },
             });
           }

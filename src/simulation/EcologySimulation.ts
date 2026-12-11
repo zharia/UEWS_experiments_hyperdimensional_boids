@@ -45,6 +45,20 @@ import {
 } from '../space/Metric4D';
 import { SpatialHash3D } from '../utils/SpatialHash3D';
 import { EcologicalSignalField } from '../ecology/events/EcologicalSignalField';
+import {
+  AGENT_MAX_ENERGY_EU,
+  EnergyResourceAccounting,
+  EnergyResourceAccountingSnapshot,
+  FEEDING_BITE_MAX_RU,
+  REPRODUCTION_TRANSFER_EFFICIENCY,
+} from '../ecology/accounting/EnergyResourceAccounting';
+import {
+  DEFAULT_INHERITANCE_CONFIG,
+  HeritableTraitPopulationSummary,
+  InheritanceConfig,
+  inheritHeritableTraits,
+  summarizeHeritableTraitPopulation,
+} from '../ecology/genetics/HeritableTraits';
 
 export interface EcologyTelemetry {
   currentPhase: string;
@@ -70,6 +84,8 @@ export interface EcologyTelemetry {
   habitats?: { id: string; name: string; occupancy: number; suitabilityAvg: number }[];
   environmentalSignature?: EnvironmentalSignature;
   acousticTelemetry?: AcousticTelemetry;
+  energyResourceAccounting: EnergyResourceAccountingSnapshot;
+  traitSummary: HeritableTraitPopulationSummary;
 }
 
 export class EcologySimulation {
@@ -91,6 +107,8 @@ export class EcologySimulation {
   public acousticDerivation: AcousticDerivation;
   public acousticProjection: AcousticProjection;
   public ecologicalSignals: EcologicalSignalField;
+  public accounting: EnergyResourceAccounting;
+  public inheritanceConfig: InheritanceConfig = { ...DEFAULT_INHERITANCE_CONFIG };
 
   // Reused perception working sets. Staggered per-agent perception runs every
   // fixed tick, so these must persist across ticks rather than allocate per slice.
@@ -151,13 +169,21 @@ export class EcologySimulation {
     this.acousticField = new AcousticField();
     this.acousticDerivation = new AcousticDerivation(this.acousticField, { seed: seed ? seed + 4000 : 5004 });
     this.acousticProjection = new AcousticProjection(this.acousticField);
+    this.accounting = new EnergyResourceAccounting();
 
-    // Register reproduction callback from antic scheduler
+    // Register reproduction and explicit energy-delta accounting hooks from antic scheduler
     this.anticScheduler.onReproduction = (parentAId, parentBId, location) => {
       this.handleAgentReproduction(parentAId, parentBId, location);
     };
+    this.anticScheduler.onEnergyDelta = (_agent, appliedDeltaEU) => {
+      this.accounting.recordAnticEnergyDelta(appliedDeltaEU);
+    };
 
     this.initializeDefaultPopulation();
+  }
+
+  public resetAccountingBaseline(): void {
+    this.accounting.reset(this.agents, this.resources.resources);
   }
 
   public initializeDefaultPopulation(): void {
@@ -239,8 +265,9 @@ export class EcologySimulation {
     snail.drives.set('hunger', 0.65);
     this.agents.push(snail);
 
-    // Synchronize populations
+    // Synchronize populations and accounting baseline
     this.populations.synchronize(this.agents, 0);
+    this.accounting.reset(this.agents, this.resources.resources);
 
     this.eventLedger.recordEvent({
       eventType: 'PERTURBATION',
@@ -254,71 +281,149 @@ export class EcologySimulation {
   }
 
   /**
-   * Spawns new offspring when reproductive antic resolves successfully
+   * Spawns new offspring clutch when reproductive antic resolves successfully,
+   * enforcing eligibility, parental reserve floor, species & tank carrying capacities,
+   * conserved parental energy transfer, biparental trait inheritance, and lineage tracking.
    */
   public handleAgentReproduction(parentAId: string, parentBId: string, location: any): EcologicalAgent | null {
+    if (parentAId === parentBId) return null;
     const parentA = this.agents.find((a) => a.id === parentAId);
     const parentB = this.agents.find((a) => a.id === parentBId);
     if (!parentA || !parentB) return null;
+    if (parentA.species !== parentB.species) return null;
 
     const simTime = this.clock.simulationTime;
+    if (!parentA.canReproduce(simTime) || !parentB.canReproduce(simTime)) {
+      return null;
+    }
+
+    const remainingCapacity = this.populations.getRemainingCapacity(parentA.species, this.agents);
+    if (remainingCapacity < 1) {
+      return null;
+    }
+
     const sp = parentA.speciesTraits;
+    const requestedClutch = Math.max(1, Math.floor(sp.traits.reproduction.clutchSize || 1));
+    const spawnCount = Math.min(requestedClutch, remainingCapacity);
 
-    // Deduct reproductive metabolic cost
-    parentA.energy = Math.max(10, parentA.energy - sp.traits.reproduction.energyCost);
+    // Deduct reproductive metabolic cost and conserve energy across the entire clutch
+    const cost = sp.traits.reproduction.energyCost;
+    const parentABefore = parentA.energy;
+    const parentBBefore = parentB.energy;
+    parentA.energy = Math.max(10, parentABefore - cost);
     parentA.lastReproductionTime = simTime;
-    parentB.energy = Math.max(10, parentB.energy - sp.traits.reproduction.energyCost);
+    parentB.energy = Math.max(10, parentBBefore - cost);
     parentB.lastReproductionTime = simTime;
-
-    const offspringId = `agent_gen_${++this._agentIdCounter}`;
-    const spawnPos = new Vector3D(
-      location.x + (this.random.next() - 0.5) * 1.5,
-      location.y + (this.random.next() - 0.5) * 1.5,
-      location.z + (this.random.next() - 0.5) * 1.5
+    const deductedA = Math.max(0, parentABefore - parentA.energy);
+    const deductedB = Math.max(0, parentBBefore - parentB.energy);
+    const totalInvestmentEU = deductedA + deductedB;
+    const totalOffspringPoolEU = Math.min(
+      AGENT_MAX_ENERGY_EU * spawnCount,
+      totalInvestmentEU * REPRODUCTION_TRANSFER_EFFICIENCY
     );
+    const reproductionOverheadEU = Math.max(0, totalInvestmentEU - totalOffspringPoolEU);
+    const perOffspringSeedEU = Math.min(AGENT_MAX_ENERGY_EU, totalOffspringPoolEU / spawnCount);
 
-    const offspring = new EcologicalAgent(
-      offspringId,
-      parentA.species,
-      spawnPos,
-      toroidalMidpointW(parentA.latentState.temporalW, parentB.latentState.temporalW),
-      new Vector3D((this.random.next() - 0.5) * 1.0, (this.random.next() - 0.5) * 0.5, (this.random.next() - 0.5) * 1.0)
-    );
+    const safeLocX = Number.isFinite(location?.x) ? location.x : parentA.position.x;
+    const safeLocY = Number.isFinite(location?.y) ? location.y : parentA.position.y;
+    const safeLocZ = Number.isFinite(location?.z) ? location.z : parentA.position.z;
+    const nextGeneration = Math.max(parentA.generation, parentB.generation) + 1;
+    const lineageRootId = parentA.lineage.lineageRootId || parentA.id;
+    const offspringTemporalW = toroidalMidpointW(parentA.latentState.temporalW, parentB.latentState.temporalW);
 
-    offspring.lifecycle = 'birth';
-    offspring.ageSeconds = 0;
-    offspring.energy = 80;
-    offspring.generation = Math.max(parentA.generation, parentB.generation) + 1;
+    const offspringCohort: EcologicalAgent[] = [];
+    let primaryHabitatId: string | undefined;
 
-    // Positive initial bond with parents
-    offspring.relationships.modifyRelationship(parentA.id, 0.8, 0.8, 0, simTime);
-    offspring.relationships.modifyRelationship(parentB.id, 0.8, 0.8, 0, simTime);
-    parentA.relationships.modifyRelationship(offspring.id, 0.8, 0.8, 0, simTime);
-    parentB.relationships.modifyRelationship(offspring.id, 0.8, 0.8, 0, simTime);
+    for (let c = 0; c < spawnCount; c++) {
+      const offspringId = `agent_gen_${++this._agentIdCounter}`;
+      const spawnPos = new Vector3D(
+        Math.max(this.bounds.minX, Math.min(this.bounds.maxX, safeLocX + (this.random.next() - 0.5) * 1.5)),
+        Math.max(this.bounds.minY, Math.min(this.bounds.maxY, safeLocY + (this.random.next() - 0.5) * 1.5)),
+        Math.max(this.bounds.minZ, Math.min(this.bounds.maxZ, safeLocZ + (this.random.next() - 0.5) * 1.5))
+      );
+      const spawnHabitat = this.habitats.getHabitatAt(spawnPos);
+      if (c === 0) primaryHabitatId = spawnHabitat?.id;
 
-    this.agents.push(offspring);
-    this.populations.recordBirth(offspring.species, offspring.id, simTime);
+      const inheritance = inheritHeritableTraits(
+        parentA.heritableTraits,
+        parentB.heritableTraits,
+        this.random,
+        this.inheritanceConfig
+      );
 
+      const offspring = new EcologicalAgent(
+        offspringId,
+        parentA.species,
+        spawnPos,
+        offspringTemporalW,
+        new Vector3D(
+          (this.random.next() - 0.5) * 1.0,
+          (this.random.next() - 0.5) * 0.5,
+          (this.random.next() - 0.5) * 1.0
+        ),
+        this.random.next() * Math.PI * 2,
+        {
+          heritableTraits: inheritance.traits,
+          lineage: {
+            generation: nextGeneration,
+            parentIds: [parentA.id, parentB.id],
+            lineageRootId,
+            birthTimeSeconds: simTime,
+            birthHabitatId: spawnHabitat?.id ?? parentA.currentHabitatId,
+          },
+        }
+      );
+
+      offspring.lifecycle = 'birth';
+      offspring.ageSeconds = 0;
+      offspring.energy = perOffspringSeedEU;
+      offspring.currentHabitatId = spawnHabitat?.id;
+
+      // Positive initial bond with parents
+      offspring.relationships.modifyRelationship(parentA.id, 0.8, 0.8, 0, simTime);
+      offspring.relationships.modifyRelationship(parentB.id, 0.8, 0.8, 0, simTime);
+      parentA.relationships.modifyRelationship(offspring.id, 0.8, 0.8, 0, simTime);
+      parentB.relationships.modifyRelationship(offspring.id, 0.8, 0.8, 0, simTime);
+
+      this.agents.push(offspring);
+      this.populations.recordBirth(offspring.species, offspring.id, simTime);
+      offspringCohort.push(offspring);
+    }
+
+    this.accounting.recordReproduction(totalInvestmentEU, totalOffspringPoolEU, reproductionOverheadEU);
+
+    const primaryOffspring = offspringCohort[0];
     const parentDist = parentA.position.distanceTo(parentB.position);
     const parentDeltaW = toroidalDistanceW(parentA.latentState.temporalW, parentB.latentState.temporalW);
     const parentRel = parentA.relationships.getRelationship(parentB.id);
     const repSpec = sp.traits.reproduction;
-    const habitat = this.habitats.getHabitatAt(spawnPos);
+    const offspringIds = offspringCohort.map((o) => o.id);
 
     this.eventLedger.recordEvent({
       eventType: 'REPRODUCTION',
       timestamp: simTime,
-      participants: [parentA.id, parentB.id, offspring.id],
-      location: spawnPos,
-      habitatId: habitat?.id ?? parentA.currentHabitatId,
+      participants: [parentA.id, parentB.id, ...offspringIds],
+      location: primaryOffspring.position,
+      habitatId: primaryHabitatId ?? parentA.currentHabitatId,
       phase: this.phaseEngine.currentPhase,
       significance: 0.85,
-      description: `New ${offspring.species} offspring [${offspring.id}] born to parents [${parentA.id}] and [${parentB.id}].`,
+      description:
+        offspringCohort.length > 1
+          ? `Clutch of ${offspringCohort.length} ${primaryOffspring.species} offspring [${offspringIds.join(', ')}] born to parents [${parentA.id}] and [${parentB.id}].`
+          : `New ${primaryOffspring.species} offspring [${primaryOffspring.id}] born to parents [${parentA.id}] and [${parentB.id}].`,
       cause: {
         description: 'Successful courtship display and reproductive spawning ritual',
         rule: 'AnticCandidateGenerator:COURTSHIP_DISPLAY -> REPRODUCTIVE_SPAWNING',
       },
-      effects: { offspringId: offspring.id, generation: offspring.generation },
+      effects: {
+        offspringId: primaryOffspring.id,
+        offspringIds,
+        clutchSize: offspringCohort.length,
+        generation: nextGeneration,
+        lineageRootId,
+        parentIds: [parentA.id, parentB.id],
+        inheritedTraits: primaryOffspring.heritableTraits,
+      },
       causalTrace: {
         perception: {
           summary: `Conspecific pairing between ${parentA.id} and ${parentB.id} at d3=${parentDist.toFixed(2)}m, Δw=${parentDeltaW.toFixed(1)}w`,
@@ -330,9 +435,9 @@ export class EcologySimulation {
           reason: `Mutual affinity ${parentRel.affinity.toFixed(2)} >= ${repSpec.minPartnerAffinity.toFixed(2)}`,
         },
         stateChange: {
-          summary: `Spawned ${offspring.id} (Gen ${offspring.generation}); deducted reproductive energy cost ${repSpec.energyCost.toFixed(1)}% per parent`,
+          summary: `Spawned ${offspringCohort.length} Gen-${nextGeneration} offspring (${primaryOffspring.id}); deducted reproductive energy cost ${repSpec.energyCost.toFixed(1)}% per parent`,
         },
-        environment: this.sampleEnvironmentSnapshot(spawnPos, habitat?.id ?? parentA.currentHabitatId),
+        environment: this.sampleEnvironmentSnapshot(primaryOffspring.position, primaryHabitatId ?? parentA.currentHabitatId),
         gates: [
           {
             gate: 'courtship_distance',
@@ -362,11 +467,18 @@ export class EcologySimulation {
             observed: `${repSpec.recoveryInterval.toFixed(0)}s cooldown reset`,
             threshold: `>= ${repSpec.recoveryInterval.toFixed(0)}s`,
           },
+          {
+            gate: 'carrying_capacity',
+            label: 'Population carrying capacity headroom',
+            passed: true,
+            observed: `${remainingCapacity} slots available (${offspringCohort.length} spawned)`,
+            threshold: '>= 1 slot',
+          },
         ],
       },
     });
 
-    return offspring;
+    return primaryOffspring;
   }
 
   private sampleEnvironmentSnapshot(pos: { x: number; y: number; z: number }, habitatId?: string) {
@@ -710,7 +822,8 @@ export class EcologySimulation {
           migrationTarget,
           canReproNow,
           perceivedAcoustics,
-          acousticSensoryState
+          acousticSensoryState,
+          agent.speciesTraits.traits.resourceRequirements.preferredFoodTypes
         );
 
         agent.behaviour.selectBehaviour(candidates, simTime);
@@ -732,16 +845,21 @@ export class EcologySimulation {
         if (behaviourPeriodsElapsed === 0) continue;
         const behaviourDt = behaviourPeriodsElapsed * behaviourPeriod;
 
-        agent.updateDrives(behaviourDt);
+        const metabolic = agent.updateDrives(behaviourDt);
+        this.accounting.recordMetabolism(metabolic.basalExpendedEU, metabolic.locomotionExpendedEU);
         agent.updateMemory(behaviourDt);
 
         // Advance lifecycle
         const lifeResult = agent.advanceLifecycle(behaviourDt);
+        if (lifeResult.growthExpenditureEU > 0) {
+          this.accounting.recordMaturationGrowth(lifeResult.growthExpenditureEU);
+        }
         if (lifeResult.transitioned) {
           if (lifeResult.currentStage === 'dead') {
             const isStarvation = agent.health <= 0;
             const causeStr = isStarvation ? 'Starvation and metabolic collapse' : 'Senescence and old age';
-            this.populations.recordDeath(agent.species, causeStr, simTime);
+            const residualEnergyEU = Math.max(0, agent.energy);
+            this.populations.registerDeath(agent, simTime);
 
             // Decompose body into detritus biomass
             const detritus = this.resources.addDetritus(
@@ -749,6 +867,11 @@ export class EcologySimulation {
               simTime,
               (agent.speciesTraits.traits.biomassPerIndividual || 1.0) * 1.5,
               agent.id
+            );
+            this.accounting.recordDeath(
+              isStarvation ? 'starvation' : 'senescence',
+              residualEnergyEU,
+              detritus.quantity
             );
 
             this.eventLedger.recordEvent({
@@ -843,13 +966,22 @@ export class EcologySimulation {
             if (allowed.includes(res.type) && distToRes < 1.4) {
               const energyBefore = agent.energy;
               const hungerBefore = agent.drives.get('hunger');
-              const taken = this.resources.consume(res.id, 0.5, this.fields);
+              const consumeDetails = this.resources.consumeDetailed(res.id, FEEDING_BITE_MAX_RU, this.fields);
+              const taken = consumeDetails.takenRU;
               if (taken > 0) {
-                agent.consumeFood(taken, simTime);
+                const consumeOutcome = agent.consumeFood(taken, simTime);
+                this.accounting.recordFeeding(
+                  res.type,
+                  taken,
+                  consumeDetails.residualRemovedRU,
+                  consumeOutcome.grossGainEU,
+                  consumeOutcome.storedEU,
+                  consumeOutcome.overflowEU
+                );
                 const energyAfter = agent.energy;
                 const hungerAfter = agent.drives.get('hunger');
                 this.feedingEventsSinceEcology++;
-                this.ecologicalSignals.emit('feeding', agent.position, Math.min(1, taken / 0.5), 8.0);
+                this.ecologicalSignals.emit('feeding', agent.position, Math.min(1, taken / FEEDING_BITE_MAX_RU), 8.0);
 
                 const perceivedEntry = agent.lastPerceptionSummary?.perceivedResources.find(
                   (r) => r.id === res.id
@@ -973,7 +1105,8 @@ export class EcologySimulation {
         simTime,
         this.observer.state,
         isNight,
-        this.eventLedger
+        this.eventLedger,
+        (speciesId) => this.populations.canAcceptBirth(speciesId, this.agents)
       );
       newAntics = res.newlyActivated;
       completedAntics = res.completed;
@@ -1018,7 +1151,12 @@ export class EcologySimulation {
     if (triggers.ecology) {
       const ecologyDt = channelDts.ecology > 0 ? channelDts.ecology : simDt;
       this.fields.update(ecologyDt, simTime);
-      this.resources.update(ecologyDt, simTime, this.fields);
+      const resourceDelta = this.resources.update(ecologyDt, simTime, this.fields);
+      this.accounting.recordResourceCycling(
+        resourceDelta.primaryProductionRU,
+        resourceDelta.dissolvedRU,
+        resourceDelta.decayedExpiredRU
+      );
       this.habitats.update(this.agents, this.fields, this.resources.resources, ecologyDt, this.environment.disturbance);
       this.populations.synchronize(this.agents, simTime);
 
@@ -1088,6 +1226,7 @@ export class EcologySimulation {
 
   public dropFood(x: number, y: number, z: number, nutrition: number = 1.0): void {
     const pellet = this.resources.addFoodPellet(new Vector3D(x, y, z), this.clock.simulationTime, nutrition);
+    this.accounting.recordFoodDrop(pellet.quantity);
     this.observer.recordInteraction();
     this.environment.applyFeedingDisturbance(pellet.position, nutrition);
     const habitat = this.habitats.getHabitatAt(pellet.position);
@@ -1215,6 +1354,7 @@ export class EcologySimulation {
       habitats: this.habitats.toJSON(),
       eventLedger: this.eventLedger.toJSON(),
       environmentalState: this.environment.toJSON(),
+      energyResourceAccounting: this.accounting.toJSON(),
       metadata: {
         tankName: 'Chronos Artificial Ecology',
         description: 'Persistent hyperdimensional multi-scalar artificial ecology with emergent causal dynamics',
@@ -1253,6 +1393,12 @@ export class EcologySimulation {
 
     if (state.environmentalState) {
       this.environment.fromJSON(state.environmentalState);
+    }
+
+    if (state.energyResourceAccounting) {
+      this.accounting.fromJSON(state.energyResourceAccounting);
+    } else {
+      this.accounting.reset(this.agents, this.resources.resources);
     }
 
     // Process idle-time simulation if saved earlier
@@ -1363,6 +1509,11 @@ export class EcologySimulation {
         this.acousticDerivation.getRecentEvents(),
         this.observer.state
       ),
+      energyResourceAccounting: this.accounting.getSnapshot(
+        this.agents,
+        this.resources.resources
+      ),
+      traitSummary: summarizeHeritableTraitPopulation(this.agents),
     };
   }
 }

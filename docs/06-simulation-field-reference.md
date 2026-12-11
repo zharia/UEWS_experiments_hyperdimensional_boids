@@ -418,6 +418,21 @@ A seed controls deterministic procedural generation where the generator uses the
 - **Diagnostics aggregator (`src/inspection/PopulationFieldDiagnostics.ts`):** `buildPopulationDiagnostics()` separates living-cohort biomass (`SpeciesRegistry.traits.biomassPerIndividual`) from `PhaseTransitionEngine`'s heuristic metric, computes Shannon ($H$), Pielou ($J$), Simpson ($1 - \sum p_i^2$), and Hill ($N_1 = e^H$) diversity indices, linear quantile/histogram distributions, succession/habitat metrics, and optional unbridged boid/micro-fauna cohort counts. `buildFieldDiagnosticsReport()` and `sampleNormalizedFieldSlice()` operate purely read-only without mutating buffers or calling `Math.random()`.
 - **Presentation-only 3D overlay (`src/rendering/fieldDiagnosticOverlay.ts`):** `FieldDiagnosticOverlay` pre-allocates one `PlaneGeometry`, one `MeshBasicMaterial` (`visible = false` by default), and up to three cached `DataTexture` slots (`14×8`, `28×14`, `28×12`). When `enabled === false`, `AquariumSceneManager.render()` skips extraction and texture upload on a single boolean guard with negligible overhead and zero impact on simulation state.
 
+## 14. Energy and resource accounting (M3.2)
+
+Owners: `src/ecology/accounting/EnergyResourceAccounting.ts`, `src/agents/agent/EcologicalAgent.ts`, `src/ecology/resources/ResourceSystem.ts`, `src/simulation/EcologySimulation.ts`.
+
+| Constant / Field | Units / Scale | Provenance | Definition & Contract |
+|---|---|---|---|
+| `energy` (`AGENT_MAX_ENERGY_EU`) | `EU` `[0, 100]` | Procedural/constitutive budget | Normalized internal metabolic reserve per living `EcologicalAgent` (`100.0` EU ceiling; excess assimilated food logged as `foragingOverflowEU`). |
+| `quantity` (`EcologicalResource`) | `RU` | Procedural biomass pool | Finite edible or decomposing biomass in `food_pellet`, `biofilm_patch`, `vegetation_frond`, and `detritus`. `FEEDING_BITE_MAX_RU = 0.5` upper-bounds a bite, further clamped by physical `res.quantity` in `ResourceSystem.consumeDetailed()`. |
+| `consumptionRate` | `EU / RU` | Species trait parameter | Converts ingested `RU` to gross metabolic `EU`; `CONSUMPTION_EXCRETION_NUTRIENT_RATIO = 0.08` returns proportional nutrients to `DiscreteEnvironmentalFieldGrid`. |
+| `LOCOMOTION_ENERGY_COST_PER_SPEED_SECOND` | `0.04 EU / (world·unit)` | Constitutive budget | Multiplies `agent.velocity.length() * senescenceFactor * dt` alongside basal `metabolicRate * senescenceFactor * dt`; clamped proportionally so `basalExpendedEU + locomotionExpendedEU === energyBefore - energyAfter`. |
+| `MATURATION_GROWTH_COST_EU` | `5.0 EU` | Lifecycle cost | Deducted once when `juvenile` transitions to `mature`. |
+| `REPRODUCTION_TRANSFER_EFFICIENCY` | `0.75` (dimensionless) | Conservation transfer rule | Offspring inherits `0.75 * totalParentalDeductedEU` (`offspringSeedEU`); remaining `0.25` enters `reproductionOverheadEU`. |
+| `primaryProductionRU`, `dissolvedRU`, `decayedExpiredRU` | `RU` | Monod/logistic & decay model | Biofilm/vegetation regrowth uses $L/(L+0.25)\cdot N/(N+0.15)\cdot 4\cdot\text{headroom}$ (0 when light or nutrients are 0) and draws `0.15 * regrown` nutrients; pellets/detritus deduct dissolved and expired biomass directly from `res.quantity`. |
+| `energyResourceAccounting` (`EcologyTelemetry`) | `EU`, `RU`, event counts | Authoritative ledger snapshot | Reports `birthsTotal`, `deathsTotal`, `starvationDeathsTotal`, `senescenceDeathsTotal`, `feedingEventsTotal`, broken-down `EU`/`RU` inflows & outflows, and zero-drift `energyDiscrepancyEU` / `resourceDiscrepancyRU`; serialized in `IWorldStateV02`. |
+
 ## Maintenance rule
 
 When adding a field, update this document and the relevant source interface/JSDoc in the same change. Record its owner, units/range, provenance class, authoritative consumers, persistence behaviour and whether it is simulation state or presentation-only. Do not document a field as physically measured unless a measurement source and calibration are present.

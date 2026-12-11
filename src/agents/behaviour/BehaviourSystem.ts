@@ -112,7 +112,8 @@ export class BehaviourSystem {
     migrationTarget?: { habitatId: string; position: Vector3D; suitabilityDelta: number },
     canReproduce: boolean = false,
     perceivedAcoustics: PerceivedAcousticEvent[] = [],
-    acousticSensoryState?: PerceivedAcousticSensoryState
+    acousticSensoryState?: PerceivedAcousticSensoryState,
+    preferredFoodTypes?: readonly string[]
   ): BehaviourCandidate[] {
     const candidates: BehaviourCandidate[] = [];
 
@@ -205,7 +206,24 @@ export class BehaviourSystem {
     }
 
     // 2. FEED (energy replenishment)
-    const foodResources = perceivedResources.filter((r) => r.type === 'food' || r.type === 'biofilm' || r.type === 'detritus' || r.type === 'food_pellet');
+    const foodResources = perceivedResources.filter((r) => {
+      if (r.quantity !== undefined && r.quantity <= 0) return false;
+      if (preferredFoodTypes && preferredFoodTypes.length > 0) {
+        if (preferredFoodTypes.includes(r.type)) return true;
+        // Preserve compatibility for synthetic unit fixtures using generic 'food' or 'biofilm' tags
+        if (r.type === 'food') return true;
+        if (r.type === 'biofilm' && preferredFoodTypes.includes('biofilm_patch')) return true;
+        return false;
+      }
+      return (
+        r.type === 'food' ||
+        r.type === 'biofilm' ||
+        r.type === 'biofilm_patch' ||
+        r.type === 'detritus' ||
+        r.type === 'food_pellet' ||
+        r.type === 'vegetation_frond'
+      );
+    });
     if (foodResources.length > 0 && hunger > 0.25) {
       // Find closest salient food item
       foodResources.sort((a, b) => (a.distance / a.salience) - (b.distance / b.salience));

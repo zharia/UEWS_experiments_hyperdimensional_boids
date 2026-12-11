@@ -74,17 +74,17 @@ export function relationKey(
 export const COMPLETE_CAUSAL_LOOPS: readonly CompleteCausalLoopSpec[] = [
   {
     id: 'foraging_survival_loop',
-    label: 'Resource (food_pellet / detritus) -> Foraging -> Energy -> Survival & Detritus',
+    label: 'Resource (food_pellet / biofilm_patch / detritus) -> Foraging -> Energy -> Survival & Detritus',
     chain: [
-      'ResourceSystem (food_pellet / detritus; note biofilm_patch is missed by BehaviourSystem filter)',
+      'ResourceSystem (food_pellet, biofilm_patch, detritus)',
       'PerceptionSystem.canPerceive (10 Hz visual/lateral-line + 4D w gate)',
-      'BehaviourSystem.generateCandidates (hunger > 0.25 & type in {food, biofilm, detritus, food_pellet} -> feed)',
+      'BehaviourSystem.generateCandidates (hunger > 0.25 & preferredFoodTypes match -> feed)',
       'EcologySimulation consumption (< 1.4m & preferredFoodTypes)',
-      'ResourceSystem.consume (quantity drop + 0.08x nutrients field excretion)',
-      'EcologicalAgent.consumeFood (energy gain, hunger drop, food_discovered memory)',
+      'ResourceSystem.consumeDetailed (bounded availability + 0.08x nutrients field excretion)',
+      'EcologicalAgent.consumeFood (normalized EU assimilation + overflow tracking, hunger drop, food_discovered memory)',
       'EcologicalSignalField ("feeding" cue) + EcologicalEventLedger (FEEDING)',
-      'EcologicalAgent.updateDrives / advanceLifecycle (survival vs. health<=0 starvation DEATH + detritus spawn)',
-      'PopulationManager.synchronize / recordDeath (live cohort count & biomass change)',
+      'EcologicalAgent.updateDrives / advanceLifecycle (basal+locomotion burn vs. health<=0 starvation DEATH + detritus spawn)',
+      'PopulationManager.synchronize / registerDeath (live cohort count & biomass change)',
     ],
     coveredRelationKeys: [
       'species:nerite_snail|grazes-on|species:biofilm_periphyton',
@@ -92,7 +92,7 @@ export const COMPLETE_CAUSAL_LOOPS: readonly CompleteCausalLoopSpec[] = [
       'species:hermit_crab|scavenges-on|species:biofilm_periphyton',
     ],
     summary:
-      'Complete authoritative loop executed on fixed 1/60s steps when food_pellet or detritus triggers feed mode; declared ontology edges targeting biofilm_periphyton are partial because BehaviourSystem checks "biofilm" instead of ResourceSystem\'s "biofilm_patch".',
+      'Complete authoritative loop executed on fixed 1/60s steps across food_pellet, biofilm_patch, and detritus following M3.2 diet-filter reconciliation.',
     sourceFiles: [
       'src/ecology/resources/ResourceSystem.ts',
       'src/agents/perception/PerceptionSystem.ts',
@@ -137,12 +137,12 @@ const AUDIT_DEFINITIONS: readonly AuditDefinition[] = [
     sourceId: 'species:nerite_snail',
     targetId: 'species:biofilm_periphyton',
     type: 'grazes-on',
-    status: 'partial',
+    status: 'behaviourally_active',
     provenance: 'authoritative_ecology',
     runtimeEvidence:
-      'Default agent fauna_snail_1 includes biofilm_patch in preferredFoodTypes and EcologySimulation can consume biofilm_rock_center once already in feed mode (e.g., via detritus/food_pellet), regains energy, and excretes 0.08x nutrients.',
+      'Default agent fauna_snail_1 perceives biofilm_patch (biofilm_rock_center) via BehaviourSystem preferredFoodTypes, switches to feed mode, depletes biofilm_patch via ResourceSystem.consumeDetailed, gains normalized EU, excretes 0.08x nutrients, and sustains survival/reproduction.',
     authoritativeGap:
-      'BehaviourSystem.generateCandidates checks r.type === "biofilm" instead of ResourceSystem\'s "biofilm_patch", so biofilm_patch alone never triggers feed behaviour; MicroFauna glass-cleaning also runs uncoupled from energy.',
+      'Authoritative EcologySimulation loop closes end-to-end on biofilm_patch; parallel MicroFaunaSimulation glass-biofilm clearing remains visual-only without energy transfer.',
     sourceFiles: [
       'src/agents/behaviour/BehaviourSystem.ts',
       'src/simulation/EcologySimulation.ts',
@@ -188,12 +188,12 @@ const AUDIT_DEFINITIONS: readonly AuditDefinition[] = [
     sourceId: 'species:golden_guppy',
     targetId: 'species:biofilm_periphyton',
     type: 'grazes-on',
-    status: 'partial',
+    status: 'behaviourally_active',
     provenance: 'authoritative_ecology',
     runtimeEvidence:
-      'Five golden_guppy cognitive agents (meso_agent_2,5,8,11,14) include biofilm_patch in preferredFoodTypes and consume food_pellet/detritus (plus opportunistic biofilm_patch if already feeding) for energy, survival, and reproduction.',
+      'Five golden_guppy cognitive agents (meso_agent_2,5,8,11,14) include biofilm_patch in preferredFoodTypes and select feed directly on perceived biofilm_patch resources for normalized EU intake, survival, and reproduction.',
     authoritativeGap:
-      'BehaviourSystem checks r.type === "biofilm" rather than "biofilm_patch", preventing biofilm_patch from initiating feed selection; unbridged golden_guppy boids (meso_agent_16+) eat visual pellets without energy accounting.',
+      'Authoritative EcologySimulation biofilm_patch grazing closes end-to-end; remaining unbridged golden_guppy boids (meso_agent_16+) retain visual-only pellet pursuit.',
     sourceFiles: [
       'src/agents/behaviour/BehaviourSystem.ts',
       'src/species/Species.ts',
@@ -333,12 +333,12 @@ const AUDIT_DEFINITIONS: readonly AuditDefinition[] = [
     sourceId: 'species:hermit_crab',
     targetId: 'species:biofilm_periphyton',
     type: 'scavenges-on',
-    status: 'partial',
+    status: 'behaviourally_active',
     provenance: 'authoritative_ecology',
     runtimeEvidence:
-      'Default benthic agent fauna_hermit_1 includes detritus, food_pellet, and biofilm_patch in preferredFoodTypes and actively consumes detritus/food_pellet (plus nearby biofilm_patch while feeding) to sustain energy/survival.',
+      'Default benthic agent fauna_hermit_1 includes detritus, food_pellet, and biofilm_patch in preferredFoodTypes and switches into feed directly on perceived biofilm_patch as well as detritus/food_pellet to sustain EU energy and survival.',
     authoritativeGap:
-      'BehaviourSystem checks "biofilm" instead of "biofilm_patch", so biofilm_patch alone cannot trigger foraging; MicroFauna crabs also forage 3D wafers without feeding fauna_hermit_1.',
+      'Authoritative EcologySimulation loop closes end-to-end on biofilm_patch and detritus; visual MicroFauna crabs remain separate from fauna_hermit_1 energy balance.',
     sourceFiles: [
       'src/agents/behaviour/BehaviourSystem.ts',
       'src/species/Species.ts',

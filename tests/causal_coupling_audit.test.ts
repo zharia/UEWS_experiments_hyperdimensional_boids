@@ -43,8 +43,8 @@ describe('Sprint M3.1 — Causal coupling audit', () => {
         report.summary.partial +
         report.summary.metadataOnly
     ).toBe(44);
-    expect(report.summary.behaviourallyActive).toBe(0);
-    expect(report.summary.partial).toBe(23);
+    expect(report.summary.behaviourallyActive).toBe(3);
+    expect(report.summary.partial).toBe(20);
     expect(report.summary.metadataOnly).toBe(21);
 
     // Every entry must provide provenance, evidence, gap disclosure, and valid endpoints
@@ -66,7 +66,7 @@ describe('Sprint M3.1 — Causal coupling audit', () => {
     }
   });
 
-  it('proves biofilm_periphyton edges are partial due to BehaviourSystem type filter while detritus/food_pellet drive the full foraging-survival loop', () => {
+  it('proves biofilm_periphyton edges are behaviourally_active and detritus/food_pellet drive the full foraging-survival loop', () => {
     const setupCohort = (
       seed: number,
       resourceMode: 'none' | 'biofilm_only' | 'detritus'
@@ -117,10 +117,11 @@ describe('Sprint M3.1 — Causal coupling audit', () => {
       }
 
       sim.populations.synchronize(sim.agents, 0);
+      sim.resetAccountingBaseline();
       return sim;
     };
 
-    // 1. Biofilm-only audit control: BehaviourSystem checks 'biofilm' instead of 'biofilm_patch'
+    // 1. Biofilm-only closed loop: nerite_snail now triggers feed directly on biofilm_patch
     const biofilmOnlySim = setupCohort(9091, 'biofilm_only');
     expect(
       getRelationAuditEntry({
@@ -128,15 +129,16 @@ describe('Sprint M3.1 — Causal coupling audit', () => {
         targetId: 'species:biofilm_periphyton',
         type: 'grazes-on',
       }).status
-    ).toBe('partial');
+    ).toBe('behaviourally_active');
 
     advanceEcologySeconds(biofilmOnlySim, 5);
     expect(
       biofilmOnlySim.resources.resources.find((r) => r.id === 'audit_biofilm_patch')?.quantity
-    ).toBe(1.0);
+    ).toBeLessThan(1.0);
     expect(
       biofilmOnlySim.eventLedger.getAllEvents().filter((e) => e.eventType === 'FEEDING').length
-    ).toBe(0);
+    ).toBeGreaterThanOrEqual(1);
+    expect(biofilmOnlySim.agents[0].energy).toBeGreaterThan(5.0);
 
     // 2. Complete trophic survival loop with detritus vs starvation control (run 10.5s so 0.1 Hz ecology sync also runs)
     const fedSim = setupCohort(9091, 'detritus');
