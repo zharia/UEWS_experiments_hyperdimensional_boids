@@ -206,6 +206,7 @@ export class CrabArticulationRig {
   private readonly _world = new THREE.Vector3();
   private readonly _local = new THREE.Vector3();
   private readonly _normal = new THREE.Vector3();
+  private readonly _quaternion = new THREE.Quaternion();
   private readonly _rayOrigin = new THREE.Vector3();
   private readonly _rayHit?: THREE.Vector3;
 
