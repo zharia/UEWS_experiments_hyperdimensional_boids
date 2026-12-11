@@ -118,3 +118,13 @@ The authors report distinct power-stroke/return-stroke muscle recruitment:
 
 **Evidence class:** direct neuromuscular observation in *Carcinus*. It supports direction-relative leading/trailing role asymmetry and argues against assigning identical stroke mechanics to every leg. It does **not** provide a complete joint-angle or dactyl-tip trajectory dataset; EMG timing must not be relabelled as measured joint kinematics. The article's figures are potential sources for manual extraction of step-duration distributions, subject to figure resolution and sampling uncertainty.
 
+## Functional joint use: a second, complementary source
+
+Dewell, R.B. & Belanger, J.H. (2008). “Degree of neuromuscular facilitation is correlated with contribution to walking in leg muscles of two species of crab.” *Journal of Comparative Physiology A* 194:1031–1041. DOI [10.1007/s00359-008-0374-7](https://doi.org/10.1007/s00359-008-0374-7). [Open full text](https://citeseerx.ist.psu.edu/document?doi=d411048b8c1c85d3348c68448ee1402e0f91f1aa&repid=rep1&type=pdf).
+
+This study compares sideways-walking *Carcinus maenas* with forward-walking *Libinia emarginata*. It describes **five joints contributing to walking output**: two operated by proximal muscles and three by distal musculature. For the third and fourth legs, TC, MC and PD act as motors during sideways walking but as struts during forward walking; CB and CP act as struts during sideways walking but as motors during forward walking. It further describes MC and PD as moving the leg mediolaterally and CP as moving it rostrocaudally.
+
+This functional account does not list BM among the five joints contributing to walking output. That is not evidence that the BM articulation is anatomically absent: Vidal-Gadea et al. (2008) explicitly identify and measure BM and report its total ROM. The two papers answer different questions—anatomical articulation/range versus functional neuromuscular contribution—and their difference must remain visible in the model evidence.
+
+**Modelling consequence:** do not equate six anatomical articulations with six independently actuated gait DOFs. Keep separate fields for anatomical articulation, measured mobility/ROM, muscle actuation evidence, gait-specific motor/strut role, and solver participation. BM's functional role in the target gait is unresolved by these sources; do not silently delete it or assume it is an independently commanded motor. This should be investigated in the joint-frame and actuator mapping sprint.
+
