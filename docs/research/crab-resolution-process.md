@@ -19,6 +19,7 @@ Replace serial, hypothesis-driven debugging with a gated engineering process. Ea
 7. **No evidence inflation.** Synthetic mirrored rigs validate implementation symmetry only. Counterfactuals with disabled hinges are explanatory experiments, not admissible biological poses.
 8. **No diagnostic sprawl.** Instrument only what is required by the current phase's decision rule. Once the rule is resolved, retire the instrumentation or retain it as a bounded regression test.
 9. **CI is the acceptance authority.** Report exact commit and workflow results. Typecheck/build/browser smoke passing does not mean locomotion acceptance passed.
+10. **Contact, load and sensory state are distinct.** A stance anchor is geometric memory, not a force measurement or sensory signal. Bévengut et al. (1986) report contact-sensitive afferents in the terminal segment of the last walking-leg pair associated with walking/swimming mode selection; do not generalize this specific result to every leg without evidence.
 
 ## Failure ledger at the entry point
 
@@ -80,6 +81,28 @@ This is a small convex box-constrained QP (four variables per leg). A determinis
 **Decision rule:** QP advances only if the Jacobian passes finite-difference validation and the constrained candidate improves worst-case and aggregate residuals without violating anatomical bounds, segment lengths, contact or temporal continuity. A lower residual obtained by violating any invariant is a rejection.
 
 **Secondary FABRIK screen:** the first valid one-start, equal-outer-iteration screen (CI #302) showed CCD mean/worst residuals of 0.252813/0.422891 at 1 iteration, 0.247834/0.422891 at 8, and 0.246792/0.422891 at 32 and 192. FABRIK produced 0.400436/1.073693, 0.272894/0.473512, 0.270225/0.473512 and 0.272167/0.473512 respectively. Both preserved segment lengths and hinge intervals in that fixture. This single-start comparison does not complete a general solver benchmark, but it gives no reason to divert the principal effort from QP to FABRIK. Equal outer iterations are not equal computational work.
+
+### Gate B.1 — Anatomical-coordinate ablation (BM)
+
+**Purpose:** establish whether the current numerical need for BM is an artefact of procedural target generation or a robust geometric requirement of the chain. This experiment does not decide biological actuation.
+
+**Evidence boundary:** Vidal-Gadea et al. (2008) measure BM anatomical ROM and include BM in the resting-stance joint-angle analysis (Figure 8), but their representative L4 leading-leg dynamic trace (Figure 1) plots TC, CB, MC, CP and PD, not BM. Clarac & Coulmance (1971) report CB/MC/PD dynamic angles. Dewell & Belanger (2008) describe five joints contributing to walking output without listing BM. The defensible statement is that a cyclic BM trajectory is not established by these sources; it is not established that BM is immobile during gait.
+
+**Paired numerical conditions:**
+- A: current four-coordinate QP screen, PD/CP/MC/BM.
+- B: three-coordinate QP screen, PD/CP/MC, with BM frozen at the captured pose.
+- Identical initial transforms, hinge history, targets, bounds, QP weights, trust radius, damping, iteration budget and stop conditions.
+- Deterministic samples at four gait phases across all eight rendered shore-crab walking legs.
+
+**Required report:** per-leg baseline and refined endpoint residual; active step count; BM angular displacement in A; unchanged-BM assertion in B; joint-bound violation; KKT residual; finite-difference Jacobian discrepancy; aggregate mean, median, P95 and worst residual, stratified by leg pair and side. Preserve raw per-leg samples. Do not average away a leg-specific failure.
+
+**Interpretation:**
+- If B is materially worse, this establishes only that the current target/rig geometry benefits numerically from BM freedom.
+- If B is similar or better, this establishes only that BM freedom is unnecessary for these synthetic targets and sampled poses.
+- Neither outcome establishes muscle activation, passive mechanics or biological gait role.
+- No production chain, ROM, target generator or controller changes in this gate.
+
+**Exit:** the paired test passes typecheck and deterministic CI; the report is reproducible and documents both per-leg and aggregate outcomes. Biological interpretation remains blocked pending BM-resolved empirical kinematics or neuromuscular evidence.
 
 ### Gate C — Joint-limited workspace and target feasibility
 
