@@ -502,3 +502,16 @@ Do not widen ROM, change endpoint allocations, or relax contact/continuity thres
 The next production-level investigation is now bounded: evaluate a solver with explicit joint-limit handling and a whole-chain objective (a constrained damped-least-squares/Jacobian method is the leading candidate), and compare its feasible-set behaviour against the existing CCD solver on the same fixed targets and anatomy. In parallel, the target generator must stop treating maximum radial reach as a sufficient test of feasibility; the target must be checked against the coupled joint-limited workspace. A production change is justified only if it improves the existing locomotion acceptance suite without changing anatomical limits or contact thresholds.
 
 This completes the present CCD diagnostic branch. Further trace instrumentation of the same CP event is not warranted unless the constrained-workspace comparison exposes a new, specific ambiguity.
+
+
+## 22. CI after reverting CCD damping: baseline restored, locomotion remains blocked
+
+Commit `21d40e48b987c1300da47605ae335658d6529776` introduced half-step quaternion damping in the CCD correction. Its CI run increased the suite to **11 failed / 535 passed (546)** and broke the exact CCD frame-composition regression (0.0061359 against 0.00001). It also worsened the worst temporal sample to 0.615884 rad and stance tip-to-anchor error to 0.405566. This was a production regression, not a viable convergence improvement.
+
+Commit `6d4d9cbbd709aff3d38a95846f23bce4906b071c` reverted that damping and restored the previously verified correction composition. Its Simulation CI completed with typecheck, production build and browser functional smoke passing; Vitest reports **10 failed / 536 passed (546)**. The nine crab failures remain at their prior approximate values: descending residual 0.201986; rest residual 0.087491; five heading residuals 0.180–0.269; adjacent-frame joint rotation 0.689493 rad against 0.30; stance tip-to-anchor error 0.318888 against 0.08. One additional jellyfish heading/propulsion test failed (Z velocity -0.006879 against >0.03); it is a separate subsystem regression and must be triaged independently. Pages workflow failed at the test gate and deployment was skipped.
+
+The revert restores the solver's exact frame-composition behaviour; it does **not** resolve the crab locomotion failures. No ROM, operational limit, contact threshold or continuity threshold was changed. The damping candidate is rejected and must not be reintroduced without a new mathematical derivation and paired benchmark.
+
+### 22.1 Process decision
+
+The serial CP-trace diagnostic branch is closed. The next work is now governed by [the CRAB-W systematic resolution process](crab-resolution-process.md): freeze deterministic fixtures; benchmark constrained CCD and FABRIK from identical restored poses/targets/limits; then build a joint-limited workspace feasibility model; then resolve stance/swing continuity; only after stable articulation, implement the evidence-labelled locomotor controller. Each gate has a decision rule and exit criterion. Do not start another solver patch before the paired benchmark establishes its effect.
