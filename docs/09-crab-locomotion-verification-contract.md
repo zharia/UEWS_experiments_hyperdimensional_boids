@@ -1,6 +1,6 @@
 # Crab Locomotion Verification Contract
 
-**Purpose:** make anatomical and locomotor acceptance executable. This document defines the gates exercised by `tests/crab_locomotion_spec.test.ts`. A passing articulation unit test or a visually plausible bind pose is not sufficient evidence of a functioning crab.
+**Purpose:** make anatomical and locomotor acceptance executable. This document defines the gates exercised by `tests/crab_locomotion_spec.test.ts`. A passing articulation unit test or a visually plausible bind pose is not sufficient evidence of a functioning crab. The current source/CI snapshot and unresolved failures are recorded in [CRAB-0.1 runtime baseline](research/crab-runtime-baseline.md).
 
 ## Reference taxon and scope
 
