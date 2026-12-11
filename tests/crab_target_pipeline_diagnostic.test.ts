@@ -10,12 +10,18 @@ type DiagnosticLeg = {
   pairIndex: number;
   target: THREE.Object3D;
   footTipGroup: THREE.Bone;
+  merusBone: THREE.Bone;
+  carpusBone: THREE.Bone;
+  propodusBone: THREE.Bone;
+  ankleGroup: THREE.Bone;
 };
 
 type DiagnosticRig = {
   legs: DiagnosticLeg[];
   _world: THREE.Vector3;
   clearFootTarget: (x: number, z: number, y: number, side: number) => void;
+  setGroundTarget: (leg: DiagnosticLeg, localX: number, localZ: number, lift: number) => void;
+  setSwingWorldTarget: (leg: DiagnosticLeg, x: number, z: number, lift: number, referenceY: number) => void;
   constrainTargetToActiveChain: (leg: DiagnosticLeg, lift: number) => void;
   resolveInterLegFootClearance: () => void;
   solver: { update: () => void };
@@ -78,14 +84,24 @@ describe('Crab target pipeline diagnostics', () => {
         });
       };
 
+      let currentLeg: DiagnosticLeg | null = null;
+      const groundOriginal = rig.setGroundTarget.bind(rig);
+      rig.setGroundTarget = (leg, localX, localZ, lift) => {
+        const previous = currentLeg;
+        currentLeg = leg;
+        try { groundOriginal(leg, localX, localZ, lift); } finally { currentLeg = previous; }
+      };
+      const swingOriginal = rig.setSwingWorldTarget.bind(rig);
+      rig.setSwingWorldTarget = (leg, x, z, lift, referenceY) => {
+        const previous = currentLeg;
+        currentLeg = leg;
+        try { swingOriginal(leg, x, z, lift, referenceY); } finally { currentLeg = previous; }
+      };
       const clearOriginal = rig.clearFootTarget.bind(rig);
       rig.clearFootTarget = (x, z, y, side) => {
         clearOriginal(x, z, y, side);
-        for (const leg of rig.legs) {
-          if (leg.side === side) {
-            recordWorld('after-obstacle-projection', leg, rig._world);
-            break;
-          }
+        if (currentLeg && currentLeg.side === side) {
+          recordWorld('after-obstacle-projection', currentLeg, rig._world);
         }
       };
 
@@ -119,6 +135,25 @@ describe('Crab target pipeline diagnostics', () => {
 
       renderer.update(1 / 60);
 
+      const solverInternals = rig.solver as unknown as {
+        chains?: Array<{ name?: string; chain: number[]; constraints: Array<{ _limits?: number[] | null; _lastConstrainedAngle?: number | null } | null> }>;
+      };
+      const jointState = rig.legs.map((leg) => {
+        const chain = solverInternals.chains?.find((entry) => entry.name === leg.chainName);
+        const bones = [leg.merusBone, leg.carpusBone, leg.propodusBone, leg.ankleGroup];
+        return {
+          side: leg.side,
+          pair: leg.pairIndex,
+          localRotations: bones.map((bone) => ({
+            name: bone.name,
+            quaternion: [bone.quaternion.x, bone.quaternion.y, bone.quaternion.z, bone.quaternion.w].map((v) => Number(v.toFixed(5))),
+          })),
+          constraints: chain?.constraints.map((constraint) => constraint ? {
+            limits: constraint._limits?.map((v) => Number(v.toFixed(5))) ?? null,
+            lastAngle: constraint._lastConstrainedAngle === null || constraint._lastConstrainedAngle === undefined ? null : Number(constraint._lastConstrainedAngle.toFixed(5)),
+          } : null) ?? [],
+        };
+      });
       const residuals = rig.legs.map((leg) => ({
         side: leg.side,
         pair: leg.pairIndex,
@@ -129,7 +164,7 @@ describe('Crab target pipeline diagnostics', () => {
         ).toFixed(5)),
       }));
 
-      console.info('[CRAB_TARGET_PIPELINE_DIAGNOSTIC]', JSON.stringify({ stages, residuals }));
+      console.info('[CRAB_TARGET_PIPELINE_DIAGNOSTIC]', JSON.stringify({ stages, residuals, jointState }));
       expect(stages.length).toBeGreaterThan(0);
       expect(residuals.every((entry) => Number.isFinite(entry.residual))).toBe(true);
     } finally {
