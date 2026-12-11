@@ -223,3 +223,42 @@ export function screenCrabQpLeg(
     finalCoordinates: coordinates.slice(),
   };
 }
+
+
+export interface CrabJointPose {
+  boneQuaternions: THREE.Quaternion[];
+  constraintAngles: Array<Array<number | null>>;
+}
+
+/** Capture only joint pose/history; root and targets are owned by the frame snapshot. */
+export function captureCrabJointPose(solver: CrabQpSolver): CrabJointPose {
+  return {
+    boneQuaternions: solver.skeleton.bones.map((bone) => bone.quaternion.clone()),
+    constraintAngles: solver.chains.map((chain) =>
+      chain.constraints.map((constraint) => constraint?._lastConstrainedAngle ?? null)
+    ),
+  };
+}
+
+/** Apply a previous-frame joint pose while retaining the current frame root and targets. */
+export function applyCrabJointPose(
+  root: THREE.Object3D,
+  solver: CrabQpSolver,
+  pose: CrabJointPose,
+): void {
+  if (pose.boneQuaternions.length !== solver.skeleton.bones.length ||
+      pose.constraintAngles.length !== solver.chains.length) {
+    throw new RangeError('Captured crab joint pose does not match the production rig');
+  }
+  pose.boneQuaternions.forEach((quaternion, index) => {
+    solver.skeleton.bones[index].quaternion.copy(quaternion);
+  });
+  solver.chains.forEach((chain, chainIndex) => {
+    chain.constraints.forEach((constraint, constraintIndex) => {
+      if (constraint) {
+        constraint._lastConstrainedAngle = pose.constraintAngles[chainIndex]?.[constraintIndex] ?? null;
+      }
+    });
+  });
+  root.updateWorldMatrix(true, true);
+}
