@@ -909,6 +909,7 @@ describe('Crab locomotion specification — kinematic integrity', () => {
       frame: number; solveCall: number; requested: number; previous: number | null;
       applied: number | null; vector: [number, number, number];
     }> = [];
+    const constraintGeometryTrace: Array<Record<string, unknown>> = [];
     // The fixture owns and restores the seeded random stream, including
     // population construction. Each seed therefore controls the entire case.
     for (const seed of [1, 7, 19, 41, 97]) {
@@ -950,7 +951,7 @@ describe('Crab locomotion specification — kinematic integrity', () => {
         };
         const originalSolverUpdate = solverObject.update;
         const originalApplyConstraint = solverObject._applyConstraint;
-        const constraintGeometryTrace: Array<Record<string, unknown>> = [];
+
         solverObject.update = function (): void {
           activeSolveCall++;
           originalSolverUpdate.call(this);
