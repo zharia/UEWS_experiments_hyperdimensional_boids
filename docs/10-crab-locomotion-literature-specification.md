@@ -205,3 +205,18 @@ Retain BM in the anatomical skeleton, retain its measured total ROM, and retain 
 4. **Neuromechanical validation:** force-resolved contact, muscle activation or sensory-response evidence and a model capable of representing those quantities.
 
 Passing a lower tier does not imply passing a higher tier. Current software tests are tier 1; no existing procedural-anchor test qualifies as tier 3 or 4.
+
+## 10. Gait coordination evidence and scope
+
+The Schreiner (2004) LSU thesis abstract reports that all four studied crab species predominantly used an alternating tetrapod gait during lateral walking. In *Libinia emarginata* walking forwards, a 4-3-2-1 metachronal sequence was reported across load conditions. The abstract also reports a significant shortening of swing duration under loaded conditions in *Uca pugilator*, *Sesarma mederi* and *Carcinus maenas*. These are species- and direction-conditioned observations, not a universal crab gait law.
+
+The evidence currently available for this project is the thesis repository abstract, not a digitised extraction of the underlying trials. The repository record identifies the work as a 2004 LSU M.S. thesis and gives the unrestricted thesis URL as `https://www.etd.lsu.edu/docs/available/etd-06092004-130835/unrestricted/Schreiner_thesis.pdf`; that legacy endpoint was not retrievable during this review. Accordingly, do not encode the abstract's qualitative gait labels as exact phase offsets, duty factors, or per-leg trajectories.
+
+Implementation implications:
+- Keep lateral alternating-tetrapod coordination as a literature-supported candidate pattern for *Carcinus*, not as a fixed invariant across all directions, species, speeds, or loads.
+- Do not transfer the *Libinia* forward 4-3-2-1 sequence to *Carcinus* lateral walking.
+- Load-conditioned swing-duration changes should be represented as a testable controller dependency, but the abstract does not provide a numerical response curve.
+- Leading/trailing leg role is a body- and travel-frame relation; it is not synonymous with left/right or a permanent leg index.
+- Future gait validation must compare observed footfall events and phase relationships against independently digitised data. A procedural oscillator's own phase assignments are not a validation oracle.
+
+**Evidence status:** qualitative abstract-level gait evidence only. The numerical thesis figures, trial counts, uncertainty, speed conditions and individual leg trajectories remain unextracted. Source record: `https://repository.lsu.edu/gradschool_theses/1349/`.
