@@ -544,12 +544,25 @@ export class CrabArticulationRig {
           }
           this.setGroundTarget(leg, endX, endZ, 0);
           leg.swingEndWorld.copy(leg.scratchWorld);
+          this.root.getWorldQuaternion(leg.swingReferenceQuaternion);
+          this.root.getWorldPosition(leg.swingReferencePosition);
           leg.swingStartValid = true;
         }
-        const easedProgress = progress * progress * (3 - 2 * progress);
-        const targetX = THREE.MathUtils.lerp(leg.swingStartWorld.x, leg.swingEndWorld.x, easedProgress);
-        const targetZ = THREE.MathUtils.lerp(leg.swingStartWorld.z, leg.swingEndWorld.z, easedProgress);
-        const referenceY = THREE.MathUtils.lerp(leg.swingStartWorld.y, leg.swingEndWorld.y, easedProgress);
+        // Rotate the latched world-space swing path with the crab's current
+        // heading. This preserves a planted lift-off while ensuring the
+        // stride axis remains body-relative if heading changes mid-swing.
+        this.root.getWorldQuaternion(this._quaternion);
+        this.root.getWorldPosition(this._world);
+        this._quaternion.multiply(leg.swingReferenceQuaternion.clone().invert());
+        this._local.copy(leg.swingStartWorld).sub(leg.swingReferencePosition).applyQuaternion(this._quaternion).add(this._world);
+        const startX = this._local.x;
+        const startY = this._local.y;
+        const startZ = this._local.z;
+        this._local.copy(leg.swingEndWorld).sub(leg.swingReferencePosition).applyQuaternion(this._quaternion).add(this._world);
+        const easedProgress = progress * progress * progress * (progress * (progress * 6 - 15) + 10);
+        const targetX = THREE.MathUtils.lerp(startX, this._local.x, easedProgress);
+        const targetZ = THREE.MathUtils.lerp(startZ, this._local.z, easedProgress);
+        const referenceY = THREE.MathUtils.lerp(startY, this._local.y, easedProgress);
         const lift = Math.pow(Math.sin(progress * Math.PI), 0.85) * this.swingHeight * leg.swingScale * this.root.scale.y;
         this.setSwingWorldTarget(leg, targetX, targetZ, lift, referenceY);
         leg.wasSwing = true;
