@@ -411,6 +411,43 @@ describe('Crab locomotion specification — kinematic integrity', () => {
     }
   });
 
+  it('diagnoses constrained CCD reach against the unconstrained chain', () => {
+    const f = fixture();
+    try {
+      const crab = f.sim.entities.find((entity) => entity.species === 'shore_crab')!;
+      const node = f.nodes.get(crab.id)!;
+      const rig = node.crabArticulation!;
+      f.renderer.update(1 / 60);
+      node.group.updateWorldMatrix(true, true);
+      const measure = () => rig.legs.map((leg) => {
+        const tip = world(leg.footTipGroup);
+        const target = world(leg.target);
+        const merus = world(leg.merusBone);
+        return {
+          side: leg.side,
+          pair: leg.pairIndex,
+          error: tip.distanceTo(target),
+          targetFromMerus: merus.distanceTo(target),
+          tipFromMerus: merus.distanceTo(tip),
+        };
+      });
+      const constrained = measure();
+      const solver = rig.solver as unknown as { constraintsEnabler: boolean; update: () => void };
+      solver.constraintsEnabler = false;
+      solver.update();
+      node.group.updateWorldMatrix(true, true);
+      const unconstrained = measure();
+      console.info('CRAB_IK_DIAGNOSTIC', JSON.stringify({
+        constrained: constrained.map(x => ({side:x.side,pair:x.pair,error:+x.error.toFixed(4),targetFromMerus:+x.targetFromMerus.toFixed(4),tipFromMerus:+x.tipFromMerus.toFixed(4)})),
+        unconstrained: unconstrained.map(x => ({side:x.side,pair:x.pair,error:+x.error.toFixed(4),targetFromMerus:+x.targetFromMerus.toFixed(4),tipFromMerus:+x.tipFromMerus.toFixed(4)})),
+      }));
+      solver.constraintsEnabler = true;
+      solver.update();
+    } finally {
+      f.dispose();
+    }
+  });
+
   it.each([0, Math.PI / 4, Math.PI / 2, Math.PI, -Math.PI / 2])(
     'maintains terminal contact error below 0.08 at body heading %s',
     (heading) => {
