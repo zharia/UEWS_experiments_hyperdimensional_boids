@@ -94,6 +94,7 @@ describe('Extended Crab Behavior & Multi-Species Morphology', () => {
         crabArticulation?: {
           legs: Array<{
             side: number;
+            pairIndex: number;
             coxaGroup: THREE.Bone;
             merusBone: THREE.Bone;
             basiischiumBone: THREE.Bone;
@@ -136,9 +137,15 @@ describe('Extended Crab Behavior & Multi-Species Morphology', () => {
         expect(proximalReach).toBeGreaterThan(0.30);
         expect(kneeWorld.y - socketWorld.y).toBeGreaterThan(0.035);
         expect(leg.side * (kneeLocalFrame.x - socketLocalFrame.x)).toBeGreaterThan(0.30);
-        // Proximal articulations are constrained, not frozen: they may adapt
-        // slightly to terrain while preserving the outward/upward knee vector.
-        for (const proximal of [leg.coxaGroup, leg.basiischiumBone, leg.merusBone]) {
+        // Compare against the authored bind orientation, not identity:
+        // coxa yaw is deliberately non-zero for the fore/aft leg fan.
+        // The test bounds IK-induced rotation rather than rejecting anatomy.
+        const bindCoxaYaw = crab.species === 'hermit_crab'
+          ? -leg.side * (0.28 + leg.pairIndex * 0.22)
+          : leg.side * (leg.pairIndex - 1.5) * 0.32;
+        const bindCoxa = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), bindCoxaYaw);
+        expect(leg.coxaGroup.quaternion.angleTo(bindCoxa)).toBeLessThan(0.36);
+        for (const proximal of [leg.basiischiumBone, leg.merusBone]) {
           expect(proximal.quaternion.angleTo(new THREE.Quaternion())).toBeLessThan(0.36);
         }
 
