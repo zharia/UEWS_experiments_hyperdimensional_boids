@@ -959,7 +959,7 @@ describe('Crab locomotion specification — kinematic integrity', () => {
           const isTraceJoint = chainInfo.name === traceLeg.chainName && chainBoneIndex === 2;
           let sample: Record<string, unknown> | null = null;
           if (isTraceJoint && activeFrame >= 50 && activeFrame <= 53 && constraintGeometryTrace.length < 160) {
-            node.group.updateWorldMatrix(true, true);
+            f.nodes.get(crab.id)!.group.updateWorldMatrix(true, true);
             const jointBone = rig.skeleton.bones[chainInfo.chain[chainBoneIndex]];
             const effector = rig.skeleton.bones[chainInfo.chain[0]];
             const parent = jointBone.parent;
