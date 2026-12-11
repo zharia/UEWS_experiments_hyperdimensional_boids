@@ -1,7 +1,7 @@
 # CRAB-W Systematic Resolution Process
 
 **Status:** Active; constrained Jacobian/QP IK is the principal solver-development path; CCD remains the control baseline; joint-limited workspace modelling is a required companion; production locomotion acceptance blocked  
-**Last verified source commit:** `7361275beb33411292dc58f38446111a817b5a70`  
+**Last verified source commit:** `2254ee2bcd5a88b209bcdb6c7179cc96a44736bf`  
 **Canonical implementation issue:** [CRAB-W research and validation #1](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/issues/1)
 
 ## Purpose
@@ -126,7 +126,7 @@ This is a small convex box-constrained QP (four variables per leg). A determinis
 | Order | Work item | Status | Next concrete deliverable |
 |---|---|---|---|
 | 1 | Gate A | Complete | Shared exact-state snapshot/restore and deterministic CCD replay |
-| 2 | Gate B | In progress | Extend analytic-Jacobian QP screening across multiple captured poses, including frame 52; add time-step velocity bounds and record KKT behaviour |
+| 2 | Gate B | In progress | Repeat the frame-51-to-52 bounded QP experiment across a full gait cycle, multiple speeds and frame-time partitions; retain KKT and contact residuals |
 | 3 | Gate C | In progress, parallel | Build a conservative coupled joint-limited workspace classifier from forward-kinematic samples |
 | 4 | Gate D | Blocked on solver/workspace evidence | Re-run stance/swing acceptance with the selected constrained solver |
 | 5 | Gate E | Pending | Evidence-backed leg-local CPG and contact feedback |
@@ -138,7 +138,7 @@ The generic box-constrained QP core is implemented in `src/articulation/BoundedJ
 
 The production-rig coordinate map is implemented in `src/articulation/CrabHingeCoordinates.ts`. Coordinate round-trip and central-difference step-convergence checks pass for all eight walking legs. The QP refinement is test-only and runs from a restored production CCD pose; production CCD remains unchanged. The candidate uses the analytic geometric Jacobian \`axisWorld × (effectorWorld - pivotWorld)\`, validated against central finite differences over all 32 active hinge columns. The first coordinate-writer audit falsely reported a zero BM column because its 1e-5 cutoff erased 1e-4-rad perturbations; the cutoff is corrected to 1e-12 and the measured BM column is now 1.067254.
 
-This remains a screening result, not a solver selection. The current experiment has one deterministic target/pose fixture, has not yet integrated a time-step velocity bound, and only modestly reduces mean residual (0.253809 to 0.246004) while leaving the worst residual at 0.422891. Extend the corpus and test the Jacobian/QP at multiple poses before comparing solver quality or runtime.
+This remains a screening result, not a solver selection. Four sampled gait poses (frames 0, 26, 52 and 78) cover 32 leg trials and reduce aggregate mean residual 6.99%, while the worst residual remains 0.377368. A separate frame-51-to-52 test starts from the prior-frame joint pose and caps cumulative joint-coordinate change at 0.30 rad; its mean residual is 4.47% below the production frame-52 CCD pose, and the trace leg trades 0.001806 residual for avoiding the 0.689493 rad CP jump. The cap comes from the existing acceptance threshold, not biological velocity data. Repeat across a full gait cycle, multiple speeds and frame-time partitions before solver selection or production integration.
 
 ## Stop / escalation rules
 
@@ -213,3 +213,14 @@ Source commit: `7361275beb33411292dc58f38446111a817b5a70`.
 The production hinge-coordinate round trip passed for all 32 active coordinates. The analytic geometric Jacobian `axisWorld × (effectorWorld - pivotWorld)` matched the central finite-difference FK oracle with maximum discrepancy 7.5e-8. The initially reported zero BM column was a test-writer deadband caused by copying the vendor's 1e-5 squared-cross-product cutoff; after lowering the coordinate-writer cutoff to 1e-12 and adding near-neutral tests, that column measured 1.067254. It is not a demonstrated kinematic singularity.
 
 The QP refinement now uses the validated analytic Jacobian. On the one deterministic pose, mean residual improved 3.08% (0.253809 to 0.246004), but worst residual remained 0.422891 and the hardest left-side legs barely changed. The nine existing crab locomotion acceptance failures remain. The next Gate B/Gate C work is multi-pose validation (including frame 52), velocity bounds, KKT reporting and coupled joint-limited workspace classification. No production solver or acceptance threshold changes are authorised.
+
+
+## 2026-12-11 update — multi-pose and temporal QP screening
+
+Source commit: `2254ee2bcd5a88b209bcdb6c7179cc96a44736bf`.
+
+Four deterministic gait samples (frames 0, 26, 52 and 78) produced 32 QP leg trials. Mean residual fell 6.99% across that sample set; the worst residual remained 0.377368. All joint bounds and KKT checks passed.
+
+A paired frame-51-to-52 experiment restored the frame-51 joint pose under the frame-52 root/target state and constrained cumulative coordinate change to 0.30 rad. The QP mean residual was 0.112769 versus 0.118048 for production frame-52 CCD. The known CP trace leg ended at 0.216518 versus 0.214712 for CCD, but its joint quaternion change was limited to 0.30 rad rather than 0.689493 rad. This is a measured residual/continuity trade-off in one transition, not a biological velocity estimate.
+
+CI #48873332103: typecheck, production build and browser functional smoke passed; 554 passed / 9 existing crab acceptance failures; screenshot artifact absent. The new QP diagnostics passed. Next: repeat adjacent-frame constraints across the gait cycle, multiple speeds and frame-time partitions; continue Gate C workspace classification in parallel. Production CCD remains unchanged.

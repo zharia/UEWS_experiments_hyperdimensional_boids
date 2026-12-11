@@ -577,4 +577,41 @@ Mean residual decreased from 0.253809 to 0.246004 (3.08%). Worst residual remain
 
 The simulation job for CI [#48871036619](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/48871036619) reported 9 failed / 553 passed (562 total). The nine failures are the established crab locomotion acceptance failures; the new QP, coordinate and Jacobian diagnostics passed. Typecheck, production build, browser runtime smoke and screenshot preservation passed. The workflow was subsequently marked cancelled, so this is not an all-green CI result.
 
-**Next controlled work:** extend the exact-state corpus to multiple gait poses, including the difficult frame-52 transition; add time-step velocity bounds; measure QP behaviour and KKT residuals on those states; and build Gate C's joint-limited workspace classifier. The hard residuals must not be labelled infeasible until the coupled workspace model establishes that classification.
+**Next controlled work:** repeat the adjacent-frame frame-51-to-52 bounded QP experiment across a full gait cycle, multiple speeds and time-step partitions. In parallel, build Gate C's joint-limited workspace classifier. The hard residuals must not be labelled infeasible until the coupled workspace model establishes that classification.
+
+
+## 26. Four-pose constrained QP screening
+
+Source commit: `07a60a5d6aee8965c44953f8fc2edc864848117a`; consolidated validation commit: `2254ee2bcd5a88b209bcdb6c7179cc96a44736bf`.
+
+A deterministic gait run reproduces the temporal-regression fixture (seed 1, two shore crabs, foraging state, (v_x=0.3), (v_z=0.1), phase (0.11\,frame)). Exact solver-state snapshots were captured at frames 0, 26, 52 and 78. Each snapshot replayed its original eight-leg residual vector to six decimal places. The analytic Jacobian/QP candidate then ran independently on all eight legs at each captured pose: 32 constrained QP trials total.
+
+| Frame | Baseline mean | QP mean | Baseline worst | QP worst | Max KKT residual |
+|---:|---:|---:|---:|---:|---:|
+| 0 | 0.210050 | 0.201165 | 0.377368 | 0.377368 | 6.94e-18 |
+| 26 | 0.130326 | 0.116537 | 0.270204 | 0.252161 | 6.94e-18 |
+| 52 | 0.118048 | 0.111740 | 0.260363 | 0.243433 | 5.20e-18 |
+| 78 | 0.122387 | 0.110794 | 0.270204 | 0.252161 | 5.20e-18 |
+
+Across all 32 trials, mean residual decreased from 0.145203 to 0.135059 (6.99%). The worst residual across the corpus remained 0.377368. Every trial reported zero configured joint-bound violation; KKT residuals remained below 7e-18. The multi-pose test passed.
+
+## 27. Frame-51 to frame-52 continuity-constrained QP
+
+The next experiment retained frame-52 root and target state but restored the frame-51 local joint pose and hinge-angle history. The QP then solved the frame-52 targets with a cumulative coordinate-change cap of 0.30 rad from the frame-51 coordinates. The cap is borrowed from the existing adjacent-frame temporal acceptance threshold; it is an engineering bound, not a measured biological joint velocity.
+
+| Side / pair | Frame-51 pose residual against frame-52 target | Production frame-52 CCD residual | QP residual with 0.30 rad cap | Max joint quaternion change |
+|---|---:|---:|---:|---:|
+| -1 / 0 | 0.229884 | 0.229894 | 0.229595 | 0.167562 |
+| -1 / 1 | 0.180715 | 0.179272 | 0.179268 | 0.089985 |
+| -1 / 2 | 0.260363 | 0.260363 | 0.251902 | 0.300000 |
+| -1 / 3 | 0.219689 | 0.214712 | 0.216518 | 0.300000 |
+| +1 / 0 | 0.022833 | 0.022833 | 0.008677 | 0.071567 |
+| +1 / 1 | 0.011629 | 0.011629 | 0.008818 | 0.025442 |
+| +1 / 2 | 0.020272 | 0.020272 | 0.004039 | 0.165403 |
+| +1 / 3 | 0.039355 | 0.005405 | 0.003337 | 0.049552 |
+
+Across the eight legs, mean residual is 0.112769 for the bounded QP candidate versus 0.118048 for the production frame-52 CCD pose (4.47% lower). The trace leg (side -1 / pair 3) finishes at 0.216518, 0.001806 above the production CCD residual 0.214712, but improves on the previous-pose residual 0.219689. Its maximum joint quaternion change is capped at 0.30 rad instead of the measured 0.689493 rad CP jump. All eight trials report zero anatomical/operational bound violation, zero cumulative-cap violation, and KKT residual below 5.3e-18.
+
+This is a test-only paired pose experiment. It demonstrates that the constrained QP can trade a small amount of terminal residual for the current temporal bound in this one transition. It does not establish an appropriate biological velocity limit or authorise production integration. Repeat across the full gait cycle, speeds and frame-time partitions before changing the locomotion solver.
+
+CI [#48873332103](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/48873332103): typecheck, production build and browser functional smoke passed; the simulation suite reported 554 passed / 9 failed (563 total). The nine existing crab locomotion acceptance failures remain. The screenshot-preservation step completed but no screenshot artifact was produced. The new multi-pose and frame-52 continuity diagnostics passed.
