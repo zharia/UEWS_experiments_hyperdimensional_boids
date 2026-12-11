@@ -1,0 +1,82 @@
+import * as THREE from 'three';
+
+type HingeState = {
+  _limits?: number[] | null;
+  _twist?: number[] | null;
+  _lastConstrainedAngle?: number | null;
+};
+
+type ChainState = {
+  constraints: Array<HingeState | null>;
+};
+
+type SolverState = {
+  constraintsEnabler: boolean;
+  chains?: ChainState[];
+};
+
+type TransformState = {
+  object: THREE.Object3D;
+  position: THREE.Vector3;
+  quaternion: THREE.Quaternion;
+  scale: THREE.Vector3;
+};
+
+function captureTransform(object: THREE.Object3D): TransformState {
+  return {
+    object,
+    position: object.position.clone(),
+    quaternion: object.quaternion.clone(),
+    scale: object.scale.clone(),
+  };
+}
+
+/**
+ * Captures every mutable input which can affect a paired crab IK trial.
+ * Call restore() between candidate runs; never compare solvers from the
+ * previous candidate's pose or unwrapped hinge-angle history.
+ */
+export function captureCrabSolverState(
+  root: THREE.Object3D,
+  targets: THREE.Object3D[],
+  solver: SolverState,
+): { restore: () => void } {
+  const bones: THREE.Bone[] = [];
+  root.traverse((object) => {
+    if ((object as THREE.Bone).isBone) bones.push(object as THREE.Bone);
+  });
+
+  const transforms = [captureTransform(root), ...bones.map(captureTransform), ...targets.map(captureTransform)];
+  const chainSnapshots = (solver.chains ?? []).map((chain) => ({
+    chain,
+    constraints: chain.constraints.slice(),
+    hingeStates: chain.constraints.map((constraint) => constraint ? {
+      limits: constraint._limits?.slice() ?? null,
+      twist: constraint._twist?.slice() ?? null,
+      lastAngle: constraint._lastConstrainedAngle ?? null,
+    } : null),
+  }));
+  const constraintsEnabler = solver.constraintsEnabler;
+
+  return {
+    restore: () => {
+      for (const state of transforms) {
+        state.object.position.copy(state.position);
+        state.object.quaternion.copy(state.quaternion);
+        state.object.scale.copy(state.scale);
+      }
+      for (const snapshot of chainSnapshots) {
+        snapshot.chain.constraints = snapshot.constraints.slice();
+        snapshot.chain.constraints.forEach((constraint, index) => {
+          const hinge = snapshot.hingeStates[index];
+          if (!constraint || !hinge) return;
+          constraint._limits = hinge.limits?.slice() ?? null;
+          constraint._twist = hinge.twist?.slice() ?? null;
+          constraint._lastConstrainedAngle = hinge.lastAngle;
+        });
+      }
+      solver.constraintsEnabler = constraintsEnabler;
+      root.updateWorldMatrix(true, true);
+    },
+  };
+}
