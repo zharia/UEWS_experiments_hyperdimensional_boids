@@ -547,55 +547,70 @@ export class CrabArticulationRig {
   private resolveInterLegFootClearance(): void {
     const minimumDistance = 0.19;
     const minimumDistanceSq = minimumDistance * minimumDistance;
-    // A few bounded relaxation passes allow two simultaneously swinging legs
-    // to share the correction without introducing frame-order-dependent jumps.
-    for (let pass = 0; pass < 4; pass++) {
-      for (let i = 0; i < this.legs.length; i++) {
-        const leg = this.legs[i];
-        if (!leg.wasSwing) continue;
+
+    // Jacobi-style pair resolution: read one immutable snapshot, accumulate
+    // symmetric corrections, then apply them together. The previous
+    // leg-by-leg relaxation read already-mutated neighbours, making the
+    // result dependent on iteration order and producing visible target chatter.
+    for (let pass = 0; pass < 3; pass++) {
+      for (const leg of this.legs) {
         leg.target.getWorldPosition(leg.scratchWorld);
-        let moved = false;
-        for (let j = 0; j < this.legs.length; j++) {
-          if (i === j) continue;
-          const other = this.legs[j];
-          other.target.getWorldPosition(this._local);
-          let dx = leg.scratchWorld.x - this._local.x;
-          let dz = leg.scratchWorld.z - this._local.z;
+        leg.scratchLocal.set(0, 0, 0);
+      }
+
+      for (let i = 0; i < this.legs.length; i++) {
+        const a = this.legs[i];
+        for (let j = i + 1; j < this.legs.length; j++) {
+          const b = this.legs[j];
+          if (!a.wasSwing && !b.wasSwing) continue;
+          const dx = a.scratchWorld.x - b.scratchWorld.x;
+          const dz = a.scratchWorld.z - b.scratchWorld.z;
           const distanceSq = dx * dx + dz * dz;
           if (distanceSq >= minimumDistanceSq) continue;
+
           let distance = Math.sqrt(Math.max(distanceSq, 1e-8));
+          let nx = dx / distance;
+          let nz = dz / distance;
           if (distance < 1e-4) {
-            // Coincident targets separate outward from the body, never toward
-            // the contralateral limb. The fore/aft tie-break is deterministic.
-            dx = leg.side;
-            dz = (leg.pairIndex - (this.legs.length / 2 - 0.5)) * 0.025;
-            distance = Math.hypot(dx, dz);
+            // Deterministic outward separation for coincident feet.
+            const outward = a.side === b.side ? a.side : (a.pairIndex <= b.pairIndex ? a.side : b.side);
+            nx = outward;
+            nz = (a.pairIndex - b.pairIndex) * 0.25;
+            distance = Math.hypot(nx, nz);
+            nx /= distance;
+            nz /= distance;
           }
-          const penetration = minimumDistance - distance;
-          const correction = Math.min(penetration * 0.72, 0.075);
-          leg.scratchWorld.x += (dx / distance) * correction;
-          leg.scratchWorld.z += (dz / distance) * correction;
-          moved = true;
-        }
-        if (moved) {
-          // Preserve the swing arc's current lift while resampling the seabed
-          // beneath the horizontally separated foothold.
-          const originalGround = this.groundHeight(
-            leg.scratchWorld.x,
-            leg.scratchWorld.z,
-            leg.scratchWorld.y
-          );
-          const swingLift = Math.max(0, leg.scratchWorld.y - originalGround - 0.025);
-          leg.scratchWorld.y = this.groundHeight(
-            leg.scratchWorld.x,
-            leg.scratchWorld.z,
-            leg.scratchWorld.y
-          ) + 0.025 + swingLift;
-          leg.scratchLocal.copy(leg.scratchWorld);
-          this.root.worldToLocal(leg.scratchLocal);
-          leg.target.position.copy(leg.scratchLocal);
+
+          const correction = Math.min((minimumDistance - distance) * 0.62, 0.055);
+          if (a.wasSwing && b.wasSwing) {
+            a.scratchLocal.x += nx * correction * 0.5;
+            a.scratchLocal.z += nz * correction * 0.5;
+            b.scratchLocal.x -= nx * correction * 0.5;
+            b.scratchLocal.z -= nz * correction * 0.5;
+          } else if (a.wasSwing) {
+            a.scratchLocal.x += nx * correction;
+            a.scratchLocal.z += nz * correction;
+          } else {
+            b.scratchLocal.x -= nx * correction;
+            b.scratchLocal.z -= nz * correction;
+          }
         }
       }
+
+      for (const leg of this.legs) {
+        if (!leg.wasSwing) continue;
+        leg.scratchWorld.add(leg.scratchLocal);
+      }
+    }
+
+    for (const leg of this.legs) {
+      if (!leg.wasSwing) continue;
+      const groundY = this.groundHeight(leg.scratchWorld.x, leg.scratchWorld.z, leg.scratchWorld.y);
+      const lift = Math.max(0, leg.scratchWorld.y - groundY - 0.025);
+      leg.scratchWorld.y = groundY + 0.025 + lift;
+      leg.scratchLocal.copy(leg.scratchWorld);
+      this.root.worldToLocal(leg.scratchLocal);
+      leg.target.position.copy(leg.scratchLocal);
     }
   }
 
@@ -661,7 +676,13 @@ export class CrabArticulationRig {
         const startY = this._local.y;
         const startZ = this._local.z;
         this._local.copy(leg.swingEndWorld).sub(leg.swingReferencePosition).applyQuaternion(this._quaternion).add(this._world);
-        const easedProgress = progress * progress * progress * (progress * (progress * 6 - 15) + 10);
+        // A slightly longer, non-uniform swing with a restrained hesitation
+        // around the middle of the arc. The time warp is smooth, monotonic and
+        // returns exactly to both endpoints, avoiding lift-off/touchdown snaps.
+        const hesitation = 0.032 * Math.sin(progress * Math.PI * 2) * Math.sin(progress * Math.PI) ** 2;
+        const cautiousProgress = THREE.MathUtils.clamp(progress + hesitation, 0, 1);
+        const easedProgress = cautiousProgress * cautiousProgress * cautiousProgress
+          * (cautiousProgress * (cautiousProgress * 6 - 15) + 10);
         const targetX = THREE.MathUtils.lerp(startX, this._local.x, easedProgress);
         const targetZ = THREE.MathUtils.lerp(startZ, this._local.z, easedProgress);
         const referenceY = THREE.MathUtils.lerp(startY, this._local.y, easedProgress);
