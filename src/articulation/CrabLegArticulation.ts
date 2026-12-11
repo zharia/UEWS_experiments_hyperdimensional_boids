@@ -336,20 +336,13 @@ export class CrabArticulationRig {
           previousPose: [coxa, basiischiumBone, merus, knee, propodus, ankle].map((bone) => bone.quaternion.clone()),
         });
 
-        // IK-threejs orders chains effector-to-root. Include every
-        // articulated joint: foot tip, dactylus, propodus, carpus, merus,
-        // basiischium, coxa. Omitting the proximal links makes ordinary
-        // ground contacts unreachable for this six-podomere limb.
+        // Keep the elevated coxa–basiischium–merus thigh in its authored
+        // outward/upward profile. FABRIK solves only the distal carpus,
+        // propodus and dactylus assembly; the terminal foot remains the
+        // effector. This prevents ground-contact corrections from folding
+        // the entire proximal limb underneath the carapace.
         this.pendingChains.push({
-          indices: [
-            baseIndex + 6,
-            baseIndex + 5,
-            baseIndex + 4,
-            baseIndex + 3,
-            baseIndex + 2,
-            baseIndex + 1,
-            baseIndex,
-          ],
+          indices: [baseIndex + 6, baseIndex + 5, baseIndex + 4, baseIndex + 3],
           name: `leg.${side}.${pairIndex}`,
         });
       }
@@ -392,9 +385,6 @@ export class CrabArticulationRig {
           getCrabHingeConstraint('dactylus', chain.name.includes('.-1.') ? -1 : 1),
           getCrabHingeConstraint('propodus', chain.name.includes('.-1.') ? -1 : 1),
           getCrabHingeConstraint('carpus', chain.name.includes('.-1.') ? -1 : 1),
-          getCrabHingeConstraint('merus', chain.name.includes('.-1.') ? -1 : 1),
-          getCrabHingeConstraint('basiischium', chain.name.includes('.-1.') ? -1 : 1),
-          getCrabCoxaConstraint(),
         ],
         this.legs.find((leg) => leg.chainName === chain.name)!.target,
         chain.name
@@ -459,6 +449,25 @@ export class CrabArticulationRig {
       ? this.groundHeight(this._world.x, this._world.z, this._world.y)
       : initialGroundY;
     this._world.y = contactY + 0.025 + lift;
+
+    // Keep the requested contact inside the distal three-link workspace.
+    // The knee is an authored proximal landmark and is deliberately excluded
+    // from FABRIK; targets beyond the carpus/propodus/dactylus reach cannot
+    // converge and must be brought back into the reachable horizontal disc.
+    leg.kneeGroup.getWorldPosition(this._normal);
+    const distalReach = (0.09 + 0.23 + 0.26) * this.root.scale.x * 0.96;
+    const vertical = this._world.y - this._normal.y;
+    const horizontalReachSq = Math.max(0, distalReach * distalReach - vertical * vertical);
+    const dx = this._world.x - this._normal.x;
+    const dz = this._world.z - this._normal.z;
+    const horizontalSq = dx * dx + dz * dz;
+    if (horizontalSq > horizontalReachSq && horizontalSq > 1e-10) {
+      const ratio = Math.sqrt(horizontalReachSq / horizontalSq);
+      this._world.x = this._normal.x + dx * ratio;
+      this._world.z = this._normal.z + dz * ratio;
+      // Projection may move the foothold onto a different terrain sample.
+      this._world.y = this.groundHeight(this._world.x, this._world.z, this._world.y) + 0.025 + lift;
+    }
     leg.scratchWorld.copy(this._world);
     leg.scratchLocal.copy(this._world);
     this.root.worldToLocal(leg.scratchLocal);
