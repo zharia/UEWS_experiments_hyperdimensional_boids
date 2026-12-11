@@ -301,33 +301,58 @@ describe('Crab locomotion specification — kinematic integrity', () => {
     }
   });
 
-  it('does not snap joint orientation between adjacent rendered frames', () => {
-    const f = fixture();
+  it('does not snap joint orientation between adjacent rendered frames across seeded populations', () => {
+    const originalRandom = Math.random;
+    let worst = { seed: 0, frame: 0, leg: 0, joint: 0, angle: 0 };
     try {
-      const crab = f.sim.entities.find((entity) => entity.species === 'shore_crab')!;
-      crab.rotationY = 0;
-      crab.state = 'foraging';
-      crab.stateTimer = 30;
-      crab.vx = 0.3;
-      crab.vz = 0.1;
-      let previous: THREE.Quaternion[] | undefined;
-      for (let frame = 0; frame < 90; frame++) {
-        crab.crabGaitPhase = frame * 0.11;
-        f.renderer.update(1 / 60);
-        const legs = f.nodes.get(crab.id)!.crabArticulation!.legs;
-        const current = legs.flatMap((leg) => [leg.coxaGroup, leg.basiischiumBone, leg.merusBone, leg.kneeGroup, leg.propodusBone, leg.ankleGroup].map((bone) => bone.quaternion.clone()));
-        if (previous) {
-          for (let i = 0; i < current.length; i++) {
-            expect(previous[i].angleTo(current[i])).toBeLessThan(0.30);
+      // Population creation contains stochastic variation. Exercise several
+      // reproducible populations so this kinematic gate cannot pass or fail
+      // merely because the global random stream happened to differ in CI.
+      for (const seed of [1, 7, 19, 41, 97]) {
+        let state = seed >>> 0;
+        Math.random = () => {
+          state = (Math.imul(1664525, state) + 1013904223) >>> 0;
+          return state / 0x1_0000_0000;
+        };
+        const f = fixture();
+        try {
+          const crab = f.sim.entities.find((entity) => entity.species === 'shore_crab')!;
+          crab.rotationY = 0;
+          crab.state = 'foraging';
+          crab.stateTimer = 30;
+          crab.vx = 0.3;
+          crab.vz = 0.1;
+          let previous: THREE.Quaternion[] | undefined;
+          for (let frame = 0; frame < 90; frame++) {
+            crab.crabGaitPhase = frame * 0.11;
+            f.renderer.update(1 / 60);
+            const legs = f.nodes.get(crab.id)!.crabArticulation!.legs;
+            const current = legs.flatMap((leg) => [leg.coxaGroup, leg.basiischiumBone, leg.merusBone, leg.kneeGroup, leg.propodusBone, leg.ankleGroup].map((bone) => bone.quaternion.clone()));
+            if (previous) {
+              for (let i = 0; i < current.length; i++) {
+                const angle = previous[i].angleTo(current[i]);
+                if (angle > worst.angle) {
+                  worst = {
+                    seed,
+                    frame,
+                    leg: Math.floor(i / 6),
+                    joint: i % 6,
+                    angle,
+                  };
+                }
+              }
+            }
+            previous = current;
           }
+        } finally {
+          f.dispose();
         }
-        previous = current;
       }
     } finally {
-      f.dispose();
+      Math.random = originalRandom;
     }
-  });
-});
+    expect(worst.angle, `maximum adjacent-frame joint rotation: ${JSON.stringify(worst)}`).toBeLessThan(0.30);
+  });});
 
 describe('Crab locomotion specification — contact and trajectory', () => {
   it('keeps planted stance anchors stationary in world space while the body moves', () => {
