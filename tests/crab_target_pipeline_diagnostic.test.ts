@@ -138,7 +138,14 @@ describe('Crab target pipeline diagnostics', () => {
 
       const solverInternals = rig.solver as unknown as {
         constraintsEnabler: boolean;
-        chains?: Array<{ name?: string; chain: number[]; constraints: Array<{ _limits?: number[] | null; _lastConstrainedAngle?: number | null } | null> }>;
+        chains?: Array<{ name?: string; chain: number[]; constraints: Array<{
+          _limits?: number[] | null;
+          _lastConstrainedAngle?: number | null;
+          _boneDir?: THREE.Vector3;
+          _swingFront?: THREE.Vector3;
+          _swingRight?: THREE.Vector3;
+          _swingUp?: THREE.Vector3;
+        } | null> }>;
       };
       const jointState = rig.legs.map((leg) => {
         const chain = solverInternals.chains?.find((entry) => entry.name === leg.chainName);
