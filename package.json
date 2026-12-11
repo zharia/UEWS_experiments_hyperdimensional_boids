@@ -28,7 +28,6 @@
     "react-dom": "^19.0.1",
     "three": "^0.186.0",
     "vite": "^6.2.3",
-    "@upf-gti/ikthree": "git+https://github.com/upf-gti/IK-threejs.git#7898f4a82c86adf5968d62b807b55e8884c6a29d",
     "three-mesh-bvh": "0.9.18"
   },
   "devDependencies": {

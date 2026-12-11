@@ -85,3 +85,8 @@ A code change is not compliant merely because the specification has been written
 - browser visual inspection of the rendered gait.
 
 The sources and their limits are listed in [reference/literature/README.md](../reference/literature/README.md).
+
+
+## IK solver implementation note
+
+The FABRIK/CCD implementation is vendored from upstream IK-threejs commit `7898f4a82c86adf5968d62b807b55e8884c6a29d`. The audit found an impossible hinge-axis singularity condition (`dot < -0.9999 && dot > 0.9999`) and an omitted-iteration configuration path that assigned NaN. Both are patched in `vendor/ikthree/js/IKSolver.js`; provenance and exact changes are recorded in `vendor/ikthree/NOTICE.md`. This patch is independently testable and does not replace the upstream FABRIK or CCD algorithms.

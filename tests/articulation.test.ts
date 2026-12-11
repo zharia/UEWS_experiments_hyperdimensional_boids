@@ -11,6 +11,13 @@ import { MicroFaunaRenderer } from '../src/rendering/microFaunaRender';
 import type { ProceduralFloraSimulation } from '../src/simulation/flora';
 
 describe('Reusable skeletal articulation architecture', () => {
+  it('preserves the upstream solver iteration default when optional configuration is omitted', () => {
+    const skeleton = new THREE.Skeleton([new THREE.Bone()]);
+    const solver = createIKSolver(skeleton, 'fabrik');
+    expect((solver as unknown as { iterations: number }).iterations).toBe(1);
+    solver.removeAllChains();
+  });
+
   it('validates shrimp pereiopod anatomy and bounds procedural gait poses', () => {
     expect(validateSkeletalAnatomy(SHRIMP_PEREIOPOD_ANATOMY)).toEqual([]);
     const joints = [new THREE.Bone(), new THREE.Bone(), new THREE.Bone()];

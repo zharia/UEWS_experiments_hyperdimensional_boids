@@ -42,11 +42,11 @@ Simulation state + species behaviour
 | Library | Version / status | Responsibility |
 |---|---|---|
 | Three.js | Existing `^0.186.0` dependency | Bone hierarchy, Skeleton, transforms, quaternion/matrix operations |
-| `@upf-gti/ikthree` | Pinned GitHub dependency at `7898f4a82c86adf5968d62b807b55e8884c6a29d` | FABRIK and CCD inverse-kinematics algorithms, hinge and ball-socket constraints |
+| Vendored IK-threejs | Upstream commit `7898f4a82c86adf5968d62b807b55e8884c6a29d`; see `vendor/ikthree` | FABRIK and CCD algorithms, with local fixes for hinge-axis singularity handling and omitted iteration defaults |
 | `three-mesh-bvh` | `0.9.18`, direct dependency | BVH-accelerated raycasts and mesh spatial queries |
 | Rapier | Not added | Reserved for future cases requiring actual rigid-body joint dynamics |
 
-The IK project is not published under this package name in the public npm registry, so the dependency is pinned directly to its GitHub source commit rather than a nonexistent registry release. The repository includes its built ES module. The repository's `LICENSE` is MIT, while its `package.json` metadata declares Apache-2.0; this upstream inconsistency is recorded rather than silently conflated. The integration is isolated behind `src/articulation/IKSolverFactory.ts`, and ambient types live in `src/types/ikthree.d.ts`.
+The upstream solver is vendored under `vendor/ikthree` from commit `7898f4a82c86adf5968d62b807b55e8884c6a29d`, with its MIT licence retained. Two narrow defects are patched locally: an impossible conjunction in the hinge-axis singularity guard, and an iteration configuration expression that produced NaN when the optional iteration count was omitted. The integration remains isolated behind `src/articulation/IKSolverFactory.ts`; the FABRIK/CCD algorithms themselves are not reimplemented.
 
 No Rapier dependency is present. Creating rigid bodies for every crab segment would add unnecessary solver and collision work for the current kinematic locomotion model.
 
