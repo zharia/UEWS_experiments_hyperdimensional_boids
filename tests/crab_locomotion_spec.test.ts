@@ -24,6 +24,7 @@ type Leg = {
   stanceAnchorWorld: THREE.Vector3;
   anchorValid: boolean;
   wasSwing: boolean;
+  swingStartValid: boolean;
   phaseOffset: number;
   swingFraction: number;
 };
@@ -429,6 +430,11 @@ describe('Crab locomotion specification — contact and trajectory', () => {
       const leg = node.crabArticulation!.legs[0];
       const sample = (heading: number) => {
         crab.rotationY = heading;
+        // Each heading sample is an independent body-relative stride. Clear
+        // the prior sample's planted world anchor before establishing it.
+        leg.anchorValid = false;
+        leg.wasSwing = false;
+        leg.swingStartValid = false;
         const base = (1 - leg.phaseOffset) * Math.PI * 2;
         crab.crabGaitPhase = base + leg.swingFraction * Math.PI * 0.25;
         f.renderer.update(1 / 60);
