@@ -10,7 +10,7 @@ import { getCrabHingeConstraint } from '../src/articulation/CrabLegArticulation'
 import { angularVelocityPositionJacobian, finiteDifferencePositionJacobian, hingeCoordinateAngularVelocityWorld, readCrabHingeCoordinate, writeCrabHingeCoordinate } from '../src/articulation/CrabHingeCoordinates';
 import { buildDampedJacobianQP, solveBoxConstrainedQuadratic } from '../src/articulation/BoundedJacobianQP';
 import { classifyJointLimitedWorkspaceTarget } from '../src/articulation/JointLimitedWorkspace';
-import { readCrabHingeTwistCoordinate, writeCrabHingePose } from '../src/articulation/CrabHingeCoordinates';
+import { hasUnitAngularSpeedSwingIntervalBound, readCrabHingeTwistCoordinate, writeCrabHingePose } from '../src/articulation/CrabHingeCoordinates';
 import { screenCrabQpLeg, type CrabQpSolver } from './helpers/crabQpScreening';
 
 type DiagnosticLeg = {
@@ -623,6 +623,15 @@ describe('Crab target pipeline diagnostics', () => {
         const twistUpper = entries.map((entry) => entry.twistMaximum);
         const lower = [...swingLower, ...twistLower];
         const upper = [...swingUpper, ...twistUpper];
+        const swingSpeedBoundsVerified = entries.every((entry) =>
+          hasUnitAngularSpeedSwingIntervalBound(
+            entry.frame,
+            entry.swingMinimum,
+            entry.swingMaximum,
+          )
+        );
+        expect(swingSpeedBoundsVerified, `Swing interval crosses antipodal singularity for ${leg.chainName}`)
+          .toBe(true);
         const coordinateLeverArms = [...leverArms, ...leverArms];
         const baselineSwing = entries.map((entry) => entry.swingCoordinate);
         const baselineTwist = entries.map((entry) => entry.twistCoordinate);
@@ -666,7 +675,7 @@ describe('Crab target pipeline diagnostics', () => {
           upper,
           leverArms: coordinateLeverArms,
           coordinateSpeedBounds: new Array<number>(8).fill(1),
-          certificationBoundsVerified: false,
+          certificationBoundsVerified: swingSpeedBoundsVerified,
           seedCoordinates,
           tolerance: 0.08,
           maxBoxes: 128,

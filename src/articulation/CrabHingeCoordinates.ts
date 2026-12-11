@@ -125,6 +125,53 @@ export function writeCrabHingeCoordinate(
   return swing.multiply(twist).multiply(frame.bindRotation).normalize();
 }
 
+/**
+ * Prove that the production swing-coordinate interval has unit angular-speed
+ * bound. In the crab rig, boneDirection is perpendicular to swingFront and
+ * swingRight/swingUp span that plane. The constrained swing direction therefore
+ * moves on the same great circle as boneDirection; the minimal swing quaternion
+ * is a rotation about swingFront with angular speed exactly one radian per
+ * coordinate radian. The only discontinuity is the antipodal configuration,
+ * where the minimal 180-degree rotation has no unique axis.
+ *
+ * Returns false for a non-orthogonal frame or an interval containing that
+ * antipodal coordinate. Such an interval must not be used for a global
+ * Lipschitz certificate.
+ */
+export function hasUnitAngularSpeedSwingIntervalBound(
+  frame: CrabHingeCoordinateFrame,
+  lower: number,
+  upper: number,
+  tolerance = 1e-8
+): boolean {
+  if (![lower, upper, tolerance].every(Number.isFinite) || lower > upper || tolerance <= 0) {
+    throw new RangeError('Swing interval and tolerance must be finite and ordered');
+  }
+  const direction = frame.boneDirection.clone();
+  const front = frame.swingFront.clone();
+  const right = frame.swingRight.clone();
+  const up = frame.swingUp.clone();
+  if ([direction, front, right, up].some((value) =>
+    ![value.x, value.y, value.z].every(Number.isFinite) || value.lengthSq() < 1e-12
+  )) return false;
+  direction.normalize();
+  front.normalize();
+  right.normalize();
+  up.normalize();
+  if (Math.abs(direction.dot(front)) > tolerance ||
+      Math.abs(right.dot(front)) > tolerance ||
+      Math.abs(up.dot(front)) > tolerance ||
+      Math.abs(right.dot(up)) > tolerance ||
+      Math.abs(right.length() - 1) > tolerance ||
+      Math.abs(up.length() - 1) > tolerance) return false;
+
+  // swing(q) = right*cos(q) + up*sin(q). Find q for swing(q) = -direction.
+  const antipodal = Math.atan2(-direction.dot(up), -direction.dot(right));
+  const firstEquivalent = Math.ceil((lower - antipodal - tolerance) / TWO_PI);
+  const lastEquivalent = Math.floor((upper - antipodal + tolerance) / TWO_PI);
+  return firstEquivalent > lastEquivalent;
+}
+
 /** Central finite-difference translational Jacobian for an arbitrary FK evaluator. */
 export function finiteDifferencePositionJacobian(
   evaluate: (coordinates: number[]) => THREE.Vector3,

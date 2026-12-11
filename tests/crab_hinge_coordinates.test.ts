@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import {
   finiteDifferencePositionJacobian,
+  hasUnitAngularSpeedSwingIntervalBound,
   readCrabHingeCoordinate,
   readCrabHingeTwistCoordinate,
   revolutePositionJacobian,
@@ -61,6 +62,22 @@ describe('production crab hinge coordinate mapping', () => {
     const projected = new THREE.Vector3(relative.x, relative.y, relative.z).projectOnVector(frame.boneDirection);
     const recoveredTwist = new THREE.Quaternion(projected.x, projected.y, projected.z, relative.w).normalize();
     expect(recoveredTwist.angleTo(twist)).toBeLessThan(1e-7);
+  });
+
+  it('certifies unit swing angular speed only on intervals excluding the antipode', () => {
+    const frame = makeFrame(new THREE.Vector3(-1, 0, 0));
+    expect(hasUnitAngularSpeedSwingIntervalBound(frame, 4, 5)).toBe(true);
+    expect(hasUnitAngularSpeedSwingIntervalBound(frame, 3, 3.3)).toBe(false);
+    const nonOrthogonal = { ...frame, boneDirection: new THREE.Vector3(0.1, 0, 0.995).normalize() };
+    expect(hasUnitAngularSpeedSwingIntervalBound(nonOrthogonal, 4, 5)).toBe(false);
+    const omega = hingeCoordinateAngularVelocityWorld(
+      frame.bindRotation,
+      frame,
+      4.5,
+      new THREE.Quaternion(),
+      1e-5,
+    );
+    expect(omega.length()).toBeCloseTo(1, 5);
   });
 
   it('round-trips the independent wrapped twist coordinate', () => {
