@@ -1290,12 +1290,21 @@ describe('Carcinus BM gait-coordinate ablation', () => {
         frame: number;
         side: number;
         pair: number;
-        activeBmResidual: number;
-        heldBmResidual: number;
+        baselineResidual: number;
+        activeBmRefinedResidual: number;
+        heldBmRefinedResidual: number;
+        activeAcceptedSteps: number;
+        heldAcceptedSteps: number;
+        activeIterations: number;
+        heldIterations: number;
+        activeMaxBoundViolation: number;
+        heldMaxBoundViolation: number;
         activeBmCoordinateDelta: number;
         heldBmLocalQuaternionDelta: number;
         activeKktResidual: number;
         heldKktResidual: number;
+        activeJacobianError: number;
+        heldJacobianError: number;
       }> = [];
       for (const pose of snapshots) {
         for (const leg of rig.legs) {
@@ -1317,20 +1326,31 @@ describe('Carcinus BM gait-coordinate ablation', () => {
           expect(held.maxKktResidual).toBeLessThan(1e-6);
           expect(active.maxJacobianError).toBeLessThan(1e-4);
           expect(held.maxJacobianError).toBeLessThan(1e-4);
+          expect(Number.isFinite(active.refinedResidual)).toBe(true);
+          expect(Number.isFinite(held.refinedResidual)).toBe(true);
           expect(heldBmLocalQuaternionDelta).toBeLessThan(1e-10);
           expect(held.baselineResidual).toBeCloseTo(active.baselineResidual, 8);
           results.push({
             frame: pose.frame,
             side: leg.side,
             pair: leg.pairIndex,
-            activeBmResidual: Number(active.refinedResidual.toFixed(6)),
-            heldBmResidual: Number(held.refinedResidual.toFixed(6)),
+            baselineResidual: Number(active.baselineResidual.toFixed(6)),
+            activeBmRefinedResidual: Number(active.refinedResidual.toFixed(6)),
+            heldBmRefinedResidual: Number(held.refinedResidual.toFixed(6)),
+            activeAcceptedSteps: active.acceptedSteps,
+            heldAcceptedSteps: held.acceptedSteps,
+            activeIterations: active.iterations,
+            heldIterations: held.iterations,
+            activeMaxBoundViolation: Number(active.maxBoundViolation.toExponential(3)),
+            heldMaxBoundViolation: Number(held.maxBoundViolation.toExponential(3)),
             activeBmCoordinateDelta: Number(Math.abs(
               active.finalCoordinates[3] - active.initialCoordinates[3]
             ).toFixed(6)),
             heldBmLocalQuaternionDelta: Number(heldBmLocalQuaternionDelta.toExponential(3)),
             activeKktResidual: Number(active.maxKktResidual.toExponential(3)),
             heldKktResidual: Number(held.maxKktResidual.toExponential(3)),
+            activeJacobianError: Number(active.maxJacobianError.toExponential(3)),
+            heldJacobianError: Number(held.maxJacobianError.toExponential(3)),
           });
         }
         pose.restore();
@@ -1338,15 +1358,25 @@ describe('Carcinus BM gait-coordinate ablation', () => {
 
       const summary = sampleFrames.map((frame) => {
         const samples = results.filter((entry) => entry.frame === frame);
-        const activeMean = samples.reduce((sum, entry) => sum + entry.activeBmResidual, 0) / samples.length;
-        const heldMean = samples.reduce((sum, entry) => sum + entry.heldBmResidual, 0) / samples.length;
+        const activeValues = samples.map((entry) => entry.activeBmRefinedResidual);
+        const heldValues = samples.map((entry) => entry.heldBmRefinedResidual);
+        const mean = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
+        const quantile = (values: number[], q: number) => {
+          const sorted = values.slice().sort((a, b) => a - b);
+          return sorted[Math.min(sorted.length - 1, Math.ceil(q * sorted.length) - 1)];
+        };
         return {
           frame,
           legs: samples.length,
-          activeBmMeanResidual: Number(activeMean.toFixed(6)),
-          heldBmMeanResidual: Number(heldMean.toFixed(6)),
-          activeBmWorstResidual: Math.max(...samples.map((entry) => entry.activeBmResidual)),
-          heldBmWorstResidual: Math.max(...samples.map((entry) => entry.heldBmResidual)),
+          baselineMeanResidual: Number(mean(samples.map((entry) => entry.baselineResidual)).toFixed(6)),
+          activeBmMeanResidual: Number(mean(activeValues).toFixed(6)),
+          activeBmMedianResidual: Number(quantile(activeValues, 0.50).toFixed(6)),
+          activeBmP95Residual: Number(quantile(activeValues, 0.95).toFixed(6)),
+          activeBmWorstResidual: Number(Math.max(...activeValues).toFixed(6)),
+          heldBmMeanResidual: Number(mean(heldValues).toFixed(6)),
+          heldBmMedianResidual: Number(quantile(heldValues, 0.50).toFixed(6)),
+          heldBmP95Residual: Number(quantile(heldValues, 0.95).toFixed(6)),
+          heldBmWorstResidual: Number(Math.max(...heldValues).toFixed(6)),
           meanAbsoluteBmCoordinateDelta: Number((
             samples.reduce((sum, entry) => sum + entry.activeBmCoordinateDelta, 0) / samples.length
           ).toFixed(6)),
