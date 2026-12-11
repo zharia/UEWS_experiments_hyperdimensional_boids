@@ -556,7 +556,7 @@ describe('Crab target pipeline diagnostics', () => {
         unresolvedBoxes: number;
         omittedTwistMotionBound: number;
       }> = [];
-      const circle = Math.PI * 2;
+      const workspaceCircle = Math.PI * 2;
       for (const leg of rig.legs) {
         workspaceSnapshot.restore();
         node.group.updateWorldMatrix(true, true);
@@ -572,7 +572,7 @@ describe('Crab target pipeline diagnostics', () => {
           const bone = coordinateSolver.skeleton.bones[boneIndex];
           const minimum = constraint._limits[0];
           let maximum = constraint._limits[1];
-          if (minimum > maximum) maximum += circle;
+          if (minimum > maximum) maximum += workspaceCircle;
           const reference = constraint._lastConstrainedAngle ?? (minimum + maximum) * 0.5;
           const frame = {
             boneDirection: constraint._boneDir,
@@ -607,7 +607,7 @@ describe('Crab target pipeline diagnostics', () => {
         });
         const omittedTwistMotionBound = entries.reduce((sum, entry, index) => {
           if (!entry.twist || entry.twist.length < 2) return sum;
-          const width = ((entry.twist[1] - entry.twist[0]) % circle + circle) % circle;
+          const width = ((entry.twist[1] - entry.twist[0]) % workspaceCircle + workspaceCircle) % workspaceCircle;
           return sum + leverArms[index] * width;
         }, 0);
         const baselineRotations = entries.map((entry) => entry.baselineRotation.clone());
