@@ -23,6 +23,36 @@ describe('conservative joint-limited workspace classification', () => {
     expect(result.scope).toBe('distal-active-chain-at-fixed-proximal-pose');
   });
 
+  it('uses known CCD or QP poses before subdividing the workspace', () => {
+    const target = arc([0.25]);
+    const result = classifyJointLimitedWorkspaceTarget({
+      target,
+      lower: [-0.5],
+      upper: [0.5],
+      leverArms: [1],
+      tolerance: 1e-8,
+      seedCoordinates: [[0.25]],
+      maxBoxes: 1,
+      evaluate: arc,
+    });
+    expect(result.status).toBe('sample-feasible');
+    expect(result.boxesVisited).toBe(0);
+    expect(result.forwardEvaluations).toBe(1);
+  });
+
+  it('never certifies infeasibility when coordinate-speed bounds are unverified', () => {
+    const result = classifyJointLimitedWorkspaceTarget({
+      target: [0, 2, 0],
+      lower: [-0.5],
+      upper: [0.5],
+      leverArms: [1],
+      tolerance: 0.05,
+      evaluate: arc,
+    });
+    expect(result.status).toBe('indeterminate');
+    expect(result.certifiedDistanceLowerBound).toBe(0);
+  });
+
   it('certifies a target outside the bounded workspace', () => {
     const result = classifyJointLimitedWorkspaceTarget({
       target: [0, 2, 0],
@@ -30,6 +60,7 @@ describe('conservative joint-limited workspace classification', () => {
       upper: [0.5],
       leverArms: [1],
       tolerance: 0.05,
+      certificationBoundsVerified: true,
       evaluate: arc,
     });
     expect(result.status).toBe('certified-infeasible');
@@ -76,6 +107,7 @@ describe('conservative joint-limited workspace classification', () => {
       leverArms: [1],
       omittedMotionBound: 2,
       tolerance: 0.05,
+      certificationBoundsVerified: true,
       maxBoxes: 1,
       evaluate: arc,
     });

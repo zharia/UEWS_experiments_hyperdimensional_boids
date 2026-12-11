@@ -428,6 +428,7 @@ describe('Crab target pipeline diagnostics', () => {
         refinedResidual: number;
         acceptedSteps: number;
         maxBoundViolation: number;
+        finalCoordinates: number[];
       }> = [];
       for (const leg of rig.legs) {
         qpBaselineSnapshot.restore();
@@ -533,6 +534,7 @@ describe('Crab target pipeline diagnostics', () => {
           refinedResidual: Number(residual.toFixed(6)),
           acceptedSteps,
           maxBoundViolation: Number(maxBoundViolation.toFixed(9)),
+          finalCoordinates: coordinates.slice(),
         });
       }
       qpBaselineSnapshot.restore();
@@ -555,6 +557,7 @@ describe('Crab target pipeline diagnostics', () => {
         boxesVisited: number;
         unresolvedBoxes: number;
         omittedTwistMotionBound: number;
+        seedResiduals: number[];
       }> = [];
       const workspaceCircle = Math.PI * 2;
       for (const leg of rig.legs) {
@@ -611,6 +614,11 @@ describe('Crab target pipeline diagnostics', () => {
           return sum + leverArms[index] * width;
         }, 0);
         const baselineRotations = entries.map((entry) => entry.baselineRotation.clone());
+        const baselineCoordinates = entries.map((entry) => entry.coordinate);
+        const qpSeed = qpCandidateResults.find((entry) =>
+          entry.side === leg.side && entry.pair === leg.pairIndex
+        )?.finalCoordinates;
+        const seedCoordinates = [baselineCoordinates, ...(qpSeed ? [qpSeed] : [])];
         const evaluate = (values: number[]) => {
           entries.forEach((entry, index) => {
             entry.bone.quaternion.copy(writeCrabHingeCoordinate(
@@ -627,6 +635,8 @@ describe('Crab target pipeline diagnostics', () => {
           upper: entries.map((entry) => entry.maximum),
           leverArms,
           coordinateSpeedBounds: [1, 1, 1, 1],
+          certificationBoundsVerified: false,
+          seedCoordinates,
           omittedMotionBound: omittedTwistMotionBound,
           tolerance: 0.08,
           maxBoxes: 128,
@@ -646,6 +656,10 @@ describe('Crab target pipeline diagnostics', () => {
           boxesVisited: workspace.boxesVisited,
           unresolvedBoxes: workspace.unresolvedBoxes,
           omittedTwistMotionBound: Number(omittedTwistMotionBound.toFixed(6)),
+          seedResiduals: seedCoordinates.map((values) => {
+            const point = evaluate(values);
+            return Number(Math.hypot(point[0] - target[0], point[1] - target[1], point[2] - target[2]).toFixed(6));
+          }),
         });
       }
       workspaceSnapshot.restore();

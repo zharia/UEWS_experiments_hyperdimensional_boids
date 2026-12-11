@@ -7,13 +7,17 @@ export interface JointLimitedWorkspaceInput {
   upper: number[];
   /** Maximum pivot-to-effector path length for each coordinate. */
   leverArms: number[];
-  /** Bound on angular speed per coordinate unit; crab swing coordinates are 1 rad/rad. */
+  /** Bound on angular speed per coordinate unit. */
   coordinateSpeedBounds?: number[];
-  /** Conservative endpoint displacement allowance for omitted coordinates. */
+  /** Set true only when every supplied coordinate-speed bound is analytically or interval-verified. */
+  certificationBoundsVerified?: boolean;
+  /** Conservative endpoint displacement allowance for coordinates not explicitly sampled. */
   omittedMotionBound?: number;
   tolerance: number;
   maxBoxes?: number;
   minCoordinateContribution?: number;
+  /** Actual known poses (e.g. CCD and QP) tested before workspace subdivision. */
+  seedCoordinates?: number[][];
   evaluate: (coordinates: number[]) => WorkspacePoint;
 }
 
@@ -24,13 +28,21 @@ export interface JointLimitedWorkspaceResult {
   bestSampleResidual: number;
   bestSampleCoordinates: number[];
   bestSamplePoint: WorkspacePoint;
-  /** Positive global lower bound only when every box was certified outside tolerance. */
+  /** Positive global lower bound only when the complete domain was certified outside tolerance. */
   certifiedDistanceLowerBound: number;
   boxesVisited: number;
   forwardEvaluations: number;
   unresolvedBoxes: number;
   omittedMotionBound: number;
 }
+
+type SearchBox = {
+  lower: number[];
+  upper: number[];
+  residual: number;
+  lowerBound: number;
+  sequence: number;
+};
 
 function distance(a: WorkspacePoint, b: WorkspacePoint): number {
   return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
@@ -43,13 +55,53 @@ function assertPoint(name: string, point: WorkspacePoint): void {
   }
 }
 
+function compareBoxes(a: SearchBox, b: SearchBox): number {
+  return a.lowerBound - b.lowerBound || a.sequence - b.sequence;
+}
+
+/** Deterministic min-heap ordered by the most promising conservative/heuristic bound. */
+function heapPush(heap: SearchBox[], value: SearchBox): void {
+  let index = heap.length;
+  heap.push(value);
+  while (index > 0) {
+    const parent = Math.floor((index - 1) / 2);
+    if (compareBoxes(heap[parent], value) <= 0) break;
+    heap[index] = heap[parent];
+    index = parent;
+  }
+  heap[index] = value;
+}
+
+function heapPop(heap: SearchBox[]): SearchBox | undefined {
+  if (heap.length === 0) return undefined;
+  const first = heap[0];
+  const last = heap.pop()!;
+  if (heap.length === 0) return first;
+  let index = 0;
+  while (true) {
+    const left = index * 2 + 1;
+    const right = left + 1;
+    if (left >= heap.length) break;
+    let child = left;
+    if (right < heap.length && compareBoxes(heap[right], heap[left]) < 0) child = right;
+    if (compareBoxes(last, heap[child]) <= 0) break;
+    heap[index] = heap[child];
+    index = child;
+  }
+  heap[index] = last;
+  return first;
+}
+
 /**
- * Deterministic branch-and-bound classification for a small box of joint
- * coordinates. For a box centred at q_c, the effector displacement is bounded
- * by sum_i L_i * s_i * halfWidth_i plus omittedMotionBound. L_i is the maximum
- * pivot-to-effector path length for coordinate i; s_i bounds angular speed
- * per coordinate unit. A box is discarded only if its centre distance minus
- * this bound exceeds tolerance.
+ * Best-first branch-and-bound over a small joint-coordinate box.
+ *
+ * A box centred at q_c has endpoint displacement bounded by
+ * sum_i L_i*s_i*halfWidth_i plus omittedMotionBound, provided each s_i is a
+ * valid bound on the angular speed of that joint's actual FK rotation.
+ * The production swing-coordinate map has not yet had such a global bound
+ * proved across its singular configurations. Consequently, production callers
+ * must leave certificationBoundsVerified false: the bound then guides search
+ * ordering but cannot prune a box or certify infeasibility.
  *
  * "certified-infeasible" is scoped to the supplied active chain and fixed
  * proximal pose. It says nothing about other proximal configurations,
@@ -98,97 +150,129 @@ export function classifyJointLimitedWorkspaceTarget(
     throw new RangeError('Workspace search budget and minimum contribution are invalid');
   }
 
-  type Box = { lower: number[]; upper: number[] };
-  const pending: Box[] = [{ lower: input.lower.slice(), upper: input.upper.slice() }];
   let bestSampleResidual = Number.POSITIVE_INFINITY;
   let bestSampleCoordinates = input.lower.map((value, index) =>
     (value + input.upper[index]) * 0.5
   );
   let bestSamplePoint: WorkspacePoint = [0, 0, 0];
-  let boxesVisited = 0;
   let forwardEvaluations = 0;
+  let boxesVisited = 0;
   let unresolvedBoxes = 0;
   let minimumPrunedLowerBound = Number.POSITIVE_INFINITY;
+  let sequence = 0;
 
-  while (pending.length > 0 && boxesVisited < maxBoxes) {
-    const box = pending.pop()!;
-    boxesVisited++;
-    const center = box.lower.map((value, index) =>
-      (value + box.upper[index]) * 0.5
-    );
-    const point = input.evaluate(center);
+  const evaluate = (coordinates: number[]): number => {
+    const point = input.evaluate(coordinates);
     forwardEvaluations++;
     assertPoint('forward-kinematic result', point);
     const residual = distance(point, input.target);
     if (residual < bestSampleResidual) {
       bestSampleResidual = residual;
-      bestSampleCoordinates = center.slice();
+      bestSampleCoordinates = coordinates.slice();
       bestSamplePoint = [point[0], point[1], point[2]];
     }
-    if (residual <= input.tolerance) {
-      return {
-        status: 'sample-feasible',
-        scope: 'distal-active-chain-at-fixed-proximal-pose',
-        bestSampleResidual,
-        bestSampleCoordinates,
-        bestSamplePoint,
-        certifiedDistanceLowerBound: 0,
-        boxesVisited,
-        forwardEvaluations,
-        unresolvedBoxes: pending.length,
-        omittedMotionBound,
-      };
-    }
+    return residual;
+  };
 
+  const feasibleResult = (): JointLimitedWorkspaceResult => ({
+    status: 'sample-feasible',
+    scope: 'distal-active-chain-at-fixed-proximal-pose',
+    bestSampleResidual,
+    bestSampleCoordinates,
+    bestSamplePoint,
+    certifiedDistanceLowerBound: 0,
+    boxesVisited,
+    forwardEvaluations,
+    unresolvedBoxes: 0,
+    omittedMotionBound,
+  });
+
+  for (const seed of input.seedCoordinates ?? []) {
+    validateVector('seedCoordinates', seed);
+    if (seed.some((value, index) =>
+      value < input.lower[index] - 1e-9 || value > input.upper[index] + 1e-9
+    )) {
+      throw new RangeError('Seed coordinates must lie inside the workspace bounds');
+    }
+    if (evaluate(seed) <= input.tolerance) return feasibleResult();
+  }
+
+  const heap: SearchBox[] = [];
+  const makeBox = (lower: number[], upper: number[]): SearchBox => {
+    const center = lower.map((value, index) => (value + upper[index]) * 0.5);
+    const residual = evaluate(center);
+    boxesVisited++;
     let displacementBound = omittedMotionBound;
+    for (let index = 0; index < dimension; index++) {
+      displacementBound += input.leverArms[index] *
+        coordinateSpeedBounds[index] * (upper[index] - lower[index]) * 0.5;
+    }
+    return {
+      lower,
+      upper,
+      residual,
+      lowerBound: Math.max(0, residual - displacementBound),
+      sequence: sequence++,
+    };
+  };
+
+  const root = makeBox(input.lower.slice(), input.upper.slice());
+  if (root.residual <= input.tolerance) return feasibleResult();
+  if (input.certificationBoundsVerified && root.lowerBound > input.tolerance) {
+    minimumPrunedLowerBound = root.lowerBound;
+  } else {
+    heapPush(heap, root);
+  }
+
+  while (heap.length > 0 && boxesVisited < maxBoxes) {
+    const current = heapPop(heap)!;
     let splitIndex = -1;
     let largestContribution = 0;
     for (let index = 0; index < dimension; index++) {
-      const halfWidth = (box.upper[index] - box.lower[index]) * 0.5;
-      const contribution = input.leverArms[index] *
-        coordinateSpeedBounds[index] * halfWidth;
-      displacementBound += contribution;
+      const contribution = input.leverArms[index] * coordinateSpeedBounds[index] *
+        (current.upper[index] - current.lower[index]) * 0.5;
       if (contribution > largestContribution) {
         largestContribution = contribution;
         splitIndex = index;
       }
     }
-    const lowerBound = Math.max(0, residual - displacementBound);
-    if (lowerBound > input.tolerance) {
-      minimumPrunedLowerBound = Math.min(minimumPrunedLowerBound, lowerBound);
-      continue;
-    }
-    if (splitIndex < 0 || largestContribution <= minCoordinateContribution) {
+    if (splitIndex < 0 || largestContribution <= minCoordinateContribution ||
+        boxesVisited + 2 > maxBoxes) {
       unresolvedBoxes++;
       continue;
     }
 
-    const midpoint = (box.lower[splitIndex] + box.upper[splitIndex]) * 0.5;
-    if (midpoint === box.lower[splitIndex] || midpoint === box.upper[splitIndex]) {
+    const midpoint = (current.lower[splitIndex] + current.upper[splitIndex]) * 0.5;
+    if (midpoint === current.lower[splitIndex] || midpoint === current.upper[splitIndex]) {
       unresolvedBoxes++;
       continue;
     }
-    const lowerChild = { lower: box.lower.slice(), upper: box.upper.slice() };
-    const upperChild = { lower: box.lower.slice(), upper: box.upper.slice() };
+    const lowerChild = { lower: current.lower.slice(), upper: current.upper.slice() };
+    const upperChild = { lower: current.lower.slice(), upper: current.upper.slice() };
     lowerChild.upper[splitIndex] = midpoint;
     upperChild.lower[splitIndex] = midpoint;
-    // Push upper first so the lower-coordinate child is visited first.
-    pending.push(upperChild, lowerChild);
+
+    for (const child of [lowerChild, upperChild]) {
+      const candidate = makeBox(child.lower, child.upper);
+      if (candidate.residual <= input.tolerance) return feasibleResult();
+      if (input.certificationBoundsVerified && candidate.lowerBound > input.tolerance) {
+        minimumPrunedLowerBound = Math.min(minimumPrunedLowerBound, candidate.lowerBound);
+      } else {
+        heapPush(heap, candidate);
+      }
+    }
   }
 
-  unresolvedBoxes += pending.length;
-  const status: WorkspaceStatus = unresolvedBoxes === 0
-    ? 'certified-infeasible'
-    : 'indeterminate';
+  for (const pending of heap) unresolvedBoxes++;
+  const certifiedInfeasible = input.certificationBoundsVerified &&
+    unresolvedBoxes === 0 && heap.length === 0 && Number.isFinite(minimumPrunedLowerBound);
   return {
-    status,
+    status: certifiedInfeasible ? 'certified-infeasible' : 'indeterminate',
     scope: 'distal-active-chain-at-fixed-proximal-pose',
     bestSampleResidual,
     bestSampleCoordinates,
     bestSamplePoint,
-    certifiedDistanceLowerBound: status === 'certified-infeasible'
-      ? minimumPrunedLowerBound
-      : 0,
+    certifiedDistanceLowerBound: certifiedInfeasible ? minimumPrunedLowerBound : 0,
     boxesVisited,
     forwardEvaluations,
     unresolvedBoxes,
