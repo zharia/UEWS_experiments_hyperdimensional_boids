@@ -67,6 +67,7 @@ describe('deformation-aware botanical shadows', () => {
     });
 
     const depth = stemMesh.customDepthMaterial as THREE.MeshDepthMaterial;
+    expect(stemMesh.castShadow).toBe(true);
     expect(depth).toBeInstanceOf(THREE.MeshDepthMaterial);
     expect(depth.depthPacking).toBe(THREE.RGBADepthPacking);
 
