@@ -85,7 +85,7 @@ Wrapped hinge limits use a 0.12-radian boundary-selection hysteresis band. If th
 
 ### Literature ROM acceptance
 
-The solver-facing total hinge widths must match the Carcinus maenas reference values in Table 3 of Vidal-Gadea et al. (2008): CB 138°, BM 26°, MC 123°, CP 79°, PD 151°. TC is constrained to a horizontal-plane azimuth interval of 123° with a narrow polar tolerance about 90°. The authored endpoint split remains a modelling assumption; tests verify total widths and axis/plane compatibility.
+The solver-facing total hinge widths must match the Carcinus maenas reference values in Table 3 of Vidal-Gadea et al. (2008): CB 138°, BM 26°, MC 123°, CP 79°, PD 151°. TC retains its authored narrow polar cone [0, 0.34] rad; the published 123° TC ROM remains a reference datum rather than an active azimuth constraint. The authored endpoint split remains a modelling assumption; tests verify total widths and axis/plane compatibility.
 
 
 ### Reach-reserve invariant
@@ -105,7 +105,7 @@ For each species, the distance-coupled phase coefficient must satisfy `2π / coe
 
 ### Operational gait envelope
 
-The full literature ROM is retained in the anatomical specification. The production IK solver uses a narrower gait envelope for the proximal support joints: TC azimuth ±0.45 rad, CB [-0.12, 0.55] rad, BM at its full measured 26° interval, and MC [-0.35, 1.25] rad. CP and PD retain their measured full ranges. This separation allows the proximal leg to reposition for lateral steps without permitting the thigh to collapse during ordinary gait.
+The full literature ROM is retained in the anatomical specification. The production IK solver uses a narrower gait envelope for the proximal support joints: TC polar cone [0, 0.34] rad about the authored bind direction, CB [-0.12, 0.55] rad, BM at its full measured 26° interval, and MC [-0.35, 1.25] rad. CP and PD retain their measured full ranges. This separation allows the proximal leg to reposition for lateral steps without permitting the thigh to collapse during ordinary gait.
 
 
 ### ROM and swing timing

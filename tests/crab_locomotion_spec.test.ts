@@ -198,8 +198,8 @@ describe('Crab locomotion specification — morphology gates', () => {
     expect(CRAB_TC_ROM_RAD).toBeCloseTo(123 * Math.PI / 180, 8);
     const tc = getCrabCoxaConstraint() as { type: number; axis: number[]; polar: number[] };
     expect(tc.type).toBe(2);
-    expect(tc.axis).toEqual([0, 1, 0]);
-    expect(tc.polar[1]).toBeGreaterThan(0);
+    expect(tc.axis).toEqual([0, 0, 1]);
+    expect(tc.polar).toEqual([0, 0.34]);
   });
 
   it('constrains the complete seven-frame leg chain within the operational gait envelope', () => {

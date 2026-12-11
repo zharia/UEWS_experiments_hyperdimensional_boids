@@ -163,6 +163,6 @@ The home foothold is positioned at 88% of the carpus-to-dactyl-tip reach, and th
 
 Vidal-Gadea et al. (2008), Table 3, report total joint ranges of motion for *Carcinus maenas*: TC 123° ± 24°, CB 138° ± 15°, BM 26° ± 6°, MC 123° ± 22°, CP 79° ± 11°, and PD 151° ± 11°.
 
-The runtime hinge limits use the measured total ROM for CB, BM, MC, CP and PD, with the negative extension allocation retained as an explicit bind-pose modelling assumption. The paper reports total widths, not absolute endpoints relative to this rig's bind pose. The TC reference value remains metadata because the current authored ball-socket constraint uses a limited polar cone; the measured TC azimuth must not be mistaken for a polar limit.
+The runtime hinge limits use the measured total ROM for CB, BM, MC, CP and PD, with the negative extension allocation retained as an explicit bind-pose modelling assumption. The paper reports total widths, not absolute endpoints relative to this rig's bind pose. The TC reference value remains metadata because the current authored ball-socket constraint uses a limited polar cone [0, 0.34] rad about the bind direction; the measured TC ROM must not be mistaken for a polar limit.
 
 These limits define the mechanically permitted joint range, not the motion a leg should traverse on every step. Normal gait remains a smaller, target-driven trajectory. The swing interval is separately bounded to 0.38–0.44 of the gait cycle, with stride-dependent per-leg variation.
