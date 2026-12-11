@@ -156,6 +156,8 @@ export interface CrabLegRig {
   swingStartLocal: THREE.Vector3;
   swingStartWorld: THREE.Vector3;
   swingEndWorld: THREE.Vector3;
+  swingReferenceQuaternion: THREE.Quaternion;
+  swingReferencePosition: THREE.Vector3;
   swingStartValid: boolean;
   scratchWorld: THREE.Vector3;
   scratchLocal: THREE.Vector3;
@@ -334,6 +336,8 @@ export class CrabArticulationRig {
           swingStartLocal: new THREE.Vector3(),
           swingStartWorld: new THREE.Vector3(),
           swingEndWorld: new THREE.Vector3(),
+          swingReferenceQuaternion: new THREE.Quaternion(),
+          swingReferencePosition: new THREE.Vector3(),
           swingStartValid: false,
           scratchWorld: new THREE.Vector3(),
           scratchLocal: new THREE.Vector3(),
