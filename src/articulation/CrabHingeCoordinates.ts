@@ -111,29 +111,57 @@ export function finiteDifferencePositionJacobian(
 
 
 /**
- * Geometric position Jacobian for revolute coordinates:
- * dp/dq_i = axisWorld_i x (effectorWorld - pivotWorld_i).
+ * Recover the instantaneous spatial angular velocity of the production hinge
+ * coordinate from the actual bind-relative quaternion reconstruction.
  *
- * The caller must supply axes in world space. For the production crab hinge
- * coordinates, the fixed-front-axis form is separately checked against
- * finite-difference FK on the actual rig before this function is used.
+ * This deliberately does not assume swingFront is a physical revolute axis.
+ * The returned vector is angular velocity per unit coordinate (rad/rad), in
+ * world coordinates. It may be zero at a coordinate-map singularity.
  */
-export function revolutePositionJacobian(
+export function hingeCoordinateAngularVelocityWorld(
+  baselineRotation: THREE.Quaternion,
+  frame: CrabHingeCoordinateFrame,
+  coordinate: number,
+  parentWorldRotation: THREE.Quaternion,
+  step = 1e-4
+): THREE.Vector3 {
+  if (!Number.isFinite(coordinate) || !(step > 0) || !Number.isFinite(step)) {
+    throw new RangeError('Hinge coordinate and tangent step must be finite; step must be positive');
+  }
+  const plus = writeCrabHingeCoordinate(baselineRotation, frame, coordinate + step);
+  const minus = writeCrabHingeCoordinate(baselineRotation, frame, coordinate - step);
+  const delta = plus.multiply(minus.invert()).normalize();
+  if (delta.w < 0) delta.set(-delta.x, -delta.y, -delta.z, -delta.w);
+  const vector = new THREE.Vector3(delta.x, delta.y, delta.z);
+  const magnitude = vector.length();
+  if (magnitude < 1e-12) return new THREE.Vector3();
+  const angularSpeed = 2 * Math.atan2(magnitude, delta.w) / (2 * step);
+  return vector.multiplyScalar(angularSpeed / magnitude).applyQuaternion(parentWorldRotation);
+}
+
+/**
+ * Cartesian position Jacobian from instantaneous world angular velocities:
+ * dp/dq_i = omegaWorld_i x (effectorWorld - pivotWorld_i).
+ *
+ * Unlike a conventional revolute-axis Jacobian, omega need not be unit length
+ * because the production hinge coordinate is reconstructed from swing/twist.
+ */
+export function angularVelocityPositionJacobian(
   effectorWorld: THREE.Vector3,
   pivotsWorld: THREE.Vector3[],
-  axesWorld: THREE.Vector3[]
+  angularVelocitiesWorld: THREE.Vector3[]
 ): number[][] {
-  if (pivotsWorld.length === 0 || pivotsWorld.length !== axesWorld.length) {
-    throw new RangeError('Revolute Jacobian requires matching non-empty pivot and axis arrays');
+  if (pivotsWorld.length === 0 || pivotsWorld.length !== angularVelocitiesWorld.length) {
+    throw new RangeError('Angular-velocity Jacobian requires matching non-empty pivot and velocity arrays');
   }
   const jacobian = Array.from({ length: 3 }, () => new Array<number>(pivotsWorld.length).fill(0));
   for (let column = 0; column < pivotsWorld.length; column++) {
     const pivot = pivotsWorld[column];
-    const axis = axesWorld[column];
-    if (![pivot.x, pivot.y, pivot.z, axis.x, axis.y, axis.z].every(Number.isFinite) || axis.lengthSq() < 1e-12) {
-      throw new RangeError('Revolute Jacobian pivots and axes must be finite with non-zero axes');
+    const omega = angularVelocitiesWorld[column];
+    if (![pivot.x, pivot.y, pivot.z, omega.x, omega.y, omega.z].every(Number.isFinite)) {
+      throw new RangeError('Angular-velocity Jacobian inputs must be finite');
     }
-    const derivative = axis.clone().normalize().cross(effectorWorld.clone().sub(pivot));
+    const derivative = omega.clone().cross(effectorWorld.clone().sub(pivot));
     jacobian[0][column] = derivative.x;
     jacobian[1][column] = derivative.y;
     jacobian[2][column] = derivative.z;
