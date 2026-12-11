@@ -8,6 +8,7 @@ import { captureCrabSolverState } from './helpers/crabSolverState';
 import { createIKSolver } from '../src/articulation/IKSolverFactory';
 import { getCrabHingeConstraint } from '../src/articulation/CrabLegArticulation';
 import { finiteDifferencePositionJacobian, readCrabHingeCoordinate, writeCrabHingeCoordinate } from '../src/articulation/CrabHingeCoordinates';
+import { buildDampedJacobianQP, solveBoxConstrainedQuadratic } from '../src/articulation/BoundedJacobianQP';
 
 type DiagnosticLeg = {
   side: number;
@@ -348,6 +349,121 @@ describe('Crab target pipeline diagnostics', () => {
       }
       expect(productionHingeJacobianAudit).toHaveLength(rig.legs.length);
 
+      // Test-only QP refinement from the identical production CCD pose and
+      // target snapshot. This is not yet a fair solver replacement benchmark:
+      // it measures whether the verified hinge coordinates and FK Jacobian
+      // can reduce residuals locally without violating configured limits.
+      const qpBaselineSnapshot = captureCrabSolverState(
+        node.group,
+        rig.legs.map((leg) => leg.target),
+        coordinateSolver,
+      );
+      const qpCandidateResults: Array<{
+        side: number;
+        pair: number;
+        baselineResidual: number;
+        refinedResidual: number;
+        acceptedSteps: number;
+        maxBoundViolation: number;
+      }> = [];
+      for (const leg of rig.legs) {
+        qpBaselineSnapshot.restore();
+        const chain = coordinateSolver.chains.find((entry) => entry.name === leg.chainName)!;
+        const entries = [1, 2, 3, 4].map((jointIndex) => {
+          const constraint = chain.constraints[jointIndex]!;
+          const boneIndex = chain.chain[jointIndex];
+          const bone = coordinateSolver.skeleton.bones[boneIndex];
+          const minimum = constraint._limits![0];
+          let maximum = constraint._limits![1];
+          if (minimum > maximum) maximum += Math.PI * 2;
+          const reference = constraint._lastConstrainedAngle ?? (minimum + maximum) * 0.5;
+          const frame = {
+            boneDirection: constraint._boneDir!,
+            swingFront: constraint._swingFront!,
+            swingRight: constraint._swingRight!,
+            swingUp: constraint._swingUp!,
+            bindRotation: coordinateSolver._bindQuats[boneIndex],
+            inverseBindRotation: coordinateSolver._invBindQuats[boneIndex],
+          };
+          const baselineRotation = bone.quaternion.clone();
+          return {
+            bone, frame, baselineRotation,
+            coordinate: readCrabHingeCoordinate(baselineRotation, frame, reference),
+            minimum, maximum,
+          };
+        });
+        let coordinates = entries.map((entry) => entry.coordinate);
+        const target = leg.target.getWorldPosition(new THREE.Vector3());
+        const evaluate = (values: number[]) => {
+          entries.forEach((entry, index) => {
+            entry.bone.quaternion.copy(writeCrabHingeCoordinate(
+              entry.baselineRotation, entry.frame, values[index]
+            ));
+          });
+          node.group.updateWorldMatrix(true, true);
+          return leg.footTipGroup.getWorldPosition(new THREE.Vector3());
+        };
+        let residual = evaluate(coordinates).distanceTo(target);
+        const baselineResidual = residual;
+        let acceptedSteps = 0;
+        let previousStep = [0, 0, 0, 0];
+        const trustRadius = 0.10;
+        for (let iteration = 0; iteration < 24 && residual > 0.01; iteration++) {
+          const tip = evaluate(coordinates);
+          const error = target.clone().sub(tip);
+          const jacobian = finiteDifferencePositionJacobian(evaluate, coordinates, 1e-4);
+          const lower = entries.map((entry, index) =>
+            Math.max(entry.minimum - coordinates[index], -trustRadius)
+          );
+          const upper = entries.map((entry, index) =>
+            Math.min(entry.maximum - coordinates[index], trustRadius)
+          );
+          const qp = buildDampedJacobianQP({
+            jacobian,
+            error: error.toArray(),
+            damping: 0.04,
+            continuityWeight: 0.01,
+            previousStep,
+            lower,
+            upper,
+          });
+          const delta = solveBoxConstrainedQuadratic(qp).solution;
+          let accepted = false;
+          for (const alpha of [1, 0.5, 0.25, 0.125]) {
+            const candidate = coordinates.map((value, index) => value + alpha * delta[index]);
+            const candidateResidual = evaluate(candidate).distanceTo(target);
+            if (candidateResidual < residual - 1e-8) {
+              coordinates = candidate;
+              previousStep = delta.map((value) => value * alpha);
+              residual = candidateResidual;
+              acceptedSteps++;
+              accepted = true;
+              break;
+            }
+          }
+          if (!accepted) {
+            evaluate(coordinates);
+            break;
+          }
+        }
+        evaluate(coordinates);
+        const maxBoundViolation = Math.max(...entries.map((entry, index) =>
+          Math.max(entry.minimum - coordinates[index], coordinates[index] - entry.maximum, 0)
+        ));
+        expect(maxBoundViolation, `QP joint-limit violation ${leg.chainName}`).toBeLessThan(1e-6);
+        expect(residual, `QP residual must remain finite ${leg.chainName}`).toBeFinite();
+        qpCandidateResults.push({
+          side: leg.side,
+          pair: leg.pairIndex,
+          baselineResidual: Number(baselineResidual.toFixed(6)),
+          refinedResidual: Number(residual.toFixed(6)),
+          acceptedSteps,
+          maxBoundViolation: Number(maxBoundViolation.toFixed(9)),
+        });
+      }
+      qpBaselineSnapshot.restore();
+      expect(qpCandidateResults).toHaveLength(rig.legs.length);
+
       const jointState = rig.legs.map((leg) => {
         const chain = solverInternals.chains?.find((entry) => entry.name === leg.chainName);
         const bones = [leg.merusBone, leg.carpusBone, leg.propodusBone, leg.ankleGroup];
@@ -660,7 +776,7 @@ describe('Crab target pipeline diagnostics', () => {
       });
 
       process.stdout.write('[CRAB_TARGET_PIPELINE_DIAGNOSTIC] ' + JSON.stringify({
-        stages, residuals, baselineReplayResiduals, jointState, unconstrainedResiduals, singleHingeAblations, pdComponentAblations, pdAngleRequests, pdSignedAngleSweep, productionHingeJacobianAudit, pairedSolverScreening,
+        stages, residuals, baselineReplayResiduals, jointState, unconstrainedResiduals, singleHingeAblations, pdComponentAblations, pdAngleRequests, pdSignedAngleSweep, productionHingeJacobianAudit, qpCandidateResults, pairedSolverScreening,
       }) + '\\n');
       expect(stages.length).toBeGreaterThan(0);
       expect(residuals.every((entry) => Number.isFinite(entry.residual))).toBe(true);
