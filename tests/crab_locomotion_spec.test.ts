@@ -657,6 +657,14 @@ describe('Crab locomotion specification — kinematic integrity', () => {
       // orientation quaternions transform as the corresponding axial vector:
       // (x,y,z,w) -> (x,-y,-z,w). This is diagnostic only; no biological
       // symmetry is assumed and no transform is modified.
+      const rootWorldQuaternion = node.group.getWorldQuaternion(new THREE.Quaternion());
+      const inverseRootWorldQuaternion = rootWorldQuaternion.clone().invert();
+      const rootLocalPosition = (object: THREE.Object3D) =>
+        node.group.worldToLocal(object.getWorldPosition(new THREE.Vector3()));
+      const rootLocalQuaternion = (object: THREE.Object3D) =>
+        inverseRootWorldQuaternion.clone().multiply(object.getWorldQuaternion(new THREE.Quaternion())).normalize();
+      // Compare in the crab-root frame: reflecting absolute world positions
+      // about (0,0,0) is invalid when the animal is translated or rotated.
       const mirrorComparison = [0, 1, 2, 3].map((pairIndex) => {
         const left = rig.legs.find((leg) => leg.side === -1 && leg.pairIndex === pairIndex)!;
         const right = rig.legs.find((leg) => leg.side === 1 && leg.pairIndex === pairIndex)!;
@@ -670,10 +678,10 @@ describe('Crab locomotion specification — kinematic integrity', () => {
           ["foot-tip", left.footTipGroup, right.footTipGroup],
         ] as const;
         const reflected = bones.map(([joint, l, r]) => {
-          const lp = l.getWorldPosition(new THREE.Vector3());
-          const rp = r.getWorldPosition(new THREE.Vector3());
-          const lq = l.getWorldQuaternion(new THREE.Quaternion());
-          const rq = r.getWorldQuaternion(new THREE.Quaternion());
+          const lp = rootLocalPosition(l);
+          const rp = rootLocalPosition(r);
+          const lq = rootLocalQuaternion(l);
+          const rq = rootLocalQuaternion(r);
           const expectedPosition = new THREE.Vector3(-lp.x, lp.y, lp.z);
           const expectedQuaternion = new THREE.Quaternion(lq.x, -lq.y, -lq.z, lq.w).normalize();
           return {
@@ -682,12 +690,12 @@ describe('Crab locomotion specification — kinematic integrity', () => {
             orientationErrorRad: expectedQuaternion.angleTo(rq),
             leftLocalQuaternion: l.quaternion.toArray(),
             rightLocalQuaternion: r.quaternion.toArray(),
-            leftWorldQuaternion: lq.toArray(),
-            rightWorldQuaternion: rq.toArray(),
+            leftRootRelativeQuaternion: lq.toArray(),
+            rightRootRelativeQuaternion: rq.toArray(),
           };
         });
-        const leftTarget = world(left.target);
-        const rightTarget = world(right.target);
+        const leftTarget = rootLocalPosition(left.target);
+        const rightTarget = rootLocalPosition(right.target);
         return {
           pairIndex,
           targetPositionError: new THREE.Vector3(-leftTarget.x, leftTarget.y, leftTarget.z).distanceTo(rightTarget),
