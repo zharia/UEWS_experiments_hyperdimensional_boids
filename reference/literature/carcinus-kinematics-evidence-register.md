@@ -162,3 +162,24 @@ The publisher's abstract reports that the authors filmed lateral walking at **50
 This 1971 dynamic study measures CB, MC and PD, while Vidal-Gadea et al. (2008) Figure 1 plots TC, CB, MC, CP and PD during a representative *Carcinus* stride; BM is absent from both published dynamic joint sets. Vidal-Gadea et al. separately describe BM as rotating the leg axis forwards, and report its anatomical total ROM. Dewell & Belanger (2008) likewise identify five joints contributing to walking output—TC, CB, MC, CP and PD—without listing BM.
 
 Together these sources support the **inference** that BM is principally an anatomical leg-orientation/posture articulation rather than a demonstrated cyclic gait actuator. This is not a direct proof that BM never moves during walking. For now, keep BM in the anatomical skeleton and retain its measured ROM, but do not treat its use as a cyclic independent gait command as biologically established. A fixed or slowly varying posture coordinate is a defensible hypothesis to test against the current active-BM implementation.
+
+## Three-dimensional locomotion under changing load (2004 thesis)
+
+Schreiner, J.N. (2004). *Adaptations by the locomotor systems of terrestrial and amphibious crabs walking freely on land and underwater*. M.S. thesis, Louisiana State University, Biological Sciences. DOI [10.31390/gradschool_theses.1349](https://doi.org/10.31390/gradschool_theses.1349). [LSU repository record and abstract](https://repository.lsu.edu/gradschool_theses/1349). The repository states that the entire work was released for worldwide access and provides a download link; the full PDF has not yet been ingested into this register, so detailed figure/table extraction remains pending.
+
+The abstract reports free-walking video and 3D motion-analysis reconstruction for *Carcinus maenas* and three other crab species, on land and underwater. For shore crabs it reports:
+- MC (meropodite-carpopodite) excursions of trailing legs significantly greater than leading legs on land.
+- Return-stroke angular velocities significantly greater on land than underwater.
+- PD (propodite-dactyl) joints acting as struts to support body weight during locomotion, but acting as thrust generators in trailing legs on land.
+- Swing duration decreasing under increased load.
+- Predominant alternating-tetrapod coordination during lateral walking.
+
+**Evidence class:** direct 3D locomotor kinematics and behavioural/functional analysis for *Carcinus*, with results presently available here only from the thesis abstract. This is a high-priority source for full extraction because it directly addresses leg role, joint excursion, stroke velocity and load condition. Do not turn abstract-level significance statements into numerical values or per-leg trajectories until the thesis figures/tables are extracted.
+
+### Implications for the model and test oracles
+
+1. Leading/trailing asymmetry is not merely a phase label: MC excursion and return-stroke angular velocity differ by role and substrate/load condition.
+2. PD is not adequately represented by one universal flexion trajectory. Its function can switch between supporting load (strut) and generating thrust (in trailing legs on land).
+3. Swing fraction should be conditional on load state; a fixed swing fraction cannot be treated as a biological constant across land/water conditions.
+4. A test that applies the same joint excursion, angular-velocity and contact-role oracle to every leg is biologically under-specified.
+5. This source is suitable for defining future held-out validation strata: leading/trailing × land/underwater × load condition × leg pair. Exact sample sizes, numerical effect sizes and uncertainty must be extracted from the full thesis before use.
