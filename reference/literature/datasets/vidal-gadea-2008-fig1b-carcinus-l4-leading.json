@@ -1,0 +1,134 @@
+{
+  "schemaVersion": "1.0.0",
+  "datasetId": "vidal-gadea-2008-fig1b-carcinus-l4-leading",
+  "source": {
+    "title": "Skeletal adaptations for forwards and sideways walking in three species of decapod crustaceans",
+    "authors": [
+      "A.G. Vidal-Gadea",
+      "M.D. Rinehart",
+      "J.H. Belanger"
+    ],
+    "year": 2008,
+    "journal": "Arthropod Structure & Development 37:95–108",
+    "doi": "10.1016/j.asd.2007.06.002",
+    "url": "https://bpb-us-w2.wpmucdn.com/about.illinoisstate.edu/dist/d/46/files/2019/10/Vidal_Gadea_2008.pdf"
+  },
+  "specimen": {
+    "taxon": "Brachyura",
+    "species": "Carcinus maenas",
+    "sourceStudyAnimalCount": 6,
+    "sourceStudyTrialCountPerAnimal": {
+      "minimum": 5,
+      "maximum": 8
+    },
+    "individualIdentity": null
+  },
+  "appendage": {
+    "legPair": "L4",
+    "side": "right",
+    "role": "leading"
+  },
+  "gait": {
+    "locomotionDirection": "lateral",
+    "mode": "walking",
+    "trialDescription": "Representative typical walking behaviour shown in Figure 1B; the paper does not identify an individual animal or trial number for this plotted trace."
+  },
+  "acquisition": {
+    "frameRateHz": 30,
+    "cameraCount": 3,
+    "substrate": "felt",
+    "surfaceCondition": "thin sand layer (<5 mm)",
+    "arena": "unobstructed, flat and level"
+  },
+  "figure": {
+    "figureNumber": 1,
+    "panel": "B",
+    "journalPage": 96,
+    "pdfPageIndex": 1,
+    "traceType": "representative fourth leading-leg stride",
+    "plottedJoints": [
+      "TC",
+      "CB",
+      "MC",
+      "CP",
+      "PD"
+    ],
+    "scaleBars": {
+      "time": {
+        "value": 500,
+        "unit": "ms",
+        "pixelLength": null
+      },
+      "angle": {
+        "value": 90,
+        "unit": "degree",
+        "pixelLength": null
+      }
+    }
+  },
+  "digitisation": {
+    "status": "pending",
+    "method": "Not yet digitised. Preserve the original PDF page/crop, calibrate both scale bars in pixels, trace each coloured line separately, then repeat independently.",
+    "sourceImageChecksum": null,
+    "pixelCoordinateConvention": "origin at top-left of source figure crop; x rightward, y downward",
+    "independentSecondPass": false,
+    "uncertainty": {
+      "timeSeconds": null,
+      "angleDegrees": null,
+      "basis": "To be estimated from line thickness, raster resolution, calibration and independent second-pass disagreement."
+    }
+  },
+  "traces": [
+    {
+      "joint": "TC",
+      "measurementMethod": "inferred_from_landmark_displacement",
+      "angleSemantics": "figure-relative angular excursion; not an absolute signed joint angle",
+      "samples": []
+    },
+    {
+      "joint": "CB",
+      "measurementMethod": "inferred_from_landmark_displacement",
+      "angleSemantics": "figure-relative angular excursion; not an absolute signed joint angle",
+      "samples": []
+    },
+    {
+      "joint": "MC",
+      "measurementMethod": "directly_measured",
+      "angleSemantics": "figure-relative angular excursion; not an absolute signed joint angle",
+      "samples": []
+    },
+    {
+      "joint": "CP",
+      "measurementMethod": "directly_measured",
+      "angleSemantics": "figure-relative angular excursion; not an absolute signed joint angle",
+      "samples": []
+    },
+    {
+      "joint": "PD",
+      "measurementMethod": "directly_measured",
+      "angleSemantics": "figure-relative angular excursion; not an absolute signed joint angle",
+      "samples": []
+    }
+  ],
+  "stanceIntervals": [],
+  "interpretation": {
+    "evidenceClass": "figure-digitised representative kinematics",
+    "permittedUses": [
+      "Qualitative or figure-digitised comparison of the representative L4 leading-leg joint traces.",
+      "A calibration reference only if its use is kept separate from held-out validation."
+    ],
+    "prohibitedClaims": [
+      "Population distribution of gait trajectories.",
+      "Complete per-leg or whole-animal 3D foot trajectories.",
+      "Absolute joint angles or signed solver limits.",
+      "Contact force, friction, slip or substrate mechanics.",
+      "Evidence that BM is immobile; BM is not plotted in this panel."
+    ],
+    "notes": [
+      "Figure 1B is one representative L4 leading-leg trace, not a pooled population mean or a complete leg-pair dataset.",
+      "TC and CB angles were inferred from landmark displacement; distal joint angles were directly measured.",
+      "BM is not plotted. Its absence is not evidence of zero BM motion.",
+      "The figure's 500 ms and 90 degree scale bars must be calibrated from the preserved source image before any numeric samples are entered."
+    ]
+  }
+}
