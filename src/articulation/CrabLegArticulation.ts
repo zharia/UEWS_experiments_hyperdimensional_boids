@@ -159,6 +159,7 @@ export interface CrabLegRig {
   pairIndex: number;
   target: THREE.Object3D;
   stanceAnchorWorld: THREE.Vector3;
+  previousDactylQuaternion: THREE.Quaternion;
   wasSwing: boolean;
   anchorValid: boolean;
   homeLocal: THREE.Vector3;
@@ -342,6 +343,7 @@ export class CrabArticulationRig {
           pairIndex,
           target,
           stanceAnchorWorld: new THREE.Vector3(),
+          previousDactylQuaternion: ankle.quaternion.clone(),
           wasSwing: false,
           anchorValid: false,
           homeLocal,
@@ -602,30 +604,44 @@ export class CrabArticulationRig {
       }
     }
 
-    // Solve against the actual terminal dactyl tip. Do not smooth the ankle
-    // quaternion after IK: changing a solved joint rotation moves the tip away
-    // from its planted target and turns stance into visible substrate dragging.
-    // Temporal continuity is enforced by the quintic swing trajectory above;
-    // contact fidelity takes precedence over post-solve cosmetic smoothing.
+    // Retain a bounded dactyl rotation step for visual continuity, then
+    // immediately re-solve the terminal effector. The clamp is never the final
+    // operation on a contact frame: the final pose must satisfy the world-space
+    // target rather than leaving the tip displaced by cosmetic smoothing.
+    for ( (const leg of this.legs) {
+      leg.previousDactylQuaternion.copy(leg.ankleGroup.quaternion);
+    }
     this.root.updateWorldMatrix(true, true);
     this.solver.update();
     this.root.updateWorldMatrix(true, true);
 
-    // Static resting contacts do not have a gait trajectory to absorb solver
-    // residuals. If CCD stopped in a local minimum, give it bounded additional
-    // passes from the current pose rather than silently accepting a detached tip.
-    if (!isMoving) {
-      for (let retry = 0; retry < 2; retry++) {
-        let maxContactError = 0;
-        for (const leg of this.legs) {
-          leg.footTipGroup.getWorldPosition(this._world);
-          leg.target.getWorldPosition(this._local);
-          maxContactError = Math.max(maxContactError, this._world.distanceTo(this._local));
+    if (isMoving) {
+      const maxDactylStep = 0.22;
+      for (const leg of this.legs) {
+        const angle = leg.previousDactylQuaternion.angleTo(leg.ankleGroup.quaternion);
+        if (angle > maxDactylStep) {
+          leg.ankleGroup.quaternion.slerpQuaternions(
+            leg.previousDactylQuaternion,
+            leg.ankleGroup.quaternion,
+            maxDactylStep / angle
+          ).normalize();
         }
-        if (maxContactError <= 0.05) break;
-        this.solver.update();
-        this.root.updateWorldMatrix(true, true);
       }
+      this.root.updateWorldMatrix(true, true);
+    }
+
+    // CCD refinement runs after continuity limiting so the actual terminal
+    // dactyl tip, not merely its invisible target, is the final constraint.
+    for (let retry = 0; retry < 3; retry++) {
+      let maxContactError = 0;
+      for (const leg of this.legs) {
+        leg.footTipGroup.getWorldPosition(this._world);
+        leg.target.getWorldPosition(this._local);
+        maxContactError = Math.max(maxContactError, this._world.distanceTo(this._local));
+      }
+      if (maxContactError <= 0.035) break;
+      this.solver.update();
+      this.root.updateWorldMatrix(true, true);
     }
 
     // A planted stance anchor is a world-space constraint. Never rewrite it
