@@ -269,8 +269,8 @@ export function createCoralReef(scene: THREE.Scene): CoralSceneObjects {
     rock.position.set(r.x, r.y, r.z);
     rock.scale.set(r.scale[0], r.scale[1], r.scale[2]);
     rock.rotation.set(0, 0, 0);
-    rock.castShadow = false;
-    rock.receiveShadow = false;
+    rock.castShadow = true;
+    rock.receiveShadow = true;
     coralGroup.add(rock);
     rockMap.set(r.id, rock);
   });
@@ -307,7 +307,8 @@ export function createCoralReef(scene: THREE.Scene): CoralSceneObjects {
   brainCoral1.name = 'REEF_001';
   brainCoral1.position.set(-6.5, -4.6, 0.5);
   brainCoral1.scale.set(1.1, 0.9, 1.0);
-  brainCoral1.receiveShadow = false;
+  brainCoral1.castShadow = true;
+  brainCoral1.receiveShadow = true;
   coralGroup.add(brainCoral1);
   reefMap.set('REEF_001', brainCoral1);
 
@@ -325,7 +326,8 @@ export function createCoralReef(scene: THREE.Scene): CoralSceneObjects {
   brainCoral2.name = 'REEF_002';
   brainCoral2.position.set(6.2, -4.8, -1.0);
   brainCoral2.scale.set(0.9, 0.8, 0.85);
-  brainCoral2.receiveShadow = false;
+  brainCoral2.castShadow = true;
+  brainCoral2.receiveShadow = true;
   coralGroup.add(brainCoral2);
   reefMap.set('REEF_002', brainCoral2);
 
@@ -358,7 +360,8 @@ export function createCoralReef(scene: THREE.Scene): CoralSceneObjects {
   centralReefStructure.name = 'STRUCTURE_001';
   centralReefStructure.position.set(0.0, -6.2, -1.0);
   centralReefStructure.scale.set(2.5, 1.2, 2.0);
-  centralReefStructure.receiveShadow = false;
+  centralReefStructure.castShadow = true;
+  centralReefStructure.receiveShadow = true;
   coralGroup.add(centralReefStructure);
   reefMap.set('STRUCTURE_001', centralReefStructure);
 
