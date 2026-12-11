@@ -24,7 +24,7 @@ For the *Carcinus*-like reference, the joint-plane sequence is TC horizontal, CB
 | Mirroring | Left/right joint frames and poses | Reflected frames preserve lengths, plane sequence and bend branch; no left-side sign-only workaround |
 | Gait grouping | Deterministic phase profiles | L2/L4/R3/R5 and L3/L5/R2/R4 alternate as two tetrapod support groups |
 | Duty factor | Phase profiles | Swing fraction remains bounded; no zero-duration or unbounded swing |
-| Stance | World-space anchors | A planted target remains fixed in world space while the body translates/rotates |
+| Stance | World-space anchors and rendered dactyl effector | The actual terminal dactyl tip remains within 0.08 units of both the latched world-space anchor and IK target throughout stance; testing the invisible target alone is insufficient |
 | Swing | Target trajectory | Smooth lifted arc, deterministic touchdown, no instantaneous target teleport or ground penetration |
 | Body-frame stride | Multiple headings | The stride vector rotates with body heading; it must not remain accidentally fixed to world X/Z |
 | Terrain | Height-resolver integration | Contact follows sampled terrain, remains above the floor and rejects decorative/non-walkable surfaces |
