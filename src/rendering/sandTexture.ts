@@ -119,21 +119,27 @@ export function createProceduralSandTextures(): {
       const colourFine = perlin(colourWarpX * 38.0 + 11.7, colourWarpY * 38.0 - 4.2);
       const colourMicro = Math.sin(nx * Math.PI * 2.0 * 83.0 + Math.sin(ny * 31.0))
         * Math.cos(ny * Math.PI * 2.0 * 79.0);
-      const pigment = colourMacro * 0.48 + colourMeso * 0.27
-        + colourFine * 0.20 + colourMicro * 0.05;
-      const warmMineral = Math.max(0, pigment);
-      const coolMineral = Math.max(0, -pigment);
+      const pigment = colourMacro * 0.44 + colourMeso * 0.34
+        + colourFine * 0.19 + colourMicro * 0.03;
+      // Separate mineral families create genuine hue shifts, not merely lighter
+      // and darker versions of one beige. Smooth overlapping masks avoid hard
+      // boundaries while preserving large coherent sediment beds.
+      const goldBand = Math.max(0, pigment * 0.82 + colourMacro * 0.18);
+      const roseBand = Math.max(0, -colourMacro * 0.38 + colourMeso * 0.34 - colourFine * 0.28);
+      const oliveBand = Math.max(0, -colourMeso * 0.42 + colourFine * 0.48 + colourMacro * 0.10);
+      const coolBand = Math.max(0, -colourFine * 0.62 - colourMeso * 0.18 + colourMacro * 0.20);
+      const paleQuartz = Math.max(0, colourFine * 0.48 + colourMicro * 0.22);
+      const relief = (height - 0.5) * 18.0;
 
-      // Restrained ochre / ivory / muted taupe sediment palette. Broad and
-      // medium scales carry most of the chromatic variation; micrograin stays subtle.
-      const relief = (height - 0.5) * 22.0;
-      let r = 202 + relief + warmMineral * 17.0 - coolMineral * 10.0;
-      let g = 184 + relief * 0.88 + warmMineral * 8.0 - coolMineral * 5.0;
-      let b = 157 + relief * 0.72 - warmMineral * 5.0 + coolMineral * 9.0;
-      const paleQuartz = Math.max(0, colourFine * 0.55 + colourMicro * 0.18);
-      r += paleQuartz * 5.0;
-      g += paleQuartz * 6.0;
-      b += paleQuartz * 7.0;
+      // Silica ivory is the substrate baseline. Iron-oxide ochre, shell-derived
+      // blush, trace glauconitic olive and cool feldspathic taupe each have a
+      // distinct RGB direction so the variation reads as mineral composition.
+      let r = 199 + relief + goldBand * 30.0 + roseBand * 24.0
+        - oliveBand * 11.0 - coolBand * 12.0 + paleQuartz * 10.0;
+      let g = 183 + relief * 0.84 + goldBand * 13.0 - roseBand * 8.0
+        + oliveBand * 5.0 - coolBand * 5.0 + paleQuartz * 11.0;
+      let b = 160 + relief * 0.68 - goldBand * 17.0 - roseBand * 13.0
+        - oliveBand * 15.0 + coolBand * 17.0 + paleQuartz * 14.0;
 
       // Occasional mineral specks (dark volcanic basalt grains and pearl shell flecks)
       const speck = Math.sin(x * 123.4 + y * 567.8);
