@@ -111,8 +111,12 @@ describe('Multi-Phenotype Sea Anemone Ecosystem', () => {
   it('builds subsurface-embedded column and tentacle geometries with finite attributes', () => {
     const colGeo = createAnemoneColumnGeometry();
     colGeo.computeBoundingBox();
-    expect(colGeo.boundingBox!.min.y).toBeLessThanOrEqual(-0.2);
+    expect(colGeo.boundingBox!.min.y).toBeLessThanOrEqual(-1.75);
+    expect(colGeo.boundingBox!.max.y).toBeGreaterThanOrEqual(1.0);
     expect(colGeo.attributes.aProfile).toBeDefined();
+    // The extra cap fan must close the oral centre rather than leaving the
+    // lathe's former 0.02-radius opening exposed.
+    expect(colGeo.getIndex()!.count).toBeGreaterThan(40 * 26 * 6);
 
     const tentGeo = createAnemoneTentacleGeometry();
     tentGeo.computeBoundingBox();
