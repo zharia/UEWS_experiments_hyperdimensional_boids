@@ -274,6 +274,69 @@ describe('Crab locomotion specification — morphology gates', () => {
     }
   });
 
+  it('maps signed hinge excursions to their asymmetric solver bounds on every mirrored leg', () => {
+    const f = fixture();
+    try {
+      f.renderer.update(1 / 60);
+      const crab = f.sim.entities.find((entity) => entity.species === 'shore_crab')!;
+      const rig = f.nodes.get(crab.id)!.crabArticulation!;
+      const solver = rig.solver as unknown as {
+        chains: Array<{
+          constraints: Array<{
+            _limits: [number, number];
+            _lastConstrainedAngle: number | null;
+            _swingFront: THREE.Vector3;
+            _swingRight: THREE.Vector3;
+            _swingUp: THREE.Vector3;
+            _applyConstraintSwing: (swing: THREE.Vector3) => void;
+          } | null>;
+        }>;
+      };
+      const circle = Math.PI * 2;
+      expect(solver.chains).toHaveLength(8);
+
+      for (const chain of solver.chains) {
+        for (let index = 1; index <= 4; index++) {
+          const hinge = chain.constraints[index]!;
+          const min = hinge._limits[0];
+          const max = hinge._limits[1] < min ? hinge._limits[1] + circle : hinge._limits[1];
+          const width = max - min;
+          expect(width).toBeGreaterThan(0);
+          expect(width).toBeLessThan(circle);
+
+          // Probe both sides of the interval as well as interior points. This
+          // validates solver-space clamping, not a biological neutral or posture.
+          const margin = Math.min(0.08, width * 0.1);
+          const probes = [
+            min - margin,
+            min + width * 0.25,
+            min + width * 0.5,
+            min + width * 0.75,
+            max + margin,
+          ];
+
+          for (const requested of probes) {
+            hinge._lastConstrainedAngle = null;
+            const wrappedRequest = ((requested % circle) + circle) % circle;
+            const swing = hinge._swingRight.clone().applyAxisAngle(
+              hinge._swingFront,
+              wrappedRequest,
+            );
+            hinge._applyConstraintSwing(swing);
+
+            let measured = hinge._swingRight.angleTo(swing);
+            if (hinge._swingUp.dot(swing) < 0) measured = circle - measured;
+            const expected = Math.max(min, Math.min(max, requested));
+            measured += Math.round((expected - measured) / circle) * circle;
+            expect(measured).toBeCloseTo(expected, 5);
+          }
+        }
+      }
+    } finally {
+      f.dispose();
+    }
+  });
+
   it('retains a positive outward and slightly upward proximal rest trajectory to the knee', () => {
     const f = fixture();
     try {
