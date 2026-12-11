@@ -25,7 +25,7 @@ type DiagnosticRig = {
   setSwingWorldTarget: (leg: DiagnosticLeg, x: number, z: number, lift: number, referenceY: number) => void;
   constrainTargetToActiveChain: (leg: DiagnosticLeg, lift: number) => void;
   resolveInterLegFootClearance: () => void;
-  solver: { update: () => void };
+  solver: { update: () => void; constraintsEnabler: boolean };
 };
 
 describe('Crab target pipeline diagnostics', () => {
@@ -137,6 +137,7 @@ describe('Crab target pipeline diagnostics', () => {
       renderer.update(1 / 60);
 
       const solverInternals = rig.solver as unknown as {
+        constraintsEnabler: boolean;
         chains?: Array<{ name?: string; chain: number[]; constraints: Array<{ _limits?: number[] | null; _lastConstrainedAngle?: number | null } | null> }>;
       };
       const jointState = rig.legs.map((leg) => {
@@ -165,9 +166,26 @@ describe('Crab target pipeline diagnostics', () => {
         ).toFixed(5)),
       }));
 
-      console.info('[CRAB_TARGET_PIPELINE_DIAGNOSTIC]', JSON.stringify({ stages, residuals, jointState }));
+      // Diagnostic counterfactual only: retain the same targets and current pose,
+      // then allow one additional CCD pass with hinge constraints disabled.
+      // This measures constraint-induced residual, not a candidate production mode.
+      solverInternals.constraintsEnabler = false;
+      solverOriginal();
+      node.group.updateWorldMatrix(true, true);
+      const unconstrainedResiduals = rig.legs.map((leg) => ({
+        side: leg.side,
+        pair: leg.pairIndex,
+        residual: Number(leg.target.getWorldPosition(new THREE.Vector3()).distanceTo(
+          leg.footTipGroup.getWorldPosition(new THREE.Vector3())
+        ).toFixed(5)),
+      }));
+
+      console.info('[CRAB_TARGET_PIPELINE_DIAGNOSTIC]', JSON.stringify({
+        stages, residuals, jointState, unconstrainedResiduals,
+      }));
       expect(stages.length).toBeGreaterThan(0);
       expect(residuals.every((entry) => Number.isFinite(entry.residual))).toBe(true);
+      expect(unconstrainedResiduals.every((entry) => Number.isFinite(entry.residual))).toBe(true);
     } finally {
       renderer.destroy();
       Math.random = originalRandom;
