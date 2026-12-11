@@ -1,0 +1,462 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/blob/main/reference/literature/carcinus-kinematics.schema.json",
+  "title": "Carcinus kinematics figure-digitisation record",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "datasetId",
+    "source",
+    "specimen",
+    "appendage",
+    "gait",
+    "acquisition",
+    "figure",
+    "digitisation",
+    "traces",
+    "interpretation"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "1.0.0"
+    },
+    "datasetId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "title",
+        "authors",
+        "year",
+        "journal",
+        "doi",
+        "url"
+      ],
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "authors": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1
+        },
+        "year": {
+          "type": "integer"
+        },
+        "journal": {
+          "type": "string"
+        },
+        "doi": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string",
+          "format": "uri"
+        }
+      }
+    },
+    "specimen": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "taxon",
+        "species",
+        "sourceStudyAnimalCount",
+        "sourceStudyTrialCountPerAnimal",
+        "individualIdentity"
+      ],
+      "properties": {
+        "taxon": {
+          "const": "Brachyura"
+        },
+        "species": {
+          "const": "Carcinus maenas"
+        },
+        "sourceStudyAnimalCount": {
+          "type": "integer",
+          "const": 6
+        },
+        "sourceStudyTrialCountPerAnimal": {
+          "type": "object",
+          "required": [
+            "minimum",
+            "maximum"
+          ],
+          "properties": {
+            "minimum": {
+              "const": 5
+            },
+            "maximum": {
+              "const": 8
+            }
+          }
+        },
+        "individualIdentity": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "appendage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "legPair",
+        "side",
+        "role"
+      ],
+      "properties": {
+        "legPair": {
+          "const": "L4"
+        },
+        "side": {
+          "const": "right"
+        },
+        "role": {
+          "const": "leading"
+        }
+      }
+    },
+    "gait": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "locomotionDirection",
+        "mode",
+        "trialDescription"
+      ],
+      "properties": {
+        "locomotionDirection": {
+          "const": "lateral"
+        },
+        "mode": {
+          "const": "walking"
+        },
+        "trialDescription": {
+          "type": "string"
+        }
+      }
+    },
+    "acquisition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "frameRateHz",
+        "cameraCount",
+        "substrate",
+        "surfaceCondition",
+        "arena"
+      ],
+      "properties": {
+        "frameRateHz": {
+          "const": 30
+        },
+        "cameraCount": {
+          "const": 3
+        },
+        "substrate": {
+          "const": "felt"
+        },
+        "surfaceCondition": {
+          "const": "thin sand layer (<5 mm)"
+        },
+        "arena": {
+          "const": "unobstructed, flat and level"
+        }
+      }
+    },
+    "figure": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "figureNumber",
+        "panel",
+        "journalPage",
+        "pdfPageIndex",
+        "traceType",
+        "plottedJoints",
+        "scaleBars"
+      ],
+      "properties": {
+        "figureNumber": {
+          "const": 1
+        },
+        "panel": {
+          "const": "B"
+        },
+        "journalPage": {
+          "const": 96
+        },
+        "pdfPageIndex": {
+          "const": 1
+        },
+        "traceType": {
+          "const": "representative fourth leading-leg stride"
+        },
+        "plottedJoints": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "TC",
+              "CB",
+              "MC",
+              "CP",
+              "PD"
+            ]
+          },
+          "minItems": 5,
+          "maxItems": 5
+        },
+        "scaleBars": {
+          "type": "object",
+          "required": [
+            "time",
+            "angle"
+          ],
+          "properties": {
+            "time": {
+              "type": "object",
+              "required": [
+                "value",
+                "unit",
+                "pixelLength"
+              ],
+              "properties": {
+                "value": {
+                  "const": 500
+                },
+                "unit": {
+                  "const": "ms"
+                },
+                "pixelLength": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "exclusiveMinimum": 0
+                }
+              }
+            },
+            "angle": {
+              "type": "object",
+              "required": [
+                "value",
+                "unit",
+                "pixelLength"
+              ],
+              "properties": {
+                "value": {
+                  "const": 90
+                },
+                "unit": {
+                  "const": "degree"
+                },
+                "pixelLength": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "exclusiveMinimum": 0
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "digitisation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "method",
+        "sourceImageChecksum",
+        "pixelCoordinateConvention",
+        "independentSecondPass",
+        "uncertainty"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "pending",
+            "first_pass",
+            "independently_checked",
+            "accepted"
+          ]
+        },
+        "method": {
+          "type": "string"
+        },
+        "sourceImageChecksum": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "pixelCoordinateConvention": {
+          "const": "origin at top-left of source figure crop; x rightward, y downward"
+        },
+        "independentSecondPass": {
+          "type": "boolean"
+        },
+        "uncertainty": {
+          "type": "object",
+          "required": [
+            "timeSeconds",
+            "angleDegrees",
+            "basis"
+          ],
+          "properties": {
+            "timeSeconds": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "angleDegrees": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "basis": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "traces": {
+      "type": "array",
+      "minItems": 5,
+      "maxItems": 5,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "joint",
+          "measurementMethod",
+          "angleSemantics",
+          "samples"
+        ],
+        "properties": {
+          "joint": {
+            "enum": [
+              "TC",
+              "CB",
+              "MC",
+              "CP",
+              "PD"
+            ]
+          },
+          "measurementMethod": {
+            "enum": [
+              "inferred_from_landmark_displacement",
+              "directly_measured"
+            ]
+          },
+          "angleSemantics": {
+            "const": "figure-relative angular excursion; not an absolute signed joint angle"
+          },
+          "samples": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "pixelX",
+                "pixelY",
+                "timeSeconds",
+                "relativeAngleDegrees"
+              ],
+              "properties": {
+                "pixelX": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "pixelY": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "timeSeconds": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "relativeAngleDegrees": {
+                  "type": "number"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "stanceIntervals": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "startSeconds",
+          "endSeconds"
+        ],
+        "properties": {
+          "startSeconds": {
+            "type": "number",
+            "minimum": 0
+          },
+          "endSeconds": {
+            "type": "number",
+            "minimum": 0
+          }
+        }
+      }
+    },
+    "interpretation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "evidenceClass",
+        "permittedUses",
+        "prohibitedClaims",
+        "notes"
+      ],
+      "properties": {
+        "evidenceClass": {
+          "const": "figure-digitised representative kinematics"
+        },
+        "permittedUses": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1
+        },
+        "prohibitedClaims": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1
+        },
+        "notes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}
