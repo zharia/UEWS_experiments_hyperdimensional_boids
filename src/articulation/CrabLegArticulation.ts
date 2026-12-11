@@ -34,8 +34,13 @@ export function getCrabHingeConstraint(joint: CrabHingeJoint, side: -1 | 1): Rec
   const isHorizontalPlane = joint === 'merus' || joint === 'propodus';
   // Joint axes are pseudovectors under left/right reflection. A horizontal
   // yaw axis reverses; a vertical flexion axis remains parallel to body X.
+  // IK-threejs defines axes in a canonical frame where +Z follows the
+  // bind-pose bone direction and +Y is the projected anatomical up vector.
+  // +X therefore constrains flexion in the vertical plane; +Y constrains
+  // abduction/adduction in the horizontal plane. The library's bind-frame
+  // transform already mirrors +X for contralateral bones; do not negate +Y.
   const axis: [number, number, number] = isHorizontalPlane
-    ? [0, side > 0 ? 1 : -1, 0]
+    ? [0, 1, 0]
     : [1, 0, 0];
   return {
     type: FABRIKSolver.JOINTTYPES.HINGE,
@@ -50,7 +55,9 @@ export function getCrabHingeConstraint(joint: CrabHingeJoint, side: -1 | 1): Rec
 export function getCrabCoxaConstraint(): Record<string, unknown> {
   return {
     type: FABRIKSolver.JOINTTYPES.BALLSOCKET,
-    axis: [0, 1, 0],
+    // +Z is the bind-pose bone direction in IK-threejs' canonical frame.
+    // A narrow polar cone permits limited socket excursion; azimuth remains free.
+    axis: [0, 0, 1],
     polar: [0, 0.34],
     twist: [-0.04, 0.04],
   };
