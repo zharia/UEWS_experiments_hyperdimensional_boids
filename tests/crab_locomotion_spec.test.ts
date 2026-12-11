@@ -432,13 +432,24 @@ describe('Crab locomotion specification — kinematic integrity', () => {
         };
       });
       const constrained = measure();
-      const solver = rig.solver as unknown as { constraintsEnabler: boolean; update: () => void };
+      const solver = rig.solver as unknown as {
+        constraintsEnabler: boolean;
+        update: () => void;
+        chains: Array<{ constraints: Array<{ _limits?: number[] | null; _lastConstrainedAngle?: number | null; _swingFront?: THREE.Vector3; _swingRight?: THREE.Vector3 } | null> }>;
+      };
+      const jointConstraints = solver.chains.map((chain) => chain.constraints.map((constraint) => constraint ? ({
+        limits: constraint._limits,
+        last: constraint._lastConstrainedAngle,
+        front: constraint._swingFront?.toArray(),
+        right: constraint._swingRight?.toArray(),
+      }) : null));
       solver.constraintsEnabler = false;
       solver.update();
       node.group.updateWorldMatrix(true, true);
       const unconstrained = measure();
       console.info('CRAB_IK_DIAGNOSTIC', JSON.stringify({
         constrained: constrained.map(x => ({side:x.side,pair:x.pair,error:+x.error.toFixed(4),targetFromMerus:+x.targetFromMerus.toFixed(4),tipFromMerus:+x.tipFromMerus.toFixed(4)})),
+        jointConstraints,
         unconstrained: unconstrained.map(x => ({side:x.side,pair:x.pair,error:+x.error.toFixed(4),targetFromMerus:+x.targetFromMerus.toFixed(4),tipFromMerus:+x.tipFromMerus.toFixed(4)})),
       }));
       solver.constraintsEnabler = true;
