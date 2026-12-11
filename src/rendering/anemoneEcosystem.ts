@@ -116,6 +116,7 @@ function seededRand(seed: number): number {
  */
 export function buildAnemonePhenotypeCatalog(): AnemonePhenotypeSpec[] {
   const catalog: AnemonePhenotypeSpec[] = [];
+  const relativeScale = 1.30;
 
   const presets: Array<Omit<AnemonePhenotypeSpec, 'id' | 'sizeScale'>> = [
     // --- 1. BUBBLE-TIP ANEMONES (Entacmaea quadricolor) ---
@@ -1072,7 +1073,8 @@ export function buildAnemonePhenotypeCatalog(): AnemonePhenotypeSpec[] {
     catalog.push({
       ...p,
       id: `anemone_${p.morphology}_${i + 1}`,
-      sizeScale: jitter,
+      // Increase the entire animal coherently: column, oral disc, tentacles and hit envelope.
+      sizeScale: jitter * relativeScale,
     });
   }
 
