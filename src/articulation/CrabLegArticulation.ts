@@ -99,6 +99,14 @@ export function getCrabCoxaConstraint(): Record<string, unknown> {
  */
 export const CRAB_LEG_LENGTH_SCALE = 0.92;
 
+/**
+ * Per-pair yaw fan for the Carcinus-like four-pair walking-leg array.
+ * Positive pair indices progress from posterior to anterior in the authored
+ * body frame. The sign is chosen so each limb's lateral axis points away from
+ * the longitudinal midline rather than converging toward it.
+ */
+export const CRAB_RADIAL_FAN_ANGLE_PER_PAIR = 0.26;
+
 export const CRAB_REST_ANGLES = { coxa: 1.78, merus: 1.82, carpus: 0.78, dactylus: 0.55 } as const;
 
 /** Stable per-animal/per-limb variation: organic, reproducible, and allocation-free at runtime. */
@@ -328,7 +336,7 @@ export class CrabArticulationRig {
         const legX = side * (options.isHermit ? 0.095 : 0.34 - Math.abs(legZ) * 0.12);
         const baseYaw = options.isHermit
           ? -side * (0.28 + pairIndex * 0.22)
-          : side * (pairIndex - (legPairs - 1) * 0.5) * 0.26;
+          : -side * (pairIndex - (legPairs - 1) * 0.5) * CRAB_RADIAL_FAN_ANGLE_PER_PAIR;
 
         const coxa = new THREE.Bone();
         coxa.name = `crab.${entity.id}.leg.${side}.${pairIndex}.coxa`;
