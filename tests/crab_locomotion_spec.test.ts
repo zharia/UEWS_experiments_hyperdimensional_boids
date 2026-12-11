@@ -544,43 +544,127 @@ describe('Crab locomotion specification — kinematic integrity', () => {
       const crab = f.sim.entities.find((entity) => entity.species === 'shore_crab')!;
       const node = f.nodes.get(crab.id)!;
       const rig = node.crabArticulation!;
-      f.renderer.update(1 / 60);
-      node.group.updateWorldMatrix(true, true);
+      const solver = rig.solver as unknown as {
+        constraintsEnabler: boolean;
+        update: () => void;
+        chains: Array<{
+          name: string;
+          constraints: Array<{
+            _limits?: [number, number] | null;
+            _lastConstrainedAngle?: number | null;
+            _swingFront?: THREE.Vector3;
+            _swingRight?: THREE.Vector3;
+            _swingUp?: THREE.Vector3;
+            _applyConstraintSwing?: (swing: THREE.Vector3) => void;
+          } | null>;
+        }>;
+      };
+      const circle = Math.PI * 2;
+      const traces = new Map<string, {
+        chain: string;
+        jointIndex: number;
+        calls: number;
+        requestedMin: number;
+        requestedMax: number;
+        lastRequested: number;
+        lastApplied: number;
+        clampCount: number;
+        lowerHits: number;
+        upperHits: number;
+        maxClampDelta: number;
+      }>();
+
+      // Observe the requested hinge angle immediately before JCHinge clamps
+      // it. The existing diagnostic only recorded the final constrained angle,
+      // which could not distinguish an unreachable request from a bad mapping.
+      for (const chain of solver.chains) {
+        for (let index = 1; index < chain.constraints.length; index++) {
+          const hinge = chain.constraints[index];
+          if (!hinge?._limits || !hinge._swingFront || !hinge._swingRight || !hinge._swingUp || !hinge._applyConstraintSwing) continue;
+          const original = hinge._applyConstraintSwing.bind(hinge);
+          const min = hinge._limits[0];
+          const max = hinge._limits[1] < min ? hinge._limits[1] + circle : hinge._limits[1];
+          const key = `${chain.name}:${index}`;
+          const trace = {
+            chain: chain.name,
+            jointIndex: index,
+            calls: 0,
+            requestedMin: Number.POSITIVE_INFINITY,
+            requestedMax: Number.NEGATIVE_INFINITY,
+            lastRequested: 0,
+            lastApplied: 0,
+            clampCount: 0,
+            lowerHits: 0,
+            upperHits: 0,
+            maxClampDelta: 0,
+          };
+          traces.set(key, trace);
+          hinge._applyConstraintSwing = (swing: THREE.Vector3) => {
+            const projected = swing.clone();
+            const axisDot = hinge._swingFront!.dot(projected);
+            if (Math.abs(axisDot) > 0.9999) projected.copy(hinge._swingRight!);
+            else projected.addScaledVector(hinge._swingFront!, -axisDot);
+            let wrapped = hinge._swingRight!.angleTo(projected);
+            if (hinge._swingUp!.dot(projected) < 0) wrapped = circle - wrapped;
+            const previous = hinge._lastConstrainedAngle ?? (min + max) * 0.5;
+            const requested = wrapped + Math.round((previous - wrapped) / circle) * circle;
+
+            original(swing);
+            const applied = hinge._lastConstrainedAngle ?? requested;
+            const clampDelta = Math.abs(applied - requested);
+            trace.calls++;
+            trace.requestedMin = Math.min(trace.requestedMin, requested);
+            trace.requestedMax = Math.max(trace.requestedMax, requested);
+            trace.lastRequested = requested;
+            trace.lastApplied = applied;
+            trace.maxClampDelta = Math.max(trace.maxClampDelta, clampDelta);
+            if (clampDelta > 1e-5) trace.clampCount++;
+            if (Math.abs(applied - min) < 1e-5) trace.lowerHits++;
+            if (Math.abs(applied - max) < 1e-5) trace.upperHits++;
+          };
+        }
+      }
+
       const measure = () => rig.legs.map((leg) => {
         const tip = world(leg.footTipGroup);
         const target = world(leg.target);
         const merus = world(leg.merusBone);
+        const activeChainLength = (0.32 + 0.09 + 0.23 + 0.26) * node.group.scale.x * CRAB_LEG_LENGTH_SCALE;
+        const maximumReach = activeChainLength * CRAB_DISTAL_REACH_FRACTION;
         return {
           side: leg.side,
           pair: leg.pairIndex,
           error: tip.distanceTo(target),
           targetFromMerus: merus.distanceTo(target),
           tipFromMerus: merus.distanceTo(tip),
+          verticalTargetDelta: target.y - merus.y,
+          maximumReach,
+          radialReachMargin: maximumReach - merus.distanceTo(target),
         };
       });
+
+      f.renderer.update(1 / 60);
+      node.group.updateWorldMatrix(true, true);
       const constrained = measure();
-      const solver = rig.solver as unknown as {
-        constraintsEnabler: boolean;
-        update: () => void;
-        chains: Array<{ constraints: Array<{ _limits?: number[] | null; _lastConstrainedAngle?: number | null; _swingFront?: THREE.Vector3; _swingRight?: THREE.Vector3 } | null> }>;
-      };
       const jointConstraints = solver.chains.map((chain) => chain.constraints.map((constraint) => constraint ? ({
         limits: constraint._limits,
         last: constraint._lastConstrainedAngle,
-        front: constraint._swingFront?.toArray(),
-        right: constraint._swingRight?.toArray(),
       }) : null));
       solver.constraintsEnabler = false;
       solver.update();
       node.group.updateWorldMatrix(true, true);
       const unconstrained = measure();
       console.info('CRAB_IK_DIAGNOSTIC', JSON.stringify({
-        constrained: constrained.map(x => ({side:x.side,pair:x.pair,error:+x.error.toFixed(4),targetFromMerus:+x.targetFromMerus.toFixed(4),tipFromMerus:+x.tipFromMerus.toFixed(4)})),
+        constrained,
         jointConstraints,
-        unconstrained: unconstrained.map(x => ({side:x.side,pair:x.pair,error:+x.error.toFixed(4),targetFromMerus:+x.targetFromMerus.toFixed(4),tipFromMerus:+x.tipFromMerus.toFixed(4)})),
+        requestedVsApplied: Array.from(traces.values()).map((trace) => ({
+          ...trace,
+          requestedMin: Number.isFinite(trace.requestedMin) ? trace.requestedMin : null,
+          requestedMax: Number.isFinite(trace.requestedMax) ? trace.requestedMax : null,
+        })),
+        unconstrained,
       }));
       solver.constraintsEnabler = true;
-      solver.update();
     } finally {
       f.dispose();
     }
