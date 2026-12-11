@@ -32,19 +32,21 @@ export type CrabHingeJoint = keyof typeof CRAB_HINGE_LIMITS;
 export function getCrabHingeConstraint(joint: CrabHingeJoint, _side: -1 | 1): Record<string, unknown> {
   const [minimum, maximum] = CRAB_HINGE_LIMITS[joint];
   const isHorizontalPlane = joint === 'merus' || joint === 'propodus';
-  // IK-threejs defines axes in a canonical frame where +Z follows the
-  // bind-pose bone direction and +Y is the projected anatomical up vector.
-  // +X therefore constrains flexion in the vertical plane; +Y constrains
-  // abduction/adduction in the horizontal plane. The library's bind-frame
-  // transform already mirrors +X for contralateral bones; do not negate +Y.
+  // IK-threejs measures hinge angles from its canonical _swingRight vector,
+  // not from zero rotation. With +Z as the bind bone direction, -X makes the
+  // vertical-plane neutral angle 0; +Y makes the horizontal-plane neutral
+  // angle 3PI/2. Express the authored limits as excursions from those poses.
   const axis: [number, number, number] = isHorizontalPlane
     ? [0, 1, 0]
-    : [1, 0, 0];
+    : [-1, 0, 0];
+  const neutralAngle = isHorizontalPlane ? Math.PI * 1.5 : 0;
+  const min = neutralAngle + minimum;
+  const max = neutralAngle + maximum;
   return {
     type: FABRIKSolver.JOINTTYPES.HINGE,
     axis,
-    min: minimum,
-    max: maximum,
+    min,
+    max,
     twist: [-0.04, 0.04],
   };
 }
