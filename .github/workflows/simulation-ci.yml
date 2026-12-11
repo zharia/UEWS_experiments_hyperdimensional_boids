@@ -44,7 +44,19 @@ jobs:
         run: npm test
 
       - name: Build production simulation and site
+        id: production-build
+        if: always()
         run: npm run build
 
       - name: Smoke-test production browser runtime
+        if: always() && steps.production-build.outcome == 'success'
         run: npm run test:browser
+
+      - name: Preserve browser render for visual inspection
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: aquarium-browser-render
+          path: artifacts/aquarium-runtime.png
+          if-no-files-found: ignore
+          retention-days: 3
