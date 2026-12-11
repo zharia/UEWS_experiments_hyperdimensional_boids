@@ -132,4 +132,9 @@ The production solver must solve the distal dactylus/propodus/carpus chain again
 
 ### Empirical PD range correction
 
-Vidal-Gadea et al. (2008), Table 3, report a *Carcinus maenas* propodus-dactyl (PD) range of motion of 151 ± 11°. The previous runtime limit of 1.23 rad total (about 70°) was materially narrower than this measured range and, in isolated solver tests, the PD constraint alone prevented terminal dactyl convergence. The runtime now permits a 151° total range, represented symmetrically around the authored bind pose. The symmetry is an explicit modelling assumption because the published table reports total ROM, not the two absolute endpoint angles. A regression assertion checks the solver-facing wrapped interval width.
+Vidal-Gadea et al. (2008), Table 3, report a *Carcinus maenas* propodus-dactyl (PD) range of motion of 151 ± 11°. The previous runtime limit of 1.23 rad total (about 70°) was materially narrower than this measured range and, in isolated solver tests, the PD constraint alone prevented terminal dactyl convergence. The runtime now permits a 151° total range, represented as a near-extended bind pose with 10° extension and 141° flexion. This asymmetric split is an explicit modelling assumption because the published table reports total ROM, not the two absolute endpoint angles. A regression assertion checks the solver-facing wrapped interval width.
+
+
+### PD endpoint allocation
+
+The 151° total PD ROM is not centred symmetrically. The authored dactyl bind pose is near extension, so the current model allocates approximately 10° to extension and 141° to flexion (`[-0.18, 2.46]) relative to bind. This preserves the measured total while expressing a biologically plausible near-extended rest pose. The absolute endpoint split remains a modelling assumption until directly measured for the chosen species/leg.
