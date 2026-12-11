@@ -485,7 +485,7 @@ export class CrabArticulationRig {
     // hinge constraints only after its backward pass and fails the crab rig's
     // contact/continuity gates. Keep FABRIK available for controlled tests,
     // but do not ship it as the production crab solver until it passes them.
-    this.solver = createIKSolver(this.skeleton, 'ccd', {
+    this.solver = createIKSolver(this.skeleton, 'fabrik', {
       iterations: 192,
       thresholdTargetSq: 0.0009,
       thresholdIterSqDist: 0.000001,
