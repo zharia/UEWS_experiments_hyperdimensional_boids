@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://zharia.github.io/UEWS_experiments_hyperdimensional_boids/sitemap.xml
