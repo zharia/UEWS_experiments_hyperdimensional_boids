@@ -7,6 +7,7 @@ import {
   getCrabCoxaConstraint,
   getCrabHingeConstraint,
   getCrabLegGaitProfile,
+  getCautiousSwingProgress,
 } from '../src/articulation/CrabLegArticulation';
 import { BoidSimulation4D } from '../src/simulation/boids4D';
 import { MicroFaunaSimulation } from '../src/simulation/microFauna';
@@ -275,6 +276,22 @@ describe('Crab locomotion specification — gait coordination', () => {
     expect(repeat).toEqual(a);
     expect(b.phaseOffset).not.toBe(a.phaseOffset);
     expect(b.strideScale).not.toBe(a.strideScale);
+  });
+
+  it('uses a smooth, monotonic cautious swing-time profile with exact endpoints', () => {
+    const samples = Array.from({ length: 101 }, (_, i) => getCautiousSwingProgress(i / 100));
+    expect(samples[0]).toBe(0);
+    expect(samples[samples.length - 1]).toBe(1);
+    for (let i = 1; i < samples.length; i++) {
+      expect(samples[i]).toBeGreaterThan(samples[i - 1]);
+    }
+    // The hesitation is a timing modulation, not a reversal or a stop-start
+    // discontinuity; it must remain close to the nominal quintic trajectory.
+    for (let i = 1; i < samples.length - 1; i++) {
+      const t = i / 100;
+      const nominal = t * t * t * (t * (t * 6 - 15) + 10);
+      expect(Math.abs(samples[i] - nominal)).toBeLessThan(0.025);
+    }
   });
 
   it('keeps swing duty factor within a bounded biological operating interval', () => {
