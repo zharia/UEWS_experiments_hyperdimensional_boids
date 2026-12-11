@@ -136,3 +136,10 @@ This does not justify shifting the neutral or widening either interval. It estab
 
 The next calibration experiment must therefore map the constrained workspace with controlled target sweeps, holding body transform and terrain fixed. A separate minimal CCD test must determine whether the vendored solver composes its local correction quaternion in the correct frame when the parent is rotated. Until those experiments discriminate between geometry, endpoint allocation and solver-frame composition, retain the current biological ROM metadata as provisional and do not tune it to make the locomotion tests pass.
 
+
+
+## 9. CI #235: frame-composition candidate changes the mirrored residual pattern
+
+The production CCD local-frame composition candidate was exercised in [Simulation CI #235](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/48806826760). The isolated rotated-parent regression passed, but the gait suite still failed. Constrained residuals improved on side +1 (approximately 0.013–0.038) and worsened on side -1 (approximately 0.161–0.292); the side -1 diagnostic repeatedly saturated MC/carpus and, on the outer pair, PD/dactylus. This is evidence that the composition change materially affects the solve, not evidence that the remaining endpoint allocations are biologically wrong.
+
+Keep the CCD composition as a candidate pending a matched mirrored-target sweep. That fixture must reflect parent transforms, joint axes, bind frames and target coordinates together, then compare residuals and requested/applied hinge angles under the same solver configuration. A mere sign flip of one angle is not a sufficient mirror test. Do not adjust ROM endpoints, bind-neutral values or operational limits to conceal the asymmetry. See [runtime baseline §12](crab-runtime-baseline.md#12-production-ccd-frame-composition-candidate--simulation-ci-235).
