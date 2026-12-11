@@ -64,14 +64,6 @@ describe('Crab target pipeline diagnostics', () => {
       crab.stateTimer = 30;
       crab.crabGaitPhase = 0;
 
-      const nodes = (renderer as unknown as {
-        nodes: Map<string, {
-          group: THREE.Group;
-          crabArticulation?: { legs: DiagnosticLeg[]; solver: unknown };
-        }>;
-      }).nodes;
-      const node = nodes.get(crab.id)!;
-      const rig = node.crabArticulation as unknown as DiagnosticRig;
       const stages: Array<Record<string, number | string>> = [];
 
       const recordWorld = (stage: string, leg: DiagnosticLeg, point: THREE.Vector3) => {
@@ -134,8 +126,14 @@ describe('Crab target pipeline diagnostics', () => {
         }
       };
 
-      renderer.update(1 / 60);
-
+      const nodes = (renderer as unknown as {
+        nodes: Map<string, {
+          group: THREE.Group;
+          crabArticulation?: { legs: DiagnosticLeg[]; solver: unknown };
+        }>;
+      }).nodes;
+      const node = nodes.get(crab.id)!;
+      const rig = node.crabArticulation as unknown as DiagnosticRig;
       const solverInternals = rig.solver as unknown as {
         constraintsEnabler: boolean;
         chains?: Array<{ name?: string; chain: number[]; constraints: Array<{
@@ -146,8 +144,54 @@ describe('Crab target pipeline diagnostics', () => {
           _swingFront?: THREE.Vector3;
           _swingRight?: THREE.Vector3;
           _swingUp?: THREE.Vector3;
+          _applyConstraintSwing?: (swing: THREE.Vector3) => void;
         } | null> }>;
       };
+      const pdAngleRequests: Array<{
+        side: number; pair: number; wrapped: number; unwrapped: number;
+        lastBefore: number | null; min: number; max: number; applied: number | null;
+      }> = [];
+      let capturePdRequests = true;
+      const circle = Math.PI * 2;
+      for (const leg of rig.legs) {
+        const chain = solverInternals.chains?.find((entry) => entry.name === leg.chainName);
+        const pd = chain?.constraints[1];
+        if (!pd?._applyConstraintSwing || !pd._swingFront || !pd._swingRight || !pd._swingUp || !pd._limits) continue;
+        const applyOriginal = pd._applyConstraintSwing.bind(pd);
+        pd._applyConstraintSwing = (swing) => {
+          if (capturePdRequests) {
+            const projected = swing.clone();
+            const dot = pd._swingFront!.dot(projected);
+            if (Math.abs(dot) > 0.9999) projected.copy(pd._swingRight!);
+            else projected.addScaledVector(pd._swingFront!, -dot);
+            let wrapped = pd._swingRight!.angleTo(projected);
+            if (pd._swingUp!.dot(projected) < 0) wrapped = circle - wrapped;
+            const min = pd._limits![0];
+            let max = pd._limits![1];
+            if (min > max) max += circle;
+            const lastBefore = pd._lastConstrainedAngle ?? null;
+            const reference = lastBefore ?? (min + max) * 0.5;
+            const unwrapped = wrapped + Math.round((reference - wrapped) / circle) * circle;
+            applyOriginal(swing);
+            pdAngleRequests.push({
+              side: leg.side,
+              pair: leg.pairIndex,
+              wrapped: Number(wrapped.toFixed(6)),
+              unwrapped: Number(unwrapped.toFixed(6)),
+              lastBefore: lastBefore === null ? null : Number(lastBefore.toFixed(6)),
+              min: Number(min.toFixed(6)),
+              max: Number(max.toFixed(6)),
+              applied: pd._lastConstrainedAngle === null || pd._lastConstrainedAngle === undefined
+                ? null : Number(pd._lastConstrainedAngle.toFixed(6)),
+            });
+          } else {
+            applyOriginal(swing);
+          }
+        };
+      }
+
+      renderer.update(1 / 60);
+      capturePdRequests = false;
       const jointState = rig.legs.map((leg) => {
         const chain = solverInternals.chains?.find((entry) => entry.name === leg.chainName);
         const bones = [leg.merusBone, leg.carpusBone, leg.propodusBone, leg.ankleGroup];
@@ -292,7 +336,7 @@ describe('Crab target pipeline diagnostics', () => {
       restoreConstrainedState();
 
       process.stdout.write('[CRAB_TARGET_PIPELINE_DIAGNOSTIC] ' + JSON.stringify({
-        stages, residuals, jointState, unconstrainedResiduals, singleHingeAblations, pdComponentAblations,
+        stages, residuals, jointState, unconstrainedResiduals, singleHingeAblations, pdComponentAblations, pdAngleRequests,
       }) + '\\n');
       expect(stages.length).toBeGreaterThan(0);
       expect(residuals.every((entry) => Number.isFinite(entry.residual))).toBe(true);
