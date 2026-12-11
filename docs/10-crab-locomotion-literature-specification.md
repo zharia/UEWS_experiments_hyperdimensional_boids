@@ -171,3 +171,37 @@ These limits define the mechanically permitted joint range, not the motion a leg
 ## Bounded stride variation
 
 The active swing fraction is clamped to 0.40–0.44 of the gait cycle. Per-leg stride scaling is correspondingly bounded to 0.94–1.06, keeping the stance travel discrepancy below 0.011 simulation units while retaining distinct limb amplitudes. The per-leg phase offsets remain independent, so reducing amplitude variation does not synchronize ipsilateral limbs.
+
+## 6. Load- and leg-role-dependent joint function
+
+Schreiner (2004) reports 3D motion-analysis reconstruction of freely walking crabs. For *Carcinus maenas*, the repository abstract reports greater trailing than leading MC excursions on land, faster return-stroke angular velocities on land than underwater, and shorter swing duration under loaded conditions. It also reports that PD supports body weight as a strut during locomotion but acts as a thrust generator in trailing legs on land.
+
+Consequences for the model:
+- The controller must derive leading/trailing role from direction of travel, not from a permanent left/right label.
+- MC excursion and return-stroke velocity may depend on role and loading condition.
+- PD cannot be assigned one universal motor trajectory. Its model role must distinguish load-bearing support from active thrust.
+- Swing duration must be allowed to respond to load; the existing fixed swing-fraction envelope is an engineering bound, not a biological invariant.
+- These results are currently available in the repository as abstract-level evidence. Numerical effect sizes, sample sizes, uncertainty and per-leg trajectories remain unavailable until the thesis figures/tables are extracted.
+
+Do not silently transfer these findings to hermit crabs, *Libinia*, or every leg pair of *Carcinus*. In particular, the posterior-most *Carcinus* leg (L5) is morphologically shortened/widened and specialized for swimming in Vidal-Gadea et al. (2008); its walking and swimming roles need separate treatment.
+
+## 7. Contact sensing and locomotor-mode selection
+
+Libersat et al. (1987) report dactyl force-sensitive receptors active during stance and silent during swing, with receptor responses differing by receptor location and leading/trailing use. Bévengut et al. (1986) report contact-sensitive afferents in the terminal segment of the last walking-leg pair and an association between support contact and walking versus swimming mode selection; stimulation of those afferents during swimming inhibited swimming.
+
+These findings justify distinguishing at least four state variables in the model: geometric substrate contact, mechanical load, sensory/contact signal, and locomotor mode. A latched world-space stance anchor represents none of these by itself; it is only a kinematic constraint. A minimal contact proxy may be used as an explicitly simplified controller input, but it must not be described as force sensing or a reproduced neural mechanism. The 1986 last-pair result must not be generalized to identical thresholds or sensory roles across all legs.
+
+## 8. BM: posture evidence versus cyclic gait evidence
+
+Vidal-Gadea et al. (2008) measure BM anatomical ROM and include BM in the resting-stance joint-angle analysis (Figure 8). Their representative L4 leading-leg dynamic trace (Figure 1) plots TC, CB, MC, CP and PD but not BM; Clarac & Coulmance (1971) report CB/MC/PD dynamic angles; Dewell & Belanger (2008) describe five walking-output joints without listing BM. This evidence does not establish that BM is immobile during gait. It does establish that the current cyclic BM command is not independently justified by the cited dynamic datasets.
+
+Retain BM in the anatomical skeleton, retain its measured total ROM, and retain its contribution to resting posture. Treat BM as a posture/orientation coordinate rather than a demonstrated cyclic gait actuator as a **testable hypothesis** only. The test-only three-coordinate versus four-coordinate QP ablation measures sensitivity to BM freedom under the current synthetic targets; neither result can decide biological function.
+
+## 9. Validation claim hierarchy
+
+1. **Implementation verification:** topology, coordinate transforms, segment lengths, joint-bound enforcement, deterministic replay and solver convergence against supplied targets.
+2. **Literature-informed kinematic comparison:** digitised representative traces and posture/ROM observations, with source-specific acquisition and measurement limitations.
+3. **Biological validation:** held-out, independently measured trajectories and contact/phase observations, registered to an independent anatomical frame with uncertainty.
+4. **Neuromechanical validation:** force-resolved contact, muscle activation or sensory-response evidence and a model capable of representing those quantities.
+
+Passing a lower tier does not imply passing a higher tier. Current software tests are tier 1; no existing procedural-anchor test qualifies as tier 3 or 4.
