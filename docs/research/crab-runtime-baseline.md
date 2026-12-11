@@ -126,3 +126,10 @@ Next implementation sequence:
 5. Re-run `npm test`, typecheck, production build and browser smoke test on the exact resulting commit; inspect the generated browser render separately.
 
 Only after those pass should CRAB-0.1 close and CRAB-0.2/CRAB-1.1 proceed as implementation sprints.
+
+
+### Constraint saturation observed in the diagnostic
+
+The run #199 diagnostic records the MC/carpus hinge at exactly its lower solver bound for every inspected chain: `_lastConstrainedAngle = 5.933185307179587` rad, equal to the wrapped lower endpoint `2π - 0.35`. BM/merus and CP/propodus remain at their configured neutral values in that snapshot; PD/dactylus is within its interval. This makes MC/carpus the clearest immediate saturation candidate in the captured rest/target solve.
+
+The MC interval width is 123° but its endpoint allocation is currently authored as [-0.35 rad, 123° - 0.35 rad]. Vidal-Gadea et al. report a total ROM measurement; that total width alone does not establish where the model's bind pose lies within the interval. The -0.35 rad lower allocation is therefore an implementation assumption until its neutral offset is supported by the paper's measurement convention or a separately identified kinematic dataset. Do not simply widen the interval: first determine the correct joint-frame neutral and endpoint mapping, then validate against the measured range.
