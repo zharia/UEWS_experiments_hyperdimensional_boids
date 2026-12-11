@@ -160,8 +160,6 @@ export interface CrabLegRig {
   swingScale: number;
   swingFraction: number;
   chainName: string;
-  /** Reused local-pose snapshot for rate-limited IK presentation. */
-  previousPose: THREE.Quaternion[];
 }
 
 export interface CrabLegGeometrySet {
@@ -333,7 +331,6 @@ export class CrabArticulationRig {
           scratchLocal: new THREE.Vector3(),
           ...gaitProfile,
           chainName: `leg.${side}.${pairIndex}`,
-          previousPose: [coxa, basiischiumBone, merus, knee, propodus, ankle].map((bone) => bone.quaternion.clone()),
         });
 
         // Keep the elevated coxa–basiischium–merus thigh in its authored
@@ -478,7 +475,7 @@ export class CrabArticulationRig {
     leg.target.position.copy(leg.scratchLocal);
   }
 
-  public update(entity: MicroFaunaEntity, deltaSeconds = 1 / 60): void {
+  public update(entity: MicroFaunaEntity, _deltaSeconds = 1 / 60): void {
     const speed = Math.hypot(entity.vx, entity.vz);
     const isBurrowing = entity.state === 'burrowing';
     const isMoving = speed > 0.035 || isBurrowing;
