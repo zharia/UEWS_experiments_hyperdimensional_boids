@@ -19,7 +19,7 @@ type TemporalRig = {
   solver: unknown;
 };
 
-function runGaitSweep(speed: number, deltaTime: number) {
+function runGaitSweep(mode: 'foraging' | 'seeking_food' | 'retreating', expectedSpeed: number, deltaTime: number) {
   const originalRandom = Math.random;
   let randomState = 1;
   Math.random = () => {
@@ -37,16 +37,19 @@ function runGaitSweep(speed: number, deltaTime: number) {
     cleanRadius: () => undefined,
   } as unknown as ProceduralFloraSimulation;
   const sim = new MicroFaunaSimulation(boid, flora);
-  sim.setPopulationCounts({ crabs: 2, snails: 0, shrimp: 0, medusae: 0 });
+  sim.setPopulationCounts({ crabs: 1, snails: 0, shrimp: 0, medusae: 0 });
   const renderer = new MicroFaunaRenderer(new THREE.Scene(), sim);
 
   try {
     const crab = sim.entities.find((entity) => entity.species === 'shore_crab')!;
     crab.rotationY = 0;
-    crab.state = 'foraging';
+    crab.state = mode;
     crab.stateTimer = 30;
-    crab.vx = speed;
-    crab.vz = speed / 3;
+    crab.targetX = crab.x + 8;
+    crab.targetZ = crab.z;
+    crab.vx = expectedSpeed;
+    crab.vz = 0;
+    crab.crabGaitPhase = 0;
     const nodes = (renderer as unknown as {
       nodes: Map<string, { group: THREE.Group; crabArticulation?: TemporalRig }>;
     }).nodes;
@@ -66,11 +69,12 @@ function runGaitSweep(speed: number, deltaTime: number) {
     expect(selectedLegs).toHaveLength(4);
 
     const samplePhases = [Math.PI / 2, Math.PI, Math.PI * 1.5, Math.PI * 2];
-    const gaitAngularSpeed = 6.6;
     const frameCap = Math.min(0.30, 18 * deltaTime);
-    const maximumFrames = Math.ceil((Math.PI * 2) / (gaitAngularSpeed * deltaTime));
+    const maximumFrames = 5000;
     const results: Array<{
-      speed: number;
+      mode: 'foraging' | 'seeking_food' | 'retreating';
+      expectedSpeed: number;
+      measuredSpeed: number;
       deltaTime: number;
       phase: number;
       side: number;
@@ -84,10 +88,14 @@ function runGaitSweep(speed: number, deltaTime: number) {
     let nextSample = 0;
 
     for (let frame = 0; frame <= maximumFrames; frame++) {
-      const phase = frame * deltaTime * gaitAngularSpeed;
       const previousPose = captureCrabJointPose(solver);
-      crab.crabGaitPhase = phase;
+      sim.update(deltaTime);
       renderer.update(deltaTime);
+      const phase = crab.crabGaitPhase ?? 0;
+      if (nextSample < samplePhases.length && phase >= samplePhases[nextSample]) {
+        const measuredSpeed = Math.hypot(crab.vx, crab.vz);
+        expect(measuredSpeed).toBeCloseTo(expectedSpeed, 1);
+      }
       if (nextSample >= samplePhases.length || phase + 1e-9 < samplePhases[nextSample]) continue;
 
       node.group.updateWorldMatrix(true, true);
@@ -117,9 +125,12 @@ function runGaitSweep(speed: number, deltaTime: number) {
         expect(result.maxTotalDeltaViolation).toBeLessThan(1e-6);
         expect(maxJointDelta).toBeLessThan(frameCap + 1e-5);
         expect(result.maxKktResidual).toBeLessThan(1e-6);
+        expect(result.maxJacobianError).toBeLessThan(1e-4);
         expect(result.refinedResidual).toBeLessThanOrEqual(previousResidual + 1e-8);
         results.push({
-          speed,
+          mode,
+          expectedSpeed,
+          measuredSpeed: Number(Math.hypot(crab.vx, crab.vz).toFixed(4)),
           deltaTime,
           phase: Number(phase.toFixed(6)),
           side: leg.side,
@@ -145,18 +156,24 @@ function runGaitSweep(speed: number, deltaTime: number) {
 }
 
 describe('Crab QP full-cycle temporal sweep', () => {
-  it('maintains bounded adjacent-frame joint changes across speeds and time-step partitions', () => {
-    const speeds = [0.15, 0.3, 0.6];
+  it('maintains bounded adjacent-frame joint changes across locomotion regimes and time-step partitions', () => {
+    const modes = [
+      { mode: 'foraging' as const, expectedSpeed: 0.68 },
+      { mode: 'seeking_food' as const, expectedSpeed: 1.45 },
+      { mode: 'retreating' as const, expectedSpeed: 1.65 },
+    ];
     const timeSteps = [1 / 30, 1 / 60, 1 / 120];
-    const results = speeds.flatMap((speed) =>
-      timeSteps.flatMap((deltaTime) => runGaitSweep(speed, deltaTime))
+    const results = modes.flatMap(({ mode, expectedSpeed }) =>
+      timeSteps.flatMap((deltaTime) => runGaitSweep(mode, expectedSpeed, deltaTime))
     );
-    const summaries = speeds.flatMap((speed) => timeSteps.map((deltaTime) => {
-      const samples = results.filter((entry) => entry.speed === speed && entry.deltaTime === deltaTime);
+    const summaries = modes.flatMap(({ mode, expectedSpeed }) => timeSteps.map((deltaTime) => {
+      const samples = results.filter((entry) => entry.mode === mode && entry.deltaTime === deltaTime);
       return {
-        speed,
+        mode,
+        expectedSpeed,
         deltaTime,
         trials: samples.length,
+        meanMeasuredSpeed: samples.reduce((sum, entry) => sum + entry.measuredSpeed, 0) / samples.length,
         frameCap: Number(Math.min(0.30, 18 * deltaTime).toFixed(6)),
         meanPreviousResidual: samples.reduce((sum, entry) => sum + entry.previousResidual, 0) / samples.length,
         meanCcdResidual: samples.reduce((sum, entry) => sum + entry.currentCcdResidual, 0) / samples.length,
@@ -167,5 +184,6 @@ describe('Crab QP full-cycle temporal sweep', () => {
     }));
     process.stdout.write('[CRAB_QP_GAIT_SWEEP] ' + JSON.stringify({ summaries, results }) + '\\n');
     expect(results).toHaveLength(3 * 3 * 4 * 4);
+    expect(new Set(results.map((entry) => entry.measuredSpeed.toFixed(2))).size).toBeGreaterThan(1);
   });
 });
