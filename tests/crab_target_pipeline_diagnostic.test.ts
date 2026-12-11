@@ -268,9 +268,11 @@ describe('Crab target pipeline diagnostics', () => {
         pair: leg.pairIndex,
         target: leg.target.getWorldPosition(new THREE.Vector3()).toArray().map((v) => Number(v.toFixed(5))),
         tip: leg.footTipGroup.getWorldPosition(new THREE.Vector3()).toArray().map((v) => Number(v.toFixed(5))),
+        // Keep full diagnostic precision: the paired restore replay is compared
+        // against this baseline and must not inherit display-rounding error.
         residual: Number(leg.target.getWorldPosition(new THREE.Vector3()).distanceTo(
           leg.footTipGroup.getWorldPosition(new THREE.Vector3())
-        ).toFixed(5)),
+        ).toFixed(8)),
       }));
 
       // One canonical snapshot/restore path is shared by every paired solver
