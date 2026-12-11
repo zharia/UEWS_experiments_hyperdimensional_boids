@@ -1,4 +1,23 @@
 ---
 import SiteLayout from '../layouts/SiteLayout.astro';
+const base = import.meta.env.BASE_URL;
+const description = 'Learn about Chronos Aquarium, a procedural artificial-life project combining four-dimensional spacetime, autonomous marine organisms, ecological interactions and physically inspired underwater environments.';
 ---
-<SiteLayout title="About Chronos Aquarium"><article class="page-wrap"><div class="page-kicker">Project / artificial life</div><h1 class="page-title">Chronos Aquarium</h1><p class="page-lede">A living 4D aquatic ecosystem where time is a spatial dimension, organisms shape and respond to their environment, and the world is synthesised from mathematics rather than stock assets.</p><div class="feature-grid"><section class="feature-card"><div class="card-index">01 / CONTINUUM</div><h2 class="card-title">Time as a dimension</h2><p class="card-description">A periodic fourth coordinate gives the aquarium temporal depth and echoes of adjacent slices.</p></section><section class="feature-card"><div class="card-index">02 / ORGANISMS</div><h2 class="card-title">Procedural life</h2><p class="card-description">Fish, jellyfish, reef life and micro-fauna are shaped and animated procedurally.</p></section><section class="feature-card"><div class="card-index">03 / ENVIRONMENT</div><h2 class="card-title">Coupled worlds</h2><p class="card-description">Internal waves, weather, geology, nutrients and thermal activity interact with the ecology.</p></section><section class="feature-card"><div class="card-index">04 / EXPERIMENT</div><h2 class="card-title">An evolving model</h2><p class="card-description">The repository contains the simulation, tests, research notes and source references.</p></section></div><p style="margin-top:34px"><a class="button" href={import.meta.env.BASE_URL+'simulation/'}>Enter the aquarium ↗</a></p></article></SiteLayout>
+<SiteLayout title="About the Project" description={description}>
+  <article class="page-wrap">
+    <div class="page-kicker">Project / artificial life</div>
+    <h1 class="page-title">Chronos Aquarium</h1>
+    <p class="page-lede">A living 4D aquatic ecosystem where time is a spatial dimension, organisms shape and respond to their environment, and the world is synthesised from mathematics rather than stock assets.</p>
+    <figure class="page-reference">
+      <img src={base+'assets/images/chronos-aquarium-2026-12-11T23-35-07.png'} alt="Chronos Aquarium procedural reef ecosystem with coral, sea anemones, seabed terrain and marine organisms" loading="lazy" width="1600" height="900" />
+      <figcaption>Chronos Aquarium · current simulation reference, 11 December 2026</figcaption>
+    </figure>
+    <div class="feature-grid">
+      <section class="feature-card"><div class="card-index">01 / CONTINUUM</div><h2 class="card-title">Time as a dimension</h2><p class="card-description">A periodic fourth coordinate gives the aquarium temporal depth and echoes of adjacent slices.</p></section>
+      <section class="feature-card"><div class="card-index">02 / ORGANISMS</div><h2 class="card-title">Procedural life</h2><p class="card-description">Fish, jellyfish, reef life and micro-fauna are shaped and animated procedurally.</p></section>
+      <section class="feature-card"><div class="card-index">03 / ENVIRONMENT</div><h2 class="card-title">Coupled worlds</h2><p class="card-description">Internal waves, weather, geology, nutrients and thermal activity interact with the ecology.</p></section>
+      <section class="feature-card"><div class="card-index">04 / EXPERIMENT</div><h2 class="card-title">An evolving model</h2><p class="card-description">The repository contains the simulation, tests, research notes and source references.</p></section>
+    </div>
+    <p style="margin-top:34px"><a class="button" href={base+'simulation/'}>Enter the aquarium ↗</a></p>
+  </article>
+</SiteLayout>
