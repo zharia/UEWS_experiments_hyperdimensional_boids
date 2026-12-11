@@ -547,6 +547,32 @@ export class CrabArticulationRig {
     this.pushOutsideObstacles(this.sim.boidSim.extraObstacles, side);
   }
 
+  /**
+   * Project footholds into the actual IK chain workspace. The production
+   * chain starts at the merus/BM joint, not at the coxa socket; using total
+   * leg length here can therefore issue targets that the active chain cannot
+   * reach even though they lie inside the complete anatomical limb envelope.
+   */
+  private constrainTargetToActiveChain(leg: CrabLegRig, lift: number): void {
+    leg.merusBone.getWorldPosition(this._normal);
+    const activeChainLength =
+      (0.32 + 0.09 + 0.23 + 0.26) *
+      this.root.scale.x *
+      CRAB_LEG_LENGTH_SCALE;
+    const maximumReach = activeChainLength * CRAB_DISTAL_REACH_FRACTION;
+    const vertical = this._world.y - this._normal.y;
+    const horizontalReachSq = Math.max(0, maximumReach * maximumReach - vertical * vertical);
+    const dx = this._world.x - this._normal.x;
+    const dz = this._world.z - this._normal.z;
+    const horizontalSq = dx * dx + dz * dz;
+    if (horizontalSq > horizontalReachSq && horizontalSq > 1e-10) {
+      const ratio = Math.sqrt(horizontalReachSq / horizontalSq);
+      this._world.x = this._normal.x + dx * ratio;
+      this._world.z = this._normal.z + dz * ratio;
+      this._world.y = this.groundHeight(this._world.x, this._world.z, this._world.y) + 0.025 + lift;
+    }
+  }
+
   private setGroundTarget(leg: CrabLegRig, localX: number, localZ: number, lift: number): void {
     this._local.set(localX, leg.homeLocal.y, localZ);
     this.root.localToWorld(this._world.copy(this._local));
@@ -577,6 +603,7 @@ export class CrabArticulationRig {
       // Projection may move the foothold onto a different terrain sample.
       this._world.y = this.groundHeight(this._world.x, this._world.z, this._world.y) + 0.025 + lift;
     }
+    this.constrainTargetToActiveChain(leg, lift);
     leg.scratchWorld.copy(this._world);
     leg.scratchLocal.copy(this._world);
     this.root.worldToLocal(leg.scratchLocal);
@@ -597,6 +624,7 @@ export class CrabArticulationRig {
       ? this.groundHeight(this._world.x, this._world.z, this._world.y)
       : initialGroundY;
     this._world.y = contactY + 0.025 + lift;
+    this.constrainTargetToActiveChain(leg, lift);
     leg.scratchWorld.copy(this._world);
     leg.scratchLocal.copy(this._world);
     this.root.worldToLocal(leg.scratchLocal);
@@ -678,6 +706,9 @@ export class CrabArticulationRig {
       const groundY = this.groundHeight(leg.scratchWorld.x, leg.scratchWorld.z, leg.scratchWorld.y);
       const lift = Math.max(0, leg.scratchWorld.y - groundY - 0.025);
       leg.scratchWorld.y = groundY + 0.025 + lift;
+      this._world.copy(leg.scratchWorld);
+      this.constrainTargetToActiveChain(leg, lift);
+      leg.scratchWorld.copy(this._world);
       leg.scratchLocal.copy(leg.scratchWorld);
       this.root.worldToLocal(leg.scratchLocal);
       leg.target.position.copy(leg.scratchLocal);
