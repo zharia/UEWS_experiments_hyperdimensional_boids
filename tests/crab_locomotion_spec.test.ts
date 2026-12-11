@@ -303,7 +303,7 @@ describe('Crab locomotion specification — kinematic integrity', () => {
 
   it('does not snap joint orientation between adjacent rendered frames across seeded populations', () => {
     const originalRandom = Math.random;
-    let worst = { seed: 0, frame: 0, leg: 0, joint: 0, angle: 0 };
+    let worst = { seed: 0, frame: 0, leg: 0, joint: 0, angle: 0, targetDelta: 0, phase: 0, wasSwing: false };
     try {
       // Population creation contains stochastic variation. Exercise several
       // reproducible populations so this kinematic gate cannot pass or fail
@@ -323,14 +323,18 @@ describe('Crab locomotion specification — kinematic integrity', () => {
           crab.vx = 0.3;
           crab.vz = 0.1;
           let previous: THREE.Quaternion[] | undefined;
+          let previousTargets: THREE.Vector3[] = [];
           for (let frame = 0; frame < 90; frame++) {
             crab.crabGaitPhase = frame * 0.11;
             f.renderer.update(1 / 60);
             const legs = f.nodes.get(crab.id)!.crabArticulation!.legs;
             const current = legs.flatMap((leg) => [leg.coxaGroup, leg.basiischiumBone, leg.merusBone, leg.kneeGroup, leg.propodusBone, leg.ankleGroup].map((bone) => bone.quaternion.clone()));
+            const targetPositions = legs.map((leg) => world(leg.target));
             if (previous) {
               for (let i = 0; i < current.length; i++) {
                 const angle = previous[i].angleTo(current[i]);
+                const legIndex = Math.floor(i / 6);
+                const legTargetDelta = targetPositions[legIndex].distanceTo(previousTargets[legIndex]);
                 if (angle > worst.angle) {
                   worst = {
                     seed,
@@ -338,11 +342,15 @@ describe('Crab locomotion specification — kinematic integrity', () => {
                     leg: Math.floor(i / 6),
                     joint: i % 6,
                     angle,
+                    targetDelta: legTargetDelta,
+                    phase: ((crab.crabGaitPhase / (Math.PI * 2) + legs[Math.floor(i / 6)].phaseOffset) % 1 + 1) % 1,
+                    wasSwing: legs[Math.floor(i / 6)].wasSwing,
                   };
                 }
               }
             }
             previous = current;
+            previousTargets = targetPositions;
           }
         } finally {
           f.dispose();
