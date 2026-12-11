@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { configureAquariumShadowPipeline } from '../src/rendering/shadowConfiguration';
 import { createPlantShaderMaterial } from '../src/rendering/plantShaders';
+import { createPlantSplatMesh } from '../src/rendering/plantSplats';
 import { PlantLifecycleSimulation } from '../src/simulation/plantLifecycle';
 
 describe('aquarium shadow configuration', () => {
@@ -86,5 +87,43 @@ describe('deformation-aware botanical shadows', () => {
     ]) {
       expect(compiled.uniforms[name]).toBe(stemMaterial.uniforms[name]);
     }
+  });
+});
+
+
+describe('deformation-aware foliage shadows', () => {
+  it('uses the live splat vertex deformation and preserves the visible alpha silhouette', () => {
+    const bundle = createPlantSplatMesh({
+      splats: [{
+        position: new THREE.Vector3(-2, -4, 1),
+        direction: new THREE.Vector3(0.1, 1, 0.05),
+        normal: new THREE.Vector3(0, 0, 1),
+        width: 0.8,
+        length: 2.4,
+        leafType: 5,
+        curl: 0.32,
+        phyllotaxisIndex: 3,
+        ageOffset: 0.2,
+      }],
+      baseColor: new THREE.Color(0x164b2a),
+      midColor: new THREE.Color(0x268b43),
+      tipColor: new THREE.Color(0x75c96b),
+      fenestration: 0.7,
+      serration: 0.25,
+      rootOrigin: new THREE.Vector3(-2, -6.5, 1),
+    });
+
+    const depth = bundle.mesh.customDepthMaterial as THREE.ShaderMaterial;
+    expect(bundle.mesh.castShadow).toBe(true);
+    expect(depth).toBeInstanceOf(THREE.ShaderMaterial);
+    expect(depth.vertexShader).toBe(bundle.material.vertexShader);
+    expect(depth.uniforms).toBe(bundle.material.uniforms);
+    expect(depth.vertexShader).toContain('flutterPhase');
+    expect(depth.vertexShader).toContain('flowDisplacement');
+    expect(depth.vertexShader).toContain('stemWiltSag');
+    expect(depth.fragmentShader).toContain('fenestratedSkeleton');
+    expect(depth.fragmentShader).toContain('uChlorosis');
+    expect(depth.fragmentShader).toContain('packDepthToRGBA(gl_FragCoord.z)');
+    expect(depth.fragmentShader).toContain('if (alpha < 0.02) discard;');
   });
 });
