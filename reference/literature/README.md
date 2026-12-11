@@ -35,3 +35,15 @@ This directory records the primary scientific sources used to specify the *Carci
 ### Quantitative joint-range source
 
 - Vidal-Gadea, A.G., Rinehart, M.D. & Belanger, J.H. (2008). “Skeletal adaptations for forwards and sideways walking in three species of decapod crustaceans.” *Arthropod Structure & Development* 37:95–108. [Open full-text PDF](https://bpb-us-w2.wpmucdn.com/about.illinoisstate.edu/dist/d/46/files/2019/10/Vidal_Gadea_2008.pdf). Table 3 reports the *Carcinus maenas* PD joint total ROM as 151 ± 11°; the paper also reports TC 123 ± 24°, CB 138 ± 15°, BM 26 ± 6°, MC 123 ± 22° and CP 79 ± 11°.
+
+
+## Inverse-kinematics and numerical algorithm references
+
+These sources support the engineering methods used to solve articulated chains. They are not evidence that a particular algorithm is used by a crab's nervous system.
+
+- Aristidou, A. & Lasenby, J. (2011). “FABRIK: A fast, iterative solver for the Inverse Kinematics problem.” *Graphical Models*, 73(5), 243–260. DOI: [10.1016/j.gmod.2011.05.003](https://doi.org/10.1016/j.gmod.2011.05.003). Algorithmic reference for FABRIK.
+- Kenwright, B. (2012). “Inverse Kinematics – Cyclic Coordinate Descent (CCD).” *Journal of Graphics Tools*, 16(4), 177–217. DOI: [10.1080/2165347X.2012.689606](https://doi.org/10.1080/2165347X.2012.689606). CCD algorithm reference.
+- Wampler, C.W. (1986). “Manipulator inverse kinematic solutions based on vector formulations and damped least-squares methods.” *IEEE Transactions on Systems, Man, and Cybernetics*, 16(1), 93–101. DOI: [10.1109/TSMC.1986.289285](https://doi.org/10.1109/TSMC.1986.289285). Numerical inverse-kinematics context; not the origin of every CCD variant.
+- **Implementation provenance:** [IK-threejs](https://github.com/lo-th/ik-three), pinned commit `7898f4a82c86adf5968d62b807b55e8884c6a29d); local patch history in [vendor/ikthree/NOTICE.md](../../vendor/ikthree/NOTICE.md). This is upstream software provenance, not a peer-reviewed biological model.
+
+For each solver or controller adopted in the crab workstream, retain a decision record with the cited method, exact implementation version, adaptations, coordinate conventions, tolerances, failure modes, deterministic tests and benchmark results. See [the crab locomotion workstream](../../docs/CRAB_LOCOMOTION_RESEARCH_WORKSTREAM.md).
