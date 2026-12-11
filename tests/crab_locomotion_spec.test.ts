@@ -164,6 +164,9 @@ describe('Crab locomotion specification — morphology gates', () => {
     expect(anatomyAxes.get('MC')).toEqual([-1, 0, 0]);
     expect(anatomyAxes.get('CP')).toEqual([0, 1, 0]);
     expect(anatomyAxes.get('PD')).toEqual([-1, 0, 0]);
+    const dactyl = getCrabHingeConstraint('dactylus', 1) as { min: number; max: number };
+    const dactylRom = ((dactyl.max - dactyl.min) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+    expect(dactylRom).toBeCloseTo(151 * Math.PI / 180, 5);
     const vertical = getCrabHingeConstraint('carpus', 1) as { min: number; max: number };
     const horizontal = getCrabHingeConstraint('merus', 1) as { min: number; max: number };
     expect(vertical.min).toBeCloseTo(2 * Math.PI - 0.35);

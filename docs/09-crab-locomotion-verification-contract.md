@@ -71,3 +71,8 @@ Production crab walking legs use constrained CCD because the pinned FABRIK imple
 ### Distal-chain boundary
 
 The distal IK chain must contain exactly four frames (dactyl tip, dactylus, propodus, carpus) and three active joint constraints. The carpus is the proximal anchor. The coxa, basiischium and merus must retain their authored support pose during distal target solving; their independent anatomical frames remain present but are not part of this distal IK solve. Tests must check both distal target convergence and proximal thigh invariance.
+
+
+### Empirical PD range gate
+
+The propodus-dactyl (PD) hinge's solver-facing interval must span 151° total for the *Carcinus maenas* reference, based on Vidal-Gadea et al. (2008), Table 3 (151 ± 11°). The implementation centres that total range on the authored bind pose because the paper reports total ROM rather than absolute flexion/extension endpoints. The wrapped interval width is asserted in the locomotion specification tests.

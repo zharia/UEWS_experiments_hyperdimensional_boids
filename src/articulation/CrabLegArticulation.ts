@@ -24,7 +24,10 @@ export const CRAB_HINGE_LIMITS = {
   merus: [-0.20, 0.20],
   carpus: [-0.35, 1.25],
   propodus: [-0.24, 0.82],
-  dactylus: [-0.18, 1.05],
+  // Carcinus maenas PD joint total ROM is 151 ± 11° (Vidal-Gadea et al., 2008).
+  // The measured total is represented symmetrically about the authored bind pose;
+  // this centring is an explicit modelling assumption, not a measured endpoint.
+  dactylus: [-Math.PI * 151 / 360, Math.PI * 151 / 360],
 } as const;
 
 export type CrabHingeJoint = keyof typeof CRAB_HINGE_LIMITS;

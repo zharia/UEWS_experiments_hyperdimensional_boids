@@ -128,3 +128,8 @@ The crab rig uses constrained CCD as the production solver pending measured acce
 ## Distal IK chain boundary
 
 The production solver must solve the distal dactylus/propodus/carpus chain against the terminal dactyl tip while preserving the carpus as a proximal anchor. The coxa, basiischium and merus support-thigh geometry must not be allowed to collapse in response to distal foothold error. The anatomy still exposes all six podomeres and six articulations; this is a kinematic solver boundary, not an assertion that the proximal joints are anatomically fused.
+
+
+### Empirical PD range correction
+
+Vidal-Gadea et al. (2008), Table 3, report a *Carcinus maenas* propodus-dactyl (PD) range of motion of 151 ± 11°. The previous runtime limit of 1.23 rad total (about 70°) was materially narrower than this measured range and, in isolated solver tests, the PD constraint alone prevented terminal dactyl convergence. The runtime now permits a 151° total range, represented symmetrically around the authored bind pose. The symmetry is an explicit modelling assumption because the published table reports total ROM, not the two absolute endpoint angles. A regression assertion checks the solver-facing wrapped interval width.

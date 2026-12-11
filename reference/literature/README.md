@@ -30,3 +30,8 @@ This directory records the primary scientific sources used to specify the *Carci
 - Dactyl contact/load feedback can reset rhythms and affect adjacent legs. A purely open-loop oscillator with fixed phase offsets is therefore an incomplete biological model.
 - Forward-walking crayfish, forward-walking spider crabs, hermit crabs, swimmerets and swimming paddles are distinct locomotor systems. Their metachronal patterns must not be imported indiscriminately into sideways-walking *Carcinus*.
 - The ±0.11-cycle phase-dispersion range in the current implementation is an explicit simulation design envelope, not a directly measured parameter from any one cited paper.
+
+
+### Quantitative joint-range source
+
+- Vidal-Gadea, A.G., Rinehart, M.D. & Belanger, J.H. (2008). “Skeletal adaptations for forwards and sideways walking in three species of decapod crustaceans.” *Arthropod Structure & Development* 37:95–108. [Open full-text PDF](https://bpb-us-w2.wpmucdn.com/about.illinoisstate.edu/dist/d/46/files/2019/10/Vidal_Gadea_2008.pdf). Table 3 reports the *Carcinus maenas* PD joint total ROM as 151 ± 11°; the paper also reports TC 123 ± 24°, CB 138 ± 15°, BM 26 ± 6°, MC 123 ± 22° and CP 79 ± 11°.
