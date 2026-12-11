@@ -126,6 +126,7 @@ describe('Extended Crab Behavior & Multi-Species Morphology', () => {
       node.group.updateWorldMatrix(true, true);
       expect(rig.legs).toHaveLength(crab.species === 'hermit_crab' ? 6 : 8);
       expect(rig.skeleton.bones).toHaveLength(rig.legs.length * 7);
+      const shoreFootZBySide = new Map<number, number[]>();
 
       for (const leg of rig.legs) {
         expect(leg.basiischiumBone.parent).toBe(leg.coxaGroup);
@@ -174,6 +175,9 @@ describe('Extended Crab Behavior & Multi-Species Morphology', () => {
           // not merely a quaternion or an expected yaw formula. Each leg's
           // terminal dactyl target must extend longitudinally away from its
           // own socket and increase its distance from the carapace centre.
+          const sideFootZ = shoreFootZBySide.get(leg.side) ?? [];
+          sideFootZ.push(leg.homeLocal.z);
+          shoreFootZBySide.set(leg.side, sideFootZ);
           const longitudinalSplay = leg.homeLocal.z - socketLocal.z;
           expect(longitudinalSplay * socketLocal.z).toBeGreaterThan(0);
           const socketRadius = Math.hypot(socketLocal.x, socketLocal.z);
@@ -193,6 +197,18 @@ describe('Extended Crab Behavior & Multi-Species Morphology', () => {
           expect(targetResidual).toBeLessThan(0.08);
         }
         expect(Number.isFinite(tipWorld.x + tipWorld.y + tipWorld.z)).toBe(true);
+      }
+      if (crab.species === 'shore_crab') {
+        // The complete four-pair envelope must remain ordered posterior to
+        // anterior on both sides; per-leg outwardness alone cannot catch a
+        // pair swap or a crossed distal stance envelope.
+        for (const side of [-1, 1]) {
+          const footZ = shoreFootZBySide.get(side)!;
+          expect(footZ).toHaveLength(4);
+          for (let pairIndex = 1; pairIndex < footZ.length; pairIndex++) {
+            expect(footZ[pairIndex]).toBeGreaterThan(footZ[pairIndex - 1]);
+          }
+        }
       }
     }
 
