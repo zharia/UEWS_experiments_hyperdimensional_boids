@@ -149,9 +149,16 @@ describe('Extended Crab Behavior & Multi-Species Morphology', () => {
         // The test bounds IK-induced rotation rather than rejecting anatomy.
         const bindCoxaYaw = crab.species === 'hermit_crab'
           ? -leg.side * (0.28 + leg.pairIndex * 0.22)
-          : leg.side * (leg.pairIndex - 1.5) * 0.26;
+          : -leg.side * (leg.pairIndex - 1.5) * 0.26;
         const bindCoxa = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), bindCoxaYaw);
         expect(leg.coxaGroup.quaternion.angleTo(bindCoxa)).toBeLessThan(0.36);
+        if (crab.species === 'shore_crab') {
+          // The lateral leg axis must splay away from the longitudinal
+          // midline: posterior sockets point toward negative Z, anterior
+          // sockets toward positive Z. This catches an inward-converging fan.
+          const outwardAxis = new THREE.Vector3(leg.side, 0, 0).applyQuaternion(bindCoxa);
+          expect(outwardAxis.z * socketLocalFrame.z).toBeGreaterThan(0);
+        }
         for (const proximal of [leg.basiischiumBone, leg.merusBone]) {
           expect(proximal.quaternion.angleTo(new THREE.Quaternion())).toBeLessThan(0.36);
         }
