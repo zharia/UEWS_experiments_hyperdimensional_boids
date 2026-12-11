@@ -1,7 +1,7 @@
 # Crab Locomotion Research & Validation Workstream
 
 **Workstream ID:** CRAB-W  
-**Status:** In progress; CRAB-0.1 source audit recorded, acceptance remains blocked by failing CI  
+**Status:** In progress; CRAB-0.1 source audit recorded; CRAB-2 solver acceptance blocked by failing CI. Execution is governed by the [systematic resolution process](research/crab-resolution-process.md).  
 **Reference taxon:** sideways-walking green shore crab (*Carcinus maenas*)  
 **Boundary:** hermit crabs (Anomura) require a separate species-specific evidence and validation programme.
 
