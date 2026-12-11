@@ -646,3 +646,21 @@ Simulation CI [#48880202448](https://github.com/zharia/UEWS_experiments_hyperdim
 ## 29. Test-oracle validity audit — CI #48882063190
 
 The nine current failures were audited against their test fixtures and production target/anchor provenance. They are not nine independent biological observations. The five heading failures are one parameterised test; all contact residual tests compare the rendered dactyl tip with targets produced by the same runtime target-generation path. The stance test additionally compares the tip with a latched world-space anchor, but that anchor originates from a procedural landing target derived from the rig's authored bind pose and stride offsets. It is a valid internal contact-realisation invariant, not an independently measured biological foothold. The 0.08-unit and 0.30-radian/frame thresholds have no demonstrated biological derivation. The legacy `crab_behavior` test applies the same terminal-contact criterion to shore and hermit crabs, crossing the documented species evidence boundary. Full audit and remediation contract: `docs/research/crab-test-oracle-audit.md`.
+
+## Evidence and test-oracle update (12 December 2026)
+
+The production articulation source blob remains unchanged from this baseline's audited snapshot (`src/articulation/CrabLegArticulation.ts`, blob `5758b1b08058d11b70a280464f39161be2dcae24`). The current research updates therefore do not alter production anatomy, joint limits, target generation, or the production CCD solver.
+
+The literature register now distinguishes:
+- the 2008 *Carcinus* representative L4 leading-leg trace (30 fps; one representative stride; distal angles directly measured, TC/CB inferred) from aggregate ROM and resting-posture observations;
+- the 2004 Schreiner thesis abstract's 3D motion-analysis findings on load-dependent MC/PD roles and swing duration, with numerical figure/table extraction still pending;
+- 1987 dactyl force-receptor evidence during stance/swing;
+- 1986 contact-sensitive afferent evidence associated with walking/swimming selection in the last walking-leg pair.
+
+The 0.08-unit target/contact tolerance and 0.30-rad/frame continuity threshold are now explicitly classified as provisional software gates, not empirical biological bounds. A procedurally generated target or stance anchor cannot serve as independent biological ground truth.
+
+A test-only QP coordinate ablation has been added to compare the existing BM-active four-coordinate screen against a three-coordinate screen with BM held at the captured pose. It samples four deterministic gait phases across the eight rendered shore-crab legs. This experiment only measures solver sensitivity to BM freedom under the current procedural targets. It does not test muscle actuation or establish BM's biological role. The renderer rig is explicitly materialised before sampling.
+
+**Verification status:** the last inspected Simulation CI attempt failed at `npm run lint` (TypeScript check), so Vitest was skipped; production build succeeded and browser smoke was still running when inspected. The run logs were no longer retrievable from the Actions endpoint. The new exact-commit run must pass typecheck before any test result can be interpreted. Do not treat build success as test acceptance.
+
+See [oracle validity and evidence boundaries](../09-crab-locomotion-verification-contract.md#oracle-validity-and-evidence-boundaries-december-2026) and the [systematic resolution process](crab-resolution-process.md) for the revised gate definitions.
