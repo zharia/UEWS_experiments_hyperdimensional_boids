@@ -11,8 +11,20 @@
 
 Chronos Aquarium is not a static 3D fishbowl or a scripted screensaver. It is a **multi-scalar, real-time artificial ecology** built with TypeScript, React, Three.js, and custom GLSL shaders—engineered to run smoothly at **60 FPS** while simulating autonomous cognitive fish, soft-body hydrozoans, reef corals, swaying macroalgae, evolving 4D geology, GPU submarine lava, Mode-1 internal waves, underwater weather, volumetric biogeochemistry, and a zero-asset procedural soundscape.
 
-![Chronos Aquarium twilight tank view with Titan Leviathans, Celestial Ray, translucent Temporal Echoes, bioluminescent jellyfish, volumetric god rays, and thermal vent caldera](public/assets/images/chronos-aquarium-2026-12-01T17-45-12.png)
-*Live tank view showing sculpted pelagic **Titan Leviathans**, a wing-flared **Celestial Ray**, translucent **Temporal Echoes** from adjacent $w$-slices, soft-body **Hydromedusae** with trailing Verlet tentacles, volumetric god rays, rising bubble rings, and a glowing hydrothermal caldera behind the central reef.*
+![Chronos Aquarium — latest reef and benthic ecosystem view, 11 December 2026](public/assets/images/chronos-aquarium-2026-12-11T23-35-07.png)
+*Latest simulation capture (11 December 2026), showing the evolving reef, benthic terrain, flora and marine life under the updated lighting and shadow pipeline.*
+
+### Recent Simulation Updates
+
+Recent work has concentrated on improving the visual depth and ecological readability of the benthic scene:
+
+- **More varied seabed:** multi-frequency colour and hue variation now gives the sand a less uniform, more natural appearance, complemented by procedural bump mapping for a finer, grain-like surface.
+- **Dynamic shadows:** real-time shadows have been integrated into the scene to strengthen contact, depth and spatial relationships between organisms and terrain. Crab shadow coverage is being brought into line with the rest of the ecosystem.
+- **Rebalanced reef proportions:** coral colonies and sea anemones have been enlarged relative to the seagrass so that the reef's major structures read more clearly.
+- **Refined organism presentation:** recent crab locomotion work has revisited leg placement and stance constraints, with attention to anatomically plausible lateral reach rather than a permanently splayed posture.
+
+These changes build on the existing procedural terrain, flora, organism and lighting systems; the screenshot above records the current visual state.
+
 
 > [!NOTE]
 > **Built for Researchers & Simulation Engineers:** Beyond the runnable app, this repository includes seven in-depth technical monographs in [`docs/`](docs/README.md) documenting the exact equations, solver architectures, and zero-allocation 60 FPS invariants used across physics, morphology, GPU compute, ontology, and procedural audio.
