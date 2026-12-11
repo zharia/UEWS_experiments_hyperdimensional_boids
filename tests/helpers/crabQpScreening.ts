@@ -36,6 +36,8 @@ export interface CrabQpScreenOptions {
   damping?: number;
   continuityWeight?: number;
   residualTolerance?: number;
+  /** Maximum cumulative coordinate change from the captured start pose. */
+  maxTotalDelta?: number;
 }
 
 export interface CrabQpScreenResult {
@@ -46,6 +48,7 @@ export interface CrabQpScreenResult {
   acceptedSteps: number;
   iterations: number;
   maxBoundViolation: number;
+  maxTotalDeltaViolation: number;
   maxKktResidual: number;
   maxAcceptedStep: number;
   initialCoordinates: number[];
@@ -67,9 +70,10 @@ export function screenCrabQpLeg(
   const damping = options.damping ?? 0.04;
   const continuityWeight = options.continuityWeight ?? 0.01;
   const residualTolerance = options.residualTolerance ?? 0.01;
+  const maxTotalDelta = options.maxTotalDelta ?? Number.POSITIVE_INFINITY;
   if (!Number.isInteger(maxIterations) || maxIterations < 1 ||
       !(trustRadius > 0) || !(damping > 0) || continuityWeight < 0 ||
-      residualTolerance < 0) {
+      residualTolerance < 0 || !(maxTotalDelta > 0)) {
     throw new RangeError('Invalid crab QP screening options');
   }
 
@@ -144,10 +148,10 @@ export function screenCrabQpLeg(
     });
     const jacobian = angularVelocityPositionJacobian(tip, pivotsWorld, angularVelocitiesWorld);
     const lower = entries.map((entry, index) =>
-      Math.max(entry.minimum - coordinates[index], -trustRadius)
+      Math.max(entry.minimum - coordinates[index], -trustRadius, initialCoordinates[index] - maxTotalDelta - coordinates[index])
     );
     const upper = entries.map((entry, index) =>
-      Math.min(entry.maximum - coordinates[index], trustRadius)
+      Math.min(entry.maximum - coordinates[index], trustRadius, initialCoordinates[index] + maxTotalDelta - coordinates[index])
     );
     const qp = buildDampedJacobianQP({
       jacobian,
@@ -186,6 +190,9 @@ export function screenCrabQpLeg(
   const maxBoundViolation = Math.max(...entries.map((entry, index) =>
     Math.max(entry.minimum - coordinates[index], coordinates[index] - entry.maximum, 0)
   ));
+  const maxTotalDeltaViolation = Number.isFinite(maxTotalDelta)
+    ? Math.max(...coordinates.map((value, index) => Math.max(Math.abs(value - initialCoordinates[index]) - maxTotalDelta, 0)))
+    : 0;
   return {
     side: leg.side,
     pair: leg.pairIndex,
@@ -194,6 +201,7 @@ export function screenCrabQpLeg(
     acceptedSteps,
     iterations,
     maxBoundViolation,
+    maxTotalDeltaViolation,
     maxKktResidual,
     maxAcceptedStep,
     initialCoordinates,

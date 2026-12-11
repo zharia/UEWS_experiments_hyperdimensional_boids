@@ -954,6 +954,8 @@ describe('Crab QP multi-pose screening', () => {
         thresholdIterSqDist?: number;
       };
       const sampleFrames = [0, 26, 52, 78];
+      let frame51BoneQuaternions: THREE.Quaternion[] | null = null;
+      let frame51ConstraintAngles: Array<Array<number | null>> | null = null;
       const snapshots: Array<{
         frame: number;
         restore: () => void;
@@ -962,6 +964,12 @@ describe('Crab QP multi-pose screening', () => {
       for (let frame = 0; frame <= 78; frame++) {
         crab.crabGaitPhase = frame * 0.11;
         renderer.update(1 / 60);
+        if (frame === 51) {
+          frame51BoneQuaternions = rig.skeleton.bones.map((bone) => bone.quaternion.clone());
+          frame51ConstraintAngles = solver.chains.map((chain) =>
+            chain.constraints.map((constraint) => constraint?._lastConstrainedAngle ?? null)
+          );
+        }
         if (!sampleFrames.includes(frame)) continue;
         node.group.updateWorldMatrix(true, true);
         const baselineResiduals = rig.legs.map((leg) =>
@@ -1021,6 +1029,71 @@ describe('Crab QP multi-pose screening', () => {
       process.stdout.write('[CRAB_QP_MULTI_POSE] ' + JSON.stringify({ byFrame, results }) + '\\n');
       expect(snapshots.map((pose) => pose.frame)).toEqual(sampleFrames);
       expect(results).toHaveLength(sampleFrames.length * rig.legs.length);
+
+      // Temporal continuity trial: retain frame-52 root and targets, but start
+      // from the frame-51 joint pose. The 0.30 rad cumulative cap is borrowed
+      // from the existing adjacent-frame acceptance bound, not claimed as a
+      // measured biological velocity.
+      expect(frame51BoneQuaternions).not.toBeNull();
+      expect(frame51ConstraintAngles).not.toBeNull();
+      const frame52Snapshot = snapshots.find((pose) => pose.frame === 52)!;
+      const restoreFrame51JointsAtFrame52 = () => {
+        frame52Snapshot.restore();
+        frame51BoneQuaternions!.forEach((quaternion, index) => {
+          rig.skeleton.bones[index].quaternion.copy(quaternion);
+        });
+        solver.chains.forEach((chain, chainIndex) => {
+          chain.constraints.forEach((constraint, constraintIndex) => {
+            if (constraint) {
+              constraint._lastConstrainedAngle =
+                frame51ConstraintAngles![chainIndex]?.[constraintIndex] ?? null;
+            }
+          });
+        });
+        node.group.updateWorldMatrix(true, true);
+      };
+      const frame52ContinuityResults: Array<{
+        side: number;
+        pair: number;
+        previousPoseResidual: number;
+        currentCcdResidual: number;
+        refinedResidual: number;
+        maxCoordinateDelta: number;
+        maxQuaternionDelta: number;
+        maxKktResidual: number;
+      }> = [];
+      for (const leg of rig.legs) {
+        restoreFrame51JointsAtFrame52();
+        const previousPoseResidual = leg.target.getWorldPosition(new THREE.Vector3())
+          .distanceTo(leg.footTipGroup.getWorldPosition(new THREE.Vector3()));
+        const currentCcdResidual = frame52Snapshot.baselineResiduals[rig.legs.indexOf(leg)];
+        const result = screenCrabQpLeg(node.group, leg, solver, { maxTotalDelta: 0.30 });
+        const chain = solver.chains.find((entry) => entry.name === leg.chainName)!;
+        const maxQuaternionDelta = Math.max(...[1, 2, 3, 4].map((jointIndex) => {
+          const boneIndex = chain.chain[jointIndex];
+          return rig.skeleton.bones[boneIndex].quaternion.angleTo(frame51BoneQuaternions![boneIndex]);
+        }));
+        const maxCoordinateDelta = Math.max(...result.finalCoordinates.map((value, index) =>
+          Math.abs(value - result.initialCoordinates[index])
+        ));
+        expect(result.maxBoundViolation, `frame-52 joint limit ${leg.chainName}`).toBeLessThan(1e-6);
+        expect(result.maxTotalDeltaViolation, `frame-52 cumulative increment ${leg.chainName}`).toBeLessThan(1e-6);
+        expect(maxQuaternionDelta, `frame-52 quaternion increment ${leg.chainName}`).toBeLessThan(0.30 + 1e-5);
+        expect(result.maxKktResidual, `frame-52 KKT residual ${leg.chainName}`).toBeLessThan(1e-6);
+        frame52ContinuityResults.push({
+          side: leg.side,
+          pair: leg.pairIndex,
+          previousPoseResidual: Number(previousPoseResidual.toFixed(6)),
+          currentCcdResidual: Number(currentCcdResidual.toFixed(6)),
+          refinedResidual: Number(result.refinedResidual.toFixed(6)),
+          maxCoordinateDelta: Number(maxCoordinateDelta.toFixed(6)),
+          maxQuaternionDelta: Number(maxQuaternionDelta.toFixed(6)),
+          maxKktResidual: Number(result.maxKktResidual.toExponential(3)),
+        });
+      }
+      frame52Snapshot.restore();
+      process.stdout.write('[CRAB_QP_FRAME52_CONTINUITY] ' + JSON.stringify(frame52ContinuityResults) + '\\n');
+      expect(frame52ContinuityResults).toHaveLength(rig.legs.length);
     } finally {
       renderer.destroy();
       Math.random = originalRandom;
