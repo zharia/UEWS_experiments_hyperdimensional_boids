@@ -255,3 +255,8 @@ The propodus-dactyl (PD) hinge is the one distal hinge whose canonical bind axis
 ### CCD convergence budget
 
 The constrained distal three-joint chain uses up to 128 CCD iterations per solve. The production chain contains only the distal joints, and the proximal thigh remains the stable anchor. The solver budget is intentionally higher than the earlier 32-iteration setting because the literature-calibrated joint intervals create a narrower feasible workspace than unconstrained IK.
+
+
+### Continuous wrapped hinge angles
+
+The CCD hinge adapter stores the last constrained angle in an unwrapped representation. Each new requested angle is mapped to its nearest equivalent modulo 2π, then clamped against the corresponding continuous interval. This removes the discontinuity at the atan2 branch cut; it is not a low-pass filter and does not delay a legitimate angular movement. The seeded adjacent-frame test is the acceptance gate.

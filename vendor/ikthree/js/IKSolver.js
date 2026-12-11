@@ -885,7 +885,7 @@ class JCHinge extends JointConstraint {
         super( boneDir );
         this._type = FABRIKSolver.JOINTTYPES.HINGE;
         this._limits = null; // [min,max] rads
-        this._lastBoundary = null; // 0=min, 1=max; stabilizes branch choice at wrapped limits
+        this._lastConstrainedAngle = null; // continuous, unwrapped hinge angle across frames
     }
 
     /**
@@ -899,7 +899,7 @@ class JCHinge extends JointConstraint {
      setConstraint( constraint ){
         super.setConstraint( constraint );
         this._limits = null;
-        this._lastBoundary = null;
+        this._lastConstrainedAngle = null;
         if ( !isNaN(constraint.min) && !isNaN(constraint.max) ){ 
             this._limits = [0,Math.PI*2];
             this._limits[0] = constraint.min % (Math.PI*2);
@@ -928,28 +928,24 @@ class JCHinge extends JointConstraint {
         // fix angle range from [0,180] to [0,360]
         if ( this._swingUp.dot( swingPos ) < 0){ angle = -angle + Math.PI*2; }
         
-        const requestedAngle = angle;
-        const constrainedAngle = _constraintAngle( requestedAngle, this._limits[0], this._limits[1] );
-        if ( constrainedAngle !== requestedAngle ){
-            const circle = Math.PI * 2;
-            const minDelta = Math.abs(requestedAngle - this._limits[0]);
-            const maxDelta = Math.abs(requestedAngle - this._limits[1]);
-            const minDistance = Math.min(minDelta, circle - minDelta);
-            const maxDistance = Math.min(maxDelta, circle - maxDelta);
-            // If the requested angle sits near the bisector of the forbidden
-            // arc, preserve the previously selected limit instead of toggling
-            // between opposite endpoints on adjacent frames. This is a small
-            // Schmitt-trigger band, not temporal smoothing of the solved pose.
-            const boundaryHysteresis = 0.12;
-            if ( this._lastBoundary !== null && Math.abs(minDistance - maxDistance) < boundaryHysteresis ){
-                angle = this._lastBoundary === 0 ? this._limits[0] : this._limits[1];
-            }else{
-                angle = constrainedAngle;
-                this._lastBoundary = minDistance < maxDistance ? 0 : 1;
-            }
+        // Work in an unwrapped angular interval. Wrapped limits (for example
+        // [350°, 140°]) represent one continuous arc across 0°, not two
+        // unrelated numeric endpoints. Unwrap each requested angle nearest
+        // the previous constrained angle before clamping; this prevents the
+        // CCD solver's atan2 branch cut from flipping a joint between opposite
+        // ends of its allowed range when the target moves smoothly.
+        const circle = Math.PI * 2;
+        let min = this._limits[0];
+        let max = this._limits[1];
+        if ( min > max ){ max += circle; }
+        if ( this._lastConstrainedAngle === null ){
+            const midpoint = (min + max) * 0.5;
+            angle += Math.round((midpoint - angle) / circle) * circle;
         }else{
-            angle = constrainedAngle;
+            angle += Math.round((this._lastConstrainedAngle - angle) / circle) * circle;
         }
+        angle = Math.max(min, Math.min(max, angle));
+        this._lastConstrainedAngle = angle;
         swingPos.copy( this._swingRight );
         swingPos.applyAxisAngle( this._swingFront, angle );
     }

@@ -179,3 +179,8 @@ Each limb's swing fraction is then derived from its own stride scale:
 `swingFraction = 1 - strideScale × (1 - baseSwingFraction)`
 
 Thus stance travel per cycle equals that limb's actual stride length. This prevents the planted foot from being dragged farther than the leg's planned step before lift-off. Shore-crab and hermit-crab stride lengths remain distinct. The regression suite verifies the distance identity for minimum, nominal and maximum stride scales, and verifies that the rendered swing displacement is lateral in body coordinates.
+
+
+## Wrapped hinge continuity
+
+The dactyl PD hinge range crosses 0 radians. The solver must treat this as a single continuous interval, not independently compare normalised angles on either side of the 0/2π branch cut. The vendored CCD hinge therefore unwraps each requested angle to the equivalent nearest its previous constrained angle before applying the limits. This preserves continuous joint motion without smoothing the pose or weakening anatomical limits.
