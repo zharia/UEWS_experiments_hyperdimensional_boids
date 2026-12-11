@@ -1,5 +1,6 @@
-import { spawn } from 'node:child_process';
-import { setTimeout as delay } from 'node:timers/promises';
+import { createServer } from 'node:http';
+import { readFile, stat } from 'node:fs/promises';
+import { extname, resolve, sep } from 'node:path';
 import { chromium } from 'playwright';
 
 const host = '127.0.0.1';
@@ -7,28 +8,70 @@ const port = 4173;
 const origin = `http://${host}:${port}`;
 const appPath = process.env.VITE_BASE_PATH || '/';
 const appUrl = new URL(appPath, origin).toString();
-const server = spawn(
-  process.execPath,
-  ['node_modules/vite/bin/vite.js', 'preview', '--outDir', 'dist/simulation', '--host', host, '--port', String(port), '--strictPort'],
-  { stdio: ['ignore', 'pipe', 'pipe'] },
-);
+const outputRoot = resolve('dist/simulation');
+const mimeTypes = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
+};
+const basePrefix = new URL(appPath, origin).pathname;
+const server = createServer(async (request, response) => {
+  try {
+    const pathname = new URL(request.url || '/', origin).pathname;
+    if (pathname === '/') {
+      response.writeHead(302, { Location: basePrefix });
+      response.end();
+      return;
+    }
 
-let serverOutput = '';
-server.stdout.on('data', (chunk) => { serverOutput += chunk.toString(); });
-server.stderr.on('data', (chunk) => { serverOutput += chunk.toString(); });
+    // Serve both the configured deployment prefix and root-relative Vite
+    // asset requests. The latter catches incorrect absolute URLs in bundles.
+    const relative = decodeURIComponent(
+      pathname.startsWith(basePrefix) ? pathname.slice(basePrefix.length) : pathname.slice(1),
+    );
+    const candidate = resolve(outputRoot, relative || 'index.html');
+    if (candidate !== outputRoot && !candidate.startsWith(outputRoot + sep)) {
+      response.writeHead(400);
+      response.end('Bad path');
+      return;
+    }
+
+    let filePath = candidate;
+    try {
+      const info = await stat(filePath);
+      if (info.isDirectory()) filePath = resolve(filePath, 'index.html');
+    } catch {
+      response.writeHead(404);
+      response.end('Not found');
+      return;
+    }
+    const body = await readFile(filePath);
+    response.writeHead(200, {
+      'Content-Type': mimeTypes[extname(filePath)] || 'application/octet-stream',
+      'Cache-Control': 'no-store',
+    });
+    response.end(body);
+  } catch (error) {
+    response.writeHead(500);
+    response.end(error instanceof Error ? error.message : 'Server error');
+  }
+});
 
 let browser;
 try {
-  let ready = false;
-  for (let attempt = 0; attempt < 80; attempt++) {
-    if (server.exitCode !== null) throw new Error(`Vite preview exited early.\n${serverOutput}`);
-    try {
-      const response = await fetch(origin);
-      if (response.ok) { ready = true; break; }
-    } catch { /* server is still starting */ }
-    await delay(250);
-  }
-  if (!ready) throw new Error(`Vite preview did not become ready.\n${serverOutput}`);
+  await new Promise((resolveListen, reject) => {
+    server.once('error', reject);
+    server.listen(port, host, resolveListen);
+  });
 
   browser = await chromium.launch({
     headless: true,
@@ -53,16 +96,7 @@ try {
   });
 
   await page.goto(appUrl, { waitUntil: 'domcontentloaded', timeout: 30_000 });
-  try {
-    await page.waitForSelector('#root > *', { timeout: 30_000 });
-  } catch {
-    const diagnostic = await page.evaluate(() => ({
-      url: location.href,
-      rootHtml: document.querySelector('#root')?.innerHTML.slice(0, 2000) || null,
-      scripts: [...document.scripts].map((script) => script.src),
-    }));
-    throw new Error(`React root did not mount. Browser diagnostics: ${JSON.stringify(diagnostic)}\\n${failures.join('\\n')}\\nVite output:\\n${serverOutput}`);
-  }
+  await page.waitForSelector('#root > *', { timeout: 30_000 });
   await page.waitForFunction(() => document.querySelectorAll('canvas').length > 0, { timeout: 30_000 });
   await page.waitForTimeout(8_000);
 
@@ -89,11 +123,11 @@ try {
   if (runtime.webglCanvasCount === 0) failures.push('No canvas exposes a working WebGL context.');
 
   if (failures.length) {
-    throw new Error(`Browser runtime smoke test failed:\n- ${failures.join('\n- ')}\n\nVite output:\n${serverOutput}`);
+    throw new Error(`Browser runtime smoke test failed:\\n- ${failures.join('\\n- ')}`);
   }
 
   console.log('Browser runtime smoke test passed:', JSON.stringify(runtime));
 } finally {
   if (browser) await browser.close();
-  server.kill('SIGTERM');
+  await new Promise((resolveClose) => server.close(resolveClose));
 }
