@@ -235,7 +235,7 @@ export class CrabArticulationRig {
         coxa.name = `crab.${entity.id}.leg.${side}.${pairIndex}.coxa`;
         coxa.position.set(legX, options.isHermit ? 0.030 : 0.04, legZ);
         coxa.rotation.y = baseYaw;
-        if (options.isHermit) coxa.scale.set(0.56, 0.62, 0.62);
+        if (options.isHermit) coxa.scale.set(0.60, 0.62, 0.62);
 
         const { coxa: coxaAngle, merus: merusAngle, carpus: carpusAngle, dactylus: dactylAngle } = CRAB_REST_ANGLES;
         const offset = (length: number, angle: number) =>
@@ -367,7 +367,7 @@ export class CrabArticulationRig {
       leg.homeLocal.sub(kneeLocal).multiplyScalar(0.88).add(kneeLocal);
     }
     this.skeleton = new THREE.Skeleton(this.bones);
-    this.solver = createIKSolver(this.skeleton, 'ccd', {
+    this.solver = createIKSolver(this.skeleton, 'fabrik', {
       iterations: 32,
       thresholdTargetSq: 0.0009,
       thresholdIterSqDist: 0.000001,
