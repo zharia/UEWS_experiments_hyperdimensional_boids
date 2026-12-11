@@ -517,3 +517,6 @@ The crab programme is maintained as a dedicated, species-scoped workstream rathe
 The programme covers: evidence/runtime reconciliation; source and algorithm provenance; reproducible baseline fixtures; six-podomere anatomy and 3D joint frames; measured ROM versus solver/gait envelopes; constrained-IK benchmarking; empirical gait datasets and leading/trailing asymmetry; dactyl contact/load and inter-leg feedback; quantitative validation, uncertainty and falsification; integration and research release.
 
 **Execution rule:** complete one sprint at a time, update the relevant monographs and evidence register in the same increment, run the relevant tests, and report exact-commit results. Documentation-only completion does not satisfy an implementation sprint. Do not claim biological validation until the CRAB-5 comparison and CRAB-6 release gates pass.
+
+
+**Current CRAB-0.1 execution record:** [runtime baseline and CI evidence](research/crab-runtime-baseline.md). Source audit is recorded; the sprint remains open because constrained dactyl-target convergence, temporal continuity, planted stance and body-relative stride acceptance currently fail CI. Do not advance to dependent implementation sprints until these are reconciled and the exact-commit suite passes.
