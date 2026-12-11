@@ -16,5 +16,5 @@ export function getCrabGaitDistanceCoefficient(config: { strideLength: number; s
 
 /** Couple each limb's duty factor to its stride variation to prevent stance overreach. */
 export function getCrabLegSwingFraction(baseSwingFraction: number, strideScale: number): number {
-  return Math.max(0.38, Math.min(0.44, 1 - strideScale * (1 - baseSwingFraction)));
+  return Math.max(0.40, Math.min(0.44, 1 - strideScale * (1 - baseSwingFraction)));
 }
