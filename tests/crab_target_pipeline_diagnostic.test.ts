@@ -1328,7 +1328,8 @@ describe('Carcinus BM gait-coordinate ablation', () => {
           expect(held.maxJacobianError).toBeLessThan(1e-4);
           expect(Number.isFinite(active.refinedResidual)).toBe(true);
           expect(Number.isFinite(held.refinedResidual)).toBe(true);
-          expect(heldBmLocalQuaternionDelta).toBeLessThan(1e-10);
+          // Quaternion.angleTo has a ~3e-8 rad floating-point floor even for an unchanged pose.
+          expect(heldBmLocalQuaternionDelta).toBeLessThan(1e-7);
           expect(held.baselineResidual).toBeCloseTo(active.baselineResidual, 8);
           results.push({
             frame: pose.frame,
