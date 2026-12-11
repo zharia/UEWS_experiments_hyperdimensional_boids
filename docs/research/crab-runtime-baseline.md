@@ -453,3 +453,26 @@ The trace's `requested` scalar is computed with `atan2` from the vector supplied
 This is a test-only wrapper around the existing solver method; it should not change production math. It will expose the exact vectors from which CCD constructs its correction, unlike the current post-candidate hinge trace. Keep ROM, production solver behaviour, and acceptance thresholds unchanged.
 
 The nine failures remain unchanged: descending-leg residual 0.201986; rest residual 0.087491; five heading residuals 0.180–0.269; temporal CP rotation 0.689493 rad versus 0.30; stance anchor residual 0.318888 versus 0.08. Four-pair matched mirrored-target CCD regression and stored-anchor invariance continue to pass.
+
+
+## 20. CI #48849541691: CP-parent-local geometry captured at the CCD constraint boundary
+
+Simulation CI [#48849541691](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/48849541691), on `f7c36b89def577a14ede53b9405e621ed2795477`, completed with TypeScript typecheck, production build, and browser functional smoke passing. Vitest remains **9 failed, 537 passed (546 total)**. The four-pair matched-target mirror regression and target-pipeline diagnostic pass. Browser screenshot capture again timed out after 10 seconds; the functional smoke passed independently. Pages workflow [#48849541598](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/48849541598) stopped at the simulation-test gate; site build and deployment were skipped.
+
+The new test-only wrapper around the production `_applyConstraint` boundary captures the CP-parent-local effector and target vectors immediately before the candidate quaternion is constrained. At seed 1, frame 52, side -1 / pair 3, the recorded vectors during the later CCD corrections have these characteristics:
+
+- Effector vector length is approximately **0.21835** units.
+- Target vector length is approximately **0.07499** units.
+- Their normalized direction dot product rises to approximately **0.99965** in the later frame-52 corrections (near-collinear directions).
+- The corresponding cross-product magnitude falls to approximately **0.026**.
+- The CP constrained angle progresses through successive corrections from the prior endpoint state; the frame-level CP rotation remains **0.689493 rad**.
+
+This adds an important geometric observation. At those iterations, the target lies substantially closer to the CP-parent pivot than the effector does. A rotation about that pivot can align directions but cannot, by itself, eliminate the radial length difference (approximately 0.14336 units). This is a local, per-iteration geometric fact; it does not prove the complete multi-joint chain's target is unreachable, because upstream and downstream joints can alter the effector geometry between corrections.
+
+The near-collinear vectors also mean that the instantaneous directional correction is small in the later samples, while the solver has accumulated a large joint change over the full frame. The current trace therefore supports a multi-iteration CCD response to the changing chain geometry, not a one-shot hinge-angle unwrap. It does **not** yet establish whether the accumulated movement is desirable, whether CCD is poorly conditioned over the complete chain, or whether the target trajectory is biomechanically appropriate. The captured candidate quaternion and post-constraint quaternion are retained for deeper comparison; no claim is made that their components are directly comparable as a world-space rotation without accounting for the vendor solver's bind-relative transform.
+
+No production solver code, ROM values, operational limits, or acceptance thresholds were changed. The nine locomotion failures remain: descending-leg residual 0.201986; rest residual 0.087491; five heading residuals 0.180–0.269; temporal CP rotation 0.689493 rad against 0.30; and stance-anchor residual 0.318888 against 0.08.
+
+### 20.1 Next discriminating experiment
+
+The next test should isolate the CP pivot's instantaneous radial mismatch from the rest of the chain: snapshot the production pose at the first frame-52 CP correction, then run controlled one-variable counterfactuals from that identical pose and target. Compare (1) CP-only rotation, (2) downstream PD-only articulation, (3) upstream MC/CP articulation, and (4) the full active chain, measuring both terminal residual and per-joint change. Restore the exact pose and hinge state between trials. This will reveal which degrees of freedom change the effector's radius about the CP pivot and which merely rotate it. Keep all anatomical ROM and acceptance thresholds fixed; do not promote any counterfactual into production behaviour without an independently justified mechanical interpretation.
