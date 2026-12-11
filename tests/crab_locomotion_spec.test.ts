@@ -579,6 +579,41 @@ describe('Crab locomotion specification — contact and trajectory', () => {
     }
   });
 
+  it('keeps swinging footholds clear of neighbouring planted and swinging feet', () => {
+    const f = fixture();
+    try {
+      const crab = f.sim.entities.find((entity) => entity.species === 'shore_crab')!;
+      crab.state = 'foraging';
+      crab.stateTimer = 30;
+      crab.vx = 0.24;
+      crab.vz = 0.08;
+      const articulation = f.nodes.get(crab.id)!.crabArticulation!;
+      let sampledSwingFrames = 0;
+      for (let frame = 0; frame < 180; frame++) {
+        crab.crabGaitPhase = frame * 0.11;
+        f.renderer.update(1 / 60);
+        const legs = articulation.legs;
+        for (let i = 0; i < legs.length; i++) {
+          if (!legs[i].wasSwing) continue;
+          sampledSwingFrames++;
+          const target = world(legs[i].target);
+          for (let j = 0; j < legs.length; j++) {
+            if (i === j) continue;
+            const neighbour = world(legs[j].target);
+            const horizontalDistance = Math.hypot(target.x - neighbour.x, target.z - neighbour.z);
+            expect(
+              horizontalDistance,
+              `swing foot clearance at frame ${frame}, leg ${legs[i].side}/${legs[i].pairIndex} vs ${legs[j].side}/${legs[j].pairIndex}`
+            ).toBeGreaterThan(0.075);
+          }
+        }
+      }
+      expect(sampledSwingFrames).toBeGreaterThan(100);
+    } finally {
+      f.dispose();
+    }
+  });
+
   it('keeps contact targets finite and above the seabed under repeated terrain-height changes', () => {
     const f = fixture();
     try {
