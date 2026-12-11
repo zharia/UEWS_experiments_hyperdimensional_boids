@@ -370,11 +370,11 @@ export class CrabArticulationRig {
       leg.homeLocal.sub(kneeLocal).multiplyScalar(0.88).add(kneeLocal);
     }
     this.skeleton = new THREE.Skeleton(this.bones);
-    this.solver = createIKSolver(this.skeleton, 'fabrik', {
+    this.solver = createIKSolver(this.skeleton, 'ccd', {
       iterations: 32,
       thresholdTargetSq: 0.0009,
       thresholdIterSqDist: 0.000001,
-      constraintsEnabler: true,
+      constraintsEnabler: false,
     });
 
     for (const chain of this.pendingChains) {
