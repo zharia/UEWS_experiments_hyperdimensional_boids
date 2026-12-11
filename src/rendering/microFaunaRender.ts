@@ -1300,7 +1300,7 @@ export class MicroFaunaRenderer {
         isHermit,
         terrainContact: this.terrainContact,
         strideLength: isHermit ? 0.29 : 0.35,
-        swingFraction: 0.36,
+        swingFraction: 0.38,
         swingHeight: isHermit ? 0.16 : 0.20,
       }
     );
