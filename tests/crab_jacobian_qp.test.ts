@@ -51,7 +51,11 @@ describe('bounded Jacobian QP core', () => {
       upper: [0.25, 1],
     });
     expect(result.solution).toEqual([0.25, 1]);
-    expect(result.activeSet).toEqual(['fixed', 'upper']);
+    expect(result.activeSet[0]).toBe('fixed');
+    // The unconstrained minimiser is exactly at the upper bound with zero gradient;
+    // either face classification satisfies the KKT conditions.
+    expect(['free', 'upper']).toContain(result.activeSet[1]);
+    expect(result.kktResidual).toBeLessThan(1e-9);
   });
 
   it('assembles intersected velocity, trust-region and joint-position bounds', () => {
