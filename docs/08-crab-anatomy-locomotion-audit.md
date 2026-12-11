@@ -140,19 +140,14 @@ A regression assertion now checks the bind-frame lateral axis for every shore-cr
 **Implementation:** src/articulation/CrabLegArticulation.ts; regression: tests/crab_behavior.test.ts.
 
 
-## Whole-rig morphology acceptance (12 December 2026)
+## Whole-limb and footfall validation correction (12 December 2026)
 
-The radial-fan defect escaped because the previous acceptance gate checked a bind-frame lateral axis but did not check the distal endpoint produced by the complete articulated appendage. That was incomplete: a proximal orientation can be correct while downstream transforms, segment geometry or joint poses still place the foot incorrectly.
+The first whole-rig regression gate overreached. It treated outwardness at the coxa and proximal limb as though it must remain true at the distal dactyl. That is not a valid anatomical invariant. A multi-jointed crab leg can flex, sweep fore/aft, and place its dactyl according to leading/trailing role and gait phase. The distal foot is not constrained to lie on a ray extending away from its socket, nor must its distance from the body centre increase monotonically along the limb.
 
-The shore-crab morphology test now inspects each constructed leg's actual terminal home point (homeLocal) relative to its own coxa socket. For all eight walking legs it requires:
+The following assertions were removed from the shore-crab test: distal home point longitudinally farther outward than its own socket; greater body-centred radius than the socket; mandatory lateral outwardness; and strict posterior-to-anterior ordering of all distal endpoints as a universal gait invariant. The proximal coxa fan and elevated proximal limb checks remain separate, limited bind-pose geometry checks. They do not prescribe the distal endpoint trajectory.
 
-- longitudinal displacement of the terminal point to continue outward from that socket (posterior legs posteriorly; anterior legs anteriorly);
-- terminal radial distance from the body-frame origin to exceed the socket radius;
-- lateral terminal reach to remain outward from the body;
-- the articulated hierarchy and segment lengths to remain valid.
+The production gait was corrected as well: swing landing and lift-off positions no longer receive an additional side-dependent outward X offset. Sideways stride is applied along the travel axis, while nominal lateral stance width comes from the articulated limb pose and actual planted contact. This avoids artificially pushing every foot farther outboard on each step. Stance anchors remain authoritative during stance; swing feet traverse the body-relative stride path and the IK chain articulates to reach them within its workspace.
 
-The yaw expectation imports the production fan-angle constant rather than maintaining a second literal. Crucially, the distal endpoint assertions do not calculate an expected endpoint by repeating the production yaw formula: they inspect the constructed rig's resulting geometry.
+**Biological basis:** Vidal-Gadea et al. (2008) measured stance width between contralateral dactyls and anterior-posterior placement relative to the centre of mass. They report *Carcinus* dactyls arranged in an ellipse elongated in the preferred sideways-walking direction; the species is less radial than *Libinia* and less parallel than *Procambarus*. Their Figure 1B shows a time-varying trajectory for a leading L4 during sideways walking. This supports a broad elliptical resting support pattern and phase-dependent foot trajectories—not a requirement that each foot remain radially outward from its own socket throughout gait. See [Vidal-Gadea et al. (2008)](https://doi.org/10.1016/j.asd.2007.06.002), especially Figures 1, 7 and 8, and the methods defining stance width and dactyl displacement.
 
-These are engineering morphology invariants, not a complete biological oracle. They prevent the specific inward-fan regression and catch a broader class of whole-limb transform errors. They do not establish that the stance envelope matches a living Carcinus quantitatively. That requires digitisation of independent published measurements and visual comparison against the source figures.
-
-**Release rule:** never accept a crab anatomy change solely on joint-angle, solver-residual, target-tracking or proximal-axis tests. The complete eight-leg stance envelope must pass endpoint geometry checks, and the rendered animal must be visually inspected at the exact tested commit. Any numerical biological claim must cite an independently sourced measurement; authored target geometry is not its own validation oracle.
+**Acceptance rule:** test proximal attachment and bind-pose anatomy, joint/workspace feasibility, planted-contact stability and swing continuity, and the whole-animal stance envelope as separate concerns. Do not turn a local joint-axis direction into a distal-foot constraint. Do not claim quantitative biological fidelity until independent dactyl coordinates and uncertainties have been digitised. Rendered visual inspection remains mandatory at the tested commit.
