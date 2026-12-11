@@ -1229,3 +1229,133 @@ describe('Crab QP multi-pose screening', () => {
     }
   });
 });
+
+describe('Carcinus BM gait-coordinate ablation', () => {
+  it('compares the current BM-active chain with BM held at its captured pose', () => {
+    const originalRandom = Math.random;
+    let randomState = 41027;
+    Math.random = () => {
+      randomState = (Math.imul(1664525, randomState) + 1013904223) >>> 0;
+      return randomState / 0x1_0000_0000;
+    };
+    const boid = new BoidSimulation4D(41027);
+    boid.obstacles = [];
+    boid.extraObstacles = [];
+    boid.boids.length = 0;
+    boid.foodPellets.length = 0;
+    const flora = {
+      width: 512,
+      height: 256,
+      cleanRadius: () => undefined,
+    } as unknown as ProceduralFloraSimulation;
+    const sim = new MicroFaunaSimulation(boid, flora);
+    sim.setPopulationCounts({ crabs: 1, snails: 0, shrimp: 0, medusae: 0 });
+    const renderer = new MicroFaunaRenderer(new THREE.Scene(), sim);
+
+    try {
+      const crab = sim.entities.find((entity) => entity.species === 'shore_crab')!;
+      crab.rotationY = 0;
+      crab.state = 'foraging';
+      crab.stateTimer = 30;
+      crab.vx = 0.3;
+      crab.vz = 0.1;
+      const nodes = (renderer as unknown as {
+        nodes: Map<string, {
+          group: THREE.Group;
+          crabArticulation?: { legs: DiagnosticLeg[]; solver: unknown };
+        }>;
+      }).nodes;
+      const node = nodes.get(crab.id)!;
+      const rig = node.crabArticulation!;
+      const solver = rig.solver as CrabQpSolver;
+      const sampleFrames = [0, 26, 52, 78];
+      const snapshots: Array<{ frame: number; restore: () => void }> = [];
+
+      for (let frame = 0; frame <= 78; frame++) {
+        crab.crabGaitPhase = frame * 0.11;
+        renderer.update(1 / 60);
+        if (!sampleFrames.includes(frame)) continue;
+        const snapshot = captureCrabSolverState(
+          node.group,
+          rig.legs.map((leg) => leg.target),
+          solver,
+        );
+        snapshot.restore();
+        snapshots.push({ frame, restore: snapshot.restore });
+      }
+
+      const results: Array<{
+        frame: number;
+        side: number;
+        pair: number;
+        activeBmResidual: number;
+        heldBmResidual: number;
+        activeBmCoordinateDelta: number;
+        heldBmLocalQuaternionDelta: number;
+        activeKktResidual: number;
+        heldKktResidual: number;
+      }> = [];
+      for (const pose of snapshots) {
+        for (const leg of rig.legs) {
+          pose.restore();
+          const active = screenCrabQpLeg(node.group, leg, solver);
+          pose.restore();
+          const chain = solver.chains.find((entry) => entry.name === leg.chainName)!;
+          const bmBone = solver.skeleton.bones[chain.chain[4]];
+          const bmBefore = bmBone.quaternion.clone();
+          const held = screenCrabQpLeg(node.group, leg, solver, {
+            jointIndices: [1, 2, 3], // PD, CP, MC; BM remains at the captured pose.
+          });
+          const heldBmLocalQuaternionDelta = bmBone.quaternion.angleTo(bmBefore);
+          expect(active.initialCoordinates).toHaveLength(4);
+          expect(held.initialCoordinates).toHaveLength(3);
+          expect(active.maxBoundViolation).toBeLessThan(1e-6);
+          expect(held.maxBoundViolation).toBeLessThan(1e-6);
+          expect(active.maxKktResidual).toBeLessThan(1e-6);
+          expect(held.maxKktResidual).toBeLessThan(1e-6);
+          expect(active.maxJacobianError).toBeLessThan(1e-4);
+          expect(held.maxJacobianError).toBeLessThan(1e-4);
+          expect(heldBmLocalQuaternionDelta).toBeLessThan(1e-10);
+          expect(held.baselineResidual).toBeCloseTo(active.baselineResidual, 8);
+          results.push({
+            frame: pose.frame,
+            side: leg.side,
+            pair: leg.pairIndex,
+            activeBmResidual: Number(active.refinedResidual.toFixed(6)),
+            heldBmResidual: Number(held.refinedResidual.toFixed(6)),
+            activeBmCoordinateDelta: Number(Math.abs(
+              active.finalCoordinates[3] - active.initialCoordinates[3]
+            ).toFixed(6)),
+            heldBmLocalQuaternionDelta: Number(heldBmLocalQuaternionDelta.toExponential(3)),
+            activeKktResidual: Number(active.maxKktResidual.toExponential(3)),
+            heldKktResidual: Number(held.maxKktResidual.toExponential(3)),
+          });
+        }
+        pose.restore();
+      }
+
+      const summary = sampleFrames.map((frame) => {
+        const samples = results.filter((entry) => entry.frame === frame);
+        const activeMean = samples.reduce((sum, entry) => sum + entry.activeBmResidual, 0) / samples.length;
+        const heldMean = samples.reduce((sum, entry) => sum + entry.heldBmResidual, 0) / samples.length;
+        return {
+          frame,
+          legs: samples.length,
+          activeBmMeanResidual: Number(activeMean.toFixed(6)),
+          heldBmMeanResidual: Number(heldMean.toFixed(6)),
+          activeBmWorstResidual: Math.max(...samples.map((entry) => entry.activeBmResidual)),
+          heldBmWorstResidual: Math.max(...samples.map((entry) => entry.heldBmResidual)),
+          meanAbsoluteBmCoordinateDelta: Number((
+            samples.reduce((sum, entry) => sum + entry.activeBmCoordinateDelta, 0) / samples.length
+          ).toFixed(6)),
+        };
+      });
+      process.stdout.write('[CRAB_BM_GAIT_COORDINATE_ABLATION] ' + JSON.stringify({ summary, results }) + '\\n');
+      expect(results).toHaveLength(sampleFrames.length * rig.legs.length);
+      expect(summary.every((entry) => entry.legs === rig.legs.length)).toBe(true);
+    } finally {
+      renderer.destroy();
+      Math.random = originalRandom;
+    }
+  });
+});
