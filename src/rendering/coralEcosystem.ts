@@ -201,6 +201,7 @@ function bindSharedCoralShader(
  * placed strictly in verified collision-free reef & seabed pockets across the entire aquarium.
  */
 export function buildCoralColonyCatalog(): CoralColonySpec[] {
+  const relativeScale = 1.35;
   return [
     {
       id: 'CORAL_TABLE_SUNBURST',
@@ -598,7 +599,13 @@ export function buildCoralColonyCatalog(): CoralColonySpec[] {
       polypTipColorHex: '#5eead4',
       seed: 1818,
     },
-  ];
+  ].map((spec) => ({
+    ...spec,
+    // Scale geometry and its ecological/collision footprint together.
+    sizeScale: spec.sizeScale * relativeScale,
+    hullRadiusXZ: spec.hullRadiusXZ * relativeScale,
+    hullHeight: spec.hullHeight * relativeScale,
+  }));
 }
 
 /**
