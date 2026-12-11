@@ -250,7 +250,10 @@ export class CrabArticulationRig {
         const coxa = new THREE.Bone();
         coxa.name = `crab.${entity.id}.leg.${side}.${pairIndex}.coxa`;
         coxa.position.set(legX, options.isHermit ? 0.030 : 0.04, legZ);
-        coxa.rotation.y = baseYaw;\n        // Keep the socket fixed at the carapace while shortening the complete\n        // articulated limb. Scaling the root bone preserves all joint ratios.\n        coxa.scale.setScalar(CRAB_LEG_LENGTH_SCALE);
+        coxa.rotation.y = baseYaw;
+        // Keep the socket fixed at the carapace while shortening the complete
+        // articulated limb. Scaling the root bone preserves all joint ratios.
+        coxa.scale.setScalar(CRAB_LEG_LENGTH_SCALE);
 
         const { coxa: coxaAngle, merus: merusAngle, carpus: carpusAngle, dactylus: dactylAngle } = CRAB_REST_ANGLES;
         const offset = (length: number, angle: number) =>
