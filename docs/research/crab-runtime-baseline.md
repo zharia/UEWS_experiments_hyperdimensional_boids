@@ -664,3 +664,11 @@ A test-only QP coordinate ablation has been added to compare the existing BM-act
 **Verification status:** the last inspected Simulation CI attempt failed at `npm run lint` (TypeScript check), so Vitest was skipped; production build succeeded and browser smoke was still running when inspected. The run logs were no longer retrievable from the Actions endpoint. The new exact-commit run must pass typecheck before any test result can be interpreted. Do not treat build success as test acceptance.
 
 See [oracle validity and evidence boundaries](../09-crab-locomotion-verification-contract.md#oracle-validity-and-evidence-boundaries-december-2026) and the [systematic resolution process](crab-resolution-process.md) for the revised gate definitions.
+
+### CI follow-up — run #48888105309
+
+The exact-commit run on `ed9ee4f` passed typecheck, production build and browser functional smoke, but Vitest reported **566 passed / 10 failed (576 total)**. Nine failures match the previously documented crab locomotion acceptance failures: the legacy shore/hermit terminal-contact assertion, rest/heading target residuals, the seeded CP continuity jump, and the procedural stance-anchor tracking assertion. These remain engineering regressions/debt; they are not evidence of biological mismatch, and their thresholds must not be weakened merely to turn CI green.
+
+The tenth failure was introduced by the new BM ablation test's held-pose assertion: `Quaternion.angleTo` returned (2.98\times10^{-8}) radians for an unchanged quaternion, exceeding an unnecessarily strict (10^{-10}) threshold. The assertion now uses (10^{-7}) radians, which accommodates the observed floating-point floor while still detecting meaningful mutation. This adjustment is isolated to the test oracle; it does not relax joint limits or production behavior.
+
+The same run's browser functional smoke passed, but the optional screenshot capture timed out while waiting for the page screenshot; no render artifact was uploaded. Production build succeeded. Follow-up run on the tolerance fix is pending: [#48888864841](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/48888864841). The concurrent run [#48888864944](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/48888864944) was cancelled during dependency installation.
