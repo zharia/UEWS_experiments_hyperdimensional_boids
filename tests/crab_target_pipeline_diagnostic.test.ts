@@ -9,6 +9,7 @@ import { createIKSolver } from '../src/articulation/IKSolverFactory';
 import { getCrabHingeConstraint } from '../src/articulation/CrabLegArticulation';
 import { angularVelocityPositionJacobian, finiteDifferencePositionJacobian, hingeCoordinateAngularVelocityWorld, readCrabHingeCoordinate, writeCrabHingeCoordinate } from '../src/articulation/CrabHingeCoordinates';
 import { buildDampedJacobianQP, solveBoxConstrainedQuadratic } from '../src/articulation/BoundedJacobianQP';
+import { classifyJointLimitedWorkspaceTarget } from '../src/articulation/JointLimitedWorkspace';
 import { screenCrabQpLeg, type CrabQpSolver } from './helpers/crabQpScreening';
 
 type DiagnosticLeg = {
@@ -260,6 +261,7 @@ describe('Crab target pipeline diagnostics', () => {
           chain: number[];
           constraints: Array<{
             _limits?: number[] | null;
+            _twist?: number[] | null;
             _lastConstrainedAngle?: number | null;
             _boneDir?: THREE.Vector3;
             _swingFront?: THREE.Vector3;
@@ -535,6 +537,119 @@ describe('Crab target pipeline diagnostics', () => {
       }
       qpBaselineSnapshot.restore();
       expect(qpCandidateResults).toHaveLength(rig.legs.length);
+
+      // Gate C: conservative branch-and-bound over the four distal swing
+      // coordinates. Proximal joints remain fixed. Twist is not sampled; its
+      // complete allowed arc is included as a displacement slack term.
+      const workspaceSnapshot = captureCrabSolverState(
+        node.group,
+        rig.legs.map((leg) => leg.target),
+        coordinateSolver,
+      );
+      const jointLimitedWorkspace: Array<{
+        side: number;
+        pair: number;
+        status: string;
+        bestSampleResidual: number;
+        certifiedDistanceLowerBound: number;
+        boxesVisited: number;
+        unresolvedBoxes: number;
+        omittedTwistMotionBound: number;
+      }> = [];
+      const circle = Math.PI * 2;
+      for (const leg of rig.legs) {
+        workspaceSnapshot.restore();
+        node.group.updateWorldMatrix(true, true);
+        const chain = coordinateSolver.chains.find((entry) => entry.name === leg.chainName);
+        if (!chain) throw new Error(`Missing workspace chain ${leg.chainName}`);
+        const entries = [1, 2, 3, 4].map((jointIndex) => {
+          const constraint = chain.constraints[jointIndex];
+          if (!constraint?._limits || !constraint._boneDir || !constraint._swingFront ||
+              !constraint._swingRight || !constraint._swingUp) {
+            throw new Error(`Missing workspace hinge frame ${leg.chainName} index ${jointIndex}`);
+          }
+          const boneIndex = chain.chain[jointIndex];
+          const bone = coordinateSolver.skeleton.bones[boneIndex];
+          const minimum = constraint._limits[0];
+          let maximum = constraint._limits[1];
+          if (minimum > maximum) maximum += circle;
+          const reference = constraint._lastConstrainedAngle ?? (minimum + maximum) * 0.5;
+          const frame = {
+            boneDirection: constraint._boneDir,
+            swingFront: constraint._swingFront,
+            swingRight: constraint._swingRight,
+            swingUp: constraint._swingUp,
+            bindRotation: coordinateSolver._bindQuats[boneIndex],
+            inverseBindRotation: coordinateSolver._invBindQuats[boneIndex],
+          };
+          return {
+            bone,
+            frame,
+            baselineRotation: bone.quaternion.clone(),
+            coordinate: readCrabHingeCoordinate(bone.quaternion, frame, reference),
+            minimum,
+            maximum,
+            twist: constraint._twist,
+          };
+        });
+        const chainPositions = chain.chain.map((boneIndex) =>
+          coordinateSolver.skeleton.bones[boneIndex].getWorldPosition(new THREE.Vector3())
+        );
+        const effectorOffset = chainPositions[0].distanceTo(
+          leg.footTipGroup.getWorldPosition(new THREE.Vector3())
+        );
+        const leverArms = entries.map((_, index) => {
+          let length = effectorOffset;
+          for (let segment = 0; segment <= index; segment++) {
+            length += chainPositions[segment].distanceTo(chainPositions[segment + 1]);
+          }
+          return length;
+        });
+        const omittedTwistMotionBound = entries.reduce((sum, entry, index) => {
+          if (!entry.twist || entry.twist.length < 2) return sum;
+          const width = ((entry.twist[1] - entry.twist[0]) % circle + circle) % circle;
+          return sum + leverArms[index] * width;
+        }, 0);
+        const baselineRotations = entries.map((entry) => entry.baselineRotation.clone());
+        const evaluate = (values: number[]) => {
+          entries.forEach((entry, index) => {
+            entry.bone.quaternion.copy(writeCrabHingeCoordinate(
+              entry.baselineRotation, entry.frame, values[index]
+            ));
+          });
+          node.group.updateWorldMatrix(true, true);
+          return leg.footTipGroup.getWorldPosition(new THREE.Vector3()).toArray() as [number, number, number];
+        };
+        const target = leg.target.getWorldPosition(new THREE.Vector3()).toArray() as [number, number, number];
+        const workspace = classifyJointLimitedWorkspaceTarget({
+          target,
+          lower: entries.map((entry) => entry.minimum),
+          upper: entries.map((entry) => entry.maximum),
+          leverArms,
+          coordinateSpeedBounds: [1, 1, 1, 1],
+          omittedMotionBound: omittedTwistMotionBound,
+          tolerance: 0.08,
+          maxBoxes: 128,
+          minCoordinateContribution: 0.005,
+          evaluate,
+        });
+        expect(Number.isFinite(workspace.bestSampleResidual)).toBe(true);
+        if (workspace.status === 'certified-infeasible') {
+          expect(workspace.certifiedDistanceLowerBound).toBeGreaterThan(0.08);
+        }
+        jointLimitedWorkspace.push({
+          side: leg.side,
+          pair: leg.pairIndex,
+          status: workspace.status,
+          bestSampleResidual: Number(workspace.bestSampleResidual.toFixed(6)),
+          certifiedDistanceLowerBound: Number(workspace.certifiedDistanceLowerBound.toFixed(6)),
+          boxesVisited: workspace.boxesVisited,
+          unresolvedBoxes: workspace.unresolvedBoxes,
+          omittedTwistMotionBound: Number(omittedTwistMotionBound.toFixed(6)),
+        });
+      }
+      workspaceSnapshot.restore();
+      expect(jointLimitedWorkspace).toHaveLength(rig.legs.length);
 
       const jointState = rig.legs.map((leg) => {
         const chain = solverInternals.chains?.find((entry) => entry.name === leg.chainName);
@@ -848,7 +963,7 @@ describe('Crab target pipeline diagnostics', () => {
       });
 
       process.stdout.write('[CRAB_TARGET_PIPELINE_DIAGNOSTIC] ' + JSON.stringify({
-        stages, residuals, baselineReplayResiduals, jointState, unconstrainedResiduals, singleHingeAblations, pdComponentAblations, pdAngleRequests, pdSignedAngleSweep, productionHingeJacobianAudit, qpCandidateResults, pairedSolverScreening,
+        stages, residuals, baselineReplayResiduals, jointState, unconstrainedResiduals, singleHingeAblations, pdComponentAblations, pdAngleRequests, pdSignedAngleSweep, productionHingeJacobianAudit, qpCandidateResults, jointLimitedWorkspace, pairedSolverScreening,
       }) + '\\n');
       expect(stages.length).toBeGreaterThan(0);
       expect(residuals.every((entry) => Number.isFinite(entry.residual))).toBe(true);
