@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { BoidSimulation4D } from '../src/simulation/boids4D';
 import { MicroFaunaSimulation, getSandBedHeight } from '../src/simulation/microFauna';
 import { MicroFaunaRenderer } from '../src/rendering/microFaunaRender';
+import { CRAB_RADIAL_FAN_ANGLE_PER_PAIR } from '../src/articulation/CrabLegArticulation';
 import type { ProceduralFloraSimulation } from '../src/simulation/flora';
 
 function createCrabTestSetup(crabCount: number = 4) {
@@ -149,7 +150,7 @@ describe('Extended Crab Behavior & Multi-Species Morphology', () => {
         // The test bounds IK-induced rotation rather than rejecting anatomy.
         const bindCoxaYaw = crab.species === 'hermit_crab'
           ? -leg.side * (0.28 + leg.pairIndex * 0.22)
-          : -leg.side * (leg.pairIndex - 1.5) * 0.26;
+          : -leg.side * (leg.pairIndex - 1.5) * CRAB_RADIAL_FAN_ANGLE_PER_PAIR;
         const bindCoxa = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), bindCoxaYaw);
         expect(leg.coxaGroup.quaternion.angleTo(bindCoxa)).toBeLessThan(0.36);
         if (crab.species === 'shore_crab') {
@@ -168,6 +169,17 @@ describe('Extended Crab Behavior & Multi-Species Morphology', () => {
         const socketLocal = leg.coxaGroup.position;
         expect(leg.side * (leg.homeLocal.x - socketLocal.x)).toBeGreaterThan(0.14);
         expect(leg.homeLocal.y - socketLocal.y).toBeLessThan(-0.05);
+        if (crab.species === 'shore_crab') {
+          // Validate the constructed appendage's actual distal home point,
+          // not merely a quaternion or an expected yaw formula. Each leg's
+          // terminal dactyl target must extend longitudinally away from its
+          // own socket and increase its distance from the carapace centre.
+          const longitudinalSplay = leg.homeLocal.z - socketLocal.z;
+          expect(longitudinalSplay * socketLocal.z).toBeGreaterThan(0);
+          const socketRadius = Math.hypot(socketLocal.x, socketLocal.z);
+          const distalRadius = Math.hypot(leg.homeLocal.x, leg.homeLocal.z);
+          expect(distalRadius).toBeGreaterThan(socketRadius);
+        }
 
         const tipWorld = leg.footTipGroup.getWorldPosition(new THREE.Vector3());
         const targetWorld = leg.target.getWorldPosition(new THREE.Vector3());
