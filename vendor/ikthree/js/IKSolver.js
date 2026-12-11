@@ -558,12 +558,7 @@ class FABRIKSolver extends BaseSolver {
             if ( dot > this.thresholdCosAngle ){ continue; } // no rotation required
 
             _quat.setFromUnitVectors( oldVec, newVec );
-            // effectorLocal and targetLocal are expressed in this bone's local frame.
-                    // Compose the local correction on the right of the current local pose;
-                    // premultiplication applies it in the parent frame. Preserve the delta
-                    // in a scratch quaternion before replacing _quat with the new pose.
-                    _quat2.copy( _quat );
-                    _quat.copy( bones[ boneIdx ].quaternion ).multiply( _quat2 );
+            _quat.premultiply( bones[ boneIdx ].quaternion );
             _quat.normalize();
 
             this._applyConstraint( chainInfo, i, _quat );
@@ -633,8 +628,12 @@ class CCDIKSolver extends BaseSolver {
                     let dot = effectorLocal.dot( targetLocal );
                     if ( dot > this.thresholdCosAngle ){ continue; } // no additional rotation required
 
-                    _quat.setFromUnitVectors(effectorLocal, targetLocal); 
-                    _quat.premultiply( bones[ boneIdx ].quaternion );
+                    _quat.setFromUnitVectors(effectorLocal, targetLocal);
+                    // The correction maps vectors in the current bone-local frame.
+                    // Postmultiply so the correction is applied in that local frame,
+                    // rather than premultiplying it as a parent-frame rotation.
+                    _quat2.copy( _quat );
+                    _quat.copy( bones[ boneIdx ].quaternion ).multiply( _quat2 );
                     _quat.normalize();
 
                     this._applyConstraint( chainInfo, i, _quat );
