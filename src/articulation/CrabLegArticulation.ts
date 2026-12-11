@@ -578,12 +578,19 @@ export class CrabArticulationRig {
           moved = true;
         }
         if (moved) {
-          // Re-establish the substrate height after horizontal separation.
+          // Preserve the swing arc's current lift while resampling the seabed
+          // beneath the horizontally separated foothold.
+          const originalGround = this.groundHeight(
+            leg.scratchWorld.x,
+            leg.scratchWorld.z,
+            leg.scratchWorld.y
+          );
+          const swingLift = Math.max(0, leg.scratchWorld.y - originalGround - 0.025);
           leg.scratchWorld.y = this.groundHeight(
             leg.scratchWorld.x,
             leg.scratchWorld.z,
             leg.scratchWorld.y
-          ) + 0.025;
+          ) + 0.025 + swingLift;
           leg.scratchLocal.copy(leg.scratchWorld);
           this.root.worldToLocal(leg.scratchLocal);
           leg.target.position.copy(leg.scratchLocal);
