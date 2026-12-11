@@ -38,6 +38,8 @@ export interface CrabQpScreenOptions {
   residualTolerance?: number;
   /** Maximum cumulative coordinate change from the captured start pose. */
   maxTotalDelta?: number;
+  /** Solver-chain constraint indices to optimise; default [1,2,3,4] is PD/CP/MC/BM. */
+  jointIndices?: number[];
 }
 
 export interface CrabQpScreenResult {
@@ -80,7 +82,12 @@ export function screenCrabQpLeg(
 
   const chain = solver.chains.find((entry) => entry.name === leg.chainName);
   if (!chain) throw new Error(`Missing QP chain ${leg.chainName}`);
-  const entries = [1, 2, 3, 4].map((jointIndex) => {
+  const jointIndices = options.jointIndices ?? [1, 2, 3, 4];
+  if (!jointIndices.length || new Set(jointIndices).size !== jointIndices.length ||
+      jointIndices.some((index) => !Number.isInteger(index) || index < 1 || index > 4)) {
+    throw new RangeError('QP joint indices must be unique chain constraint indices in [1,4]');
+  }
+  const entries = jointIndices.map((jointIndex) => {
     const constraint = chain.constraints[jointIndex];
     if (!constraint?._limits || !constraint._boneDir || !constraint._swingFront ||
         !constraint._swingRight || !constraint._swingUp) {
@@ -131,7 +138,7 @@ export function screenCrabQpLeg(
   let maxKktResidual = 0;
   let maxJacobianError = 0;
   let maxAcceptedStep = 0;
-  let previousStep = [0, 0, 0, 0];
+  let previousStep = new Array<number>(entries.length).fill(0);
 
   for (; iterations < maxIterations && residual > residualTolerance; iterations++) {
     const tip = evaluate(coordinates);
@@ -152,7 +159,7 @@ export function screenCrabQpLeg(
     if (iterations === 0) {
       const finiteDifferenceJacobian = finiteDifferencePositionJacobian(evaluate, coordinates, 5e-5);
       for (let row = 0; row < 3; row++) {
-        for (let column = 0; column < 4; column++) {
+        for (let column = 0; column < entries.length; column++) {
           maxJacobianError = Math.max(
             maxJacobianError,
             Math.abs(jacobian[row][column] - finiteDifferenceJacobian[row][column]),
