@@ -615,3 +615,29 @@ Across the eight legs, mean residual is 0.112769 for the bounded QP candidate ve
 This is a test-only paired pose experiment. It demonstrates that the constrained QP can trade a small amount of terminal residual for the current temporal bound in this one transition. It does not establish an appropriate biological velocity limit or authorise production integration. Repeat across the full gait cycle, speeds and frame-time partitions before changing the locomotion solver.
 
 CI [#48873332103](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/48873332103): typecheck, production build and browser functional smoke passed; the simulation suite reported 554 passed / 9 failed (563 total). The nine existing crab locomotion acceptance failures remain. The screenshot-preservation step completed but no screenshot artifact was produced. The new multi-pose and frame-52 continuity diagnostics passed.
+
+
+## 28. Eight-coordinate joint-limited workspace screening
+
+Source commits: `698b7c662fdb64fcb50ec54bd4885440ca3d51a8`, `50024d13f082228e1e5ebb1ec1e3a52cf7905273`, and `2af4d4448c10c3e14bf289c267251c3736ef2689`.
+
+The Gate C diagnostic now treats each active distal chain as eight bounded coordinates: four production swing coordinates and four independently bounded bind-relative twist coordinates. Pose reconstruction follows the vendored `BaseSolver._applyConstraint` composition `swing × twist × bindRotation`. The workspace search evaluates twelve deterministic seed poses per leg: the captured CCD pose, the QP-refined swing pose, each hinge's lower and upper twist endpoint in turn, and the all-lower/all-upper twist corners. The QP remains test-only; production CCD, joint ROM and acceptance thresholds are unchanged.
+
+| Side / pair | Best sampled residual | Classification |
+|---|---:|---|
+| -1 / 0 | 0.376952 | Indeterminate |
+| -1 / 1 | 0.270746 | Indeterminate |
+| -1 / 2 | 0.418232 | Indeterminate |
+| -1 / 3 | 0.412569 | Indeterminate |
+| +1 / 0 | 0.008772 | Sample-feasible |
+| +1 / 1 | 0.285916 | Indeterminate |
+| +1 / 2 | 0.007599 | Sample-feasible |
+| +1 / 3 | 0.172241 | Indeterminate |
+
+Two of eight legs have a known configuration inside the existing 0.08 terminal tolerance. The other six remain **indeterminate**, not certified-infeasible. The search budget was 128 box evaluations; the unresolved cases exhausted that budget. It improves several difficult-leg samples only modestly, and does not demonstrate that their targets are reachable or unreachable.
+
+**Certification restraint:** the production swing-coordinate-to-quaternion map has singular configurations. A global angular-speed/Lipschitz bound for that map has not been proved. The supplied unit speed factors therefore guide best-first sampling only; they are explicitly not allowed to prune a box or certify infeasibility. Twist is represented explicitly rather than hidden inside a broad displacement allowance. The current result is scoped to the four-hinge distal chain at a fixed proximal pose; coxa/basiischium movement and whole-leg workspace remain outside this classifier.
+
+Simulation CI [#48880202448](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/48880202448): typecheck, production build, browser runtime smoke and screenshot preservation passed; Vitest reported **565 passed / 9 failed (574 total)**. The nine failures are the existing crab locomotion acceptance failures. Pages deployment [#48880202463](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/48880202463) was blocked by the simulation test gate.
+
+**Next Gate C work:** derive a valid interval bound for the actual swing-coordinate quaternion map or adopt a smooth nonsingular joint parameterisation; then include proximal degrees of freedom and repeat the classification over multiple gait poses. Until then, report only sampled-feasible or indeterminate outcomes.

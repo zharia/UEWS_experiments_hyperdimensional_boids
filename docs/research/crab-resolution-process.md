@@ -224,3 +224,16 @@ Four deterministic gait samples (frames 0, 26, 52 and 78) produced 32 QP leg tri
 A paired frame-51-to-52 experiment restored the frame-51 joint pose under the frame-52 root/target state and constrained cumulative coordinate change to 0.30 rad. The QP mean residual was 0.112769 versus 0.118048 for production frame-52 CCD. The known CP trace leg ended at 0.216518 versus 0.214712 for CCD, but its joint quaternion change was limited to 0.30 rad rather than 0.689493 rad. This is a measured residual/continuity trade-off in one transition, not a biological velocity estimate.
 
 CI #48873332103: typecheck, production build and browser functional smoke passed; 554 passed / 9 existing crab acceptance failures; screenshot artifact absent. The new QP diagnostics passed. Next: repeat adjacent-frame constraints across the gait cycle, multiple speeds and frame-time partitions; continue Gate C workspace classification in parallel. Production CCD remains unchanged.
+
+
+## 2026-12-11 update — bounded eight-coordinate workspace prototype
+
+Source commit: `2af4d4448c10c3e14bf289c267251c3736ef2689`; Simulation CI [#48880202448](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/48880202448).
+
+Gate C now has a test-only best-first workspace search over the four distal swing coordinates and four independently bounded twist coordinates. The pose writer follows the vendored swing–twist–bind composition, and the diagnostic seeds the search with the captured CCD pose, QP-refined pose, per-hinge twist endpoints and jointwise twist corners. A follow-up correction ensures every supplied seed is evaluated before the reported best residual is selected.
+
+Two legs (side +1, pairs 0 and 2) are sample-feasible at the existing 0.08 tolerance. The other six are indeterminate after the bounded search budget; none is labelled infeasible. The production swing-coordinate map has singular configurations, and its global angular-speed bound has not been established. Accordingly the branch displacement estimate is used to order samples only; it is not permitted to prune boxes or certify infeasibility. This is deliberate: a false reachability proof would be worse than an unresolved classification.
+
+The current scope is the four-hinge distal chain at fixed proximal pose. It does not include coxa/basiischium movement, collision constraints, or full-leg workspace. The next deliverable is a verified interval bound or a nonsingular coordinate parameterisation, followed by proximal-joint inclusion and multi-pose workspace sampling. Production CCD and anatomical/operational limits remain unchanged.
+
+CI: TypeScript typecheck, production build, browser runtime smoke and screenshot preservation passed; **565 passed / 9 failed (574 total)**. The nine failures are the existing crab locomotion acceptance failures; Pages deployment remains blocked by the simulation gate.
