@@ -9,7 +9,9 @@ import {
 
 function makeFrame(front: THREE.Vector3) {
   const boneDirection = new THREE.Vector3(0, 0, 1);
-  const swingRight = new THREE.Vector3(0, 1, 0).cross(front).normalize();
+  const swingRight = new THREE.Vector3(0, 1, 0).cross(front);
+  if (swingRight.lengthSq() < 1e-10) swingRight.set(1, 0, 0);
+  else swingRight.normalize();
   const swingUp = front.clone().cross(swingRight).normalize();
   const bindRotation = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.31, -0.22, 0.17));
   return {
@@ -36,7 +38,7 @@ describe('production crab hinge coordinate mapping', () => {
   it('preserves the bind-relative twist while changing the hinge swing coordinate', () => {
     const frame = makeFrame(new THREE.Vector3(-1, 0, 0));
     const twist = new THREE.Quaternion().setFromAxisAngle(frame.boneDirection, 0.027);
-    const twistedBindPose = twist.multiply(frame.bindRotation.clone());
+    const twistedBindPose = twist.clone().multiply(frame.bindRotation.clone());
     const posed = writeCrabHingeCoordinate(twistedBindPose, frame, 6.2);
     expect(readCrabHingeCoordinate(posed, frame, 6.2)).toBeCloseTo(6.2, 8);
     const relative = posed.clone().multiply(frame.inverseBindRotation);
