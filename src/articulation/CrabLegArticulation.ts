@@ -390,7 +390,7 @@ export class CrabArticulationRig {
       const kneeLocal = root.worldToLocal(leg.scratchWorld.clone());
       leg.footTipGroup.getWorldPosition(leg.homeLocal);
       root.worldToLocal(leg.homeLocal);
-      leg.homeLocal.sub(kneeLocal).multiplyScalar(0.88).add(kneeLocal);
+      leg.homeLocal.sub(kneeLocal).multiplyScalar(0.80).add(kneeLocal);
     }
     this.skeleton = new THREE.Skeleton(this.bones);
     this.solver = createIKSolver(this.skeleton, 'ccd', {
@@ -476,7 +476,7 @@ export class CrabArticulationRig {
     // from FABRIK; targets beyond the carpus/propodus/dactylus reach cannot
     // converge and must be brought back into the reachable horizontal disc.
     leg.kneeGroup.getWorldPosition(this._normal);
-    const distalReach = (0.09 + 0.23 + 0.26) * this.root.scale.x * CRAB_LEG_LENGTH_SCALE * 0.88;
+    const distalReach = (0.09 + 0.23 + 0.26) * this.root.scale.x * CRAB_LEG_LENGTH_SCALE * 0.80;
     const vertical = this._world.y - this._normal.y;
     const horizontalReachSq = Math.max(0, distalReach * distalReach - vertical * vertical);
     const dx = this._world.x - this._normal.x;
