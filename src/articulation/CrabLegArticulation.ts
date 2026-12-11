@@ -228,7 +228,7 @@ export class CrabArticulationRig {
         const legZ = options.isHermit ? 0.065 + pairIndex * 0.052 : -0.22 + pairIndex * 0.13;
         const legX = side * (options.isHermit ? 0.095 : 0.34 - Math.abs(legZ) * 0.12);
         const baseYaw = options.isHermit
-          ? -side * (0.28 + pairIndex * 0.22)
+          ? -side * (0.22 + pairIndex * 0.14)
           : side * (pairIndex - (legPairs - 1) * 0.5) * 0.32;
 
         const coxa = new THREE.Bone();
@@ -498,8 +498,7 @@ export class CrabArticulationRig {
       const inSwing = phase < leg.swingFraction;
       if (inSwing) {
         const progress = phase / leg.swingFraction;
-        const easedProgress = progress * progress * (3 - 2 * progress);
-        const zOffset = (easedProgress - 0.5) * stride * leg.strideScale;
+        const zOffset = (progress - 0.5) * stride * leg.strideScale;
         const xOffset = leg.side * (0.035 + crouch * 0.05);
         const lift = Math.pow(Math.sin(progress * Math.PI), 0.85) * this.swingHeight * leg.swingScale * this.root.scale.y;
         this.setGroundTarget(leg, leg.homeLocal.x + xOffset, leg.homeLocal.z + zOffset, lift);
