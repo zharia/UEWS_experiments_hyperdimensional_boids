@@ -495,6 +495,8 @@ describe('Crab locomotion specification — gait coordination', () => {
 
       const leftError = world(left.footTipGroup).distanceTo(world(left.target));
       const rightError = world(right.footTipGroup).distanceTo(world(right.target));
+      expect(leftError, 'left mirrored target residual').toBeLessThan(0.08);
+      expect(rightError, 'right mirrored target residual').toBeLessThan(0.08);
       expect(Math.abs(leftError - rightError)).toBeLessThan(1e-6);
     } finally {
       f.dispose();
