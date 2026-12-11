@@ -187,7 +187,7 @@ describe('Crab locomotion specification — morphology gates', () => {
     expect(horizontal.max).toBeCloseTo(1.5 * Math.PI + (26 * Math.PI / 180 - 0.20));
     expect(CRAB_DISTAL_REACH_FRACTION).toBe(0.88);
     const activeEnvelope = {
-      basiischium: 0.24, merus: 0.40, carpus: 1.60, propodus: 1.06,
+      basiischium: 0.24, merus: 0.40, carpus: 123 * Math.PI / 180, propodus: 79 * Math.PI / 180,
       dactylus: 151 * Math.PI / 180,
     } as const;
     for (const [joint, widthExpected] of Object.entries(activeEnvelope) as [keyof typeof activeEnvelope, number][]) {

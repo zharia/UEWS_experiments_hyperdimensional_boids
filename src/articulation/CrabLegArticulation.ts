@@ -40,8 +40,8 @@ export const CRAB_IK_OPERATIONAL_LIMITS = {
   // the distal chain enough excursion to reach uneven footholds.
   basiischium: [-0.12, 0.12],
   merus: [-0.20, 0.20],
-  carpus: [-0.35, 1.25],
-  propodus: [-0.24, 0.82],
+  carpus: [...CRAB_HINGE_LIMITS.carpus],
+  propodus: [...CRAB_HINGE_LIMITS.propodus],
   dactylus: [...CRAB_HINGE_LIMITS.dactylus],
 } as const;
 
