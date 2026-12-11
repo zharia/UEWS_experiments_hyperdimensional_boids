@@ -84,3 +84,11 @@ Where the literature does not provide digitised 3D foot trajectories, mark that 
 - Preserve the current anchor-following test as a kinematic invariant, but rename/document its anchor as a procedurally generated touchdown anchor.
 - Build the independent reference corpus before calling any test a biological gait or foot-placement validation.
 - Continue solver development only against frozen, explicitly labelled synthetic fixtures until independent reference observations are available. A lower residual against a self-generated target is not evidence of a more biological crab.
+
+## Mixed-taxon assertion remediation — 12 December 2026
+
+Commit [`474f8b4`](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/commit/474f8b40b6f44dce2879861d3b64a1682de21e56) scopes the existing 0.08-unit target-pipeline residual assertion in `crab_behavior.test.ts` to the shore-crab (*Carcinus*-like) rig. The shared test still checks anatomy, parent-child topology, descending geometry and finite target residuals for both shore and hermit rigs, but no longer treats the shore-crab tolerance as an anomuran acceptance threshold.
+
+This is an oracle-scope correction, not a threshold relaxation. The hermit-crab rig has not gained a replacement numerical contact threshold: its independent kinematic/contact evidence and taxon-specific reference contract remain unavailable. The test name now states that only shore-crab target realisation is numerically checked.
+
+The latest observed complete simulation run remains [#48888864841](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/48888864841), which predates this correction and reports 567 passed / 9 failed. No Actions run was returned for commit `474f8b4` at the time of this update, so this change is **not yet CI-verified**.
