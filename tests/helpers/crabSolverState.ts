@@ -12,6 +12,10 @@ type ChainState = {
 
 type SolverState = {
   constraintsEnabler: boolean;
+  iterations?: number;
+  thresholdTargetSq?: number;
+  thresholdCosAngle?: number;
+  thresholdIterSqDist?: number;
   chains?: ChainState[];
 };
 
@@ -56,6 +60,12 @@ export function captureCrabSolverState(
       lastAngle: constraint._lastConstrainedAngle ?? null,
     } : null),
   }));
+  const configuration = {
+    iterations: solver.iterations,
+    thresholdTargetSq: solver.thresholdTargetSq,
+    thresholdCosAngle: solver.thresholdCosAngle,
+    thresholdIterSqDist: solver.thresholdIterSqDist,
+  };
   const constraintsEnabler = solver.constraintsEnabler;
 
   return {
@@ -76,6 +86,10 @@ export function captureCrabSolverState(
         });
       }
       solver.constraintsEnabler = constraintsEnabler;
+      if (configuration.iterations !== undefined) solver.iterations = configuration.iterations;
+      if (configuration.thresholdTargetSq !== undefined) solver.thresholdTargetSq = configuration.thresholdTargetSq;
+      if (configuration.thresholdCosAngle !== undefined) solver.thresholdCosAngle = configuration.thresholdCosAngle;
+      if (configuration.thresholdIterSqDist !== undefined) solver.thresholdIterSqDist = configuration.thresholdIterSqDist;
       root.updateWorldMatrix(true, true);
     },
   };
