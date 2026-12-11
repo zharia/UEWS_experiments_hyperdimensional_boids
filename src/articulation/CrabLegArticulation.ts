@@ -40,8 +40,15 @@ export function getCrabHingeConstraint(joint: CrabHingeJoint, _side: -1 | 1): Re
     ? [0, 1, 0]
     : [-1, 0, 0];
   const neutralAngle = isHorizontalPlane ? Math.PI * 1.5 : 0;
-  const min = neutralAngle + minimum;
-  const max = neutralAngle + maximum;
+  const rawMin = neutralAngle + minimum;
+  const rawMax = neutralAngle + maximum;
+  // IK-threejs expects hinge angles in [0, 2π). A vertical-plane range
+  // straddling its zero-angle bind pose must therefore be represented as a
+  // wrapped interval (e.g. 5.933.. -> 1.25), not [-0.35, 1.25]. The negative
+  // lower bound silently selects the wrong branch and can flip a distal joint
+  // across its entire permitted range between adjacent frames.
+  const min = rawMin < 0 ? rawMin + Math.PI * 2 : rawMin;
+  const max = rawMax < 0 ? rawMax + Math.PI * 2 : rawMax;
   return {
     type: FABRIKSolver.JOINTTYPES.HINGE,
     axis,
@@ -83,6 +90,15 @@ function crabLegVariation(entityId: string, side: number, pairIndex: number): nu
     hash ^= key.charCodeAt(i);
     hash = Math.imul(hash, 16777619);
   }
+  // Avalanche the FNV result. Without this finalizer, adjacent pair indices
+  // alter only the low-order suffix of the string and produce highly
+  // correlated values; same-side legs consequently receive almost identical
+  // phase offsets despite appearing to have per-leg variation.
+  hash ^= hash >>> 16;
+  hash = Math.imul(hash, 0x7feb352d);
+  hash ^= hash >>> 15;
+  hash = Math.imul(hash, 0x846ca68b);
+  hash ^= hash >>> 16;
   return (hash >>> 0) / 0xffffffff;
 }
 
@@ -104,7 +120,7 @@ export interface CrabLegGaitProfile {
  */
 export function getCautiousSwingProgress(progress: number): number {
   const t = THREE.MathUtils.clamp(progress, 0, 1);
-  const hesitation = 0.032 * Math.sin(t * Math.PI * 2) * Math.sin(t * Math.PI) ** 2;
+  const hesitation = 0.028 * Math.sin(t * Math.PI * 2) * Math.sin(t * Math.PI) ** 2;
   const u = THREE.MathUtils.clamp(t + hesitation, 0, 1);
   return u * u * u * (u * (u * 6 - 15) + 10);
 }
@@ -127,12 +143,16 @@ export function getCrabLegGaitProfile(
   // away from the brachyuran tetrapod phase classes.
   const hermitContralateralOffset = side > 0 ? 0.75 : 0.25;
   const basePhase = isHermit ? pairProgression + hermitContralateralOffset : brachyuranGroup;
-  const phaseJitter = (variation - 0.5) * (isHermit ? 0.08 : 0.03);
+  // Preserve the alternating tetrapod support classes without cloning the
+  // trajectories of limbs that share a class. Brachyuran phase dispersion is
+  // intentionally wider than hermit progression; it is a deterministic
+  // model of individual timing differences, not a measured universal range.
+  const phaseJitter = (variation - 0.5) * (isHermit ? 0.10 : 0.22);
   return {
     phaseOffset: wrapUnitPhase(basePhase + phaseJitter),
-    strideScale: 0.92 + variation * 0.16,
-    swingScale: 0.88 + variation * 0.24,
-    swingFraction: THREE.MathUtils.clamp(baseSwingFraction * (0.92 + variation * 0.16), 0.28, 0.44),
+    strideScale: 0.86 + variation * 0.28,
+    swingScale: 0.84 + variation * 0.32,
+    swingFraction: THREE.MathUtils.clamp(baseSwingFraction * (0.88 + variation * 0.24), 0.30, 0.44),
   };
 }
 

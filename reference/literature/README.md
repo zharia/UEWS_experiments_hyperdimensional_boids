@@ -1,0 +1,32 @@
+# Crab locomotion research corpus
+
+This directory records the primary scientific sources used to specify the *Carcinus maenas*-like brachyuran walking model. The repository stores bibliographic records and stable publisher/PubMed/full-text links. It does **not** redistribute paywalled publisher PDFs. Where an openly accessible full text is available, the direct link is given.
+
+## Core brachyuran locomotion
+
+1. Clarac, F., Libersat, F., Pflüger, H.J. & Rathmayer, W. (1987). “Motor Pattern Analysis in the Shore Crab (*Carcinus maenas*) Walking Freely in Water and on Land.” *Journal of Experimental Biology* 133:395–414. DOI: [10.1242/jeb.133.1.395](https://doi.org/10.1242/jeb.133.1.395). Neuromuscular recordings distinguish leading- and trailing-leg power/return stroke patterns.
+2. Libersat, F., Clarac, F. & Zill, S.N. (1987). “Force-sensitive mechanoreceptors of the dactyl of the crab: single-unit responses during walking and evaluation of function.” *Journal of Neurophysiology* 57(5):1618–163 nah. DOI: [10.1152/jn.1987.57.5.1618](https://doi.org/10.1152/jn.1987.57.5.1618); [PubMed PMID 3585482](https://pubmed.ncbi.nlm.nih.gov/3585482/). Direct crab evidence for stance-linked contact/loading signals and reflex effects on neighbouring legs.
+3. Zill, S.N., Libersat, F. & Clarac, F. (1985). “Single unit sensory activity in free walking crabs: force sensitive mechanoreceptors of the dactyl.” *Brain Research* 336(2):337–341. DOI: [10.1016/0006-8993(85)90663-8](https://doi.org/10.1016/0006-8993(85)90663-8); [PubMed PMID 4005590](https://pubmed.ncbi.nlm.nih.gov/4005590/).
+4. Cattaert, D. & Edwards, D.H. (2017). “Control of Locomotion in Crustaceans.” In *Oxford Handbook of Invertebrate Neurobiology*, pp. 471–494. DOI: [10.1093/oxfordhb/9780190456757.013.23](https://doi.org/10.1093/oxfordhb/9780190456757.013.23). Review of modular leg controllers, joint-level pattern generators and sensory-feedback-dependent inter-leg coordination.
+5. Herreid, C.F. II & Full, R.J. (1988). “Energetics and locomotion.” In *Biology of the Land Crabs*, pp. 357–376. [Open full-text PDF hosted by UC Berkeley's Polypedal Lab](https://polypedal.berkeley.edu/publications/014_Herreid_EnergeticsandLocomotion_BioloftheLandCrab_1988.pdf). Includes a synthesis of the alternating tetrapod pattern reported in sideways-walking brachyurans.
+
+## Inter-leg coordination and proprioception
+
+6. Clarac, F. & Chasserat, C. (1979). “Experimental modification of interlimb coordination during locomotion of a crustacea.” *Neuroscience Letters* 12(2–3):271–276. DOI: [10.1016/0304-3940(79)96074-9](https://doi.org/10.1016/0304-3940(79)96074-9). Rock-lobster evidence that intact homolateral coordination differs from the in-phase pattern emerging after successive leg autotomy.
+7. Bush, B.M., Vedel, J.P. & Clarac, F. (1978). “Intersegmental reflex actions from a joint sensory organ (CB) to a muscle receptor (MCO) in decapod crustacean limbs.” *Journal of Experimental Biology* 73:47–63. DOI: [10.1242/jeb.73.1.47](https://doi.org/10.1242/jeb.73.1.47).
+8. Zill, S.N., Schmitz, J. & Büschges, A. (2000). “Load-regulating mechanisms in gait and posture: comparative aspects.” *Physiological Reviews* 80(1):83–133. DOI: [10.1152/physrev.2000.80.1.83](https://doi.org/10.1152/physrev.2000.80.1.83). Broad comparative review with crab and crayfish load/stance feedback.
+9. Nirody, J.A. (2023). “Flexible locomotion in complex environments: the influence of species, speed and sensory feedback on panarthropod inter-leg coordination.” *Journal of Experimental Biology* 226(Suppl 1):jeb245111. DOI: [10.1242/jeb.245111](https://doi.org/10.1242/jeb.245111); [PubMed PMID 36912384](https://pubmed.ncbi.nlm.nih.gov/36912384/). Review emphasizing coordination variability across speed, species, terrain and behavioural goal.
+
+## Kinematics and comparative decapod references
+
+10. Vidal-Gadea, A.G., Rinehart, M.D. & Belanger, J.H. (2008). “Skeletal adaptations for forwards and sideways walking in three species of decapod crustaceans.” *Arthropod Structure & Development* 37(2):95–108. DOI: [10.1016/j.asd.2007.06.002](https://doi.org/10.1016/j.asd.2007.06.002); [PubMed PMID 18089130](https://pubmed.ncbi.nlm.nih.gov/18089130/). Direct comparison including sideways-walking *Carcinus maenas* and forward-walking *Libinia emarginata*.
+11. Jamon, M. & Clarac, F. (1997). “Variability of leg kinematics in free-walking crayfish, *Procambarus clarkii*, and related inter-joint coordination.” *Journal of Experimental Biology* 200:1201–1213. DOI: [10.1242/jeb.200.8.1201](https://doi.org/10.1242/jeb.200.8.1201); [PubMed PMID 9319050](https://pubmed.ncbi.nlm.nih.gov/9319050/). Comparative decapod evidence; not a brachyuran gait template.
+12. Chapple, W. (2012). “Kinematics of walking in the hermit crab, *Pagurus pollicarus*.” *Arthropod Structure & Development* 41(2):119–131. DOI: [10.1016/j.asd.2011.11.004](https://doi.org/10.1016/j.asd.2011.11.004); [PubMed PMID 22321513](https://pubmed.ncbi.nlm.nih.gov/22321513/). Separate anomuran comparison; not evidence for the shore-crab controller.
+
+## Interpretation constraints
+
+- The tetrapod grouping is a broad support-phase pattern. It does not imply identical trajectories, exact phase locking under every speed/terrain condition, or a universal gait across all crab taxa.
+- The 1987 *Carcinus* work distinguishes leading and trailing motor patterns. A future locomotion model should assign roles from movement direction, not hard-code “left” and “right” as permanent biological identities.
+- Dactyl contact/load feedback can reset rhythms and affect adjacent legs. A purely open-loop oscillator with fixed phase offsets is therefore an incomplete biological model.
+- Forward-walking crayfish, forward-walking spider crabs, hermit crabs, swimmerets and swimming paddles are distinct locomotor systems. Their metachronal patterns must not be imported indiscriminately into sideways-walking *Carcinus*.
+- The ±0.11-cycle phase-dispersion range in the current implementation is an explicit simulation design envelope, not a directly measured parameter from any one cited paper.

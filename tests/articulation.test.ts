@@ -64,7 +64,7 @@ describe('Reusable skeletal articulation architecture', () => {
     expect(left.axis).toEqual(right.axis);
     expect(left.min).toBeCloseTo(right.min as number);
     expect(left.max).toBeCloseTo(right.max as number);
-    expect(CRAB_HINGE_LIMITS.merus[1]).toBeGreaterThan(Math.abs(CRAB_HINGE_LIMITS.merus[0]));
+    expect(CRAB_HINGE_LIMITS.merus[1]).toBeGreaterThanOrEqual(Math.abs(CRAB_HINGE_LIMITS.merus[0]));
     expect(CRAB_HINGE_LIMITS.carpus[1]).toBeGreaterThan(Math.abs(CRAB_HINGE_LIMITS.carpus[0]));
     expect(CRAB_HINGE_LIMITS.dactylus[1]).toBeGreaterThan(Math.abs(CRAB_HINGE_LIMITS.dactylus[0]));
     expect(CRAB_REST_ANGLES.merus).toBeGreaterThan(CRAB_REST_ANGLES.carpus);

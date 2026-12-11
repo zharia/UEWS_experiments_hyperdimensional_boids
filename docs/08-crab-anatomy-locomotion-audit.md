@@ -85,3 +85,14 @@ This change addresses the identified mechanical cause. A passing automated test 
 - Schmidt, M., Hazerli, D. & Richter, S. (2020). “Kinematics and morphology: A comparison of 3D-patterns in the fifth pereiopod of swimming and non-swimming crab species.” *Journal of Morphology* 281:1547–1566. DOI: 10.1002/jmor.21268.
 - Hu, S. et al. (2024). “Leg Mechanism Design and Motion Performance Analysis for an Amphibious Crab-like Robot.” *Journal of Marine Science and Engineering* 12(1):10. DOI: 10.3390/jmse12010010.
 - Herreid, C.F. II & Full, R.J. (1988). “Energetics and locomotion.” In *Biology of the Land Crabs*, pp. 357–376.
+
+
+## Phase dispersion and solver branch audit (11 December 2026)
+
+The previous per-leg variation used an FNV-1a hash of a string ending in the pair index. Adjacent pair indices changed only the final hash input and yielded strongly correlated values. For a fixed crab identity, the resulting phase offsets were nearly identical for legs on the same side. The apparent per-leg variation was therefore largely illusory.
+
+The hash now receives a 32-bit avalanche finalizer before conversion to a unit interval. Brachyuran legs retain the two alternating tetrapod support classes, but each leg receives an independently dispersed phase of up to ±0.11 cycles around its class. Stride amplitude, swing amplitude and duty factor also vary independently and deterministically. This preserves the broad support pattern without requiring every member of a support group to execute a cloned trajectory. The numerical dispersion envelope is a controllable simulation parameter, not a directly measured biological constant.
+
+A separate solver defect was identified in the vertical hinge conversion. The authored carpus range [-0.35, 1.25] straddles the solver's zero-angle bind pose, but the implementation passed -0.35 directly to IK-threejs. The solver's hinge representation is [0, 2π), so the correct interval is [2π - 0.35, 1.25], wrapping through zero. Passing a negative lower bound selects the wrong angular branch and is consistent with the observed full-range distal-joint flips. The adapter now wraps negative absolute bounds into [0, 2π). This correction is intended to remove a concrete solver discontinuity, not cosmetically smooth its output.
+
+The same commit records the failed exact-commit CI baseline: 15 of 536 tests failed on commit 14af308, including the wrapped hinge assertion, a 1.23-radian adjacent-frame dactyl joint jump, target convergence, stance contact and inter-foot clearance. These failures are not waived. The next CI run must establish whether the hinge correction resolves the branch-switch and associated contact failures.

@@ -22,8 +22,8 @@ For the *Carcinus*-like reference, the joint-plane sequence is TC horizontal, CB
 | Segment integrity | Post-solve world transforms | Each segment retains its authored length within numerical tolerance |
 | IK convergence | Post-solve terminal effector | Every dactyl tip is within 0.08 model units of its target; no test may substitute ankle position for the dactyl tip |
 | Mirroring | Left/right joint frames and poses | Reflected frames preserve lengths, plane sequence and bend branch; no left-side sign-only workaround |
-| Gait grouping | Deterministic phase profiles | L2/L4/R3/R5 and L3/L5/R2/R4 alternate as two tetrapod support groups |
-| Duty factor | Phase profiles | Swing fraction remains bounded; no zero-duration or unbounded swing |
+| Gait grouping | Deterministic phase profiles | L2/L4/R3/R5 and L3/L5/R2/R4 retain two alternating support classes; members are dispersed by up to ±0.11 cycles rather than phase-cloned |
+| Limb individuality | Per-leg phase/amplitude profiles | Hash outputs must be decorrelated across pair indices; same-side legs must not share numerically identical phase, stride and swing profiles |\n| Duty factor | Phase profiles | Swing fraction remains bounded; no zero-duration or unbounded swing |
 | Stance | World-space anchors and rendered dactyl effector | The actual terminal dactyl tip remains within 0.08 units of both the latched world-space anchor and IK target throughout stance; testing the invisible target alone is insufficient |
 | Swing | Target trajectory | Smooth lifted arc, deterministic touchdown, no instantaneous target teleport or ground penetration |
 | Body-frame stride | Multiple headings | The stride vector rotates with body heading; it must not remain accidentally fixed to world X/Z |
@@ -52,3 +52,12 @@ A release claim requires all of the following:
 - Vidal-Gadea, A.G., Rinehart, M.D. & Belanger, J.H. (2008). “Skeletal adaptations for forwards and sideways walking in three species of decapod crustaceans.” *Arthropod Structure & Development* 37:95–108. DOI: 10.1016/j.asd.2007.06.002.
 - Schmidt, M., Hazerli, D. & Richter, S. (2020). “Kinematics and morphology: A comparison of 3D-patterns in the fifth pereiopod of swimming and non-swimming crab species.” *Journal of Morphology* 281:1547–1566. DOI: 10.1002/jmor.21268.
 - Hu, S. et al. (2024). “Leg Mechanism Design and Motion Performance Analysis for an Amphibious Crab-like Robot.” *Journal of Marine Science and Engineering* 12(1):10. DOI: 10.3390/jmse12010010.
+
+
+### Phase individuality gate
+
+The alternating tetrapod pattern is a support-group description, not a mandate for identical limb trajectories. Stable per-leg phase offsets must be generated from decorrelated identity hashes. Brachyuran offsets remain within ±0.11 cycles of the corresponding support-group phase, so the two broad alternating groups remain distinct while legs within a group do not move as one rigid unit. Stride length, swing height and swing duty factor also vary per limb. The chosen numeric bounds are project-level visual/kinematic parameters and must not be misrepresented as directly measured species constants.
+
+### Wrapped hinge-angle gate
+
+IK-threejs represents hinge angles in [0, 2π). A joint interval that crosses the zero-angle bind pose must be represented as a wrapped interval, e.g. [-0.35, 1.25] authored excursions become [2π - 0.35, 1.25] solver bounds. Passing a negative lower limit is a solver-contract violation and may induce a branch flip. Regression tests must check the actual solver-facing limits, not merely the authored metadata.

@@ -122,7 +122,7 @@ during this pass: a moving limb yields around a planted contact rather than
 dragging the planted foot. The corrected target is re-sampled against the
 walkable seabed while retaining its current swing-arc lift.
 
-The default swing duty factor is 0.40. Swing timing uses a bounded, monotonic
+The default swing duty factor is 0.40. Per-limb stride and swing amplitudes are independently varied by stable identity-derived factors. Swing timing uses a bounded, monotonic
 time warp that adds a subtle hesitation through the middle of the arc while
 preserving exact lift-off and touchdown endpoints. This is intentionally a
 small modulation, not a stop-start gait or a reversal of foot travel.
@@ -234,4 +234,4 @@ The neutral walking-leg profile is deliberately not a drooping chain. Angles are
 
 ### Brachyuran sideways gait and limb individuality
 
-The sideways-walking shore-crab profile uses the alternating tetrapod support pattern described for brachyurans: left P2/P4 and right P3/P5 alternate with the opposing group. Small deterministic per-limb phase perturbations preserve the support grouping without making every limb mechanically identical. A metachronal anterior-to-posterior wave is appropriate to forward-walking decapods such as *Libinia* and crayfish, not the default for a sideways-walking *Carcinus*-like crab. Hermit-crab locomotion remains a separate anomuran model and is not validated by the brachyuran gait evidence.
+The sideways-walking shore-crab profile uses the alternating tetrapod support pattern described for brachyurans: left P2/P4 and right P3/P5 alternate with the opposing group. Per-limb phase perturbations preserve the support grouping without making every limb mechanically identical. The hash is avalanche-mixed before conversion to a scalar; a plain FNV suffix hash produced strongly correlated values for neighbouring pair indices and effectively cloned same-side limb timing. Brachyuran phases may disperse by up to ±0.11 cycles around their support-group phase. This is an explicit procedural variability envelope, not a claim that one numerical range applies to all species or speeds. A metachronal anterior-to-posterior wave is appropriate to forward-walking decapods such as *Libinia* and crayfish, not the default for a sideways-walking *Carcinus*-like crab. Hermit-crab locomotion remains a separate anomuran model and is not validated by the brachyuran gait evidence.

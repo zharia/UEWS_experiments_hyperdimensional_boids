@@ -264,9 +264,14 @@ describe('Crab locomotion specification — gait coordination', () => {
       getCrabLegGaitProfile('specimen-A', side, pair, false, 0.36).phaseOffset;
     const groupA = [phase(-1, 0), phase(-1, 2), phase(1, 1), phase(1, 3)];
     const groupB = [phase(-1, 1), phase(-1, 3), phase(1, 0), phase(1, 2)];
-    for (const a of groupA) for (const b of groupA) expect(phaseDistance(a, b)).toBeLessThan(0.04);
-    for (const a of groupB) for (const b of groupB) expect(phaseDistance(a, b)).toBeLessThan(0.04);
-    for (const a of groupA) for (const b of groupB) expect(phaseDistance(a, b)).toBeGreaterThan(0.46);
+    // The support groups remain alternating, but individual limbs within a
+    // group must not collapse to one shared phase. This bound allows substantial
+    // biological variability while retaining a clear half-cycle separation.
+    for (const a of groupA) for (const b of groupA) expect(phaseDistance(a, b)).toBeLessThan(0.22);
+    for (const a of groupB) for (const b of groupB) expect(phaseDistance(a, b)).toBeLessThan(0.22);
+    for (const a of groupA) for (const b of groupB) expect(phaseDistance(a, b)).toBeGreaterThan(0.28);
+    const sameSideAnteriorPosterior = [phase(-1, 0), phase(-1, 2), phase(1, 0), phase(1, 2)];
+    expect(Math.max(...sameSideAnteriorPosterior) - Math.min(...sameSideAnteriorPosterior)).toBeGreaterThan(0.08);
   });
 
   it('is deterministic for a fixed animal identity and varies between individuals', () => {
