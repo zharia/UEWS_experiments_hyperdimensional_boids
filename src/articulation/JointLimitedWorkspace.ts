@@ -187,6 +187,7 @@ export function classifyJointLimitedWorkspaceTarget(
     omittedMotionBound,
   });
 
+  let sampledFeasible = false;
   for (const seed of input.seedCoordinates ?? []) {
     validateVector('seedCoordinates', seed);
     if (seed.some((value, index) =>
@@ -194,8 +195,11 @@ export function classifyJointLimitedWorkspaceTarget(
     )) {
       throw new RangeError('Seed coordinates must lie inside the workspace bounds');
     }
-    if (evaluate(seed) <= input.tolerance) return feasibleResult();
+    if (evaluate(seed) <= input.tolerance) sampledFeasible = true;
   }
+  // Evaluate every supplied seed before returning so bestSampleResidual really
+  // is the best of the known poses, not merely the first admissible one.
+  if (sampledFeasible) return feasibleResult();
 
   const heap: SearchBox[] = [];
   const makeBox = (lower: number[], upper: number[]): SearchBox => {

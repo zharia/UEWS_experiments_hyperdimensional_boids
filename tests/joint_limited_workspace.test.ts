@@ -53,6 +53,24 @@ describe('conservative joint-limited workspace classification', () => {
     expect(result.certifiedDistanceLowerBound).toBe(0);
   });
 
+  it('records the best residual across all known poses, not just the first feasible seed', () => {
+    const target = arc([0.25]);
+    const result = classifyJointLimitedWorkspaceTarget({
+      target,
+      lower: [-0.5],
+      upper: [0.5],
+      leverArms: [1],
+      tolerance: 0.1,
+      seedCoordinates: [[0.2], [0.25]],
+      maxBoxes: 1,
+      evaluate: arc,
+    });
+    expect(result.status).toBe('sample-feasible');
+    expect(result.forwardEvaluations).toBe(2);
+    expect(result.bestSampleResidual).toBeLessThan(1e-10);
+    expect(result.bestSampleCoordinates[0]).toBeCloseTo(0.25, 10);
+  });
+
   it('certifies a target outside the bounded workspace', () => {
     const result = classifyJointLimitedWorkspaceTarget({
       target: [0, 2, 0],
