@@ -632,8 +632,14 @@ class CCDIKSolver extends BaseSolver {
                     // The correction maps vectors in the current bone-local frame.
                     // Postmultiply so the correction is applied in that local frame,
                     // rather than premultiplying it as a parent-frame rotation.
-                    _quat2.copy( _quat );
-                    _quat.copy( bones[ boneIdx ].quaternion ).multiply( _quat2 );
+                    _quat2.copy( bones[ boneIdx ].quaternion ).multiply( _quat );
+                    _quat2.normalize();
+                    // Damped coordinate descent: full CCD corrections can make
+                    // neighbouring constrained hinges alternately saturate.
+                    // Apply half of each local-frame correction, then project
+                    // that intermediate pose back onto the exact joint limits.
+                    // This changes convergence speed, never the anatomical ROM.
+                    _quat.copy( bones[ boneIdx ].quaternion ).slerp( _quat2, 0.5 );
                     _quat.normalize();
 
                     this._applyConstraint( chainInfo, i, _quat );
