@@ -72,7 +72,19 @@ The existing biome tint, scour/deposition response, canopy shadow, caustics, det
 
 **Visual acceptance:** at the normal aquarium camera distance, broad colour and hue variation must be unmistakable: warm golden/ochre beds, pinkish shell-rich areas, subdued olive mineral traces, cool taupe/feldspar regions and pale quartz should be discernible as distinct but naturally intermingled sediment populations. Medium bands must be visible without looking like stripes, and fine grain must produce a visibly rough, granular response under grazing light without becoming glitter, harsh stippling or aliased moiré. Verify the bump contribution at normal viewing distance and close-up, and confirm it does not flatten or overpower the broad dune/ripple normal detail. Avoid pastel washout, uniformly beige output, hard colour islands and high-contrast speckle. Inspect frontal, benthic and close-up views; compare 4D slices to ensure pigment remains spatially anchored rather than swimming with the camera.
 
-## 4. Auto Zoom-Focus Tour & Away-Mode Optical Vignette (`src/rendering/tankTourDirector.ts`, `src/App.tsx`)
+## 4. Real-Time Scene Shadows
+
+The aquarium uses one shadow-casting overhead directional light. The renderer uses Three.js PCF soft shadow mapping with a 2048² shadow map and an orthographic frustum sized to cover the tank and its substrate. The shadow camera is deliberately bounded to the aquarium rather than the full room, preserving useful texel density. Bias and normal bias are configured to limit self-shadow acne and detached contact.
+
+The sand surface receives the directional shadows. The five principal substrate rocks and the three structural reef masses both cast and receive shadows, giving the terrain readable occlusion and helping reef structures sit within the environment. The sand skirt remains a non-receiver to avoid unnecessary shadow work on hidden vertical closure geometry.
+
+The existing instanced benthic contact-shadow projector remains responsible for soft, low-cost grounding beneath fish, rays, benthic fauna and reef objects. It complements rather than replaces directional shadows. The animated fish and shader-deformed plant meshes are not submitted as shadow casters: their visible geometry is deformed in custom vertex shaders, so a generic depth pass would produce detached or anatomically incorrect silhouettes. Their substrate contact cues remain supplied by the contact-shadow system and environmental canopy field until matching depth materials are implemented.
+
+Only the overhead key light casts a shadow map; the desk spotlight and fill lights remain non-shadowing to avoid multiplying shadow passes. Shadow maps update with the scene so the evolving terrain/reef transforms remain coherent.
+
+**Visual acceptance:** verify visible, stable rock and reef silhouettes on the sand in frontal, benthic and close-up camera presets; check that shadows remain attached during terrain evolution and do not exhibit acne, peter-panning, excessive darkness or conspicuous pixelation. Confirm contact shadows beneath low-swimming organisms remain soft and distinct from hard geometric occlusion. Check frame time with the shadow map enabled; if performance regresses materially, reduce caster scope before reducing shadow-map resolution.
+
+## 5. Auto Zoom-Focus Tour & Away-Mode Optical Vignette (`src/rendering/tankTourDirector.ts`, `src/App.tsx`)
 
 - **Idle Escalation**: After `10s` without pointer/wheel/key input, UI chrome fades out cleanly; after `18s` (or manually via `Z`), `TankCloseUpTourDirector` begins a smooth close-up tour alternating curated reef vistas with live pelagic macro and hydromedusa tracking shots.
 - **Auto Zoom-Focus Vignette (`stepAutoFocusVignette`)**:
