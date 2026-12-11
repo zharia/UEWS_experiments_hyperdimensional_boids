@@ -272,6 +272,7 @@ describe('Crab target pipeline diagnostics', () => {
         pair: number;
         coordinateRoundTripMaxRad: number;
         jacobianStepConvergenceMax: number;
+        analyticJacobianErrorMax: number;
         columnNorms: number[];
       }> = [];
       for (const leg of rig.legs) {
@@ -336,15 +337,35 @@ describe('Crab target pipeline diagnostics', () => {
         });
         entries.forEach((entry) => entry.bone.quaternion.copy(entry.baselineRotation));
         node.group.updateWorldMatrix(true, true);
+        const baselineTip = leg.footTipGroup.getWorldPosition(new THREE.Vector3());
+        let analyticJacobianErrorMax = 0;
+        entries.forEach((entry, column) => {
+          const parentQuaternion = new THREE.Quaternion();
+          entry.bone.parent!.getWorldQuaternion(parentQuaternion);
+          const worldAxis = entry.frame.swingFront.clone().applyQuaternion(parentQuaternion).normalize();
+          const pivot = entry.bone.getWorldPosition(new THREE.Vector3());
+          const analyticColumn = worldAxis.cross(baselineTip.clone().sub(pivot));
+          const finiteDifferenceColumn = new THREE.Vector3(
+            fineJacobian[0][column],
+            fineJacobian[1][column],
+            fineJacobian[2][column],
+          );
+          analyticJacobianErrorMax = Math.max(
+            analyticJacobianErrorMax,
+            analyticColumn.distanceTo(finiteDifferenceColumn),
+          );
+        });
         const coordinateRoundTripMaxRad = Math.max(...entries.map((entry) => entry.roundTripError));
         expect(coordinateRoundTripMaxRad, `hinge coordinate reconstruction error ${leg.chainName}`).toBeLessThan(1e-5);
         expect(jacobianStepConvergenceMax, `finite-difference Jacobian convergence ${leg.chainName}`).toBeLessThan(1e-3);
+        expect(analyticJacobianErrorMax, `analytic revolute Jacobian mismatch ${leg.chainName}`).toBeLessThan(1e-4);
         expect(columnNorms.every(Number.isFinite)).toBe(true);
         productionHingeJacobianAudit.push({
           side: leg.side,
           pair: leg.pairIndex,
           coordinateRoundTripMaxRad: Number(coordinateRoundTripMaxRad.toFixed(9)),
           jacobianStepConvergenceMax: Number(jacobianStepConvergenceMax.toFixed(9)),
+          analyticJacobianErrorMax: Number(analyticJacobianErrorMax.toFixed(9)),
           columnNorms: columnNorms.map((value) => Number(value.toFixed(6))),
         });
       }
