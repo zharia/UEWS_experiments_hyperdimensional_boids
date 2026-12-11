@@ -105,3 +105,16 @@ Figure 1B shows the typical angular excursions of the fourth leading leg (right 
 - Figure 7: journal pp. 104–105 (insertion points, dactyl placement and stance geometry).
 
 **Interpretive rule:** this source is strong enough to constrain anatomy, aggregate ROM, resting posture and a representative gait trace. It is not sufficient to manufacture a full 3D biological trajectory corpus. Missing raw data remains missing.
+
+## Complementary leading/trailing motor-pattern evidence
+
+Clarac, Libersat, Pflüger & Rathmayer (1987), “Motor Pattern Analysis in the Shore Crab (*Carcinus maenas*) Walking Freely in Water and on Land,” *Journal of Experimental Biology* 133:395–414, DOI [10.1242/jeb.133.1.395](https://doi.org/10.1242/jeb.133.1.395), recorded EMGs from both leading and trailing legs during free lateral walking on land and underwater.
+
+The authors report distinct power-stroke/return-stroke muscle recruitment:
+- **Trailing leg:** levator, flexor and closer muscles are active during the return stroke; depressor, extensor and opener muscles are active during the power stroke.
+- **Leading leg:** flexor and closer muscles are active during the power stroke; extensor and opener muscles during the return stroke.
+- Trailing steps are shorter and less variable in duration than leading steps.
+- Overall EMG patterns are broadly similar on land and underwater, but on land the power stroke lasts longer and recruits additional motor-neuron activity in some muscles.
+
+**Evidence class:** direct neuromuscular observation in *Carcinus*. It supports direction-relative leading/trailing role asymmetry and argues against assigning identical stroke mechanics to every leg. It does **not** provide a complete joint-angle or dactyl-tip trajectory dataset; EMG timing must not be relabelled as measured joint kinematics. The article's figures are potential sources for manual extraction of step-duration distributions, subject to figure resolution and sampling uncertainty.
+
