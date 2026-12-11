@@ -21,7 +21,7 @@ Chronos Aquarium is not a static 3D fishbowl or a scripted screensaver. It is a 
 
 ## Documentation Index
 
-- **[Development Roadmap](docs/DEVELOPMENT_ROADMAP.md)** — Eight milestones and their implementation sprints, acceptance criteria, and research discipline.
+- **[Development Roadmap](docs/DEVELOPMENT_ROADMAP.md)** — Eight general milestones and their implementation sprints.\n- **[Crab Locomotion Research Workstream](docs/CRAB_LOCOMOTION_RESEARCH_WORKSTREAM.md)** — Dedicated CRAB-0–CRAB-6 programme for literature-grounded anatomy, gait, contact mechanics, validation and algorithm provenance.
 - **[Gemini Development Instructions](GEMINI.md)** — Execution contract for Gemini in Google AI Studio; begin with the repository audit (M0.1).
 
 <details open>
