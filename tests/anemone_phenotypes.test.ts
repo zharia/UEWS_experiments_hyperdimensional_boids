@@ -132,17 +132,18 @@ describe('Multi-Phenotype Sea Anemone Ecosystem', () => {
     tentacle.dispose();
   });
 
-  it('gives every cerianthid a proportionate exposed column and independently sampled double whorl', () => {
+  it('gives every cerianthid an expanded oral disc, exposed column, and independently sampled double whorl', () => {
     const tubes = buildAnemonePhenotypeCatalog().filter((spec) => spec.morphology === 'cerianthid_tube');
     expect(tubes).toHaveLength(5);
     for (const spec of tubes) {
       expect(spec.columnHeight).toBeGreaterThanOrEqual(0.75);
-      expect(spec.discRadius).toBeGreaterThanOrEqual(0.22);
+      expect(spec.discRadius).toBeGreaterThanOrEqual(0.30);
       expect(spec.tentacleCount).toBeGreaterThanOrEqual(38);
     }
     const iceCyan = tubes.find((spec) => spec.commonName === 'Ice-Cyan Cerianthid Tube');
     expect(iceCyan?.columnHeight).toBe(0.88);
     expect(iceCyan?.tentacleCount).toBe(40);
+    expect(iceCyan?.discRadius).toBe(0.32);
   });
 
   it('anchors every phenotype flush onto coral domes, central mound, rocks, and sand across cyclical Tau (0..100)', () => {
