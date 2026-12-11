@@ -649,6 +649,42 @@ describe('Crab locomotion specification — kinematic integrity', () => {
         };
       });
 
+      // Capture the untouched production bind/rest hierarchy before the
+      // renderer updates targets or the CCD solver changes any joint.
+      node.group.updateWorldMatrix(true, true);
+      const bindRootQuaternion = node.group.getWorldQuaternion(new THREE.Quaternion()).invert();
+      const bindPosition = (object: THREE.Object3D) =>
+        node.group.worldToLocal(object.getWorldPosition(new THREE.Vector3()));
+      const bindQuaternion = (object: THREE.Object3D) =>
+        bindRootQuaternion.clone().multiply(object.getWorldQuaternion(new THREE.Quaternion())).normalize();
+      const bindMirrorComparison = [0, 1, 2, 3].map((pairIndex) => {
+        const left = rig.legs.find((leg) => leg.side === -1 && leg.pairIndex === pairIndex)!;
+        const right = rig.legs.find((leg) => leg.side === 1 && leg.pairIndex === pairIndex)!;
+        const bones = [
+          ["coxa", left.coxaGroup, right.coxaGroup],
+          ["basiischium", left.basiischiumBone, right.basiischiumBone],
+          ["merus", left.merusBone, right.merusBone],
+          ["carpus", left.carpusBone, right.carpusBone],
+          ["propodus", left.propodusBone, right.propodusBone],
+          ["dactylus", left.ankleGroup, right.ankleGroup],
+          ["foot-tip", left.footTipGroup, right.footTipGroup],
+        ] as const;
+        return {
+          pairIndex,
+          joints: bones.map(([joint, l, r]) => {
+            const lp = bindPosition(l);
+            const rp = bindPosition(r);
+            const lq = bindQuaternion(l);
+            const rq = bindQuaternion(r);
+            return {
+              joint,
+              positionError: new THREE.Vector3(-lp.x, lp.y, lp.z).distanceTo(rp),
+              orientationErrorRad: new THREE.Quaternion(lq.x, -lq.y, -lq.z, lq.w).normalize().angleTo(rq),
+            };
+          }),
+        };
+      });
+
       f.renderer.update(1 / 60);
       node.group.updateWorldMatrix(true, true);
       const constrained = measure();
@@ -712,6 +748,7 @@ describe('Crab locomotion specification — kinematic integrity', () => {
       const unconstrained = measure();
       console.info('CRAB_IK_DIAGNOSTIC', JSON.stringify({
         constrained,
+        bindMirrorComparison,
         mirrorComparison,
         jointConstraints,
         requestedVsApplied: Array.from(traces.values()).map((trace) => ({
