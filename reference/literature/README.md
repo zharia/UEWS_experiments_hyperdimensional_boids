@@ -29,6 +29,8 @@ This directory records the primary scientific sources used to specify the *Carci
 
 13. Dewell, R.B. & Belanger, J.H. (2008). “Degree of neuromuscular facilitation is correlated with contribution to walking in leg muscles of two species of crab.” *Journal of Comparative Physiology A* 194:1031–1041. DOI: [10.1007/s00359-008-0374-7](https://doi.org/10.1007/s00359-008-0374-7); [open full text](https://citeseerx.ist.psu.edu/document?doi=d411048b8c1c85d3348c68448ee1402e0f91f1aa&repid=rep1&type=pdf). Distinguishes five joints contributing to walking output and reports gait-specific motor/strut roles; complementary to anatomical ROM data.
 
+14. Clarac, F. & Coulmance, M. (1971). “La marche latérale du crabe (*Carcinus*): Coordination des mouvements articulaires et régulation proprioceptive.” *Zeitschrift für Vergleichende Physiologie* 73:408–438. DOI: [10.1007/BF00297955](https://doi.org/10.1007/BF00297955); [publisher abstract](https://link.springer.com/article/10.1007/BF00297955). Direct 50-fps CB/MC/PD kinematics and EMG; leading/trailing asymmetry and proprioceptive regulation. Full text is subscription content.
+
 ## Interpretation constraints
 
 - The tetrapod grouping is a broad support-phase pattern. It does not imply identical trajectories, exact phase locking under every speed/terrain condition, or a universal gait across all crab taxa.
