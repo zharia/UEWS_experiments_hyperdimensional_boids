@@ -604,12 +604,11 @@ export class CrabArticulationRig {
       }
     }
 
-    // Solve planted and swing contacts exactly. Smoothing joint rotations
-    // after IK displaces the terminal effector from its world-space contact
-    // target; temporal continuity belongs in the gait target trajectory.
-    for (const leg of this.legs) {
-      leg.previousDactylQuaternion.copy(leg.ankleGroup.quaternion);
-    }
+    // Solve against the actual terminal dactyl tip. Do not smooth the ankle
+    // quaternion after IK: changing a solved joint rotation moves the tip away
+    // from its planted target and turns stance into visible substrate dragging.
+    // Temporal continuity is enforced by the quintic swing trajectory above;
+    // contact fidelity takes precedence over post-solve cosmetic smoothing.
     this.root.updateWorldMatrix(true, true);
     this.solver.update();
     this.root.updateWorldMatrix(true, true);
@@ -629,21 +628,6 @@ export class CrabArticulationRig {
         this.solver.update();
         this.root.updateWorldMatrix(true, true);
       }
-    }
-
-    if (isMoving) {
-      const maxDactylStep = 0.24;
-      for (const leg of this.legs) {
-        const angle = leg.previousDactylQuaternion.angleTo(leg.ankleGroup.quaternion);
-        if (angle > maxDactylStep) {
-          leg.ankleGroup.quaternion.slerpQuaternions(
-            leg.previousDactylQuaternion,
-            leg.ankleGroup.quaternion,
-            maxDactylStep / angle
-          ).normalize();
-        }
-      }
-      this.root.updateWorldMatrix(true, true);
     }
 
     // A planted stance anchor is a world-space constraint. Never rewrite it
