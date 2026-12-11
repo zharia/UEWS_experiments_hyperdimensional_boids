@@ -42,6 +42,7 @@ Table 3 reports the following *Carcinus* total ROM values (mean ± reported disp
 | PD | 151 ± 11° | Vertical/transverse-plane joint |
 
 **Do not convert these total excursions directly into symmetric signed solver bounds.** The methods describe moving joints of cooled, anaesthetised animals through their available ranges. The table does not give a common signed zero convention or the directional endpoints required to define each model's lower and upper limits. Total ROM, directional endpoint allocation, operational solver bounds, gait excursion and preferred posture must remain separate fields. Mean ± dispersion is not an absolute individual limit.
+The table presents pooled joint ranges rather than a complete leg-pair-specific ROM map. Do not assign each pooled mean ± dispersion to every pereopod as though each leg had an independently measured identical envelope. In particular, the same paper identifies Carcinus L5 as shortened/widened and specialised for swimming; L5 must remain separately parameterised until its own locomotor task and ROM are extracted.
 
 ### Resting TC joint angles
 
