@@ -57,7 +57,22 @@ Scene rendering targets a `HalfFloatType` color buffer paired with an attached `
 
 ---
 
-## 3. Auto Zoom-Focus Tour & Away-Mode Optical Vignette (`src/rendering/tankTourDirector.ts`, `src/App.tsx`)
+## 3. Multi-Frequency Sand Pigmentation (`src/rendering/sandTexture.ts`)
+
+The sand albedo is generated independently from its height/bump field. Its pigment signal combines four spatial bands in repeating substrate UV space:
+
+- **Macro (3 × 2 cycles):** broad, softly warped mineral-bed and sediment-deposit colour regions.
+- **Meso (7 × 3 and 2 × 9):** overlapping depositional bands that break up the broad regions without forming a regular checkerboard.
+- **Fine (38-cycle gradient noise):** mottled mineral composition with non-periodic local variation inside the repeating tile.
+- **Micro (79–83-cycle modulation):** low-amplitude grain-scale colour modulation; it is deliberately subordinate to the larger bands.
+
+The macro and meso signals dominate the pigment blend. Positive and negative pigment excursions shift the base warm silica palette towards muted ochre or cooler taupe, respectively; relief contributes only a restrained luminance adjustment. This decoupling is intentional: height must not dictate all colour, and the albedo must not counterfeit terrain elevation.
+
+The existing biome tint, scour/deposition response, canopy shadow, caustics, detritus and temporal traces remain subsequent material/shader influences. The texture remains a repeating sRGB colour map; normal and roughness maps remain linear data textures.
+
+**Visual acceptance:** at the normal aquarium camera distance, broad colour variation must be legible across the seabed, medium bands must be visible without looking like stripes, and fine detail must not collapse into noise or aliasing. The palette must remain recognisably sand (warm ivory, ochre and restrained taupe), not pastel, grey camouflage or high-contrast speckle. Inspect both the frontal and benthic camera views, plus the close-up view; compare the same terrain at different 4D slices to ensure colour remains spatially anchored rather than swimming with the camera.
+
+## 4. Auto Zoom-Focus Tour & Away-Mode Optical Vignette (`src/rendering/tankTourDirector.ts`, `src/App.tsx`)
 
 - **Idle Escalation**: After `10s` without pointer/wheel/key input, UI chrome fades out cleanly; after `18s` (or manually via `Z`), `TankCloseUpTourDirector` begins a smooth close-up tour alternating curated reef vistas with live pelagic macro and hydromedusa tracking shots.
 - **Auto Zoom-Focus Vignette (`stepAutoFocusVignette`)**:
