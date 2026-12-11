@@ -78,6 +78,7 @@ describe('Crab target pipeline diagnostics', () => {
       const node = nodes.get(crab.id)!;
       const rig = node.crabArticulation as unknown as DiagnosticRig;
       const solverInternals = rig.solver as unknown as {
+        setConfiguration: (options: { iterations: number; thresholdTargetSq: number; thresholdIterSqDist: number }) => void;
         constraintsEnabler: boolean;
         chains?: Array<{ name?: string; chain: number[]; target: THREE.Object3D; constraints: Array<{
           _limits?: number[] | null;
@@ -383,6 +384,7 @@ describe('Crab target pipeline diagnostics', () => {
         },
       ) as unknown as {
         update: () => number;
+        setConfiguration: (options: { iterations: number; thresholdTargetSq: number; thresholdIterSqDist: number }) => void;
         constraintsEnabler: boolean;
         chains: Array<{
           name: string;
