@@ -127,11 +127,11 @@ try {
   // evidence best-effort and independent from runtime acceptance.
   try {
     await mkdir('artifacts', { recursive: true });
-    await page.screenshot({
+    const canvas = page.locator('canvas').first();
+    await canvas.screenshot({
       path: resolve('artifacts/aquarium-runtime.png'),
-      fullPage: false,
       animations: 'disabled',
-      timeout: 10_000,
+      timeout: 20_000,
     });
     console.log('Browser render artifact captured.');
   } catch (error) {
