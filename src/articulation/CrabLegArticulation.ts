@@ -228,7 +228,7 @@ export class CrabArticulationRig {
         const legZ = options.isHermit ? 0.065 + pairIndex * 0.052 : -0.22 + pairIndex * 0.13;
         const legX = side * (options.isHermit ? 0.095 : 0.34 - Math.abs(legZ) * 0.12);
         const baseYaw = options.isHermit
-          ? -side * (0.28 + pairIndex * 0.18)
+          ? -side * (0.28 + pairIndex * 0.22)
           : side * (pairIndex - (legPairs - 1) * 0.5) * 0.32;
 
         const coxa = new THREE.Bone();
