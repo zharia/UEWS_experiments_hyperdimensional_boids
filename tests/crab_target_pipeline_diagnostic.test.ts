@@ -1260,6 +1260,7 @@ describe('Carcinus BM gait-coordinate ablation', () => {
       crab.stateTimer = 30;
       crab.vx = 0.3;
       crab.vz = 0.1;
+      renderer.update(1 / 60); // Materialise the renderer-owned crab articulation rig.
       const nodes = (renderer as unknown as {
         nodes: Map<string, {
           group: THREE.Group;
