@@ -100,14 +100,6 @@ try {
   await page.waitForFunction(() => document.querySelectorAll('canvas').length > 0, { timeout: 30_000 });
   await page.waitForTimeout(8_000);
 
-  // Preserve the exact production render inspected by this smoke test. The
-  // workflow uploads this path as a short-lived CI artifact.
-  await mkdir('artifacts', { recursive: true });
-  await page.screenshot({
-    path: resolve('artifacts/aquarium-runtime.png'),
-    fullPage: false,
-  });
-
   const startupFailure = await page.locator('[role="alert"]').filter({ hasText: 'Aquarium initialisation failed' }).count();
   if (startupFailure > 0) {
     const detail = await page.locator('[role="alert"]').innerText();
@@ -129,6 +121,25 @@ try {
   if (!runtime.rootHasContent) failures.push('React application did not mount into #root.');
   if (runtime.canvasCount === 0) failures.push('Three.js did not attach a rendering canvas.');
   if (runtime.webglCanvasCount === 0) failures.push('No canvas exposes a working WebGL context.');
+
+  // A continuously-rendering WebGL canvas can stall Chromium's page screenshot
+  // compositor even when the application itself is healthy. Keep visual
+  // evidence best-effort and independent from runtime acceptance.
+  try {
+    await mkdir('artifacts', { recursive: true });
+    await page.screenshot({
+      path: resolve('artifacts/aquarium-runtime.png'),
+      fullPage: false,
+      animations: 'disabled',
+      timeout: 10_000,
+    });
+    console.log('Browser render artifact captured.');
+  } catch (error) {
+    console.warn(
+      'Browser runtime passed its functional checks, but screenshot capture was unavailable:',
+      error instanceof Error ? error.message : String(error),
+    );
+  }
 
   if (failures.length) {
     throw new Error(`Browser runtime smoke test failed:\\n- ${failures.join('\\n- ')}`);
