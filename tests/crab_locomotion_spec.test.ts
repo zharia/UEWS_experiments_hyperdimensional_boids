@@ -893,48 +893,83 @@ describe('Crab locomotion specification — kinematic integrity', () => {
   });
 
   it('does not snap joint orientation between adjacent rendered frames across seeded populations', () => {
-    let worst = { seed: 0, frame: 0, leg: 0, joint: 0, angle: 0, targetDelta: 0, phase: 0, wasSwing: false };
+    let worst: {
+      seed: number; frame: number; leg: number; side: number; pairIndex: number;
+      joint: number; jointName: string; angle: number; targetDelta: number;
+      phase: number; wasSwing: boolean; constraintIndex: number | null;
+      previousConstrainedAngle: number | null; constrainedAngle: number | null;
+      hingeDelta: number | null; hingeLimits: number[] | null;
+    } = {
+      seed: 0, frame: 0, leg: 0, side: 0, pairIndex: 0, joint: 0, jointName: '',
+      angle: 0, targetDelta: 0, phase: 0, wasSwing: false, constraintIndex: null,
+      previousConstrainedAngle: null, constrainedAngle: null, hingeDelta: null, hingeLimits: null,
+    };
+    const jointNames = ['TC/coxa', 'CB/basiischium', 'BM/merus', 'MC/carpus', 'CP/propodus', 'PD/dactylus'];
     // The fixture owns and restores the seeded random stream, including
     // population construction. Each seed therefore controls the entire case.
     for (const seed of [1, 7, 19, 41, 97]) {
       const f = fixture(seed);
       try {
-          const crab = f.sim.entities.find((entity) => entity.species === 'shore_crab')!;
-          crab.rotationY = 0;
-          crab.state = 'foraging';
-          crab.stateTimer = 30;
-          crab.vx = 0.3;
-          crab.vz = 0.1;
-          let previous: THREE.Quaternion[] | undefined;
-          let previousTargets: THREE.Vector3[] = [];
-          for (let frame = 0; frame < 90; frame++) {
-            crab.crabGaitPhase = frame * 0.11;
-            f.renderer.update(1 / 60);
-            const legs = f.nodes.get(crab.id)!.crabArticulation!.legs;
-            const current = legs.flatMap((leg) => [leg.coxaGroup, leg.basiischiumBone, leg.merusBone, leg.kneeGroup, leg.propodusBone, leg.ankleGroup].map((bone) => bone.quaternion.clone()));
-            const targetPositions = legs.map((leg) => world(leg.target));
-            if (previous) {
-              for (let i = 0; i < current.length; i++) {
-                const angle = previous[i].angleTo(current[i]);
-                const legIndex = Math.floor(i / 6);
-                const legTargetDelta = targetPositions[legIndex].distanceTo(previousTargets[legIndex]);
-                if (angle > worst.angle) {
-                  worst = {
-                    seed,
-                    frame,
-                    leg: Math.floor(i / 6),
-                    joint: i % 6,
-                    angle,
-                    targetDelta: legTargetDelta,
-                    phase: ((crab.crabGaitPhase / (Math.PI * 2) + legs[Math.floor(i / 6)].phaseOffset) % 1 + 1) % 1,
-                    wasSwing: legs[Math.floor(i / 6)].wasSwing,
-                  };
-                }
+        const crab = f.sim.entities.find((entity) => entity.species === 'shore_crab')!;
+        crab.rotationY = 0;
+        crab.state = 'foraging';
+        crab.stateTimer = 30;
+        crab.vx = 0.3;
+        crab.vz = 0.1;
+        const rig = f.nodes.get(crab.id)!.crabArticulation!;
+        const solverInternals = rig.solver as unknown as {
+          chains?: Array<{
+            name?: string;
+            constraints?: Array<{ _lastConstrainedAngle?: number | null; _limits?: number[] | null } | null>;
+          }>;
+        };
+        let previous: THREE.Quaternion[] | undefined;
+        let previousTargets: THREE.Vector3[] = [];
+        let previousConstraintAngles: Array<number | null> = [];
+        for (let frame = 0; frame < 90; frame++) {
+          crab.crabGaitPhase = frame * 0.11;
+          f.renderer.update(1 / 60);
+          const legs = rig.legs;
+          const current = legs.flatMap((leg) => [
+            leg.coxaGroup, leg.basiischiumBone, leg.merusBone,
+            leg.kneeGroup, leg.propodusBone, leg.ankleGroup,
+          ].map((bone) => bone.quaternion.clone()));
+          const targetPositions = legs.map((leg) => world(leg.target));
+          const constraintAngles = legs.map((leg) => {
+            const chain = solverInternals.chains?.find((entry) => entry.name === leg.chainName);
+            const angle = chain?.constraints?.[2]?._lastConstrainedAngle;
+            return typeof angle === 'number' ? angle : null;
+          });
+          if (previous) {
+            for (let i = 0; i < current.length; i++) {
+              const angle = previous[i].angleTo(current[i]);
+              const legIndex = Math.floor(i / 6);
+              const jointIndex = i % 6;
+              const leg = legs[legIndex];
+              const legTargetDelta = targetPositions[legIndex].distanceTo(previousTargets[legIndex]);
+              if (angle > worst.angle) {
+                const previousConstrainedAngle = previousConstraintAngles[legIndex] ?? null;
+                const constrainedAngle = constraintAngles[legIndex];
+                const chain = solverInternals.chains?.find((entry) => entry.name === leg.chainName);
+                const limits = chain?.constraints?.[2]?._limits ?? null;
+                worst = {
+                  seed, frame, leg: legIndex, side: leg.side, pairIndex: leg.pairIndex,
+                  joint: jointIndex, jointName: jointNames[jointIndex], angle,
+                  targetDelta: legTargetDelta,
+                  phase: ((crab.crabGaitPhase / (Math.PI * 2) + leg.phaseOffset) % 1 + 1) % 1,
+                  wasSwing: leg.wasSwing, constraintIndex: jointIndex === 4 ? 2 : null,
+                  previousConstrainedAngle, constrainedAngle,
+                  hingeDelta: previousConstrainedAngle !== null && constrainedAngle !== null
+                    ? constrainedAngle - previousConstrainedAngle : null,
+                  hingeLimits: limits ? [...limits] : null,
+                };
               }
             }
-            previous = current;
-            previousTargets = targetPositions;
           }
+          previous = current;
+          previousTargets = targetPositions;
+          previousConstraintAngles = constraintAngles;
+        }
       } finally {
         f.dispose();
       }
