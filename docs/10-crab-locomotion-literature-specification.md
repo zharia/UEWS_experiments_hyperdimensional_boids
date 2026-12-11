@@ -95,3 +95,26 @@ The FABRIK/CCD implementation is vendored from upstream IK-threejs commit `7898f
 ## Solver-selection compliance
 
 The crab walking rig must use the documented constrained FABRIK chain solver. The runtime constructor previously selected CCD despite the architecture document specifying FABRIK; this discrepancy is corrected and guarded by a test of the instantiated solver class. CCD remains available as an alternative in the generic solver factory but is not the crab walking-leg solver.
+
+
+## Implementation compliance ledger
+
+This ledger distinguishes a literature-derived requirement from a feature that is actually present in the runtime. “Specified” is not synonymous with “implemented” or “verified”.
+
+| Requirement | Current implementation state | Evidence / outstanding work |
+|---|---|---|
+| Alternating brachyuran support groups | Implemented as two support classes with deterministic phase dispersion | `getCrabLegGaitProfile`; gait-group regression tests |
+| Non-identical limb timing and amplitude | Implemented using separate identity-derived hash channels for phase, stride, swing and duty factor | Gait-profile tests check support separation and ipsilateral phase differences |
+| Leading/trailing motor asymmetry | **Not yet implemented** | Current gait reverses a common stride direction; it does not yet assign direction-relative leading/trailing roles with distinct power/return stroke mechanics |
+| Dactyl contact and load feedback | **Not yet implemented as a sensory controller** | Stance anchors and terrain contact exist, but gait phase is not reset or modulated by a measured contact/load signal; no inter-leg reflex model is present |
+| World-fixed stance | Implemented in the target state machine; exact contact convergence remains a release gate | Stance-anchor and terminal-effector tests; latest exact-commit CI must pass |
+| Continuous swing and touchdown | Procedural trajectory implemented; not yet biologically calibrated | Monotonic swing profile, endpoint and adjacent-frame joint tests |
+| Anatomical hinge branch stability | Solver limits wrapped into [0, 2π); vendored upstream singularity guard corrected | Hinge-bound tests and seeded joint-rotation test |
+| Crab solver architecture | Runtime explicitly selects constrained FABRIK | Solver-class regression test |
+| Hermit-crab locomotion | **Unvalidated** | Separate anomuran evidence is indexed; no species-specific compliance claim is made |
+
+### What remains before a biological-compliance claim
+
+The next substantive locomotion increment is a bounded hybrid controller: retain the distance-coupled base oscillator, then permit contact events to adjust the local leg phase and neighbouring leg phase within explicit limits. The contact event must be derived from the solved dactyl/terrain relationship and stance-anchor error, not inferred from a foot target alone. Leading/trailing role must be computed from the crab's travel vector relative to its body frame, and the two roles must receive distinct stance/power-stroke kinematics. Those changes require dedicated perturbation tests: vary one leg's contact/load state and verify the expected, bounded response in its neighbours without phase lock or target teleport.
+
+Until those gates exist and pass, the correct claim is **literature-informed kinematic approximation**, not a biologically validated crab locomotion model.
