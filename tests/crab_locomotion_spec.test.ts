@@ -149,6 +149,23 @@ describe('Crab locomotion specification — morphology gates', () => {
     }
   });
 
+  it('applies one compact whole-limb scale without distorting the six podomere ratios', () => {
+    expect(CRAB_LEG_LENGTH_SCALE).toBe(0.92);
+    const f = fixture();
+    try {
+      f.renderer.update(1 / 60);
+      const shore = f.sim.entities.find((entity) => entity.species === 'shore_crab')!;
+      const node = f.nodes.get(shore.id)!;
+      for (const leg of node.crabArticulation!.legs) {
+        expect(leg.coxaGroup.scale.x).toBeCloseTo(CRAB_LEG_LENGTH_SCALE, 6);
+        expect(leg.coxaGroup.scale.y).toBeCloseTo(CRAB_LEG_LENGTH_SCALE, 6);
+        expect(leg.coxaGroup.scale.z).toBeCloseTo(CRAB_LEG_LENGTH_SCALE, 6);
+      }
+    } finally {
+      f.dispose();
+    }
+  });
+
   it('creates separately addressable basis/ischium, carpus and propodus bones in every brachyuran leg', () => {
     const f = fixture();
     try {
@@ -224,7 +241,7 @@ describe('Crab locomotion specification — kinematic integrity', () => {
           [leg.ankleGroup, leg.footTipGroup, 0.26],
         ] as const;
         for (const [a, b, expected] of lengths) {
-          expect(world(a).distanceTo(world(b))).toBeCloseTo(expected * node.group.scale.x, 4);
+          expect(world(a).distanceTo(world(b))).toBeCloseTo(expected * node.group.scale.x * CRAB_LEG_LENGTH_SCALE, 4);
         }
       }
     } finally {
