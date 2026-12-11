@@ -16,12 +16,13 @@ This is not a mandate to maximize complexity. It is a mandate to make every impo
 1. **Typed evidence.** Every parameter and behaviour is classified as direct measurement, derived measurement, comparative evidence from another taxon, theoretical/mechanical consequence, or project heuristic. A heuristic is never described as an experimentally measured crab constant.
 2. **Species and context.** Record taxon, leg pair, leading/trailing role, substrate, medium, speed and experimental context where known. Do not combine values from different species or leg pairs into a fictitious universal crab.
 3. **Anatomy is not gait.** Anatomical range of motion (ROM), bind pose, joint coordinate frame, solver interval and active gait excursion are distinct data.
+5. **Anatomical joints are not automatically active gait DOFs.** Preserve anatomical articulation count separately from measured mobility, muscle actuation evidence and gait-specific motor/strut function. For *Carcinus*, Vidal-Gadea et al. (2008) identify six articulations, while Dewell & Belanger (2008) describe five joints contributing to walking output and assign gait-dependent motor/strut roles. BM remains anatomically represented; its active contribution to the modelled sideways gait is unresolved and must not be assumed.
 4. **Simulation is not rendering.** Authoritative pose, contact state and locomotor phase must be testable without visual inspection. Renderer transforms must not mutate solved anatomy or displace planted contact points.
-5. **Algorithm provenance.** Record source paper or upstream implementation, exact version/commit, adaptations, numerical assumptions and tests. An algorithm's presence does not establish biological validity.
-6. **No threshold laundering.** Do not weaken tests to match a defective implementation. Any changed threshold requires written rationale and evidence.
-7. **Reproducible evidence.** Store source metadata, extraction notes, units, raw/derived values where redistribution is permitted, fixtures, seeds, scripts and exact commit/CI results. Respect copyright; link to restricted sources rather than committing unauthorized PDFs.
-8. **Retain negative results.** Record failed solvers, rejected models, uncertainty and contradictory evidence.
-9. **No premature physics claims.** A kinematic controller with contact heuristics is not a force-resolved neuromechanical model.
+6. **Algorithm provenance.** Record source paper or upstream implementation, exact version/commit, adaptations, numerical assumptions and tests. An algorithm's presence does not establish biological validity.
+7. **No threshold laundering.** Do not weaken tests to match a defective implementation. Any changed threshold requires written rationale and evidence.
+8. **Reproducible evidence.** Store source metadata, extraction notes, units, raw/derived values where redistribution is permitted, fixtures, seeds, scripts and exact commit/CI results. Respect copyright; link to restricted sources rather than committing unauthorized PDFs.
+9. **Retain negative results.** Record failed solvers, rejected models, uncertainty and contradictory evidence.
+10. **No premature physics claims.** A kinematic controller with contact heuristics is not a force-resolved neuromechanical model.
 
 ## Current baseline and known gaps
 
@@ -43,7 +44,7 @@ Known gaps to carry into the programme:
 - gait trajectories and duty factors are not calibrated against digitised empirical time series;
 - terrain response is predominantly kinematic, not force/torque resolved;
 - hermit-crab locomotion is not validated by brachyuran evidence;
-- joint ROM, neutral-pose allocation and solver coordinate convention need one canonical machine-readable source; current directional endpoint splits are provisional heuristics where the cited literature reports only total ROM;
+- anatomical joint count versus gait-active DOFs (especially BM), joint ROM, neutral-pose allocation and solver coordinate convention need one canonical machine-readable source; current directional endpoint splits are provisional heuristics where the cited literature reports only total ROM;
 - preferred operating posture is not currently modelled independently from hard joint constraints; it must not be inferred from interval midpoints or from rig-construction angles;
 - generic IK adapter, vendored IK-threejs implementation and instantiated crab solver must remain explicitly connected and regression-tested.
 
@@ -80,7 +81,7 @@ Milestones are dependency-ordered. Each sprint is bounded and must include imple
 
 **CRAB-1.1 — Podomere and joint ontology**
 - Canonical podomeres: coxa, basiischium, merus, carpus, propodus, dactylus. Canonical articulations: TC, CB, BM, MC, CP, PD.
-- Define one schema for segment length, local frame, axis/plane, bind pose, joint type, measured ROM and uncertainty.
+- Define one schema for segment length, local frame, axis/plane, bind pose, joint type, measured ROM and uncertainty. Add separate evidence fields for muscle actuation, gait-specific motor/strut role and solver participation; do not infer these from anatomical presence.
 - Reconcile anatomy arrays, joint metadata, bone offsets and renderer rig. Keep chelipeds distinct from walking pereopods.
 - **Acceptance:** tests prove six distinct segments and six anatomical articulations per brachyuran walking leg; schema rejects missing, duplicated or misordered frames.
 
@@ -105,7 +106,7 @@ Milestones are dependency-ordered. Each sprint is bounded and must include imple
 - Establish directional endpoints only where the source reports them; otherwise retain total ROM and mark endpoint allocation unknown or heuristic.
 - Treat the current CRAB_REST_ANGLES as rig-construction geometry, not calibrated preferred postures.
 - Calibrate bind frames and solver angles with signed sweeps before changing endpoint allocations.
-- Audit Vidal-Gadea et al. (2008) Table 3 joint mapping against the actual *Carcinus* convention.
+- Audit Vidal-Gadea et al. (2008) Table 3 joint mapping against the actual *Carcinus* convention. Reconcile its six anatomical articulations with Dewell & Belanger's five joints contributing to walking output; retain BM anatomically while marking its gait-actuation role unresolved unless further evidence resolves it.
 - Store measured total ROM separately from endpoint allocation, solver limits and gait excursion.
 - Document uncertainty and species/leg dependence; mean ± SD is not an absolute individual limit.
 - Verify wrapped intervals and solver-facing angles after bind-frame transformation.
@@ -113,7 +114,7 @@ Milestones are dependency-ordered. Each sprint is bounded and must include imple
 
 **CRAB-2.2 — Solver audit and algorithm benchmark**
 - Document constrained CCD and vendored IK-threejs provenance, pinned commit and local patches.
-- Compare CCD and FABRIK on identical chains, targets, constraints, initial poses and seeds. Measure residual, constraint violation, iterations, branch changes, continuity and cost.
+- Compare CCD and FABRIK on identical chains, targets, constraints, initial poses and seeds. Benchmark the anatomically complete chain separately from gait-actuated coordinates; any passive/strut or unresolved coordinate treatment must be explicit and identical across solver candidates. Measure residual, constraint violation, iterations, branch changes, continuity and cost.
 - Preserve rejected alternatives and explain production choice. Literature does not prescribe CCD or FABRIK.
 - Verify distal solving cannot collapse proximal thigh or alter segment lengths.
 - **Acceptance:** solver selection has repeatable benchmark evidence and runtime-class tests; outputs satisfy anatomical and proximal invariants.
