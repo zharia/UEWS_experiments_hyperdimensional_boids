@@ -153,6 +153,10 @@ describe('Crab target pipeline diagnostics', () => {
           constraints: chain?.constraints.map((constraint) => constraint ? {
             limits: constraint._limits?.map((v) => Number(v.toFixed(5))) ?? null,
             lastAngle: constraint._lastConstrainedAngle === null || constraint._lastConstrainedAngle === undefined ? null : Number(constraint._lastConstrainedAngle.toFixed(5)),
+            boneDir: constraint._boneDir?.toArray().map((v) => Number(v.toFixed(5))) ?? null,
+            swingFront: constraint._swingFront?.toArray().map((v) => Number(v.toFixed(5))) ?? null,
+            swingRight: constraint._swingRight?.toArray().map((v) => Number(v.toFixed(5))) ?? null,
+            swingUp: constraint._swingUp?.toArray().map((v) => Number(v.toFixed(5))) ?? null,
           } : null) ?? [],
         };
       });
