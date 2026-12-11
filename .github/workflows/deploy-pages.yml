@@ -44,6 +44,12 @@ jobs:
           test -s dist/simulation/index.html
           test -s dist/research/index.html
           test -s dist/architecture/index.html
+          test -s dist/sitemap.xml
+          test -s dist/robots.txt
+          test -s dist/favicon.svg
+          test -s dist/site.webmanifest
+          grep -q 'rel="canonical"' dist/index.html
+          grep -q 'og:image' dist/index.html
           touch dist/.nojekyll
       - name: Verify production browser runtime
         run: npm run test:browser
