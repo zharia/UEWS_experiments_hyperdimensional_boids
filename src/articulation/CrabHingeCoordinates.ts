@@ -154,6 +154,12 @@ export function hasUnitAngularSpeedSwingIntervalBound(
   if ([direction, front, right, up].some((value) =>
     ![value.x, value.y, value.z].every(Number.isFinite) || value.lengthSq() < 1e-12
   )) return false;
+  // The writer and minimal-swing construction use unit basis vectors. Check
+  // their original magnitudes before normalising for the orthogonality tests;
+  // checking after normalisation would make these tests tautological.
+  if ([direction, front, right, up].some((value) =>
+    Math.abs(value.length() - 1) > tolerance
+  )) return false;
   direction.normalize();
   front.normalize();
   right.normalize();

@@ -541,10 +541,13 @@ describe('Crab target pipeline diagnostics', () => {
       qpBaselineSnapshot.restore();
       expect(qpCandidateResults).toHaveLength(rig.legs.length);
 
-      // Gate C: eight-coordinate workspace search: four production swing
-      // coordinates plus their independently bounded bind-relative twists.
-      // The swing-coordinate angular-speed bound is not globally proven, so
-      // this search may find feasible samples but must not certify infeasibility.
+      // Gate C: eight-coordinate distal workspace search: four production
+      // swing coordinates plus four independently bounded bind-relative twists.
+      // Each swing interval is checked against the orthonormal bind-frame
+      // conditions and its antipodal singularity. Twist is a pure unit-speed
+      // rotation about boneDirection. Only after every swing interval passes
+      // may the classifier use the resulting conservative displacement bound.
+      // This remains a fixed-proximal-pose classification, not whole-leg reachability.
       const workspaceSnapshot = captureCrabSolverState(
         node.group,
         rig.legs.map((leg) => leg.target),
@@ -632,6 +635,9 @@ describe('Crab target pipeline diagnostics', () => {
         );
         expect(swingSpeedBoundsVerified, `Swing interval crosses antipodal singularity for ${leg.chainName}`)
           .toBe(true);
+        // Both swing and twist are unit angular-speed coordinates away from
+        // the checked swing antipode; the same pivot-to-effector path bound
+        // therefore applies to both coordinate blocks.
         const coordinateLeverArms = [...leverArms, ...leverArms];
         const baselineSwing = entries.map((entry) => entry.swingCoordinate);
         const baselineTwist = entries.map((entry) => entry.twistCoordinate);
@@ -678,7 +684,7 @@ describe('Crab target pipeline diagnostics', () => {
           certificationBoundsVerified: swingSpeedBoundsVerified,
           seedCoordinates,
           tolerance: 0.08,
-          maxBoxes: 128,
+          maxBoxes: 1024,
           minCoordinateContribution: 0.005,
           evaluate,
         });

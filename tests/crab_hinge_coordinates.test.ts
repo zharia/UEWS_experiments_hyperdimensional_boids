@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import {
   finiteDifferencePositionJacobian,
   hasUnitAngularSpeedSwingIntervalBound,
+  hingeCoordinateAngularVelocityWorld,
   readCrabHingeCoordinate,
   readCrabHingeTwistCoordinate,
   revolutePositionJacobian,
@@ -70,6 +71,8 @@ describe('production crab hinge coordinate mapping', () => {
     expect(hasUnitAngularSpeedSwingIntervalBound(frame, 3, 3.3)).toBe(false);
     const nonOrthogonal = { ...frame, boneDirection: new THREE.Vector3(0.1, 0, 0.995).normalize() };
     expect(hasUnitAngularSpeedSwingIntervalBound(nonOrthogonal, 4, 5)).toBe(false);
+    const nonUnitBasis = { ...frame, swingRight: frame.swingRight.clone().multiplyScalar(2) };
+    expect(hasUnitAngularSpeedSwingIntervalBound(nonUnitBasis, 4, 5)).toBe(false);
     const omega = hingeCoordinateAngularVelocityWorld(
       frame.bindRotation,
       frame,
