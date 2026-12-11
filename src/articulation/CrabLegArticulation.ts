@@ -33,7 +33,7 @@ export function getCrabHingeConstraint(joint: CrabHingeJoint, side: -1 | 1): Rec
   const [minimum, maximum] = CRAB_HINGE_LIMITS[joint];
   return {
     type: FABRIKSolver.JOINTTYPES.HINGE,
-    axis: [0, 0, 1],
+    axis: [1, 0, 0],
     min: side > 0 ? minimum : -maximum,
     max: side > 0 ? maximum : -minimum,
     twist: [-0.08, 0.08],
@@ -374,7 +374,7 @@ export class CrabArticulationRig {
       iterations: 32,
       thresholdTargetSq: 0.0009,
       thresholdIterSqDist: 0.000001,
-      constraintsEnabler: false,
+      constraintsEnabler: true,
     });
 
     for (const chain of this.pendingChains) {
