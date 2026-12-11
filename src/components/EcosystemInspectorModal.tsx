@@ -45,7 +45,13 @@ import { EcologicalAgent } from '../agents/agent/EcologicalAgent';
 import { EcologicalPhaseType } from '../phases/phase/EcologicalPhase';
 import { generateMorphologicalSignature } from '../morphology/MorphologicalSignature';
 import { SPECIES_CONFIGS } from '../simulation/species';
-import { AquariumOntology, OntologyNode } from '../ontology';
+import {
+  AquariumOntology,
+  OntologyNode,
+  auditOntologyRelations,
+  getRelationAuditEntry,
+  type CausalCouplingStatus,
+} from '../ontology';
 import { BIOME_DEFINITIONS, BiomeId } from '../biome/BiomeField4D';
 import { TrajectoryInspector } from '../inspection/TrajectoryInspector';
 import {
@@ -53,17 +59,28 @@ import {
   buildLedgerEpisodeExplanation,
 } from '../inspection/InteractionGraph';
 import { InteractionGraphPanel } from './InteractionGraphPanel';
+import { AquariumSceneManager } from '../rendering/aquariumScene';
+import {
+  buildFieldDiagnosticsReport,
+  buildPopulationDiagnostics,
+  DiagnosticFieldChannelId,
+  evaluateFieldColorRGBA,
+  sampleNormalizedFieldSlice,
+} from '../inspection/PopulationFieldDiagnostics';
+import { FieldOverlayConfig } from '../rendering/fieldDiagnosticOverlay';
 
 interface EcosystemInspectorModalProps {
   isOpen: boolean;
   onClose: () => void;
   ecologySim: EcologySimulation;
+  sceneManager?: AquariumSceneManager | null;
 }
 
 export const EcosystemInspectorModal: React.FC<EcosystemInspectorModalProps> = ({
   isOpen,
   onClose,
   ecologySim,
+  sceneManager = null,
 }) => {
   const [activeTab, setActiveTab] = useState<'overview' | 'populations' | 'ontology' | 'history' | 'antics' | 'agents' | 'fields' | 'persistence' | 'acoustic'>('overview');
   const [selectedAgentId, setSelectedAgentId] = useState<string>(ecologySim.agents[0]?.id || '');
@@ -80,10 +97,51 @@ export const EcosystemInspectorModal: React.FC<EcosystemInspectorModalProps> = (
   );
   const [agentSampleInterval, setAgentSampleInterval] = useState<number>(0.25);
   const [agentTrajectoryCapacity, setAgentTrajectoryCapacity] = useState<number>(120);
+  const [selectedFieldChannel, setSelectedFieldChannel] =
+    useState<DiagnosticFieldChannelId>('nutrients');
+  const [fieldSliceZ, setFieldSliceZ] = useState<number>(0.5);
+  const [fieldScaleMode, setFieldScaleMode] = useState<'domain' | 'relative'>('domain');
+  const [overlayConfig, setOverlayConfig] = useState<FieldOverlayConfig>(
+    () =>
+      sceneManager?.getFieldOverlayConfig() ?? {
+        enabled: false,
+        channel: 'nutrients',
+        sliceZNorm: 0.5,
+        opacity: 0.52,
+        scaleMode: 'domain',
+      }
+  );
 
   if (!isOpen) return null;
 
   const telemetry = ecologySim.getTelemetry();
+  const popDiagnostics =
+    activeTab === 'populations' || activeTab === 'overview'
+      ? buildPopulationDiagnostics(ecologySim, {
+          boidSim: sceneManager?.boidSim ?? null,
+          microFaunaSim: sceneManager?.microFaunaSim ?? null,
+          algaeCoverage: sceneManager?.floraSim?.coverage ?? 20.0,
+        })
+      : null;
+  const fieldDiagnostics =
+    activeTab === 'fields'
+      ? buildFieldDiagnosticsReport(
+          ecologySim.fields,
+          sceneManager?.volumetricField ?? null
+        )
+      : null;
+  const activeFieldSlice =
+    activeTab === 'fields'
+      ? sampleNormalizedFieldSlice(
+          selectedFieldChannel,
+          ecologySim.fields,
+          sceneManager?.volumetricField ?? null,
+          {
+            zNorm: fieldSliceZ,
+            scaleMode: fieldScaleMode,
+          }
+        )
+      : null;
   const selectedAgent = ecologySim.agents.find((a) => a.id === selectedAgentId) || ecologySim.agents[0];
   if (activeTab === 'agents' && selectedAgent) {
     agentTrajectoryInspector.sampleAgentIfDue(selectedAgent, telemetry.simulationTime);
@@ -343,14 +401,24 @@ export const EcosystemInspectorModal: React.FC<EcosystemInspectorModalProps> = (
             </div>
           )}
 
-          {activeTab === 'populations' && (
+          {activeTab === 'populations' && popDiagnostics && (
             <div className="space-y-6">
               {/* Demographics Overview */}
               <div className="p-5 rounded-xl bg-slate-950/70 border border-slate-800">
-                <h3 className="text-sm font-semibold uppercase tracking-wider text-slate-300 mb-3">
-                  Ecology Demographics & Cohort Lifecycles
-                </h3>
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                  <h3 className="text-sm font-semibold uppercase tracking-wider text-slate-300">
+                    Ecology Demographics &amp; Cohort Lifecycles
+                  </h3>
+                  <div className="flex items-center gap-2 text-xs font-mono">
+                    <span className="px-2 py-0.5 rounded bg-amber-950/60 border border-amber-800/70 text-amber-300">
+                      Low Energy (&lt;30%): {popDiagnostics.lowEnergyCount}
+                    </span>
+                    <span className="px-2 py-0.5 rounded bg-emerald-950/60 border border-emerald-800/70 text-emerald-300">
+                      Repro-Ready: {popDiagnostics.reproductiveReadyCount}
+                    </span>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-2">
                   <div className="p-3 rounded-lg bg-slate-900 border border-slate-800">
                     <div className="text-xs text-slate-400">Births / Neonates</div>
                     <div className="text-xl font-mono text-pink-400 font-bold">{telemetry.demographics?.birthCount || 0}</div>
@@ -370,68 +438,291 @@ export const EcosystemInspectorModal: React.FC<EcosystemInspectorModalProps> = (
                 </div>
               </div>
 
+              {/* Community Diversity & Succession State */}
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <div className="p-5 rounded-xl bg-slate-950/70 border border-slate-800 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-sm font-semibold uppercase tracking-wider text-slate-300">
+                      Community Diversity Indices
+                    </h3>
+                    <span className="text-xs font-mono text-teal-300">
+                      Live Agents: {popDiagnostics.liveAgentCount}
+                      {popDiagnostics.deadAgentCount > 0 ? ` (${popDiagnostics.deadAgentCount} dead)` : ''}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2.5 text-xs font-mono tabular-nums">
+                    <div className="p-2.5 rounded-lg bg-slate-900 border border-slate-800">
+                      <div className="text-[11px] text-slate-400">Species Richness S</div>
+                      <div className="text-lg font-bold text-white">{popDiagnostics.diversity.speciesRichness}</div>
+                    </div>
+                    <div className="p-2.5 rounded-lg bg-slate-900 border border-slate-800">
+                      <div className="text-[11px] text-slate-400">Trophic Guilds G</div>
+                      <div className="text-lg font-bold text-cyan-300">{popDiagnostics.diversity.guildRichness}</div>
+                    </div>
+                    <div className="p-2.5 rounded-lg bg-slate-900 border border-slate-800">
+                      <div className="text-[11px] text-slate-400">Hill N1 (exp H)</div>
+                      <div className="text-lg font-bold text-teal-300">{popDiagnostics.diversity.effectiveSpeciesHillN1.toFixed(2)}</div>
+                    </div>
+                    <div className="p-2.5 rounded-lg bg-slate-900 border border-slate-800">
+                      <div className="text-[11px] text-slate-400">Shannon H</div>
+                      <div className="text-base font-bold text-emerald-300">{popDiagnostics.diversity.shannonEntropyH.toFixed(3)}</div>
+                    </div>
+                    <div className="p-2.5 rounded-lg bg-slate-900 border border-slate-800">
+                      <div className="text-[11px] text-slate-400">Pielou Evenness J</div>
+                      <div className="text-base font-bold text-sky-300">{popDiagnostics.diversity.pielouEvennessJ.toFixed(3)}</div>
+                    </div>
+                    <div className="p-2.5 rounded-lg bg-slate-900 border border-slate-800">
+                      <div className="text-[11px] text-slate-400">Simpson (1 - D)</div>
+                      <div className="text-base font-bold text-indigo-300">{popDiagnostics.diversity.simpsonDiversityD.toFixed(3)}</div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="p-5 rounded-xl bg-slate-950/70 border border-slate-800 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-sm font-semibold uppercase tracking-wider text-slate-300">
+                      Succession Epoch &amp; Biomass
+                    </h3>
+                    <span className={`px-2 py-0.5 text-xs font-mono rounded border ${getPhaseColor(popDiagnostics.succession.currentPhase)}`}>
+                      {popDiagnostics.succession.currentPhase}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2.5 text-xs font-mono tabular-nums">
+                    <div className="p-2.5 rounded-lg bg-slate-900 border border-slate-800">
+                      <div className="text-[11px] text-slate-400">Phase Dwell / Hysteresis</div>
+                      <div className="text-sm font-bold text-slate-100">
+                        {popDiagnostics.succession.phaseDurationSeconds.toFixed(1)}s / {popDiagnostics.succession.minPhaseDurationSeconds.toFixed(0)}s
+                        <span className={`ml-1.5 text-[10px] ${popDiagnostics.succession.hysteresisSatisfied ? 'text-emerald-400' : 'text-amber-400'}`}>
+                          {popDiagnostics.succession.hysteresisSatisfied ? 'READY' : 'LOCKED'}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="p-2.5 rounded-lg bg-slate-900 border border-slate-800">
+                      <div className="text-[11px] text-slate-400">Epoch Transitions</div>
+                      <div className="text-sm font-bold text-slate-100">
+                        {popDiagnostics.succession.transitionCount} recorded
+                      </div>
+                    </div>
+                    <div className="p-2.5 rounded-lg bg-slate-900 border border-slate-800">
+                      <div className="text-[11px] text-slate-400">Cohort Biomass (Species-Weighted)</div>
+                      <div className="text-sm font-bold text-emerald-300">
+                        {popDiagnostics.cohortBiomassTotal.toFixed(2)} units
+                      </div>
+                    </div>
+                    <div className="p-2.5 rounded-lg bg-slate-900 border border-slate-800">
+                      <div className="text-[11px] text-slate-400">Phase Heuristic (+Algae)</div>
+                      <div className="text-sm font-bold text-teal-300">
+                        {popDiagnostics.phaseEngineHeuristicBiomass.toFixed(2)} units
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Biomass & Energy Distributions */}
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                {[
+                  {
+                    title: 'Energy Distribution (%)',
+                    dist: popDiagnostics.energyDistribution,
+                    barClass: 'bg-amber-500',
+                    unit: '%',
+                  },
+                  {
+                    title: 'Individual Biomass Distribution',
+                    dist: popDiagnostics.biomassDistribution,
+                    barClass: 'bg-emerald-500',
+                    unit: 'u',
+                  },
+                ].map(({ title, dist, barClass, unit }) => (
+                  <div key={title} className="p-5 rounded-xl bg-slate-950/70 border border-slate-800 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-sm font-semibold uppercase tracking-wider text-slate-300">
+                        {title}
+                      </h3>
+                      <span className="text-xs font-mono text-slate-400 tabular-nums">
+                        mean {dist.mean.toFixed(2)}{unit} ± {dist.stdDev.toFixed(2)}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-5 gap-1.5 text-[11px] font-mono tabular-nums text-center">
+                      {[
+                        { k: 'Min', v: dist.min },
+                        { k: 'P10', v: dist.p10 },
+                        { k: 'Med', v: dist.median },
+                        { k: 'P90', v: dist.p90 },
+                        { k: 'Max', v: dist.max },
+                      ].map((q) => (
+                        <div key={q.k} className="p-1.5 rounded bg-slate-900 border border-slate-800">
+                          <div className="text-[10px] text-slate-400">{q.k}</div>
+                          <div className="text-slate-100 font-semibold">{q.v.toFixed(1)}</div>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="space-y-1.5 pt-1">
+                      {dist.bins.map((bin, idx) => (
+                        <div key={`${bin.label}-${idx}`} className="flex items-center gap-2 text-[11px] font-mono tabular-nums">
+                          <span className="w-24 text-slate-400 shrink-0">{bin.label}</span>
+                          <div className="flex-1 h-2 bg-slate-800 rounded-full overflow-hidden">
+                            <div
+                              className={`h-full rounded-full ${barClass}`}
+                              style={{ width: `${Math.round(bin.share * 100)}%` }}
+                            />
+                          </div>
+                          <span className="w-16 text-right text-slate-300">
+                            {bin.count} ({Math.round(bin.share * 100)}%)
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Trophic Guild Breakdown */}
+              <div className="p-5 rounded-xl bg-slate-950/70 border border-slate-800">
+                <h3 className="text-sm font-semibold uppercase tracking-wider text-slate-300 mb-3">
+                  Trophic Guild Abundance &amp; Biomass Share
+                </h3>
+                {popDiagnostics.byGuild.length === 0 ? (
+                  <div className="text-xs text-slate-400 italic">No living ecological agents recorded.</div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    {popDiagnostics.byGuild.map((g) => (
+                      <div key={g.guild} className="p-3 rounded-lg bg-slate-900 border border-slate-800 text-xs font-mono">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-semibold text-cyan-300 truncate">{g.label}</span>
+                          <span className="text-slate-200 tabular-nums shrink-0">
+                            {g.liveCount} ({(g.liveShare * 100).toFixed(0)}%) · {g.totalBiomass.toFixed(1)} bio
+                          </span>
+                        </div>
+                        <div className="w-full bg-slate-800 h-1.5 rounded-full mt-2 overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-cyan-500"
+                            style={{ width: `${Math.min(100, Math.round(g.biomassShare * 100))}%` }}
+                          />
+                        </div>
+                        <div className="text-[11px] text-slate-400 mt-1.5 truncate">
+                          Taxa: {g.speciesList.join(', ')}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
               {/* Species Carrying Capacities & Rates */}
               <div className="p-5 rounded-xl bg-slate-950/70 border border-slate-800">
                 <h3 className="text-sm font-semibold uppercase tracking-wider text-slate-300 mb-3">
-                  Species Populations, Carrying Capacity, & Biomass
+                  Taxon Populations, Carrying Capacity, &amp; Biomass
                 </h3>
                 <div className="space-y-3">
-                  {ecologySim.populations.getAllPopulations().map((pop) => {
-                    const ratio = pop.carryingCapacity > 0 ? (pop.count / pop.carryingCapacity) : 0;
-                    return (
-                      <div key={pop.species} className="p-3 rounded-lg bg-slate-900 border border-slate-800">
-                        <div className="flex items-center justify-between text-xs font-mono">
-                          <span className="font-semibold text-teal-300">{pop.species}</span>
-                          <span className="text-slate-400">
-                            Count: {pop.count} | Cap: {pop.carryingCapacity} | Biomass: {pop.totalBiomass.toFixed(1)}
+                  {popDiagnostics.byTaxon.map((pop) => (
+                    <div key={pop.species} className="p-3 rounded-lg bg-slate-900 border border-slate-800">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
+                        <div className="flex items-center gap-2">
+                          <span className="font-semibold text-teal-300">{pop.commonName}</span>
+                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">
+                            {pop.trophicGuildLabel}
                           </span>
                         </div>
-                        <div className="w-full bg-slate-800 h-2 rounded-full mt-2 overflow-hidden">
-                          <div
-                            className={`h-full rounded-full transition-all ${ratio > 0.8 ? 'bg-amber-500' : 'bg-teal-500'}`}
-                            style={{ width: `${Math.min(100, ratio * 100)}%` }}
-                          />
-                        </div>
-                        <div className="flex items-center justify-between text-[11px] font-mono text-slate-400 mt-1">
-                          <span>Births: {pop.birthsTotal} (Rate: {(pop.birthRate * 60).toFixed(1)}/min)</span>
-                          <span>Deaths: {pop.deathsTotal} (Rate: {(pop.mortalityRate * 60).toFixed(1)}/min)</span>
-                        </div>
+                        <span className="text-slate-300 tabular-nums">
+                          Live: {pop.liveCount}/{pop.carryingCapacity} ({(pop.liveShare * 100).toFixed(0)}%) | Bio: {pop.totalBiomass.toFixed(1)} | Mean E: {pop.meanEnergy.toFixed(1)}%
+                        </span>
                       </div>
-                    );
-                  })}
+                      <div className="w-full bg-slate-800 h-2 rounded-full mt-2 overflow-hidden">
+                        <div
+                          className={`h-full rounded-full transition-all ${pop.occupancyRatio > 0.8 ? 'bg-amber-500' : 'bg-teal-500'}`}
+                          style={{ width: `${Math.min(100, pop.occupancyRatio * 100)}%` }}
+                        />
+                      </div>
+                      <div className="flex items-center justify-between text-[11px] font-mono text-slate-400 mt-1 tabular-nums">
+                        <span>Births: {pop.birthsTotal} | Deaths: {pop.deathsTotal}</span>
+                        <span>
+                          J:{pop.lifecycleBreakdown.juvenile} M:{pop.lifecycleBreakdown.mature} S:{pop.lifecycleBreakdown.senescent}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
                 </div>
               </div>
+
+              {/* Optional Coupled Tank Particle & Micro-Fauna Cohorts */}
+              {(popDiagnostics.boidCohort || popDiagnostics.microFaunaCohort) && (
+                <div className="p-5 rounded-xl bg-slate-950/70 border border-slate-800 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-sm font-semibold uppercase tracking-wider text-slate-300">
+                      4D Pelagic Boids &amp; Benthic Micro-Fauna Cohorts
+                    </h3>
+                    <span className="text-[11px] font-mono text-slate-400">
+                      Separate from cognitive EcologicalAgents
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs font-mono">
+                    {popDiagnostics.boidCohort && (
+                      <div className="p-3 rounded-lg bg-slate-900 border border-slate-800 space-y-1.5 tabular-nums">
+                        <div className="text-cyan-300 font-semibold">
+                          Boids4D: {popDiagnostics.boidCohort.totalBoids} active ({popDiagnostics.boidCohort.coupledAgentCount} agent-bridged)
+                        </div>
+                        <div className="text-slate-400">
+                          Macro: {popDiagnostics.boidCohort.macroPelagicCount} | Meso: {popDiagnostics.boidCohort.mesoSchoolingCount} | Fireflies: {popDiagnostics.boidCohort.fireflyCount}
+                        </div>
+                      </div>
+                    )}
+                    {popDiagnostics.microFaunaCohort && (
+                      <div className="p-3 rounded-lg bg-slate-900 border border-slate-800 space-y-1.5 tabular-nums">
+                        <div className="text-emerald-300 font-semibold">
+                          Benthic Micro-Fauna: {popDiagnostics.microFaunaCohort.totalEntities} entities
+                        </div>
+                        <div className="text-slate-400 truncate">
+                          {Object.entries(popDiagnostics.microFaunaCohort.byCategory)
+                            .map(([cat, count]) => `${cat}: ${count}`)
+                            .join(' · ')}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
 
               {/* Habitats Detail */}
               <div className="p-5 rounded-xl bg-slate-950/70 border border-slate-800">
                 <h3 className="text-sm font-semibold uppercase tracking-wider text-slate-300 mb-3">
-                  Habitat Niches & Environmental Profiles
+                  Habitat Niches, Cover Succession &amp; Environmental Profiles
                 </h3>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {ecologySim.habitats.getAllHabitats().map((h) => (
+                  {popDiagnostics.succession.habitats.map((h) => (
                     <div key={h.id} className="p-4 rounded-xl bg-slate-900 border border-slate-800">
                       <div className="flex items-center justify-between">
                         <h4 className="text-sm font-semibold text-white flex items-center gap-2">
                           <MapPin className="w-4 h-4 text-emerald-400" />
                           {h.name}
                         </h4>
-                        <span className="text-xs font-mono px-2 py-0.5 rounded bg-slate-800 text-slate-300">
-                          {h.occupantCount} residents
+                        <span className="text-xs font-mono px-2 py-0.5 rounded bg-slate-800 text-slate-300 tabular-nums">
+                          {h.occupantCount}/{h.capacity} residents
                         </span>
                       </div>
-                      <p className="text-xs text-slate-400 mt-1">{h.description}</p>
-                      <div className="grid grid-cols-3 gap-2 text-xs font-mono mt-3 p-2 bg-slate-950 rounded border border-slate-800/60">
+                      <div className="mt-2 flex items-center justify-between text-[11px] font-mono text-slate-400">
+                        <span>Zone: {h.type}</span>
+                        <span className="text-teal-300">Cover Density: {(h.coverDensity * 100).toFixed(1)}%</span>
+                      </div>
+                      <div className="w-full bg-slate-800 h-1.5 rounded-full mt-1.5 overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-emerald-500 transition-all"
+                          style={{ width: `${Math.min(100, h.coverDensity * 100)}%` }}
+                        />
+                      </div>
+                      <div className="grid grid-cols-3 gap-2 text-xs font-mono mt-3 p-2 bg-slate-950 rounded border border-slate-800/60 tabular-nums">
                         <div>
                           <div className="text-[10px] text-slate-400">Nutrients</div>
-                          <div className="text-emerald-400 font-bold">{h.profile.nutrients.toFixed(2)}</div>
+                          <div className="text-emerald-400 font-bold">{h.nutrients.toFixed(2)}</div>
                         </div>
                         <div>
                           <div className="text-[10px] text-slate-400">Oxygen</div>
-                          <div className="text-sky-400 font-bold">{h.profile.dissolvedOxygen.toFixed(2)}</div>
+                          <div className="text-sky-400 font-bold">{h.dissolvedOxygen.toFixed(2)}</div>
                         </div>
                         <div>
                           <div className="text-[10px] text-slate-400">Light</div>
-                          <div className="text-amber-400 font-bold">{h.profile.lightLevel.toFixed(2)}</div>
+                          <div className="text-amber-400 font-bold">{h.lightLevel.toFixed(2)}</div>
                         </div>
                       </div>
                     </div>
@@ -1222,40 +1513,237 @@ export const EcosystemInspectorModal: React.FC<EcosystemInspectorModalProps> = (
             </div>
           )}
 
-          {activeTab === 'fields' && (
+          {activeTab === 'fields' && fieldDiagnostics && (
             <div className="space-y-6">
+              {/* Interactive Channel Visualization & Toggleable 3D Tank Overlay */}
+              <div className="p-5 rounded-xl bg-slate-950/70 border border-slate-800 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-sm font-semibold uppercase tracking-wider text-slate-300">
+                      Spatial Field Slice &amp; Toggleable 3D Overlay
+                    </h3>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      Inspect nutrient, oxygen, silt, temperature, bloom, and bed-shear gradients without mutating simulation state.
+                    </p>
+                  </div>
+                  {sceneManager && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next = sceneManager.setFieldOverlayConfig({
+                          enabled: !overlayConfig.enabled,
+                          channel: selectedFieldChannel,
+                          sliceZNorm: fieldSliceZ,
+                          scaleMode: fieldScaleMode,
+                        });
+                        setOverlayConfig(next);
+                      }}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-mono font-semibold border transition-colors cursor-pointer ${
+                        overlayConfig.enabled
+                          ? 'bg-cyan-950 text-cyan-200 border-cyan-500'
+                          : 'bg-slate-900 text-slate-300 border-slate-700 hover:border-slate-500'
+                      }`}
+                    >
+                      3D Tank Overlay: {overlayConfig.enabled ? 'ON' : 'OFF (Zero Cost)'}
+                    </button>
+                  )}
+                </div>
+
+                {/* Channel Buttons */}
+                <div className="flex flex-wrap gap-1.5">
+                  {fieldDiagnostics.channels.map((ch) => {
+                    const active = ch.id === selectedFieldChannel;
+                    return (
+                      <button
+                        key={ch.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedFieldChannel(ch.id);
+                          if (sceneManager && overlayConfig.enabled) {
+                            setOverlayConfig(
+                              sceneManager.setFieldOverlayConfig({ channel: ch.id })
+                            );
+                          }
+                        }}
+                        className={`px-2.5 py-1 rounded-md text-xs font-mono border transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-teal-900/60 border-teal-400 text-teal-200 font-semibold'
+                            : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-700'
+                        }`}
+                      >
+                        {ch.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Controls Bar: Z-slice, Scale Mode, Overlay Opacity */}
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs font-mono p-3 rounded-lg bg-slate-900/80 border border-slate-800">
+                  <label className="flex flex-col gap-1 text-slate-300">
+                    <span>
+                      Cross-Section Z ({activeFieldSlice ? `${activeFieldSlice.zWorld.toFixed(1)}m` : `${Math.round(fieldSliceZ * 100)}%`})
+                    </span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={1}
+                      step={0.05}
+                      value={fieldSliceZ}
+                      disabled={activeFieldSlice?.plane === 'xz'}
+                      onChange={(e) => {
+                        const z = Number(e.target.value);
+                        setFieldSliceZ(z);
+                        if (sceneManager && overlayConfig.enabled) {
+                          setOverlayConfig(
+                            sceneManager.setFieldOverlayConfig({ sliceZNorm: z })
+                          );
+                        }
+                      }}
+                      className="accent-teal-400"
+                    />
+                  </label>
+
+                  <div className="flex flex-col gap-1 text-slate-300">
+                    <span>Normalization Scale</span>
+                    <div className="flex gap-1.5">
+                      {(['domain', 'relative'] as const).map((mode) => (
+                        <button
+                          key={mode}
+                          type="button"
+                          onClick={() => {
+                            setFieldScaleMode(mode);
+                            if (sceneManager && overlayConfig.enabled) {
+                              setOverlayConfig(
+                                sceneManager.setFieldOverlayConfig({ scaleMode: mode })
+                              );
+                            }
+                          }}
+                          className={`flex-1 py-1 rounded border cursor-pointer capitalize ${
+                            fieldScaleMode === mode
+                              ? 'bg-teal-950 border-teal-500 text-teal-200'
+                              : 'bg-slate-950 border-slate-700 text-slate-400'
+                          }`}
+                        >
+                          {mode}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {sceneManager ? (
+                    <label className="flex flex-col gap-1 text-slate-300">
+                      <span>3D Overlay Opacity ({Math.round(overlayConfig.opacity * 100)}%)</span>
+                      <input
+                        type="range"
+                        min={0.15}
+                        max={0.9}
+                        step={0.05}
+                        value={overlayConfig.opacity}
+                        disabled={!overlayConfig.enabled}
+                        onChange={(e) => {
+                          const op = Number(e.target.value);
+                          setOverlayConfig(
+                            sceneManager.setFieldOverlayConfig({ opacity: op })
+                          );
+                        }}
+                        className="accent-cyan-400"
+                      />
+                    </label>
+                  ) : (
+                    <div className="flex items-center text-slate-400">
+                      Headless inspector view (no WebGL viewport attached).
+                    </div>
+                  )}
+                </div>
+
+                {/* 2D False-Color Spatial Slice Heatmap */}
+                {activeFieldSlice && (
+                  <div className="p-3 rounded-lg bg-slate-900 border border-slate-800 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono tabular-nums">
+                      <span className="text-teal-300 font-semibold">
+                        {activeFieldSlice.label} ({activeFieldSlice.plane.toUpperCase()} {activeFieldSlice.width}×{activeFieldSlice.height}, {activeFieldSlice.unit})
+                      </span>
+                      <span className="text-slate-300">
+                        Slice Min: {activeFieldSlice.observedMin.toFixed(3)} · Max: {activeFieldSlice.observedMax.toFixed(3)} · Scale [{activeFieldSlice.domainMin.toFixed(2)}, {activeFieldSlice.domainMax.toFixed(2)}]
+                      </span>
+                    </div>
+
+                    {(() => {
+                      const scratchRgba = new Uint8Array(4);
+                      return (
+                        <div
+                          className="w-full h-44 rounded border border-slate-800 overflow-hidden grid"
+                          style={{
+                            gridTemplateColumns: `repeat(${activeFieldSlice.width}, minmax(0, 1fr))`,
+                            gridTemplateRows: `repeat(${activeFieldSlice.height}, minmax(0, 1fr))`,
+                          }}
+                          aria-label={`${activeFieldSlice.label} 2D field heatmap`}
+                        >
+                          {Array.from({ length: activeFieldSlice.height }, (_, rowIdx) => {
+                            const iy = activeFieldSlice.height - 1 - rowIdx;
+                            return Array.from({ length: activeFieldSlice.width }, (__, ix) => {
+                              const cellIdx = iy * activeFieldSlice.width + ix;
+                              const norm = activeFieldSlice.normalizedValues[cellIdx];
+                              const raw = activeFieldSlice.rawValues[cellIdx];
+                              evaluateFieldColorRGBA(activeFieldSlice.channel, norm, scratchRgba, 0, 255);
+                              return (
+                                <div
+                                  key={cellIdx}
+                                  title={`(${ix}, ${iy}): ${raw.toFixed(3)} ${activeFieldSlice.unit}`}
+                                  style={{
+                                    backgroundColor: `rgb(${scratchRgba[0]}, ${scratchRgba[1]}, ${scratchRgba[2]})`,
+                                  }}
+                                />
+                              );
+                            });
+                          })}
+                        </div>
+                      );
+                    })()}
+                    <div className="flex items-center justify-between text-[10px] font-mono text-slate-400">
+                      <span>{activeFieldSlice.plane === 'xz' ? 'Left (-14m X) / Bottom (-6m Z)' : 'Left (-14m X) / Bottom (Benthic Floor)'}</span>
+                      <span>{activeFieldSlice.plane === 'xz' ? 'Right (+14m X) / Top (+6m Z)' : 'Right (+14m X) / Top (Water Surface)'}</span>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Complete Spatial Channel Summaries */}
               <div className="p-5 rounded-xl bg-slate-950/70 border border-slate-800">
                 <h3 className="text-sm font-semibold uppercase tracking-wider text-slate-300 mb-3">
-                  Discrete Spatial Environmental Fields
+                  Discrete &amp; Volumetric Spatial Field Summaries ({fieldDiagnostics.channels.length} Channels)
                 </h3>
-                <p className="text-xs text-slate-400 leading-relaxed mb-4">
-                  Environmental fields (Nutrients, Illumination, Dissolved Oxygen, and Temperature) are spatially resolved continuous fields that couple directly with agent perception, algae proliferation, and resource bio-cycling.
-                </p>
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                  <div className="p-4 rounded-xl bg-slate-900 border border-slate-800">
-                    <div className="text-xs text-slate-400">Nutrients (Organic)</div>
-                    <div className="text-xl font-mono text-emerald-400 font-bold mt-1">
-                      {ecologySim.fields.sample(0, 0, 0, 'nutrients').toFixed(2)}
-                    </div>
-                  </div>
-                  <div className="p-4 rounded-xl bg-slate-900 border border-slate-800">
-                    <div className="text-xs text-slate-400">Illumination (Lux)</div>
-                    <div className="text-xl font-mono text-amber-400 font-bold mt-1">
-                      {ecologySim.fields.sample(0, 0, 0, 'illumination').toFixed(2)}
-                    </div>
-                  </div>
-                  <div className="p-4 rounded-xl bg-slate-900 border border-slate-800">
-                    <div className="text-xs text-slate-400">Dissolved Oxygen</div>
-                    <div className="text-xl font-mono text-sky-400 font-bold mt-1">
-                      {ecologySim.fields.sample(0, 0, 0, 'oxygen').toFixed(2)}
-                    </div>
-                  </div>
-                  <div className="p-4 rounded-xl bg-slate-900 border border-slate-800">
-                    <div className="text-xs text-slate-400">Water Temperature</div>
-                    <div className="text-xl font-mono text-teal-400 font-bold mt-1">
-                      {ecologySim.fields.sample(0, 0, 0, 'temperature').toFixed(1)}°C
-                    </div>
-                  </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {fieldDiagnostics.channels.map((ch) => (
+                    <button
+                      key={ch.id}
+                      type="button"
+                      onClick={() => setSelectedFieldChannel(ch.id)}
+                      className={`p-3.5 rounded-xl border text-left transition-colors cursor-pointer ${
+                        ch.id === selectedFieldChannel
+                          ? 'bg-slate-900 border-teal-500'
+                          : 'bg-slate-900/80 border-slate-800 hover:border-slate-700'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-semibold text-slate-100">{ch.label}</span>
+                        <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">
+                          {ch.resolution.join('×')} · {ch.unit}
+                        </span>
+                      </div>
+                      <div className="text-lg font-mono font-bold text-teal-300 mt-1 tabular-nums">
+                        {ch.mean.toFixed(3)} <span className="text-xs font-normal text-slate-400">± {ch.stdDev.toFixed(3)}</span>
+                      </div>
+                      <div className="text-[11px] font-mono text-slate-400 mt-1 tabular-nums">
+                        Range [{ch.min.toFixed(3)}, {ch.max.toFixed(3)}]
+                      </div>
+                      {ch.plane === 'xy' && (
+                        <div className="text-[11px] font-mono text-slate-400 tabular-nums">
+                          Surf {ch.surfaceMean.toFixed(2)} · Bed {ch.benthicMean.toFixed(2)} (Δ {ch.verticalDelta >= 0 ? '+' : ''}{ch.verticalDelta.toFixed(2)})
+                        </div>
+                      )}
+                    </button>
+                  ))}
                 </div>
               </div>
 
@@ -1570,7 +2058,26 @@ export const EcosystemInspectorModal: React.FC<EcosystemInspectorModalProps> = (
           {activeTab === 'ontology' && (() => {
             const allNodes = AquariumOntology.getAllNodes();
             const allRelations = AquariumOntology.getAllRelations();
+            const couplingAudit = auditOntologyRelations(AquariumOntology);
             const q = ontologyQuery.trim().toLowerCase();
+
+            const statusBadgeMeta: Record<
+              CausalCouplingStatus,
+              { label: string; className: string }
+            > = {
+              behaviourally_active: {
+                label: 'Active',
+                className: 'bg-emerald-950/70 text-emerald-300 border-emerald-700/70',
+              },
+              partial: {
+                label: 'Partial',
+                className: 'bg-amber-950/70 text-amber-300 border-amber-700/70',
+              },
+              metadata_only: {
+                label: 'Metadata-only',
+                className: 'bg-slate-800/80 text-slate-400 border-slate-700',
+              },
+            };
 
             const filteredNodes = allNodes.filter((node) => {
               if (node.rank === 'root') return false;
@@ -1615,12 +2122,25 @@ export const EcosystemInspectorModal: React.FC<EcosystemInspectorModalProps> = (
                         Unified classification across fauna, benthic orders, corals, macroalgae, 4D plant genomes, biofilms, and bathymetric biomes.
                       </p>
                     </div>
-                    <div className="text-xs font-mono tabular-nums text-slate-400">
-                      <span>{allNodes.length} Taxa</span>
-                      <span className="mx-2 text-slate-600">·</span>
-                      <span>{allRelations.length} Ecological Links</span>
-                      <span className="mx-2 text-slate-600">·</span>
-                      <span>{filteredNodes.length} Shown</span>
+                    <div className="text-xs font-mono tabular-nums text-slate-400 text-right space-y-1">
+                      <div>
+                        <span>{allNodes.length} Taxa</span>
+                        <span className="mx-2 text-slate-600">·</span>
+                        <span>{allRelations.length} Declared Links</span>
+                        <span className="mx-2 text-slate-600">·</span>
+                        <span>{filteredNodes.length} Shown</span>
+                      </div>
+                      <div className="text-[11px] flex flex-wrap justify-end gap-2">
+                        <span className="text-emerald-300">
+                          {couplingAudit.summary.behaviourallyActive} Active
+                        </span>
+                        <span className="text-amber-300">
+                          {couplingAudit.summary.partial} Partial
+                        </span>
+                        <span className="text-slate-400">
+                          {couplingAudit.summary.metadataOnly} Metadata-only
+                        </span>
+                      </div>
                     </div>
                   </div>
 
@@ -1817,57 +2337,72 @@ export const EcosystemInspectorModal: React.FC<EcosystemInspectorModalProps> = (
                     {/* Directed Ecological Relations */}
                     {(outgoing.length > 0 || incoming.length > 0) && (
                       <div className="pt-2 border-t border-slate-800 space-y-2">
-                        <div className="text-xs font-medium text-slate-400">
-                          Ecological &amp; Symbiotic Network
+                        <div className="flex items-center justify-between text-xs font-medium text-slate-400">
+                          <span>Ecological &amp; Symbiotic Network</span>
+                          <span className="text-[11px] font-mono text-slate-500">
+                            Runtime coupling verified per link
+                          </span>
                         </div>
                         <div className="divide-y divide-slate-800/70 rounded-lg bg-slate-900 border border-slate-800">
                           {outgoing.map((rel, idx) => {
                             const target = AquariumOntology.getNode(rel.targetId);
+                            const audit = getRelationAuditEntry(rel, AquariumOntology);
+                            const badge = statusBadgeMeta[audit.status];
                             return (
                               <button
                                 key={`rel-out-${idx}`}
                                 onClick={() => setSelectedTaxonId(rel.targetId)}
-                                className="w-full text-left px-3 py-2 flex items-center justify-between gap-2 text-xs hover:bg-slate-800/60 transition-colors cursor-pointer"
+                                title={`${audit.runtimeEvidence} Gap: ${audit.authoritativeGap}`}
+                                className="w-full text-left px-3 py-2 flex flex-col gap-1 text-xs hover:bg-slate-800/60 transition-colors cursor-pointer"
                               >
-                                <span className="truncate">
-                                  <span className="text-teal-300 font-medium">
-                                    {AquariumOntology.getRelationLabel(rel.type)}
+                                <div className="flex items-center justify-between gap-2 w-full">
+                                  <span className="truncate">
+                                    <span className="text-teal-300 font-medium">
+                                      {AquariumOntology.getRelationLabel(rel.type)}
+                                    </span>
+                                    <span className="mx-1.5 text-slate-500">→</span>
+                                    <span className="text-slate-100">
+                                      {target?.commonName ?? rel.targetId}
+                                    </span>
                                   </span>
-                                  <span className="mx-1.5 text-slate-500">→</span>
-                                  <span className="text-slate-100">
-                                    {target?.commonName ?? rel.targetId}
+                                  <span className={`px-1.5 py-0.5 text-[10px] font-mono rounded border shrink-0 ${badge.className}`}>
+                                    {badge.label}
                                   </span>
-                                </span>
-                                {rel.note && (
-                                  <span className="text-[11px] text-slate-400 truncate max-w-[220px]">
-                                    {rel.note}
-                                  </span>
-                                )}
+                                </div>
+                                <div className="text-[11px] text-slate-400 line-clamp-2">
+                                  {audit.runtimeEvidence}
+                                </div>
                               </button>
                             );
                           })}
                           {incoming.map((rel, idx) => {
                             const source = AquariumOntology.getNode(rel.sourceId);
+                            const audit = getRelationAuditEntry(rel, AquariumOntology);
+                            const badge = statusBadgeMeta[audit.status];
                             return (
                               <button
                                 key={`rel-in-${idx}`}
                                 onClick={() => setSelectedTaxonId(rel.sourceId)}
-                                className="w-full text-left px-3 py-2 flex items-center justify-between gap-2 text-xs hover:bg-slate-800/60 transition-colors cursor-pointer"
+                                title={`${audit.runtimeEvidence} Gap: ${audit.authoritativeGap}`}
+                                className="w-full text-left px-3 py-2 flex flex-col gap-1 text-xs hover:bg-slate-800/60 transition-colors cursor-pointer"
                               >
-                                <span className="truncate">
-                                  <span className="text-slate-100">
-                                    {source?.commonName ?? rel.sourceId}
+                                <div className="flex items-center justify-between gap-2 w-full">
+                                  <span className="truncate">
+                                    <span className="text-slate-100">
+                                      {source?.commonName ?? rel.sourceId}
+                                    </span>
+                                    <span className="mx-1.5 text-slate-500">·</span>
+                                    <span className="text-amber-300 font-medium">
+                                      {AquariumOntology.getRelationLabel(rel.type)} this taxon
+                                    </span>
                                   </span>
-                                  <span className="mx-1.5 text-slate-500">·</span>
-                                  <span className="text-amber-300 font-medium">
-                                    {AquariumOntology.getRelationLabel(rel.type)} this taxon
+                                  <span className={`px-1.5 py-0.5 text-[10px] font-mono rounded border shrink-0 ${badge.className}`}>
+                                    {badge.label}
                                   </span>
-                                </span>
-                                {rel.note && (
-                                  <span className="text-[11px] text-slate-400 truncate max-w-[220px]">
-                                    {rel.note}
-                                  </span>
-                                )}
+                                </div>
+                                <div className="text-[11px] text-slate-400 line-clamp-2">
+                                  {audit.runtimeEvidence}
+                                </div>
                               </button>
                             );
                           })}

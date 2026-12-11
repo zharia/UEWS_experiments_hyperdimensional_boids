@@ -818,6 +818,7 @@ export default function App() {
         isOpen={showEcology}
         onClose={() => setShowEcology(false)}
         ecologySim={ecologySim}
+        sceneManager={sceneManager}
       />
 
       {/* Dynamic 4D Landscape Evolution, Geometry & Topology HUD */}

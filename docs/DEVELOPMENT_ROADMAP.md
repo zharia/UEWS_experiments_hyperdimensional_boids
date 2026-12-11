@@ -149,6 +149,7 @@ Acceptance: inspector reads authoritative state; sampling does not mutate the si
 Acceptance: one complete interaction can be traced from perception through decision and state change to a recorded event.
 
 ### Sprint M2.4 — Population and field diagnostics
+- **Status**: **Completed (verified 2026-12-11)** — see [`src/inspection/PopulationFieldDiagnostics.ts`](../src/inspection/PopulationFieldDiagnostics.ts), [`src/rendering/fieldDiagnosticOverlay.ts`](../src/rendering/fieldDiagnosticOverlay.ts), [`src/space/fields/EnvironmentalField.ts`](../src/space/fields/EnvironmentalField.ts), [`src/space/fields/VolumetricEcologyField.ts`](../src/space/fields/VolumetricEcologyField.ts), [`src/components/EcosystemInspectorModal.tsx`](../src/components/EcosystemInspectorModal.tsx), [`src/rendering/aquariumScene.ts`](../src/rendering/aquariumScene.ts), [`docs/06-simulation-field-reference.md`](06-simulation-field-reference.md), [`docs/05-cognitive-ecology-ontology-and-audio.md`](05-cognitive-ecology-ontology-and-audio.md), and [`tests/population_field_diagnostics.test.ts`](../tests/population_field_diagnostics.test.ts).
 - Add population counts by taxon/guild, biomass/energy distributions, diversity, succession state, and field summaries where supported.
 - Visualize existing nutrient, oxygen, silt, and other field channels.
 - Ensure overlays can be disabled without changing simulation results.
@@ -162,6 +163,7 @@ Acceptance: diagnostics match independent test fixtures and have negligible disa
 Goal: strengthen the existing ecology so population patterns arise from explicit, testable mechanisms.
 
 ### Sprint M3.1 — Causal coupling audit
+- **Status**: **Completed (verified 2026-12-11)** — see [`src/ontology/CausalCouplingAudit.ts`](../src/ontology/CausalCouplingAudit.ts), [`src/ontology/index.ts`](../src/ontology/index.ts), [`src/components/EcosystemInspectorModal.tsx`](../src/components/EcosystemInspectorModal.tsx), [`docs/05-cognitive-ecology-ontology-and-audio.md`](05-cognitive-ecology-ontology-and-audio.md), [`docs/architecture/system-inventory.md`](architecture/system-inventory.md), and [`tests/causal_coupling_audit.test.ts`](../tests/causal_coupling_audit.test.ts).
 - Trace ontology relations to runtime behaviours.
 - Classify each relation as metadata-only, behaviourally active, or partial.
 - Prioritize complete causal loops such as resource → foraging → energy → survival/reproduction → population change.

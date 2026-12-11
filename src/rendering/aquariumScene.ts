@@ -83,6 +83,10 @@ import { TankCloseUpTourDirector, stepAutoFocusVignette } from './tankTourDirect
 import { SimulationFrameClock } from '../core/clock/SimulationFrameClock';
 import { FixedStepAccumulator } from '../core/clock/FixedStepAccumulator';
 import { interpolatePositionInto } from './positionInterpolation';
+import {
+  FieldDiagnosticOverlay,
+  FieldOverlayConfig,
+} from './fieldDiagnosticOverlay';
 
 interface CircadianKeyframe {
   phase: number;
@@ -485,6 +489,9 @@ export class AquariumSceneManager {
   private perceptionLinkColors: Float32Array = new Float32Array(24 * 2 * 3);
   private perceptionLinkLastEvalTime: number = -1;
   private perceptionLinkLastAgentId: string | null = null;
+
+  // Toggleable 3D spatial field diagnostic slice overlay (Sprint M2.4, zero disabled overhead)
+  private fieldOverlay!: FieldDiagnosticOverlay;
 
   // Procedural Morphological & Posture Manager (Task 005 + Option 3)
   public morphologyManager: BoidMorphologyManager = new BoidMorphologyManager(1000);
@@ -1502,6 +1509,8 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
     this.perceptionLinksLine.renderOrder = 19;
     this.perceptionLinksLine.frustumCulled = false;
     this.scene.add(this.perceptionLinksLine);
+
+    this.fieldOverlay = new FieldDiagnosticOverlay(this.scene);
   }
 
   private projectionModeToUniform(mode: SliceProjectionMode): number {
@@ -2445,6 +2454,11 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
 
         this.volumeTexture3D.needsUpdate = true;
         this.columnTexture2D.needsUpdate = true;
+      }
+
+      if (this.fieldOverlay?.isEnabled()) {
+        const envTickToken = Math.floor((this.ecologySim?.clock?.simulationTime ?? 0) * 10);
+        this.fieldOverlay.update(this.ecologySim?.fields, this.volumetricField, envTickToken);
       }
 
       // Emit continuous bedload erosion wisps from active high-shear dune crests
@@ -3978,6 +3992,34 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
     return this.landscapeSim.getDiagnostics();
   }
 
+  public getFieldOverlayConfig(): FieldOverlayConfig {
+    return this.fieldOverlay
+      ? this.fieldOverlay.getConfig()
+      : {
+          enabled: false,
+          channel: 'nutrients',
+          sliceZNorm: 0.5,
+          opacity: 0.52,
+          scaleMode: 'domain',
+        };
+  }
+
+  public setFieldOverlayConfig(partial: Partial<FieldOverlayConfig>): FieldOverlayConfig {
+    if (!this.fieldOverlay) {
+      return this.getFieldOverlayConfig();
+    }
+    const next = this.fieldOverlay.setConfig(partial);
+    if (next.enabled) {
+      const envTickToken = Math.floor((this.ecologySim?.clock?.simulationTime ?? 0) * 10);
+      this.fieldOverlay.update(this.ecologySim?.fields, this.volumetricField, envTickToken);
+    }
+    return next;
+  }
+
+  public getFieldOverlayReadout() {
+    return this.fieldOverlay?.getLastReadout() ?? null;
+  }
+
   public getCameraPreset(): CameraPreset {
     return this.activeCameraPreset;
   }
@@ -4091,6 +4133,7 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
     (this.trajectoryLine?.material as THREE.Material | undefined)?.dispose();
     this.perceptionLinksLine?.geometry?.dispose();
     (this.perceptionLinksLine?.material as THREE.Material | undefined)?.dispose();
+    this.fieldOverlay?.dispose();
     this.coralObjects?.anemoneEcosystem?.dispose();
     this.coralObjects?.coralEcosystem?.dispose();
     this.coralObjects?.seaweedEcosystem?.dispose();

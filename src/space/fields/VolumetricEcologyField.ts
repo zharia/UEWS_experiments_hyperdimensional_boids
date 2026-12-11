@@ -72,6 +72,39 @@ export interface VolumetricDiagnostics {
   activeObstacleVoxels: number;
 }
 
+export type VolumetricChannelId =
+  | 'bloom'
+  | 'silt'
+  | 'biolum'
+  | 'clarity'
+  | 'shearStress'
+  | 'erosionHeight'
+  | 'columnNutrient';
+
+export interface VolumetricChannelStats {
+  channel: VolumetricChannelId;
+  plane: 'xy' | 'xz';
+  min: number;
+  max: number;
+  mean: number;
+  stdDev: number;
+  surfaceMean: number;
+  benthicMean: number;
+  activeCount: number;
+}
+
+export interface VolumetricFieldSlice2D {
+  channel: VolumetricChannelId;
+  plane: 'xy' | 'xz';
+  width: number;
+  height: number;
+  zIndex: number;
+  zWorld: number;
+  min: number;
+  max: number;
+  values: Float32Array;
+}
+
 export const VOL_TANK_MIN_X = -14.1;
 export const VOL_TANK_MAX_X = 14.1;
 export const VOL_TANK_MIN_Y = -6.78;
@@ -1146,6 +1179,256 @@ export class VolumetricEcologyField {
       maxShear,
       erosionRms: Math.sqrt(sumE2 / this.totalColumns),
       activeObstacleVoxels: this.obstacleVoxelCount,
+    };
+  }
+
+  private isColumnChannel(channel: VolumetricChannelId): boolean {
+    return (
+      channel === 'shearStress' ||
+      channel === 'erosionHeight' ||
+      channel === 'columnNutrient'
+    );
+  }
+
+  private getVolumeBuffer(
+    channel: 'bloom' | 'silt' | 'biolum' | 'clarity'
+  ): Float32Array {
+    switch (channel) {
+      case 'bloom':
+        return this.bloom;
+      case 'silt':
+        return this.silt;
+      case 'biolum':
+        return this.biolum;
+      case 'clarity':
+        return this.clarity;
+    }
+  }
+
+  private getColumnBuffer(
+    channel: 'shearStress' | 'erosionHeight' | 'columnNutrient'
+  ): Float32Array {
+    switch (channel) {
+      case 'shearStress':
+        return this.shearStress;
+      case 'erosionHeight':
+        return this.erosionHeight;
+      case 'columnNutrient':
+        return this.columnNutrientCache;
+    }
+  }
+
+  /**
+   * Computes non-mutating spatial statistics across active voxels (or benthic columns)
+   * for any supported volumetric field channel.
+   */
+  public getChannelStats(channel: VolumetricChannelId): VolumetricChannelStats {
+    if (this.isColumnChannel(channel)) {
+      const buf = this.getColumnBuffer(
+        channel as 'shearStress' | 'erosionHeight' | 'columnNutrient'
+      );
+      let min = Infinity;
+      let max = -Infinity;
+      let sum = 0;
+      let sumSq = 0;
+      let count = 0;
+
+      for (let c = 0; c < this.totalColumns; c++) {
+        const v = buf[c];
+        if (!Number.isFinite(v)) continue;
+        count++;
+        if (v < min) min = v;
+        if (v > max) max = v;
+        sum += v;
+        sumSq += v * v;
+      }
+
+      if (count === 0) {
+        return {
+          channel,
+          plane: 'xz',
+          min: 0,
+          max: 0,
+          mean: 0,
+          stdDev: 0,
+          surfaceMean: 0,
+          benthicMean: 0,
+          activeCount: 0,
+        };
+      }
+
+      const mean = sum / count;
+      const variance = Math.max(0, sumSq / count - mean * mean);
+      return {
+        channel,
+        plane: 'xz',
+        min,
+        max,
+        mean,
+        stdDev: Math.sqrt(variance),
+        surfaceMean: mean,
+        benthicMean: mean,
+        activeCount: count,
+      };
+    }
+
+    const buf = this.getVolumeBuffer(
+      channel as 'bloom' | 'silt' | 'biolum' | 'clarity'
+    );
+    let min = Infinity;
+    let max = -Infinity;
+    let sum = 0;
+    let sumSq = 0;
+    let surfaceSum = 0;
+    let surfaceCount = 0;
+    let benthicSum = 0;
+    let benthicCount = 0;
+    let activeCount = 0;
+    const topY = this.ny - 1;
+
+    for (let iz = 0; iz < this.nz; iz++) {
+      for (let iy = 0; iy < this.ny; iy++) {
+        for (let ix = 0; ix < this.nx; ix++) {
+          const idx = this.voxelIndex(ix, iy, iz);
+          if (this.obstacleMask[idx] === 1) continue;
+          const v = buf[idx];
+          if (!Number.isFinite(v)) continue;
+          activeCount++;
+          if (v < min) min = v;
+          if (v > max) max = v;
+          sum += v;
+          sumSq += v * v;
+          if (iy === topY) {
+            surfaceSum += v;
+            surfaceCount++;
+          }
+          if (iy === 0) {
+            benthicSum += v;
+            benthicCount++;
+          }
+        }
+      }
+    }
+
+    if (activeCount === 0) {
+      return {
+        channel,
+        plane: 'xy',
+        min: 0,
+        max: 0,
+        mean: 0,
+        stdDev: 0,
+        surfaceMean: 0,
+        benthicMean: 0,
+        activeCount: 0,
+      };
+    }
+
+    const mean = sum / activeCount;
+    const variance = Math.max(0, sumSq / activeCount - mean * mean);
+    return {
+      channel,
+      plane: 'xy',
+      min,
+      max,
+      mean,
+      stdDev: Math.sqrt(variance),
+      surfaceMean: surfaceCount > 0 ? surfaceSum / surfaceCount : mean,
+      benthicMean: benthicCount > 0 ? benthicSum / benthicCount : mean,
+      activeCount,
+    };
+  }
+
+  public getAllChannelSummaries(): Record<VolumetricChannelId, VolumetricChannelStats> {
+    return {
+      bloom: this.getChannelStats('bloom'),
+      silt: this.getChannelStats('silt'),
+      biolum: this.getChannelStats('biolum'),
+      clarity: this.getChannelStats('clarity'),
+      shearStress: this.getChannelStats('shearStress'),
+      erosionHeight: this.getChannelStats('erosionHeight'),
+      columnNutrient: this.getChannelStats('columnNutrient'),
+    };
+  }
+
+  /**
+   * Extracts a 2D diagnostic slice (XY for 3D fields at zIndex, XZ for 2D benthic maps)
+   * into caller-provided storage when available. Does not mutate simulation state.
+   */
+  public extractSlice2D(
+    channel: VolumetricChannelId,
+    zIndex?: number,
+    outValues?: Float32Array
+  ): VolumetricFieldSlice2D {
+    if (this.isColumnChannel(channel)) {
+      const buf = this.getColumnBuffer(
+        channel as 'shearStress' | 'erosionHeight' | 'columnNutrient'
+      );
+      const len = this.nx * this.nz;
+      const values =
+        outValues && outValues.length >= len ? outValues : new Float32Array(len);
+      let min = Infinity;
+      let max = -Infinity;
+      for (let i = 0; i < len; i++) {
+        const val = Number.isFinite(buf[i]) ? buf[i] : 0;
+        values[i] = val;
+        if (val < min) min = val;
+        if (val > max) max = val;
+      }
+      return {
+        channel,
+        plane: 'xz',
+        width: this.nx,
+        height: this.nz,
+        zIndex: 0,
+        zWorld: 0,
+        min: Number.isFinite(min) ? min : 0,
+        max: Number.isFinite(max) ? max : 0,
+        values,
+      };
+    }
+
+    const buf = this.getVolumeBuffer(
+      channel as 'bloom' | 'silt' | 'biolum' | 'clarity'
+    );
+    const resolvedZ = Math.max(
+      0,
+      Math.min(
+        this.nz - 1,
+        zIndex !== undefined ? Math.round(zIndex) : Math.floor((this.nz - 1) * 0.5)
+      )
+    );
+    const len = this.nx * this.ny;
+    const values =
+      outValues && outValues.length >= len ? outValues : new Float32Array(len);
+    let min = Infinity;
+    let max = -Infinity;
+
+    for (let iy = 0; iy < this.ny; iy++) {
+      const rowOffset = iy * this.nx;
+      for (let ix = 0; ix < this.nx; ix++) {
+        const idx = this.voxelIndex(ix, iy, resolvedZ);
+        const raw = this.obstacleMask[idx] === 1 ? 0 : buf[idx];
+        const safe = Number.isFinite(raw) ? raw : 0;
+        values[rowOffset + ix] = safe;
+        if (this.obstacleMask[idx] === 0) {
+          if (safe < min) min = safe;
+          if (safe > max) max = safe;
+        }
+      }
+    }
+
+    const zWorld = this.minZ + (resolvedZ + 0.5) * this.dz;
+    return {
+      channel,
+      plane: 'xy',
+      width: this.nx,
+      height: this.ny,
+      zIndex: resolvedZ,
+      zWorld,
+      min: Number.isFinite(min) ? min : 0,
+      max: Number.isFinite(max) ? max : 0,
+      values,
     };
   }
 }

@@ -409,7 +409,14 @@ A seed controls deterministic procedural generation where the generator uses the
 | Cognitive ecology | `src/agents/`, `src/antics/` |
 | Acoustic state and events | `src/ecology/acoustic/` |
 | Time integration | `src/core/clock/`, `src/rendering/aquariumScene.ts` |
-| Presentation | `src/rendering/`, `src/components/` |
+| Population & field diagnostics | `src/inspection/PopulationFieldDiagnostics.ts` |
+| Presentation & diagnostic overlay | `src/rendering/`, `src/rendering/fieldDiagnosticOverlay.ts`, `src/components/` |
+
+## 13. Read-only diagnostics and 3D field overlays (M2.4)
+
+- **Discrete environmental & volumetric summaries:** `DiscreteEnvironmentalFieldGrid` exposes read-only `getChannelStats(channel)`, `getAllChannelSummaries()`, and `extractSliceXY(channel, zIndex, outValues)` across `nutrients`, `oxygen`, `illumination`, `temperature`, `food`, `turbidity`, and derived `currentSpeed`. `VolumetricEcologyField` exposes `getChannelStats(channel)`, `getAllChannelSummaries()`, and `extractSlice2D(channel, zIndex, outValues)` across 3D XY channels (`silt`, `bloom`, `biolum`, `clarity`, excluding `obstacleMask === 1` voxels from statistics) and 2D XZ benthic channels (`shearStress`, `erosionHeight`, `columnNutrient`).
+- **Diagnostics aggregator (`src/inspection/PopulationFieldDiagnostics.ts`):** `buildPopulationDiagnostics()` separates living-cohort biomass (`SpeciesRegistry.traits.biomassPerIndividual`) from `PhaseTransitionEngine`'s heuristic metric, computes Shannon ($H$), Pielou ($J$), Simpson ($1 - \sum p_i^2$), and Hill ($N_1 = e^H$) diversity indices, linear quantile/histogram distributions, succession/habitat metrics, and optional unbridged boid/micro-fauna cohort counts. `buildFieldDiagnosticsReport()` and `sampleNormalizedFieldSlice()` operate purely read-only without mutating buffers or calling `Math.random()`.
+- **Presentation-only 3D overlay (`src/rendering/fieldDiagnosticOverlay.ts`):** `FieldDiagnosticOverlay` pre-allocates one `PlaneGeometry`, one `MeshBasicMaterial` (`visible = false` by default), and up to three cached `DataTexture` slots (`14×8`, `28×14`, `28×12`). When `enabled === false`, `AquariumSceneManager.render()` skips extraction and texture upload on a single boolean guard with negligible overhead and zero impact on simulation state.
 
 ## Maintenance rule
 

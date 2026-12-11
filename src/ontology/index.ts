@@ -16,3 +16,16 @@ export {
   type OntologyValidationReport,
   type TaxonomicLineageSummary,
 } from './AquariumOntology';
+
+export {
+  COMPLETE_CAUSAL_LOOPS,
+  auditOntologyRelations,
+  getRelationAuditEntry,
+  relationKey,
+  type CausalCouplingAuditReport,
+  type CausalCouplingStatus,
+  type CausalCouplingSummary,
+  type CausalProvenance,
+  type CausalRelationAuditEntry,
+  type CompleteCausalLoopSpec,
+} from './CausalCouplingAudit';
