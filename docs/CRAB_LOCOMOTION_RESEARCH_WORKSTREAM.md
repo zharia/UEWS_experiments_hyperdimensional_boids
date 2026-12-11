@@ -45,6 +45,7 @@ Known gaps to carry into the programme:
 - terrain response is predominantly kinematic, not force/torque resolved;
 - hermit-crab locomotion is not validated by brachyuran evidence;
 - anatomical joint count versus gait-active DOFs (especially BM), joint ROM, neutral-pose allocation and solver coordinate convention need one canonical machine-readable source; current directional endpoint splits are provisional heuristics where the cited literature reports only total ROM;
+- the production IK chain currently solves BM/MC/CP/PD and holds TC/CB fixed, whereas Dewell & Belanger (2008) identify TC/CB/MC/CP/PD as joints contributing to walking output and assign gait-specific motor/strut roles; solver participation is not muscle actuation, and this discrepancy blocks biological solver acceptance;
 - preferred operating posture is not currently modelled independently from hard joint constraints; it must not be inferred from interval midpoints or from rig-construction angles;
 - generic IK adapter, vendored IK-threejs implementation and instantiated crab solver must remain explicitly connected and regression-tested.
 
@@ -114,6 +115,7 @@ Milestones are dependency-ordered. Each sprint is bounded and must include imple
 
 **CRAB-2.2 — Solver audit and algorithm benchmark**
 - Document constrained CCD and vendored IK-threejs provenance, pinned commit and local patches.
+- Separate anatomical articulation, mechanical mobility, gait-specific muscle/strut role and numerical solver participation. The current BM/MC/CP/PD chain with fixed TC/CB is an engineering baseline, not a biologically established actuator set; compare it with evidence-aligned alternatives before biological acceptance.
 - Compare CCD and FABRIK on identical chains, targets, constraints, initial poses and seeds. Benchmark the anatomically complete chain separately from gait-actuated coordinates; any passive/strut or unresolved coordinate treatment must be explicit and identical across solver candidates. Measure residual, constraint violation, iterations, branch changes, continuity and cost.
 - Preserve rejected alternatives and explain production choice. Literature does not prescribe CCD or FABRIK.
 - Verify distal solving cannot collapse proximal thigh or alter segment lengths.
