@@ -292,7 +292,7 @@ describe('Crab target pipeline diagnostics', () => {
       restoreConstrainedState();
 
       process.stdout.write('[CRAB_TARGET_PIPELINE_DIAGNOSTIC] ' + JSON.stringify({
-        stages, residuals, jointState, unconstrainedResiduals, singleHingeAblations,
+        stages, residuals, jointState, unconstrainedResiduals, singleHingeAblations, pdComponentAblations,
       }) + '\\n');
       expect(stages.length).toBeGreaterThan(0);
       expect(residuals.every((entry) => Number.isFinite(entry.residual))).toBe(true);
