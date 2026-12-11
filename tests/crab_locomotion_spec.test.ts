@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import {
   CRAB_LEG_LENGTH_SCALE,
   CRAB_WALKING_LEG_ANATOMY,
+  getCrabCoxaConstraint,
+  getCrabHingeConstraint,
   getCrabLegGaitProfile,
 } from '../src/articulation/CrabLegArticulation';
 import { BoidSimulation4D } from '../src/simulation/boids4D';
@@ -121,6 +123,45 @@ describe('Crab locomotion specification — morphology gates', () => {
     expect(vertical).toHaveLength(3);
     for (const h of horizontal) for (const v of vertical) {
       expect(Math.abs(h.axis.reduce((sum, value, i) => sum + value * v.axis[i], 0))).toBeLessThan(0.02);
+    }
+  });
+
+  it('maps each anatomical hinge to its alternating bind-local plane and mirrored axis', () => {
+    for (const side of [-1, 1] as const) {
+      const expectedHorizontal: [number, number, number] = [0, side, 0];
+      const expectedVertical: [number, number, number] = [1, 0, 0];
+      expect(getCrabHingeConstraint('basiischium', side).axis).toEqual(expectedVertical);
+      expect(getCrabHingeConstraint('merus', side).axis).toEqual(expectedHorizontal);
+      expect(getCrabHingeConstraint('carpus', side).axis).toEqual(expectedVertical);
+      expect(getCrabHingeConstraint('propodus', side).axis).toEqual(expectedHorizontal);
+      expect(getCrabHingeConstraint('dactylus', side).axis).toEqual(expectedVertical);
+    }
+    const tc = getCrabCoxaConstraint() as { type: number; axis: number[]; polar: number[] };
+    expect(tc.type).toBe(2);
+    expect(tc.axis).toEqual([0, 1, 0]);
+    expect(tc.polar[1]).toBeGreaterThan(0);
+  });
+
+  it('enables constraints on every joint of the complete seven-frame IK chain', () => {
+    const f = fixture();
+    try {
+      f.renderer.update(1 / 60);
+      const shore = f.sim.entities.find((entity) => entity.species === 'shore_crab')!;
+      const rig = f.nodes.get(shore.id)!.crabArticulation!;
+      const solver = rig.solver as unknown as {
+        constraintsEnabler: boolean;
+        chains: Array<{ chain: number[]; constraints: Array<{ _type?: number } | null> }>;
+      };
+      expect(solver.constraintsEnabler).toBe(true);
+      expect(solver.chains).toHaveLength(8);
+      for (const chain of solver.chains) {
+        expect(chain.chain).toHaveLength(7);
+        expect(chain.constraints).toHaveLength(7);
+        expect(chain.constraints[0]).toBeNull();
+        expect(chain.constraints.slice(1).every(Boolean)).toBe(true);
+      }
+    } finally {
+      f.dispose();
     }
   });
 
