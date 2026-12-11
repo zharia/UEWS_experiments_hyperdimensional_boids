@@ -64,6 +64,30 @@ describe('Crab target pipeline diagnostics', () => {
       crab.stateTimer = 30;
       crab.crabGaitPhase = 0;
 
+      // Materialize the renderer's crab rig before installing diagnostic wrappers.
+      renderer.update(1 / 60);
+      const nodes = (renderer as unknown as {
+        nodes: Map<string, {
+          group: THREE.Group;
+          crabArticulation?: { legs: DiagnosticLeg[]; solver: unknown };
+        }>;
+      }).nodes;
+      const node = nodes.get(crab.id)!;
+      const rig = node.crabArticulation as unknown as DiagnosticRig;
+      const solverInternals = rig.solver as unknown as {
+        constraintsEnabler: boolean;
+        chains?: Array<{ name?: string; chain: number[]; constraints: Array<{
+          _limits?: number[] | null;
+          _twist?: number[] | null;
+          _lastConstrainedAngle?: number | null;
+          _boneDir?: THREE.Vector3;
+          _swingFront?: THREE.Vector3;
+          _swingRight?: THREE.Vector3;
+          _swingUp?: THREE.Vector3;
+          _applyConstraintSwing?: (swing: THREE.Vector3) => void;
+        } | null> }>;
+      };
+
       const stages: Array<Record<string, number | string>> = [];
 
       const recordWorld = (stage: string, leg: DiagnosticLeg, point: THREE.Vector3) => {
@@ -126,27 +150,6 @@ describe('Crab target pipeline diagnostics', () => {
         }
       };
 
-      const nodes = (renderer as unknown as {
-        nodes: Map<string, {
-          group: THREE.Group;
-          crabArticulation?: { legs: DiagnosticLeg[]; solver: unknown };
-        }>;
-      }).nodes;
-      const node = nodes.get(crab.id)!;
-      const rig = node.crabArticulation as unknown as DiagnosticRig;
-      const solverInternals = rig.solver as unknown as {
-        constraintsEnabler: boolean;
-        chains?: Array<{ name?: string; chain: number[]; constraints: Array<{
-          _limits?: number[] | null;
-          _twist?: number[] | null;
-          _lastConstrainedAngle?: number | null;
-          _boneDir?: THREE.Vector3;
-          _swingFront?: THREE.Vector3;
-          _swingRight?: THREE.Vector3;
-          _swingUp?: THREE.Vector3;
-          _applyConstraintSwing?: (swing: THREE.Vector3) => void;
-        } | null> }>;
-      };
       const pdAngleRequests: Array<{
         side: number; pair: number; wrapped: number; unwrapped: number;
         lastBefore: number | null; min: number; max: number; applied: number | null;
