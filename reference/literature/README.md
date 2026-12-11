@@ -42,7 +42,7 @@ This directory records the primary scientific sources used to specify the *Carci
 These sources support the engineering methods used to solve articulated chains. They are not evidence that a particular algorithm is used by a crab's nervous system.
 
 - Aristidou, A. & Lasenby, J. (2011). “FABRIK: A fast, iterative solver for the Inverse Kinematics problem.” *Graphical Models*, 73(5), 243–260. DOI: [10.1016/j.gmod.2011.05.003](https://doi.org/10.1016/j.gmod.2011.05.003). Algorithmic reference for FABRIK.
-- Kenwright, B. (2012). “Inverse Kinematics – Cyclic Coordinate Descent (CCD).” *Journal of Graphics Tools*, 16(4), 177–217. DOI: [10.1080/2165347X.2012.689606](https://doi.org/10.1080/2165347X.2012.689606). CCD algorithm reference.
+- Kenwright, B. (2012). “Inverse Kinematics – Cyclic Coordinate Descent (CCD).” *Journal of Graphics Tools*, 16(4), 177–217. DOI: [10.1080/2165347X.2013.823362](https://doi.org/10.1080/2165347X.2013.823362). CCD algorithm reference.
 - Wampler, C.W. (1986). “Manipulator inverse kinematic solutions based on vector formulations and damped least-squares methods.” *IEEE Transactions on Systems, Man, and Cybernetics*, 16(1), 93–101. DOI: [10.1109/TSMC.1986.289285](https://doi.org/10.1109/TSMC.1986.289285). Numerical inverse-kinematics context; not the origin of every CCD variant.
 - **Implementation provenance:** [IK-threejs](https://github.com/lo-th/ik-three), pinned commit `7898f4a82c86adf5968d62b807b55e8884c6a29d); local patch history in [vendor/ikthree/NOTICE.md](../../vendor/ikthree/NOTICE.md). This is upstream software provenance, not a peer-reviewed biological model.
 
