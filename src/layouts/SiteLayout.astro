@@ -11,7 +11,10 @@ const {
 } = Astro.props;
 
 const base = import.meta.env.BASE_URL;
-const current = Astro.url.pathname;
+const routePath = Astro.url.pathname.startsWith(base)
+  ? Astro.url.pathname.slice(base.length)
+  : Astro.url.pathname.replace(/^\\/+/, '');
+const current = base + routePath;
 const canonical = new URL(current, Astro.site);
 const imageUrl = new URL(base + image.replace(/^\//, ''), Astro.site);
 const robots = noindex
@@ -20,7 +23,7 @@ const robots = noindex
 
 const structuredData = {
   '@context': 'https://schema.org',
-  '@type': 'WebPage',
+  '@type': type === 'article' ? 'Article' : 'WebPage',
   name: title,
   description,
   url: canonical.href,
