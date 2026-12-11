@@ -646,8 +646,58 @@ export function createPlantSplatMesh(options: PlantSplatSystemOptions): {
   });
 
   const mesh = new THREE.Mesh(geometry, material);
-  mesh.castShadow = false;
+  mesh.customDepthMaterial = createPlantSplatShadowDepthMaterial(material);
+  mesh.castShadow = true;
   mesh.receiveShadow = true;
 
   return { mesh, material };
+}
+
+/**
+ * Builds a shadow pass from the exact foliage vertex deformation and the
+ * visible shader's morphological alpha mask. The depth fragment retains the
+ * leaf/polyp silhouette (including fenestration and senescence gaps) but
+ * omits the expensive lighting, iridescence and pigment calculations.
+ */
+export function createPlantSplatShadowDepthMaterial(
+  source: THREE.ShaderMaterial
+): THREE.ShaderMaterial {
+  const vertexMain = source.vertexShader;
+  const fragment = source.fragmentShader;
+  const mainStart = fragment.indexOf('      void main() {');
+  const morphologyEnd = fragment.indexOf(
+    '        // 2. Analytical 3D Curved Normal Reconstruction',
+    mainStart
+  );
+  const chlorosisStart = fragment.indexOf('        if (uChlorosis > 0.4) {', morphologyEnd);
+  const lightingStart = fragment.indexOf('        // 4. Lighting, Subsurface Translucency', chlorosisStart);
+
+  if (mainStart < 0 || morphologyEnd < 0 || chlorosisStart < 0 || lightingStart < 0) {
+    throw new Error('Plant splat shader no longer exposes the expected alpha-mask sections');
+  }
+
+  const declarations = fragment.slice(0, mainStart);
+  const morphology = fragment.slice(mainStart, morphologyEnd);
+  const chlorosisAlpha = fragment.slice(chlorosisStart, lightingStart);
+
+  const depthMaterial = new THREE.ShaderMaterial({
+    uniforms: source.uniforms,
+    vertexShader: vertexMain,
+    fragmentShader: `#include <packing>
+${declarations}
+${morphology}
+${chlorosisAlpha}
+        if (alpha * smoothstep(0.02, 0.12, vLeafMaturity) < 0.02) discard;
+        gl_FragColor = packDepthToRGBA(gl_FragCoord.z);
+      }
+    `,
+    side: THREE.DoubleSide,
+    depthTest: true,
+    depthWrite: true,
+    transparent: false,
+    toneMapped: false,
+  });
+  depthMaterial.name = 'PlantSplatShadowDepthMaterial';
+  depthMaterial.customProgramCacheKey = () => 'plant-splat-shadow-depth-v1';
+  return depthMaterial;
 }
