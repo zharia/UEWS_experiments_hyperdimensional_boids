@@ -37,3 +37,5 @@ The staged evolution plan is maintained in **[Development Roadmap](DEVELOPMENT_R
 
 
 - **[CRAB-0.1 Runtime Baseline](research/crab-runtime-baseline.md)** — Source-traced anatomy and solver topology, validator coverage, exact CI results, diagnostic isolation of constrained versus unconstrained CCD, and unresolved acceptance failures.
+
+- **[Crab joint-angle calibration](research/crab-joint-angle-calibration.md)** — Separates anatomical neutral, measured ROM, operational solver bounds and context-dependent preferred posture; records current asymmetric offsets and their evidence limitations.
