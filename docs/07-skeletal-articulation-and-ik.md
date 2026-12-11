@@ -244,17 +244,17 @@ The crab production rig uses constrained CCD. The vendored FABRIK implementation
 
 ## Crab chain boundary
 
-The crab's production IK chain is deliberately limited to four frames: terminal dactyl tip, dactylus, propodus and carpus. The carpus joint is the fixed proximal anchor of this solve. Coxa, basiischium and merus retain the authored outward/upward support-thigh pose rather than being dragged by distal target error. This boundary is verified by the crab morphology and stance tests. The remaining proximal articulations remain separately modelled in the anatomy and are not yet driven by a force-based motor controller.
+The crab's production IK chain contains all seven frames: terminal dactyl tip, dactylus, propodus, carpus, merus, basiischium and coxa. The complete chain is required for lateral footholds; the proximal support thigh uses a narrower operational gait envelope than its full anatomical ROM so it can reposition without collapsing the authored outward/upward pose.
 
 
-### Mirrored PD bind frame
+### PD bind frame
 
-The propodus-dactyl (PD) hinge is the one distal hinge whose canonical bind axis changes sign on the opposite side of the body. The runtime adapter therefore uses `[-1,0,0]` for the negative-side reference leg and `[1,0,0]` for the mirrored positive-side dactylus. This is an explicit bind-frame mirror, not a side-dependent change to the measured ROM.
+The PD hinge uses the shared canonical vertical-plane axis; the per-bone bind frame transforms it into each mirrored limb's parent frame.
 
 
 ### CCD convergence budget
 
-The constrained distal three-joint chain uses up to 128 CCD iterations per solve. The production chain contains only the distal joints, and the proximal thigh remains the stable anchor. The solver budget is intentionally higher than the earlier 32-iteration setting because the literature-calibrated joint intervals create a narrower feasible workspace than unconstrained IK.
+The constrained six-joint chain uses up to 128 CCD iterations per solve. The production chain contains only the distal joints, and the proximal thigh remains the stable anchor. The solver budget is intentionally higher than the earlier 32-iteration setting because the literature-calibrated joint intervals create a narrower feasible workspace than unconstrained IK.
 
 
 ### Continuous wrapped hinge angles

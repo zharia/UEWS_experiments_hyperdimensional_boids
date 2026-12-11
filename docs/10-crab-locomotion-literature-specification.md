@@ -184,3 +184,8 @@ Thus stance travel per cycle equals that limb's actual stride length. This preve
 ## Wrapped hinge continuity
 
 The dactyl PD hinge range crosses 0 radians. The solver must treat this as a single continuous interval, not independently compare normalised angles on either side of the 0/2π branch cut. The vendored CCD hinge therefore unwraps each requested angle to the equivalent nearest its previous constrained angle before applying the limits. This preserves continuous joint motion without smoothing the pose or weakening anatomical limits.
+
+
+## Full-chain IK and operational envelope
+
+The production solver now includes all six articulations in a seven-frame effector-to-coxa chain. Full literature ROM remains in the anatomy definition; the gait solver applies a narrower operational envelope to TC, CB and MC to preserve the outward/upward support thigh while allowing the knee to reposition for lateral footholds. BM, CP and PD retain their literature-derived ranges. This is a distinction between anatomical capacity and the subset exercised by the current walking controller.

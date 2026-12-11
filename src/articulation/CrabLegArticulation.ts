@@ -35,11 +35,21 @@ export const CRAB_HINGE_LIMITS = {
   dactylus: [-0.18, 151 * Math.PI / 180 - 0.18],
 } as const;
 
+export const CRAB_IK_OPERATIONAL_LIMITS = {
+  // Full anatomical ROM remains in CRAB_HINGE_LIMITS. These narrower gait
+  // limits preserve the elevated support thigh while allowing lateral steps.
+  basiischium: [-0.12, 0.55],
+  merus: [...CRAB_HINGE_LIMITS.merus],
+  carpus: [-0.35, 1.25],
+  propodus: [...CRAB_HINGE_LIMITS.propodus],
+  dactylus: [...CRAB_HINGE_LIMITS.dactylus],
+} as const;
+
 export type CrabHingeJoint = keyof typeof CRAB_HINGE_LIMITS;
 
 /** Joint axes are authored in each joint's canonical bind-local frame. */
-export function getCrabHingeConstraint(joint: CrabHingeJoint, _side: -1 | 1): Record<string, unknown> {
-  const [minimum, maximum] = CRAB_HINGE_LIMITS[joint];
+export function getCrabHingeConstraint(joint: CrabHingeJoint, _side: -1 | 1, operational = false): Record<string, unknown> {
+  const [minimum, maximum] = operational ? CRAB_IK_OPERATIONAL_LIMITS[joint] : CRAB_HINGE_LIMITS[joint];
   const isHorizontalPlane = joint === 'merus' || joint === 'propodus';
   // IK-threejs measures hinge angles from its canonical _swingRight vector,
   // not from zero rotation. With +Z as the bind bone direction, -X makes the
@@ -434,15 +444,17 @@ export class CrabArticulationRig {
         // through PD/CP/MC/BM/CB to the TC socket. Joint-specific constraints
         // preserve the alternating horizontal/vertical articulation planes.
         this.pendingChains.push({
-          // The proximal thigh (coxa, basiischium and merus) is the stable
-        // support frame. Solve only the distal carpus/propodus/dactylus chain;
-        // including proximal bones lets IK collapse the outward/upward thigh
-        // while trying to satisfy an unreachable foothold.
+          // Solve the complete six-joint limb. The proximal support thigh is
+        // included so lateral footholds remain reachable; its operational
+        // solver envelope is narrower than the full anatomical ROM.
         indices: [
           baseIndex + 6, // terminal dactyl tip (effector)
           baseIndex + 5, // dactylus / PD
           baseIndex + 4, // propodus / CP
-          baseIndex + 3, // carpus / MC, fixed proximal anchor
+          baseIndex + 3, // carpus / MC
+          baseIndex + 2, // merus / BM
+          baseIndex + 1, // basiischium / CB
+          baseIndex,      // coxa / TC
         ],
           name: `leg.${side}.${pairIndex}`,
           side: side as -1 | 1,
@@ -461,15 +473,13 @@ export class CrabArticulationRig {
       leg.scratchLocal.copy(leg.scratchWorld);
       root.worldToLocal(leg.scratchLocal);
 
-      // The distal chain begins at the carpus (knee), not at the coxa.
-      // Place its rest foothold at 88% of the knee-to-tip reach so the
-      // three distal links retain flexion reserve without asking proximal
-      // joints to collapse the elevated thigh.
-      leg.kneeGroup.getWorldPosition(leg.scratchWorld);
-      const kneeLocal = root.worldToLocal(leg.scratchWorld.clone());
+      // Derive the nominal foothold from the coxa socket and complete
+      // podomere chain, retaining the 88% flexion reserve.
+      leg.coxaGroup.getWorldPosition(leg.scratchWorld);
+      const coxaLocal = root.worldToLocal(leg.scratchWorld.clone());
       leg.footTipGroup.getWorldPosition(leg.homeLocal);
       root.worldToLocal(leg.homeLocal);
-      leg.homeLocal.sub(kneeLocal).multiplyScalar(CRAB_DISTAL_REACH_FRACTION).add(kneeLocal);
+      leg.homeLocal.sub(coxaLocal).multiplyScalar(CRAB_DISTAL_REACH_FRACTION).add(coxaLocal);
     }
     this.skeleton = new THREE.Skeleton(this.bones);
     // CCD is selected because the vendored FABRIK implementation applies
@@ -488,9 +498,12 @@ export class CrabArticulationRig {
         chain.indices,
         [
           null, // terminal dactyl tip is the effector
-          getCrabHingeConstraint('dactylus', chain.side),
-          getCrabHingeConstraint('propodus', chain.side),
-          getCrabHingeConstraint('carpus', chain.side),
+          getCrabHingeConstraint('dactylus', chain.side, true),
+          getCrabHingeConstraint('propodus', chain.side, true),
+          getCrabHingeConstraint('carpus', chain.side, true),
+          getCrabHingeConstraint('merus', chain.side, true),
+          getCrabHingeConstraint('basiischium', chain.side, true),
+          getCrabCoxaConstraint(true),
         ],
         this.legs.find((leg) => leg.chainName === chain.name)!.target,
         chain.name
@@ -554,14 +567,11 @@ export class CrabArticulationRig {
       : initialGroundY;
     this._world.y = contactY + 0.025 + lift;
 
-    // Keep the requested contact inside the distal three-link workspace.
-    // The knee is an authored proximal landmark and is deliberately excluded
-    // from FABRIK; targets beyond the carpus/propodus/dactylus reach cannot
-    // converge and must be brought back into the reachable horizontal disc.
-    leg.kneeGroup.getWorldPosition(this._normal);
-    const distalReach = (0.09 + 0.23 + 0.26) * this.root.scale.x * CRAB_LEG_LENGTH_SCALE * CRAB_DISTAL_REACH_FRACTION;
+    // Keep the requested contact inside the complete coxa-to-dactyl workspace.
+    leg.coxaGroup.getWorldPosition(this._normal);
+    const fullLegReach = (0.14 + 0.11 + 0.32 + 0.09 + 0.23 + 0.26) * this.root.scale.x * CRAB_LEG_LENGTH_SCALE * CRAB_DISTAL_REACH_FRACTION;
     const vertical = this._world.y - this._normal.y;
-    const horizontalReachSq = Math.max(0, distalReach * distalReach - vertical * vertical);
+    const horizontalReachSq = Math.max(0, fullLegReach * fullLegReach - vertical * vertical);
     const dx = this._world.x - this._normal.x;
     const dz = this._world.z - this._normal.z;
     const horizontalSq = dx * dx + dz * dz;

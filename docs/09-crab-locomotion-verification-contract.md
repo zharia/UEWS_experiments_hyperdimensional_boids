@@ -36,7 +36,7 @@ For the *Carcinus*-like reference, the joint-plane sequence is TC horizontal, CB
 
 The test suite intentionally contains hard specification assertions, not permissive snapshots of the current implementation. A failure is a real outstanding acceptance item. In particular, missing podomere/joint metadata and terminal target error above 0.08 must remain visible as failures; do not weaken thresholds or rewrite assertions to match an incomplete rig.
 
-The renderer constructs six independent podomere bones per walking leg and exposes the six named articulations in the anatomy definition. Constrained CCD solves the distal four-frame chain (dactyl tip, dactylus, propodus, carpus); the carpus remains the proximal anchor so IK cannot collapse the coxa/basiischium/merus support thigh. The IK-threejs constraint axes and angular limits are expressed in its canonical bind frame: +Z follows the child bone, -X gives the vertical hinge a zero-radian neutral, +Y gives the horizontal hinge a 3π/2-radian neutral, and TC polar excursion is measured about +Z. Authored limits are offsets from those bind-pose neutral angles. Left/right reflection is supplied by the transformed bind frame, not by negating the scalar limits. This is an implementation change, not yet a release claim: the exact-commit CI results and browser inspection must still demonstrate target convergence, stable stance/swing, and natural rendered motion.
+The renderer constructs six independent podomere bones per walking leg and exposes the six named articulations in the anatomy definition. Constrained CCD solves the complete seven-frame effector-to-coxa chain. The proximal coxa/basiischium/merus joints use narrower operational limits than their full literature ROM to preserve the outward/upward support-thigh pose. The IK-threejs constraint axes and angular limits are expressed in its canonical bind frame: +Z follows the child bone, -X gives the vertical hinge a zero-radian neutral, +Y gives the horizontal hinge a 3π/2-radian neutral, and TC polar excursion is measured about +Z. Authored limits are offsets from those bind-pose neutral angles. Left/right reflection is supplied by the transformed bind frame, not by negating the scalar limits. This is an implementation change, not yet a release claim: the exact-commit CI results and browser inspection must still demonstrate target convergence, stable stance/swing, and natural rendered motion.
 
 ## Evidence required for release
 
@@ -101,3 +101,8 @@ The literature's total joint ROM values are anatomical excursion limits, not def
 ### Gait distance identity
 
 For each species, the distance-coupled phase coefficient must satisfy `2π / coefficient = strideLength / (1 - baseSwingFraction)`. For each limb, `swingFraction = 1 - strideScale × (1 - baseSwingFraction)`, so stance travel equals `strideLength × strideScale`. The stride displacement is along body-local X, the lateral travel axis. Tests enforce these identities and reject a fore-aft body-local Z stride.
+
+
+### Operational gait envelope
+
+The full literature ROM is retained in the anatomical specification. The production IK solver uses a narrower gait envelope for the proximal support joints: TC azimuth ±0.45 rad, CB [-0.12, 0.55] rad, BM at its full measured 26° interval, and MC [-0.35, 1.25] rad. CP and PD retain their measured full ranges. This separation allows the proximal leg to reposition for lateral steps without permitting the thigh to collapse during ordinary gait.

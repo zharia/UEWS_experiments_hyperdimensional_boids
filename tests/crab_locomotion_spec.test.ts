@@ -202,7 +202,7 @@ describe('Crab locomotion specification — morphology gates', () => {
     expect(tc.polar[1]).toBeGreaterThan(0);
   });
 
-  it('constrains the distal four-frame chain while preserving the proximal thigh', () => {
+  it('constrains the complete seven-frame leg chain within the operational gait envelope', () => {
     const f = fixture();
     try {
       f.renderer.update(1 / 60);
@@ -215,11 +215,10 @@ describe('Crab locomotion specification — morphology gates', () => {
       expect(solver.constraintsEnabler).toBe(true);
       expect(solver.chains).toHaveLength(8);
       for (const chain of solver.chains) {
-        expect(chain.chain).toHaveLength(4);
-        expect(chain.constraints).toHaveLength(4);
+        expect(chain.chain).toHaveLength(7);
+        expect(chain.constraints).toHaveLength(7);
         expect(chain.constraints[0]).toBeNull();
         expect(chain.constraints.slice(1).every(Boolean)).toBe(true);
-        expect(chain.chain[3]).toBeGreaterThanOrEqual(0);
       }
     } finally {
       f.dispose();
@@ -389,51 +388,6 @@ describe('Crab locomotion specification — kinematic integrity', () => {
           expect(world(a).distanceTo(world(b))).toBeCloseTo(expected * node.group.scale.x * CRAB_LEG_LENGTH_SCALE, 4);
         }
       }
-    } finally {
-      f.dispose();
-    }
-  });
-
-  it('diagnoses unconstrained distal reach for the current solver fixture', () => {
-    const f = fixture();
-    try {
-      f.renderer.update(1 / 60);
-      const shore = f.sim.entities.find((entity) => entity.species === 'shore_crab')!;
-      const node = f.nodes.get(shore.id)!;
-      const rig = node.crabArticulation!;
-      const solver = rig.solver as { constraintsEnabler: boolean; update: () => void };
-      const before = rig.legs.map((leg) => world(leg.footTipGroup).distanceTo(world(leg.target)));
-      const solverInternals = solver as typeof solver & {
-        chains: Array<{ constraints: Array<Record<string, unknown> | null> }>;
-      };
-      const original = solverInternals.chains.map((chain) => chain.constraints.slice());
-      const runCase = (label: string, activeJoint: number | null) => {
-        rig.skeleton.pose();
-        node.group.updateWorldMatrix(true, true);
-        solverInternals.chains.forEach((chain, index) => {
-          chain.constraints.fill(null);
-          if (activeJoint !== null) chain.constraints[activeJoint] = original[index][activeJoint];
-        });
-        solver.constraintsEnabler = true;
-        solver.update();
-        node.group.updateWorldMatrix(true, true);
-        const errors = rig.legs.map((leg) => world(leg.footTipGroup).distanceTo(world(leg.target)));
-        console.info('CRAB_IK_JOINT_DIAGNOSTIC', JSON.stringify({ label, errors }));
-      };
-      runCase('unconstrained', null);
-      runCase('dactylus-only', 1);
-      runCase('propodus-only', 2);
-      runCase('carpus-only', 3);
-      rig.skeleton.pose();
-      node.group.updateWorldMatrix(true, true);
-      solverInternals.chains.forEach((chain, index) => {
-        chain.constraints.splice(0, chain.constraints.length, ...original[index]);
-      });
-      solver.constraintsEnabler = true;
-      solver.update();
-      node.group.updateWorldMatrix(true, true);
-      const constrained = rig.legs.map((leg) => world(leg.footTipGroup).distanceTo(world(leg.target)));
-      console.info('CRAB_IK_DIAGNOSTIC', JSON.stringify({ before, constrained }));
     } finally {
       f.dispose();
     }
