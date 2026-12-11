@@ -62,6 +62,7 @@ import {
   MAX_WATER_RIPPLES,
 } from './waterSurfaceShader';
 import { ContactShadowManager } from './contactShadows';
+import { configureAquariumShadowPipeline } from './shadowConfiguration';
 import { SandMemoryTraceTracker } from './sandTexture';
 import {
   MAX_TRAJECTORY_CAPACITY,
@@ -650,7 +651,7 @@ export class AquariumSceneManager {
     this.renderer.setSize(width, height);
     const pixelRatio = softwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 1.25);
     this.renderer.setPixelRatio(pixelRatio);
-    this.renderer.shadowMap.enabled = false;
+    configureAquariumShadowPipeline(this.renderer, this.topAquariumLight);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.15;
@@ -1534,7 +1535,7 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
     // 2. Overhead Aquarium Canopy LED Light (Broad, natural diffuse illumination across tank)
     this.topAquariumLight = new THREE.DirectionalLight(0xbbf0ff, 2.2);
     this.topAquariumLight.position.set(2.0, 16.0, 2.0);
-    this.topAquariumLight.castShadow = false;
+    this.topAquariumLight.castShadow = true;
     this.scene.add(this.topAquariumLight);
 
     // 3. Warm Desk Lamp Spotlight (Shines warm, soft diffuse light from outside the tank on the left)
