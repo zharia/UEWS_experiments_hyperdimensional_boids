@@ -602,7 +602,7 @@ describe('Crab locomotion specification — kinematic integrity', () => {
     }
   });
 
-  it('reaches every terminal dactyl target within 0.08 units at rest', () => {
+  it('realises authored rest-foot targets within the provisional 0.08-unit software tolerance', () => {
     const f = fixture();
     try {
       const shore = f.sim.entities.find((entity) => entity.species === 'shore_crab')!;
@@ -841,7 +841,7 @@ describe('Crab locomotion specification — kinematic integrity', () => {
   });
 
   it.each([0, Math.PI / 4, Math.PI / 2, Math.PI, -Math.PI / 2])(
-    'maintains terminal contact error below 0.08 at body heading %s',
+    'realises procedural terminal targets within the provisional 0.08-unit tolerance at body heading %s',
     (heading) => {
       const f = fixture();
       try {
@@ -892,7 +892,7 @@ describe('Crab locomotion specification — kinematic integrity', () => {
     }
   });
 
-  it('does not snap joint orientation between adjacent rendered frames across seeded populations', () => {
+  it('bounds adjacent-frame joint quaternion change in seeded synthetic gait fixtures', () => {
     let worst: {
       seed: number; frame: number; leg: number; side: number; pairIndex: number;
       joint: number; jointName: string; angle: number; targetDelta: number;
@@ -1134,6 +1134,8 @@ describe('Crab locomotion specification — kinematic integrity', () => {
         f.dispose();
       }
     }
+    // This 0.30-rad guard is a provisional software discontinuity threshold,
+    // not a measured Carcinus angular-velocity or biological gait limit.
     expect(worst.angle, `maximum adjacent-frame joint rotation: ${JSON.stringify({ ...worst, transitionTrace, constraintGeometryTrace, frame52Counterfactuals })}`).toBeLessThan(0.30);
   });});
 
@@ -1162,7 +1164,7 @@ describe('Crab locomotion specification — contact and trajectory', () => {
     }
   });
 
-  it('keeps the terminal dactyl tip planted instead of dragging it during stance', () => {
+  it('tracks procedurally latched world-space stance targets during stance', () => {
     const f = fixture();
     try {
       const crab = f.sim.entities.find((entity) => entity.species === 'shore_crab')!;
@@ -1178,6 +1180,8 @@ describe('Crab locomotion specification — contact and trajectory', () => {
         for (const leg of legs) {
           if (!leg.anchorValid || leg.wasSwing) continue;
           const tip = world(leg.footTipGroup);
+          // The anchor is latched from the procedural touchdown target; this
+          // checks controller/IK realisation, not measured biological foothold.
           const anchorError = tip.distanceTo(leg.stanceAnchorWorld);
           const targetError = tip.distanceTo(world(leg.target));
           expect(anchorError, `stance anchor error at frame ${frame}, leg ${leg.side}/${leg.pairIndex}`).toBeLessThan(0.08);
