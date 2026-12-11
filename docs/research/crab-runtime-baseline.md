@@ -198,3 +198,23 @@ Commit `e00d5b16b6e915280c5d741af607b272487a2160` adds a direct constraint-level
 This test is deliberately narrower than a locomotion acceptance test: it checks the solver's signed-angle and asymmetric-bound semantics, not biological endpoint validity, preferred posture, target convergence or temporal gait stability. It uses the vendored solver's internal constraint API and should be treated as a regression fixture tied to that implementation.
 
 Simulation CI run [#217](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/48793778757) for this exact commit was created and was pending with no jobs returned at the time of this update. No local test run is claimed.
+
+
+
+### CI result — Simulation CI #220
+
+Simulation CI run [#220](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/48794085600), head commit `3896b74e0ab9f10820e8ca4b9e7fd04909f7b8d0`, completed with an overall **failure** in the Vitest stage.
+
+| CI stage | Result |
+|---|---|
+| Typecheck / `npm run lint` | Pass |
+| Vitest | **Fail: 10 failed, 532 passed (542 total)** |
+| Production build | Pass |
+| Browser runtime smoke test | Pass |
+| Browser screenshot artifact | Not produced; workflow found no `artifacts/aquarium-runtime.png` |
+
+The new signed-angle constraint sweep **passed** across all eight mirrored distal chains and all four active hinges. The bind-neutral regression also passed. The ten remaining failures are the existing crab locomotion acceptance failures: constrained target/contact residuals, heading fixtures, temporal continuity, stance anchoring and swing-foot clearance. Their observed values remain outside the unchanged acceptance thresholds; this run does not establish a production locomotion fix.
+
+The failure log is available from the linked Actions run. The signed-angle test result is positive evidence that the tested hinge coordinate mapping and clamp behaviour are internally consistent with the vendored `JCHinge` implementation. It is not evidence that the chosen biological endpoint allocations are correct, nor that the constrained workspace can satisfy the gait targets.
+
+**Interpretation:** the angle-coordinate regression is now covered and passes, while the broader constrained-CCD locomotion defect remains unresolved. Do not alter anatomical ROM, relax contact/continuity thresholds, or add a preferred-posture term until the remaining residuals are isolated against the now-verified hinge mapping. CRAB-0.1 remains **in progress**. No local test run is claimed.
