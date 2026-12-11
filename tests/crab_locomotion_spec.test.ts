@@ -90,7 +90,7 @@ describe('Crab locomotion specification — morphology gates', () => {
     }
   });
 
-  it('represents TC, CB, BM, MC, CP and PD as six independently constrained articulations', () => {
+  it('defines six anatomical articulation records without implying all six are active in distal IK', () => {
     const anatomy = CRAB_WALKING_LEG_ANATOMY as unknown as {
       articulations?: Array<{
         id: string;
@@ -131,7 +131,7 @@ describe('Crab locomotion specification — morphology gates', () => {
     }
   });
 
-  it('keeps anatomical, articulation and solver hinge limits identical', () => {
+  it('keeps full anatomical ROM metadata consistent across anatomy records', () => {
     const articulations = new Map(
       (CRAB_WALKING_LEG_ANATOMY.articulations ?? []).map((joint) => [joint.id, joint.limits])
     );
@@ -148,7 +148,7 @@ describe('Crab locomotion specification — morphology gates', () => {
     expect(joints.get('dactylus')).toEqual(CRAB_HINGE_LIMITS.dactylus);
   });
 
-  it('maps each anatomical hinge to its alternating bind-local plane and mirrored axis', () => {
+  it('maps each anatomical hinge to its alternating bind-local plane axis on both sides', () => {
     const anatomyAxes = new Map(
       CRAB_WALKING_LEG_ANATOMY.articulations?.map((joint) => [joint.id, joint.axis]) ?? []
     );
@@ -210,15 +210,30 @@ describe('Crab locomotion specification — morphology gates', () => {
       const rig = f.nodes.get(shore.id)!.crabArticulation!;
       const solver = rig.solver as unknown as {
         constraintsEnabler: boolean;
-        chains: Array<{ chain: number[]; constraints: Array<{ _type?: number } | null> }>;
+        chains: Array<{ chain: number[]; constraints: Array<{ _type?: number; _limits?: [number, number] | null } | null> }>;
       };
       expect(solver.constraintsEnabler).toBe(true);
       expect(solver.chains).toHaveLength(8);
       for (const chain of solver.chains) {
+        // Production IK deliberately solves BM/MC/CP/PD only. TC and CB
+        // remain in the authored proximal support pose; metadata for those
+        // articulations must not be mistaken for active solver constraints.
         expect(chain.chain).toHaveLength(5);
         expect(chain.constraints).toHaveLength(5);
         expect(chain.constraints[0]).toBeNull();
         expect(chain.constraints.slice(1).every(Boolean)).toBe(true);
+        expect(rig.skeleton.bones[chain.chain[4]].name).toContain('.merus');
+        const expected = [
+          getCrabHingeConstraint('dactylus', chain.chain[4] % 2 === 0 ? 1 : -1, true),
+          getCrabHingeConstraint('propodus', 1, true),
+          getCrabHingeConstraint('carpus', 1, true),
+          getCrabHingeConstraint('merus', 1, true),
+        ];
+        for (let index = 1; index <= 4; index++) {
+          const actual = chain.constraints[index]!._limits!;
+          expect(actual[0]).toBeCloseTo(expected[index - 1].min as number, 8);
+          expect(actual[1]).toBeCloseTo(expected[index - 1].max as number, 8);
+        }
       }
     } finally {
       f.dispose();
