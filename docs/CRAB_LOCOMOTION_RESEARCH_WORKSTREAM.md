@@ -40,13 +40,13 @@ The documents contain historical contradictions (including earlier four-piece an
 
 Known gaps to carry into the programme:
 - leading/trailing role is not yet implemented as direction-relative asymmetric stroke mechanics;
-- dactyl contact/load is not yet a sensory state that modulates the leg's own phase and neighbouring legs;
+- dactyl contact/load is not yet a sensory state that modulates the leg's own phase and neighbouring legs; 1986 *Carcinus* evidence also links contact-sensitive afferents in the last walking-leg pair to walking/swimming mode selection;
 - gait trajectories and duty factors are not calibrated against digitised empirical time series;
 - terrain response is predominantly kinematic, not force/torque resolved;
 - hermit-crab locomotion is not validated by brachyuran evidence;
 - anatomical joint count versus gait-active DOFs (especially BM), joint ROM, neutral-pose allocation and solver coordinate convention need one canonical machine-readable source; current directional endpoint splits are provisional heuristics where the cited literature reports only total ROM;
 - the production IK chain currently solves BM/MC/CP/PD and holds TC/CB fixed, whereas Dewell & Belanger (2008) identify TC/CB/MC/CP/PD as joints contributing to walking output and assign gait-specific motor/strut roles; solver participation is not muscle actuation, and this discrepancy blocks biological solver acceptance;
-- BM is measured anatomically and rotates the leg axis forwards, but it is absent from the published dynamic joint sets in Clarac & Coulmance (1971) and Vidal-Gadea et al. (2008), and from Dewell & Belanger's five-joint walking-output account; treat BM as a posture/orientation coordinate hypothesis rather than a demonstrated cyclic gait actuator until contrary evidence is found;
+- BM is measured anatomically, contributes to resting stance configuration, and rotates the leg axis forwards. It is absent from the representative dynamic joint traces in Clarac & Coulmance (1971) and Vidal-Gadea et al. (2008), and from Dewell & Belanger's five-joint walking-output account. Treat BM as a posture/orientation-coordinate hypothesis rather than a demonstrated cyclic gait actuator; this remains unresolved, not a proven absence of cyclic BM motion;
 - preferred operating posture is not currently modelled independently from hard joint constraints; it must not be inferred from interval midpoints or from rig-construction angles;
 - generic IK adapter, vendored IK-threejs implementation and instantiated crab solver must remain explicitly connected and regression-tested.
 
@@ -251,5 +251,14 @@ Until then, describe the system as a **literature-informed, kinematic crab locom
 ## Current execution record
 
 CRAB-0.1 has a source-traced runtime baseline in [docs/research/crab-runtime-baseline.md](research/crab-runtime-baseline.md). The anatomy and solver topology are documented, but the exact-commit simulation CI currently fails 10 crab tests. The diagnostic shows unconstrained CCD reaches the same targets closely while constrained CCD does not; constraint-space mapping/workspace remains under investigation. CRAB-0.1 is not complete. The next action is to add bind-frame/angle isolation tests and fix the constrained solver behaviour without relaxing target, contact or continuity gates.The benchmark protocol and current execution gate are specified in [CRAB-W Systematic Resolution Process](research/crab-resolution-process.md). The current production choice remains constrained CCD; FABRIK is a candidate only and has not passed the crab acceptance gates. No solver replacement is authorised before paired same-pose comparison.
+
+
+### Evidence update — contact/load and BM coordinate ablation
+
+The evidence register now includes the full-text methodological scope of Vidal-Gadea et al. (2008) and the abstract-level contact-gating result of Bévengut, Libersat & Clarac (1986). Important limits are explicit: the 2008 *Carcinus* gait trace is one representative L4 leading-leg stride at 30 fps; TC/CB are inferred from landmark displacement while distal angles are measured directly; the article's Figure 8 includes BM in resting stance posture, so BM's absence from the dynamic trace is not proof that it never moves cyclically. The 1986 sensory result concerns receptors in the terminal segment of the last walking-leg pair and must not be generalized as an identical measured rule for all legs.
+
+A test-only QP ablation now compares the current four-coordinate screen (PD/CP/MC/BM) with a three-coordinate screen (PD/CP/MC, BM held at the captured pose) across four deterministic gait-phase samples and all eight rendered shore-crab walking legs. This is a numerical coordinate-sensitivity experiment on procedural targets, **not** a biological validation experiment and not a production solver change. Its result must be interpreted alongside baseline residual, Jacobian/KKT validity and per-leg dispersion; a lower residual alone cannot establish that BM is biologically inactive.
+
+The test first materialises the renderer-owned rig before sampling. CI must pass typecheck before the experiment can run; a successful build or browser smoke test cannot substitute for that gate.
 
 
