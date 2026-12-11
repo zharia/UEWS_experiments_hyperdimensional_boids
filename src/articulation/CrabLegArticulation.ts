@@ -502,7 +502,7 @@ export class CrabArticulationRig {
           getCrabHingeConstraint('carpus', chain.side, true),
           getCrabHingeConstraint('merus', chain.side, true),
           getCrabHingeConstraint('basiischium', chain.side, true),
-          getCrabCoxaConstraint(true),
+          getCrabCoxaConstraint(),
         ],
         this.legs.find((leg) => leg.chainName === chain.name)!.target,
         chain.name
