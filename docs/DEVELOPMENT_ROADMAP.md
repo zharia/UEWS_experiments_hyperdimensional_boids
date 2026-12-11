@@ -510,7 +510,7 @@ All remaining milestones stay **Not started** until explicitly executed and veri
 
 ---
 
-# CRAB-1 — Crab Locomotion Research & Validation Workstream
+# CRAB-W — Crab Locomotion Research & Validation Workstream
 
 The crab programme is maintained as a dedicated, species-scoped workstream rather than folded into the general aquarium milestones. Its canonical plan is **[docs/CRAB_LOCOMOTION_RESEARCH_WORKSTREAM.md](CRAB_LOCOMOTION_RESEARCH_WORKSTREAM.md)**. It contains seven dependency-ordered milestones (CRAB-0–CRAB-6), each subdivided into bounded sprints with explicit deliverables and acceptance criteria.
 
