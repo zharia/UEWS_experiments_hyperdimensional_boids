@@ -95,16 +95,6 @@ This is a small convex box-constrained QP (four variables per leg). A determinis
 **Exit:** no target is silently accepted on radial reach alone; every target has an auditable feasibility classification and bounded projection error.
 
 
-
-**Actions:**
-- Replace the assumption that radial maximum reach implies feasibility with a joint-space feasibility query using the validated chain model.
-- Generate workspace samples by forward kinematics under the actual joint limits; retain joint configuration and branch labels with each sample.
-- Build a conservative per-leg workspace representation indexed by body-relative azimuth/elevation and heading/leg identity. Document interpolation error and boundary uncertainty.
-- Classify each target as feasible, infeasible, or indeterminate. Do not project an infeasible target to an arbitrary point without recording the displacement and reason.
-- Test terrain height, stance anchors, obstacles, and inter-leg clearance separately so one projection stage cannot conceal another's error.
-
-**Exit:** no target is silently accepted on radial reach alone; every target has an auditable feasibility classification and bounded projection error.
-
 ### Gate D — Stable stance and swing realisation
 
 **Actions:**
