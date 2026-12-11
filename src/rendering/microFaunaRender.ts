@@ -22,6 +22,7 @@ import {
 } from './proceduralMorphology';
 import { createMicroFaunaMaps } from './surfaceMaps';
 import { CrabArticulationRig, CrabLegRig } from '../articulation/CrabLegArticulation';
+import { CRAB_GAIT_CONFIG } from '../simulation/crabGait';
 import { CrabChelipedArticulationRig } from '../articulation/CrabChelipedArticulation';
 import { TerrainContactIndex } from '../articulation/TerrainContact';
 import { applyShrimpPereiopodPose } from '../articulation/ShrimpArticulation';
@@ -1299,8 +1300,7 @@ export class MicroFaunaRenderer {
       {
         isHermit,
         terrainContact: this.terrainContact,
-        strideLength: isHermit ? 0.29 : 0.35,
-        swingFraction: 0.42,
+        ...CRAB_GAIT_CONFIG[isHermit ? 'hermit_crab' : 'shore_crab'],
         swingHeight: isHermit ? 0.16 : 0.20,
       }
     );

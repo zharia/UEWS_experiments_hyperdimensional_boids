@@ -164,3 +164,18 @@ Vidal-Gadea et al. (2008), Table 3, report total joint ranges of motion for *Car
 These values describe measured anatomical excursion, not the angle traversed during every walking cycle. They must not be copied uncritically into the IK solver as its active gait envelope. In particular, the paper's total ROM values do not establish absolute endpoints relative to this project's bind pose, nor do they establish that every joint should approach its anatomical extreme during ordinary locomotion.
 
 The runtime therefore retains a conservative, bind-pose-relative active envelope for the proximal joints (CB ±0.12 rad, BM ±0.20 rad, MC −0.35..1.25 rad, CP −0.24..0.82 rad), with the PD interval spanning the published 151° total ROM. TC retains its authored bind-frame polar cone (0..0.34 rad); the measured 123° TC maximum remains a reference datum, not a directly supported solver azimuth limit. Extending these active limits requires species- and pose-specific evidence plus measured solver convergence, not merely the existence of a larger anatomical ROM.
+
+
+## Distance-coupled gait timing and lateral stride
+
+The stride axis is body-local X, the crab's lateral travel axis after the renderer's 90° heading offset. It is not body-local Z (fore-aft). The gait phase coefficient is derived from each species' stride length and base swing fraction:
+
+`cycleDistance = strideLength / (1 - baseSwingFraction)`
+
+`gaitDistanceCoefficient = 2π / cycleDistance`
+
+Each limb's swing fraction is then derived from its own stride scale:
+
+`swingFraction = 1 - strideScale × (1 - baseSwingFraction)`
+
+Thus stance travel per cycle equals that limb's actual stride length. This prevents the planted foot from being dragged farther than the leg's planned step before lift-off. Shore-crab and hermit-crab stride lengths remain distinct. The regression suite verifies the distance identity for minimum, nominal and maximum stride scales, and verifies that the rendered swing displacement is lateral in body coordinates.

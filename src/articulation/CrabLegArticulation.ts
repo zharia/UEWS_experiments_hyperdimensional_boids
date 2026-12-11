@@ -8,6 +8,7 @@
  */
 
 import * as THREE from 'three';
+import { CRAB_GAIT_CONFIG, getCrabLegSwingFraction } from '../simulation/crabGait';
 // @ts-ignore Vendored upstream solver is JavaScript; its runtime API is covered by project types.
 import { FABRIKSolver } from '../../vendor/ikthree/js/IKSolver.js';
 import { createIKSolver } from './IKSolverFactory';
@@ -144,7 +145,6 @@ export function getCrabLegGaitProfile(
   const phaseVariation = crabLegVariation(entityId, side, pairIndex, 'phase');
   const strideVariation = crabLegVariation(entityId, side, pairIndex, 'stride');
   const swingVariation = crabLegVariation(entityId, side, pairIndex, 'swing');
-  const dutyVariation = crabLegVariation(entityId, side, pairIndex, 'duty');
   // Brachyuran sideways walking uses an alternating tetrapod pattern:
   // left P2/P4 + right P3/P5 form one support group; the opposing legs
   // form the other. Hermit crabs retain a distinct diagonal progression.
@@ -173,11 +173,14 @@ export function getCrabLegGaitProfile(
         const microJitter = (phaseVariation - 0.5) * 0.02;
         return withinGroupOffset + microJitter;
       })();
+  const strideScale = 0.86 + strideVariation * 0.28;
   return {
     phaseOffset: wrapUnitPhase(basePhase + phaseJitter),
-    strideScale: 0.86 + strideVariation * 0.28,
+    strideScale,
     swingScale: 0.84 + swingVariation * 0.32,
-    swingFraction: THREE.MathUtils.clamp(baseSwingFraction * (0.88 + dutyVariation * 0.24), 0.30, 0.44),
+    // A limb with a longer step spends proportionally less of the cycle
+    // swinging, so stance travel remains exactly matched to its stride length.
+    swingFraction: getCrabLegSwingFraction(baseSwingFraction, strideScale),
   };
 }
 
@@ -304,8 +307,8 @@ export class CrabArticulationRig {
     this.root = root;
     this.sim = sim;
     this.terrainContact = options.terrainContact;
-    this.strideLength = options.strideLength ?? 0.42;
-    this.swingFraction = options.swingFraction ?? 0.40;
+    this.strideLength = options.strideLength ?? CRAB_GAIT_CONFIG.shore_crab.strideLength;
+    this.swingFraction = options.swingFraction ?? CRAB_GAIT_CONFIG.shore_crab.swingFraction;
     this.swingHeight = options.swingHeight ?? 0.18;
 
     const legPairs = options.isHermit ? 3 : 4;
@@ -700,8 +703,8 @@ export class CrabArticulationRig {
       if (inSwing) {
         const progress = phase / leg.swingFraction;
         const xOffset = leg.side * (0.035 + crouch * 0.05);
-        const endX = leg.homeLocal.x + xOffset;
-        const endZ = leg.homeLocal.z + stride * 0.5 * leg.strideScale;
+        const endX = leg.homeLocal.x + xOffset + stride * 0.5 * leg.strideScale;
+        const endZ = leg.homeLocal.z;
         if (!leg.wasSwing || !leg.swingStartValid) {
           // Preserve the committed world foothold exactly at lift-off. Project
           // the landing point once, then interpolate in world space; projecting
@@ -715,9 +718,9 @@ export class CrabArticulationRig {
             leg.target.getWorldPosition(leg.swingStartWorld);
           } else {
             this._local.set(
-              leg.homeLocal.x + xOffset,
+              leg.homeLocal.x + xOffset - stride * 0.5 * leg.strideScale,
               leg.homeLocal.y,
-              leg.homeLocal.z - stride * 0.5 * leg.strideScale
+              leg.homeLocal.z
             );
             this.root.localToWorld(leg.swingStartWorld.copy(this._local));
           }
@@ -756,7 +759,7 @@ export class CrabArticulationRig {
             leg.stanceAnchorWorld.copy(leg.swingEndWorld);
           } else {
             const xOffset = leg.side * (0.035 + crouch * 0.05);
-            this.setGroundTarget(leg, leg.homeLocal.x + xOffset, leg.homeLocal.z + stride * 0.5 * leg.strideScale, 0);
+            this.setGroundTarget(leg, leg.homeLocal.x + xOffset + stride * 0.5 * leg.strideScale, leg.homeLocal.z, 0);
             leg.stanceAnchorWorld.copy(leg.scratchWorld);
           }
           leg.anchorValid = true;

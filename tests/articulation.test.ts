@@ -62,8 +62,8 @@ describe('Reusable skeletal articulation architecture', () => {
       expect(profile.strideScale).toBeLessThanOrEqual(1.14);
       expect(profile.swingScale).toBeGreaterThanOrEqual(0.84);
       expect(profile.swingScale).toBeLessThanOrEqual(1.16);
-      expect(profile.swingFraction).toBeGreaterThanOrEqual(0.28);
-      expect(profile.swingFraction).toBeLessThanOrEqual(0.44);
+      expect(profile.swingFraction).toBeGreaterThanOrEqual(0.40);
+      expect(profile.swingFraction).toBeLessThanOrEqual(0.60);
     }
   });
 

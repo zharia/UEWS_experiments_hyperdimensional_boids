@@ -96,3 +96,8 @@ The home foothold interpolation and distal horizontal workspace projection must 
 ### Anatomical ROM is not the active gait envelope
 
 The literature's total joint ROM values are anatomical excursion limits, not default per-cycle targets or solver operating intervals. Runtime active limits remain bind-pose-relative and conservative. Tests check the active envelope and the measured maximum ROM metadata separately; never widen solver limits to the published total ROM without demonstrating that the IK implementation can reach and smoothly traverse that range.
+
+
+### Gait distance identity
+
+For each species, the distance-coupled phase coefficient must satisfy `2π / coefficient = strideLength / (1 - baseSwingFraction)`. For each limb, `swingFraction = 1 - strideScale × (1 - baseSwingFraction)`, so stance travel equals `strideLength × strideScale`. The stride displacement is along body-local X, the lateral travel axis. Tests enforce these identities and reject a fore-aft body-local Z stride.

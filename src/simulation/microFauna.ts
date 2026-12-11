@@ -13,6 +13,7 @@ import {
 import { BoidSimulation4D } from './boids4D';
 import { ProceduralFloraSimulation } from './flora';
 import { aquariumAudio } from '../audio/aquariumAudio';
+import { CRAB_GAIT_CONFIG, getCrabGaitDistanceCoefficient } from './crabGait';
 import { LandscapeProjection } from '../landscape/LandscapeProjection';
 
 /**
@@ -1569,7 +1570,8 @@ export class MicroFaunaSimulation {
     enforceFrameAccelerationLimit();
 
     const speed = Math.hypot(crab.vx, crab.vz);
-    const gaitDelta = crab.state === 'burrowing' ? dt * 9.5 : speed * dt * 6.8;
+    const gaitConfig = crab.species === 'hermit_crab' ? CRAB_GAIT_CONFIG.hermit_crab : CRAB_GAIT_CONFIG.shore_crab;
+    const gaitDelta = crab.state === 'burrowing' ? dt * 9.5 : speed * dt * getCrabGaitDistanceCoefficient(gaitConfig);
     crab.crabGaitPhase = ((crab.crabGaitPhase ?? 0) + gaitDelta) % (Math.PI * 200);
     crab.crabBurrowDepth = burrowDepth;
     crab.crabCrouch = crouch;

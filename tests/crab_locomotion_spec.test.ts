@@ -1,3 +1,4 @@
+import { CRAB_GAIT_CONFIG, getCrabGaitDistanceCoefficient, getCrabLegSwingFraction } from '../src/simulation/crabGait';
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import {
@@ -653,6 +654,17 @@ describe('Crab locomotion specification — contact and trajectory', () => {
     }
   });
 
+  it('matches stance travel distance to each species and limb stride length', () => {
+    for (const config of Object.values(CRAB_GAIT_CONFIG)) {
+      const cycleDistance = (Math.PI * 2) / getCrabGaitDistanceCoefficient(config);
+      for (const strideScale of [0.86, 1, 1.14]) {
+        const swingFraction = getCrabLegSwingFraction(config.swingFraction, strideScale);
+        const stanceDistance = cycleDistance * (1 - swingFraction);
+        expect(stanceDistance).toBeCloseTo(config.strideLength * strideScale, 10);
+      }
+    }
+  });
+
   it('moves swing footholds along the body-relative stride axis, not an accidental world axis', () => {
     const f = fixture();
     try {
@@ -679,15 +691,18 @@ describe('Crab locomotion specification — contact and trajectory', () => {
         crab.crabGaitPhase = base + leg.swingFraction * Math.PI * 0.75;
         f.renderer.update(1 / 60);
         const b = world(leg.target);
-        return b.sub(a);
+        const localA = node.group.worldToLocal(a.clone());
+        const localB = node.group.worldToLocal(b.clone());
+        return { worldDelta: b.sub(a), localDelta: localB.sub(localA) };
       };
       const zero = sample(0);
       const quarterTurn = sample(Math.PI / 2);
-      expect(Math.abs(zero.length())).toBeGreaterThan(0.01);
-      expect(Math.abs(quarterTurn.length())).toBeGreaterThan(0.01);
-      // A body-relative stride rotates with the crab; a world-axis stride does not.
-      const rotatedExpected = zero.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2);
-      expect(quarterTurn.distanceTo(rotatedExpected)).toBeLessThan(0.08);
+      expect(Math.abs(zero.worldDelta.length())).toBeGreaterThan(0.01);
+      expect(Math.abs(quarterTurn.worldDelta.length())).toBeGreaterThan(0.01);
+      expect(Math.abs(zero.localDelta.x)).toBeGreaterThan(Math.abs(zero.localDelta.z) * 3);
+      // A body-relative lateral stride rotates with the crab; a world-axis stride does not.
+      const rotatedExpected = zero.worldDelta.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2);
+      expect(quarterTurn.worldDelta.distanceTo(rotatedExpected)).toBeLessThan(0.08);
     } finally {
       f.dispose();
     }
