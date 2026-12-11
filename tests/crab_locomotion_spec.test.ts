@@ -412,7 +412,7 @@ describe('Crab locomotion specification — morphology gates', () => {
 });
 
 describe('Crab locomotion specification — gait coordination', () => {
-  it('uses the constrained CCD solver that passes crab contact and continuity gates', () => {
+  it('configures constrained CCD for the production distal chain', () => {
     const f = fixture();
     try {
       const crab = f.sim.entities.find((entity) => entity.species === 'shore_crab')!;
@@ -523,11 +523,11 @@ describe('Crab locomotion specification — kinematic integrity', () => {
   it('reaches every terminal dactyl target within 0.08 units at rest', () => {
     const f = fixture();
     try {
-      f.renderer.update(1 / 60);
       const shore = f.sim.entities.find((entity) => entity.species === 'shore_crab')!;
-      // This is the canonical zero-heading rest-pose case. Heading variation
-      // is exercised independently by the parameterized locomotion test.
+      // Establish the canonical zero-heading rest pose before the renderer
+      // builds and solves the rig. Heading variation is exercised separately.
       shore.rotationY = 0;
+      f.renderer.update(1 / 60);
       const node = f.nodes.get(shore.id)!;
       node.group.updateWorldMatrix(true, true);
       const errors = node.crabArticulation!.legs.map((leg) => world(leg.footTipGroup).distanceTo(world(leg.target)));
@@ -921,7 +921,7 @@ describe('Crab locomotion specification — contact and trajectory', () => {
     }
   });
 
-  it('keeps swinging footholds clear of neighbouring planted and swinging feet', () => {
+  it('keeps planned swing foothold targets clear of neighbouring foothold targets', () => {
     const f = fixture();
     try {
       const crab = f.sim.entities.find((entity) => entity.species === 'shore_crab')!;
