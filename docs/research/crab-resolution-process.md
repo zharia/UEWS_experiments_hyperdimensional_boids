@@ -1,6 +1,6 @@
 # CRAB-W Systematic Resolution Process
 
-**Status:** Active; Gate A complete, Gate B multi-start validation in progress; production locomotion acceptance blocked  
+**Status:** Active; constrained Jacobian/QP IK is the principal solver-development path; CCD remains the control baseline; joint-limited workspace modelling is a required companion; production locomotion acceptance blocked  
 **Last verified source commit:** `6d4d9cbbd709aff3d38a95846f23bce4906b071c`  
 **Canonical implementation issue:** [CRAB-W research and validation #1](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/issues/1)
 
@@ -48,23 +48,53 @@ The same-pose frame-52 counterfactual remains important but limited: full constr
 
 **Exit:** repeated baseline runs produce the same per-leg residuals and joint changes. No production code changed.
 
-### Gate B — Paired constrained solver benchmark
+### Gate B — Constrained Jacobian/QP solver development
 
-**Candidates:** existing production CCD and the vendored FABRIK implementation, through the same `IKChainSolver` boundary. If FABRIK cannot enforce the current hinge constraints correctly, record that as a candidate rejection; do not loosen constraints.
+**Principal candidate:** a project-owned, joint-limited Jacobian/QP solver for the four active hinges in each distal walking-leg chain. CCD remains the production control and regression baseline. FABRIK is a secondary comparison only; it is not the principal research direction.
 
-**Protocol:**
-- Clone/restore the same skeleton pose for each algorithm.
-- Use identical chains, targets, constraint objects, limits and starting angle state.
-- Compare at fixed iteration budgets and at a separately reported equal-work budget.
-- Record per-leg terminal residual, per-joint limit violation, segment-length error, iteration count, convergence status, frame-to-frame joint delta, and execution time.
-- Include left/right matched targets and the difficult seed-1 frame-52 state.
-- Repeat each paired trial from at least three deterministic starting poses to detect branch dependence.
+**Optimisation at each local solve:**
 
-**Decision:** candidate advances only if it improves aggregate residual and worst-case residual without violating a single joint/segment invariant or worsening continuity. If neither candidate passes, retain CCD as baseline and design a project-owned constrained whole-chain method (e.g. bounded Jacobian/DLS) as a separate candidate, with explicit derivation and tests. Do not silently substitute unconstrained FABRIK.
+Let (q) be the current four-dimensional hinge configuration, (e=p_t-p(q)) the end-effector position error, (J(q)) the translational geometric Jacobian, and (Delta q_{prev}) the previous accepted joint increment. Solve
 
-**Exit:** benchmark report and a justified solver decision. No production default changes before this gate.
+[
+min_{Delta q};
+rac12|J(q)Delta q-e|_{W}^{2}
++rac{lambda^2}{2}|Delta q|^2
++rac{mu}{2}|Delta q-Delta q_{prev}|^2
+]
+
+subject to the intersection of:
+- anatomical/operational hinge bounds (q_{min}-q le Delta q le q_{max}-q);
+- per-step velocity bounds (-dot q_{max}Delta t le Delta q le dot q_{max}Delta t);
+- a trust region limiting each local linearisation step.
+
+This is a small convex box-constrained QP (four variables per leg). A deterministic bounded active-set solver can be implemented without introducing a heavyweight general-purpose optimisation dependency. The Jacobian must be derived from the actual hinge axes and joint origins in a consistent frame; it must not be guessed from bone names or from the vendor solver's display basis. Verify it against finite differences before using it to move production joints.
+
+**Development sequence:**
+1. Derive the four hinge coordinates and world-space hinge axes from the production rig's actual constraint/bind-frame representation. Prove coordinate-to-pose and pose-to-coordinate round trips, including wrapped intervals and mirrored legs.
+2. Implement and unit-test a small SPD box-QP active-set solver. Test unconstrained solutions, lower/upper active bounds, coupled variables, singular/near-singular Jacobians, trust-region saturation and KKT residuals against hand-computable cases.
+3. Build a finite-difference Jacobian oracle for the production chain. Compare every analytic column against central finite differences over multiple poses, both sides and all four leg pairs. Reject the analytic Jacobian if the frame/sign/axis convention does not match.
+4. Run the QP solver as a diagnostic candidate on captured identical poses/targets. Record residual, active bounds, KKT residual, joint increments, segment-length preservation, continuity and cost. CCD remains untouched.
+5. Only after the diagnostic candidate is stable, integrate it behind the existing solver boundary and compare on a frozen multi-pose corpus. No production default switch until the existing acceptance suite passes without changing ROM or thresholds.
+
+**Decision rule:** QP advances only if the Jacobian passes finite-difference validation and the constrained candidate improves worst-case and aggregate residuals without violating anatomical bounds, segment lengths, contact or temporal continuity. A lower residual obtained by violating any invariant is a rejection.
+
+**Secondary FABRIK screen:** the first valid one-start, equal-outer-iteration screen (CI #302) showed CCD mean/worst residuals of 0.252813/0.422891 at 1 iteration, 0.247834/0.422891 at 8, and 0.246792/0.422891 at 32 and 192. FABRIK produced 0.400436/1.073693, 0.272894/0.473512, 0.270225/0.473512 and 0.272167/0.473512 respectively. Both preserved segment lengths and hinge intervals in that fixture. This single-start comparison does not complete a general solver benchmark, but it gives no reason to divert the principal effort from QP to FABRIK. Equal outer iterations are not equal computational work.
 
 ### Gate C — Joint-limited workspace and target feasibility
+
+**This gate is developed alongside the QP solver, not deferred until after solver selection.** The QP solver must not be asked to chase targets without knowing whether they are reachable under the validated joint limits.
+
+**Actions:**
+- Generate workspace samples by forward kinematics under the actual joint limits; retain joint configuration and branch labels with each sample.
+- Build a conservative per-leg workspace representation indexed by body-relative azimuth/elevation and heading/leg identity. Document interpolation error and boundary uncertainty.
+- Classify each target as feasible, infeasible, or indeterminate. Do not project an infeasible target to an arbitrary point without recording the displacement and reason.
+- Test terrain height, stance anchors, obstacles, and inter-leg clearance separately so one projection stage cannot conceal another's error.
+- Use workspace queries to distinguish target infeasibility from solver failure. The Jacobian solver's local convergence is not itself a reachability proof.
+
+**Exit:** no target is silently accepted on radial reach alone; every target has an auditable feasibility classification and bounded projection error.
+
+
 
 **Actions:**
 - Replace the assumption that radial maximum reach implies feasibility with a joint-space feasibility query using the validated chain model.
@@ -116,7 +146,7 @@ The same-pose frame-52 counterfactual remains important but limited: full constr
 
 - If candidate FABRIK violates hinge constraints, reject it and retain the measurements; do not spend cycles tuning it with relaxed limits.
 - If a target is infeasible under the present ROM, report the workspace deficit and identify which target-generation assumption created it. Do not widen ROM.
-- If a target is feasible but both CCD and FABRIK fail, proceed to a separately specified constrained Jacobian/DLS candidate.
+- If a target is feasible but CCD fails, proceed with the constrained Jacobian/QP candidate; FABRIK remains a secondary control, not a gate on QP development.
 - If the same failure changes under frame-rate partitioning, treat it as a temporal integration defect, not a static IK defect.
 - If a test fails outside the crab domain, isolate it in its owning subsystem and preserve the crab baseline.
 - A phase may be marked complete only with code (where applicable), tests, documentation and exact CI evidence.
@@ -169,3 +199,10 @@ Both candidates reported zero segment-length error and zero hinge-limit violatio
 CI verified TypeScript typecheck, production build and browser functional smoke. The simulation suite remains **9 failed / 537 passed (546 total)**: the existing crab locomotion acceptance failures persist. Browser screenshot capture timed out after 10 seconds and no image artifact was produced. Pages deployment remains blocked by the simulation test gate.
 
 **Next controlled action:** extend the paired benchmark to three captured deterministic gait poses, including frame 52, while preserving the same exact-state replay invariant. Do not tune FABRIK or CCD based on this single start.
+
+
+## Research direction correction — QP is principal, FABRIK is secondary
+
+The earlier queue incorrectly made completion of a multi-start CCD/FABRIK comparison a prerequisite to developing the constrained Jacobian method. That ordering is withdrawn. The one-start fixed-budget FABRIK result is sufficient to show that FABRIK is not an attractive immediate replacement for CCD; further FABRIK screening may be retained as a bounded reference experiment, but it must not delay the QP path.
+
+The principal research work is now the four-variable constrained Jacobian/QP candidate and joint-limited workspace model. The first implementation milestone is not a production solver swap: it is a mathematically testable QP core plus a production-rig Jacobian whose columns are independently verified by central finite differences. Only after those checks can residual comparisons be interpreted. CCD remains unchanged as the control. The current locomotion failures (9 failed / 537 passed in Simulation CI #302) remain open; typecheck, production build, browser functional smoke and screenshot preservation passed, while Pages deployment was blocked by the simulation gate.
