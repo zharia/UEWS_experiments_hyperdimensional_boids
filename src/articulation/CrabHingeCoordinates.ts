@@ -30,6 +30,48 @@ export function unwrapCrabHingeAngle(angle: number, reference: number): number {
   return angle + Math.round((reference - angle) / TWO_PI) * TWO_PI;
 }
 
+/** Read the signed bind-relative twist coordinate about the production hinge bone direction. */
+export function readCrabHingeTwistCoordinate(
+  boneRotation: THREE.Quaternion,
+  frame: CrabHingeCoordinateFrame,
+  referenceAngle: number
+): number {
+  const relative = boneRotation.clone().multiply(frame.inverseBindRotation);
+  const twist = extractTwist(relative, frame.boneDirection);
+  const signedSine = new THREE.Vector3(twist.x, twist.y, twist.z).dot(frame.boneDirection);
+  const angle = 2 * Math.atan2(signedSine, twist.w);
+  return unwrapCrabHingeAngle(angle, referenceAngle);
+}
+
+/**
+ * Reconstruct both independent bind-relative hinge coordinates.
+ * Composition is swing * twist * bindRotation, matching BaseSolver._applyConstraint.
+ */
+export function writeCrabHingePose(
+  baselineRotation: THREE.Quaternion,
+  frame: CrabHingeCoordinateFrame,
+  swingAngle: number,
+  twistAngle: number
+): THREE.Quaternion {
+  if (!Number.isFinite(twistAngle)) throw new RangeError('Twist angle must be finite');
+  const swung = writeCrabHingeCoordinate(baselineRotation, frame, swingAngle);
+  const relative = swung.clone().multiply(frame.inverseBindRotation);
+  const existingTwist = extractTwist(relative, frame.boneDirection);
+  const swing = relative.multiply(existingTwist.invert()).normalize();
+  const twist = new THREE.Quaternion().setFromAxisAngle(frame.boneDirection, twistAngle);
+  return swing.multiply(twist).multiply(frame.bindRotation).normalize();
+}
+
+/** Set only the bind-relative twist while preserving the represented swing coordinate. */
+export function writeCrabHingeTwistCoordinate(
+  boneRotation: THREE.Quaternion,
+  frame: CrabHingeCoordinateFrame,
+  angle: number
+): THREE.Quaternion {
+  const swingAngle = readCrabHingeCoordinate(boneRotation, frame, 0);
+  return writeCrabHingePose(boneRotation, frame, swingAngle, angle);
+}
+
 /** Read the same swing angle that JCHinge._applyConstraintSwing clamps. */
 export function readCrabHingeCoordinate(
   boneRotation: THREE.Quaternion,

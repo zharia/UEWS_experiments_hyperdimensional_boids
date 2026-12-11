@@ -3,9 +3,12 @@ import * as THREE from 'three';
 import {
   finiteDifferencePositionJacobian,
   readCrabHingeCoordinate,
+  readCrabHingeTwistCoordinate,
   revolutePositionJacobian,
   unwrapCrabHingeAngle,
   writeCrabHingeCoordinate,
+  writeCrabHingePose,
+  writeCrabHingeTwistCoordinate,
 } from '../src/articulation/CrabHingeCoordinates';
 
 function makeFrame(front: THREE.Vector3) {
@@ -58,6 +61,19 @@ describe('production crab hinge coordinate mapping', () => {
     const projected = new THREE.Vector3(relative.x, relative.y, relative.z).projectOnVector(frame.boneDirection);
     const recoveredTwist = new THREE.Quaternion(projected.x, projected.y, projected.z, relative.w).normalize();
     expect(recoveredTwist.angleTo(twist)).toBeLessThan(1e-7);
+  });
+
+  it('round-trips the independent wrapped twist coordinate', () => {
+    const frame = makeFrame(new THREE.Vector3(-1, 0, 0));
+    const swingAngle = 6.2;
+    const twistAngle = 2 * Math.PI - 0.031;
+    const posed = writeCrabHingePose(frame.bindRotation, frame, swingAngle, twistAngle);
+    expect(readCrabHingeCoordinate(posed, frame, swingAngle)).toBeCloseTo(swingAngle, 8);
+    expect(readCrabHingeTwistCoordinate(posed, frame, twistAngle)).toBeCloseTo(twistAngle, 8);
+    const changedTwist = writeCrabHingeTwistCoordinate(posed, frame, 2 * Math.PI + 0.027);
+    expect(readCrabHingeCoordinate(changedTwist, frame, swingAngle)).toBeCloseTo(swingAngle, 8);
+    expect(readCrabHingeTwistCoordinate(changedTwist, frame, 2 * Math.PI + 0.027))
+      .toBeCloseTo(2 * Math.PI + 0.027, 8);
   });
 
   it('unwraps across the 0/2π branch cut without changing the represented pose', () => {

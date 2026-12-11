@@ -10,6 +10,7 @@ import { getCrabHingeConstraint } from '../src/articulation/CrabLegArticulation'
 import { angularVelocityPositionJacobian, finiteDifferencePositionJacobian, hingeCoordinateAngularVelocityWorld, readCrabHingeCoordinate, writeCrabHingeCoordinate } from '../src/articulation/CrabHingeCoordinates';
 import { buildDampedJacobianQP, solveBoxConstrainedQuadratic } from '../src/articulation/BoundedJacobianQP';
 import { classifyJointLimitedWorkspaceTarget } from '../src/articulation/JointLimitedWorkspace';
+import { readCrabHingeTwistCoordinate, writeCrabHingePose } from '../src/articulation/CrabHingeCoordinates';
 import { screenCrabQpLeg, type CrabQpSolver } from './helpers/crabQpScreening';
 
 type DiagnosticLeg = {
@@ -540,9 +541,10 @@ describe('Crab target pipeline diagnostics', () => {
       qpBaselineSnapshot.restore();
       expect(qpCandidateResults).toHaveLength(rig.legs.length);
 
-      // Gate C: conservative branch-and-bound over the four distal swing
-      // coordinates. Proximal joints remain fixed. Twist is not sampled; its
-      // complete allowed arc is included as a displacement slack term.
+      // Gate C: eight-coordinate workspace search: four production swing
+      // coordinates plus their independently bounded bind-relative twists.
+      // The swing-coordinate angular-speed bound is not globally proven, so
+      // this search may find feasible samples but must not certify infeasibility.
       const workspaceSnapshot = captureCrabSolverState(
         node.group,
         rig.legs.map((leg) => leg.target),
@@ -556,7 +558,7 @@ describe('Crab target pipeline diagnostics', () => {
         certifiedDistanceLowerBound: number;
         boxesVisited: number;
         unresolvedBoxes: number;
-        omittedTwistMotionBound: number;
+        seedCount: number;
         seedResiduals: number[];
       }> = [];
       const workspaceCircle = Math.PI * 2;
@@ -567,16 +569,20 @@ describe('Crab target pipeline diagnostics', () => {
         if (!chain) throw new Error(`Missing workspace chain ${leg.chainName}`);
         const entries = [1, 2, 3, 4].map((jointIndex) => {
           const constraint = chain.constraints[jointIndex];
-          if (!constraint?._limits || !constraint._boneDir || !constraint._swingFront ||
-              !constraint._swingRight || !constraint._swingUp) {
-            throw new Error(`Missing workspace hinge frame ${leg.chainName} index ${jointIndex}`);
+          if (!constraint?._limits || !constraint._twist || !constraint._boneDir ||
+              !constraint._swingFront || !constraint._swingRight || !constraint._swingUp) {
+            throw new Error(`Missing workspace hinge frame or twist limits ${leg.chainName} index ${jointIndex}`);
           }
           const boneIndex = chain.chain[jointIndex];
           const bone = coordinateSolver.skeleton.bones[boneIndex];
           const minimum = constraint._limits[0];
           let maximum = constraint._limits[1];
           if (minimum > maximum) maximum += workspaceCircle;
-          const reference = constraint._lastConstrainedAngle ?? (minimum + maximum) * 0.5;
+          const twistMinimum = constraint._twist[0];
+          let twistMaximum = constraint._twist[1];
+          if (twistMinimum > twistMaximum) twistMaximum += workspaceCircle;
+          const swingReference = constraint._lastConstrainedAngle ?? (minimum + maximum) * 0.5;
+          const twistReference = (twistMinimum + twistMaximum) * 0.5;
           const frame = {
             boneDirection: constraint._boneDir,
             swingFront: constraint._swingFront,
@@ -585,14 +591,17 @@ describe('Crab target pipeline diagnostics', () => {
             bindRotation: coordinateSolver._bindQuats[boneIndex],
             inverseBindRotation: coordinateSolver._invBindQuats[boneIndex],
           };
+          const baselineRotation = bone.quaternion.clone();
           return {
             bone,
             frame,
-            baselineRotation: bone.quaternion.clone(),
-            coordinate: readCrabHingeCoordinate(bone.quaternion, frame, reference),
-            minimum,
-            maximum,
-            twist: constraint._twist,
+            baselineRotation,
+            swingCoordinate: readCrabHingeCoordinate(baselineRotation, frame, swingReference),
+            twistCoordinate: readCrabHingeTwistCoordinate(baselineRotation, frame, twistReference),
+            swingMinimum: minimum,
+            swingMaximum: maximum,
+            twistMinimum,
+            twistMaximum,
           };
         });
         const chainPositions = chain.chain.map((boneIndex) =>
@@ -608,21 +617,43 @@ describe('Crab target pipeline diagnostics', () => {
           }
           return length;
         });
-        const omittedTwistMotionBound = entries.reduce((sum, entry, index) => {
-          if (!entry.twist || entry.twist.length < 2) return sum;
-          const width = ((entry.twist[1] - entry.twist[0]) % workspaceCircle + workspaceCircle) % workspaceCircle;
-          return sum + leverArms[index] * width;
-        }, 0);
-        const baselineRotations = entries.map((entry) => entry.baselineRotation.clone());
-        const baselineCoordinates = entries.map((entry) => entry.coordinate);
-        const qpSeed = qpCandidateResults.find((entry) =>
+        const swingLower = entries.map((entry) => entry.swingMinimum);
+        const swingUpper = entries.map((entry) => entry.swingMaximum);
+        const twistLower = entries.map((entry) => entry.twistMinimum);
+        const twistUpper = entries.map((entry) => entry.twistMaximum);
+        const lower = [...swingLower, ...twistLower];
+        const upper = [...swingUpper, ...twistUpper];
+        const coordinateLeverArms = [...leverArms, ...leverArms];
+        const baselineSwing = entries.map((entry) => entry.swingCoordinate);
+        const baselineTwist = entries.map((entry) => entry.twistCoordinate);
+        const baselineCoordinates = [...baselineSwing, ...baselineTwist];
+        const qpSwing = qpCandidateResults.find((entry) =>
           entry.side === leg.side && entry.pair === leg.pairIndex
         )?.finalCoordinates;
-        const seedCoordinates = [baselineCoordinates, ...(qpSeed ? [qpSeed] : [])];
+        const seedCoordinates: number[][] = [
+          baselineCoordinates,
+          ...(qpSwing ? [[...qpSwing, ...baselineTwist]] : []),
+        ];
+        // Probe both ends of each narrow twist interval independently, plus
+        // the two jointwise extreme corners. These are valid bounded poses.
+        for (let index = 0; index < 4; index++) {
+          const atMinimum = baselineCoordinates.slice();
+          atMinimum[index + 4] = twistLower[index];
+          seedCoordinates.push(atMinimum);
+          const atMaximum = baselineCoordinates.slice();
+          atMaximum[index + 4] = twistUpper[index];
+          seedCoordinates.push(atMaximum);
+        }
+        seedCoordinates.push([...baselineSwing, ...twistLower]);
+        seedCoordinates.push([...baselineSwing, ...twistUpper]);
+
         const evaluate = (values: number[]) => {
           entries.forEach((entry, index) => {
-            entry.bone.quaternion.copy(writeCrabHingeCoordinate(
-              entry.baselineRotation, entry.frame, values[index]
+            entry.bone.quaternion.copy(writeCrabHingePose(
+              entry.baselineRotation,
+              entry.frame,
+              values[index],
+              values[index + 4],
             ));
           });
           node.group.updateWorldMatrix(true, true);
@@ -631,13 +662,12 @@ describe('Crab target pipeline diagnostics', () => {
         const target = leg.target.getWorldPosition(new THREE.Vector3()).toArray() as [number, number, number];
         const workspace = classifyJointLimitedWorkspaceTarget({
           target,
-          lower: entries.map((entry) => entry.minimum),
-          upper: entries.map((entry) => entry.maximum),
-          leverArms,
-          coordinateSpeedBounds: [1, 1, 1, 1],
+          lower,
+          upper,
+          leverArms: coordinateLeverArms,
+          coordinateSpeedBounds: new Array<number>(8).fill(1),
           certificationBoundsVerified: false,
           seedCoordinates,
-          omittedMotionBound: omittedTwistMotionBound,
           tolerance: 0.08,
           maxBoxes: 128,
           minCoordinateContribution: 0.005,
@@ -655,10 +685,12 @@ describe('Crab target pipeline diagnostics', () => {
           certifiedDistanceLowerBound: Number(workspace.certifiedDistanceLowerBound.toFixed(6)),
           boxesVisited: workspace.boxesVisited,
           unresolvedBoxes: workspace.unresolvedBoxes,
-          omittedTwistMotionBound: Number(omittedTwistMotionBound.toFixed(6)),
+          seedCount: seedCoordinates.length,
           seedResiduals: seedCoordinates.map((values) => {
             const point = evaluate(values);
-            return Number(Math.hypot(point[0] - target[0], point[1] - target[1], point[2] - target[2]).toFixed(6));
+            return Number(Math.hypot(
+              point[0] - target[0], point[1] - target[1], point[2] - target[2]
+            ).toFixed(6));
           }),
         });
       }
