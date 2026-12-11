@@ -537,3 +537,34 @@ export function createFishShaderMaterial(): THREE.ShaderMaterial {
 
   return material;
 }
+
+
+/**
+ * Instanced fish cast shadows from the same procedural morphology used by the
+ * visible pass. Only the present-time body contributes: temporal slice echoes
+ * are intentionally excluded to prevent ghost silhouettes on the substrate.
+ */
+export function createFishShadowDepthMaterial(
+  source: THREE.ShaderMaterial
+): THREE.ShaderMaterial {
+  const depthMaterial = new THREE.ShaderMaterial({
+    uniforms: source.uniforms,
+    vertexShader: source.vertexShader,
+    fragmentShader: `#include <packing>
+      varying float vTemporalAlpha;
+
+      void main() {
+        if (vTemporalAlpha < 0.95) discard;
+        gl_FragColor = packDepthToRGBA(gl_FragCoord.z);
+      }
+    `,
+    side: THREE.FrontSide,
+    depthTest: true,
+    depthWrite: true,
+    transparent: false,
+    toneMapped: false,
+  });
+  depthMaterial.name = 'FishShadowDepthMaterial';
+  depthMaterial.customProgramCacheKey = () => 'fish-shadow-depth-v1';
+  return depthMaterial;
+}
