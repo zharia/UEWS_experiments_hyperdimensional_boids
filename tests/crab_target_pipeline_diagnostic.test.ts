@@ -415,6 +415,8 @@ describe('Crab target pipeline diagnostics', () => {
         candidateChain.constraints.forEach((constraint, index) => {
           const source = sourceChain.constraints[index];
           if (constraint && source) {
+            constraint._limits = source._limits?.slice() ?? null;
+            constraint._twist = source._twist?.slice() ?? null;
             constraint._lastConstrainedAngle = source._lastConstrainedAngle ?? null;
           }
         });
@@ -474,7 +476,7 @@ describe('Crab target pipeline diagnostics', () => {
         };
       };
       const pairedSolverScreening = [
-        measureSolver('ccd', () => solverOriginal() as unknown as number, () => ccdSnapshot.restore()),
+        measureSolver('ccd', () => (solverOriginal as unknown as () => number)(), () => ccdSnapshot.restore()),
         measureSolver('fabrik', () => fabrik.update(), () => fabrikSnapshot.restore()),
       ];
       // Both algorithms must have been measured against the same eight
