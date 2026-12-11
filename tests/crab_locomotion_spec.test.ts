@@ -236,6 +236,9 @@ describe('Crab locomotion specification — kinematic integrity', () => {
     try {
       f.renderer.update(1 / 60);
       const shore = f.sim.entities.find((entity) => entity.species === 'shore_crab')!;
+      // This is the canonical zero-heading rest-pose case. Heading variation
+      // is exercised independently by the parameterized locomotion test.
+      shore.rotationY = 0;
       const node = f.nodes.get(shore.id)!;
       node.group.updateWorldMatrix(true, true);
       const errors = node.crabArticulation!.legs.map((leg) => world(leg.footTipGroup).distanceTo(world(leg.target)));
@@ -302,6 +305,7 @@ describe('Crab locomotion specification — kinematic integrity', () => {
     const f = fixture();
     try {
       const crab = f.sim.entities.find((entity) => entity.species === 'shore_crab')!;
+      crab.rotationY = 0;
       crab.state = 'foraging';
       crab.stateTimer = 30;
       crab.vx = 0.3;
