@@ -424,15 +424,16 @@ export class CrabArticulationRig {
         // through PD/CP/MC/BM/CB to the TC socket. Joint-specific constraints
         // preserve the alternating horizontal/vertical articulation planes.
         this.pendingChains.push({
-          indices: [
-            baseIndex + 6, // dactyl tip (effector)
-            baseIndex + 5, // dactylus / PD
-            baseIndex + 4, // propodus / CP
-            baseIndex + 3, // carpus / MC
-            baseIndex + 2, // merus / BM
-            baseIndex + 1, // basiischium / CB
-            baseIndex,      // coxa / TC
-          ],
+          // The proximal thigh (coxa, basiischium and merus) is the stable
+        // support frame. Solve only the distal carpus/propodus/dactylus chain;
+        // including proximal bones lets IK collapse the outward/upward thigh
+        // while trying to satisfy an unreachable foothold.
+        indices: [
+          baseIndex + 6, // terminal dactyl tip (effector)
+          baseIndex + 5, // dactylus / PD
+          baseIndex + 4, // propodus / CP
+          baseIndex + 3, // carpus / MC, fixed proximal anchor
+        ],
           name: `leg.${side}.${pairIndex}`,
           side: side as -1 | 1,
         });
@@ -480,9 +481,6 @@ export class CrabArticulationRig {
           getCrabHingeConstraint('dactylus', chain.side),
           getCrabHingeConstraint('propodus', chain.side),
           getCrabHingeConstraint('carpus', chain.side),
-          getCrabHingeConstraint('merus', chain.side),
-          getCrabHingeConstraint('basiischium', chain.side),
-          getCrabCoxaConstraint(),
         ],
         this.legs.find((leg) => leg.chainName === chain.name)!.target,
         chain.name
@@ -766,7 +764,7 @@ export class CrabArticulationRig {
     // yield around stance anchors; planted contacts are never displaced.
     this.resolveInterLegFootClearance();
 
-    // Constraints are applied by the solver during the full-chain solve.
+    // Constraints are applied by the solver during the distal-chain solve.
     // Do not post-edit joint quaternions: such edits invalidate the solved
     // terminal contact and create discontinuities on the next frame.
     this.root.updateWorldMatrix(true, true);

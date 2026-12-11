@@ -240,3 +240,8 @@ The sideways-walking shore-crab profile uses the alternating tetrapod support pa
 ## Solver selection evidence
 
 The crab production rig uses constrained CCD. The vendored FABRIK implementation remains available through the adapter, but it failed the crab's exact-chain reach, stance and temporal-continuity acceptance tests on commit `0e610647c1ffe235fcf41beaa0e0f080e082c891`. The solver choice is therefore based on measured rig behaviour rather than an algorithm preference. Reconsider FABRIK only after the same regression suite passes without weakened thresholds.
+
+
+## Crab chain boundary
+
+The crab's production IK chain is deliberately limited to four frames: terminal dactyl tip, dactylus, propodus and carpus. The carpus joint is the fixed proximal anchor of this solve. Coxa, basiischium and merus retain the authored outward/upward support-thigh pose rather than being dragged by distal target error. This boundary is verified by the crab morphology and stance tests. The remaining proximal articulations remain separately modelled in the anatomy and are not yet driven by a force-based motor controller.

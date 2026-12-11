@@ -101,3 +101,8 @@ The same commit records the failed exact-commit CI baseline: 15 of 536 tests fai
 ### Solver-selection discrepancy (11 December 2026)
 
 The audit found that the crab constructor selected `ccd` even though the documented and tested architecture specified constrained FABRIK. This mismatch meant the production rig was not running the algorithm described by its own implementation contract. The crab rig now explicitly selects FABRIK; CCD remains available through the shared factory for other chains. A regression test asserts the actual runtime solver class.
+
+
+### Distal-chain correction (11 December 2026)
+
+The previous solver chain included coxa, basiischium and merus despite target projection being calculated from the carpus/knee. This allowed distal target error to rotate the entire proximal support thigh, violating the required outward/upward silhouette. The production chain now contains only the terminal dactyl tip, dactylus, propodus and carpus. The carpus is the fixed anchor of the distal solve; the proximal support thigh retains its authored pose. The verification contract now checks this boundary explicitly.

@@ -123,3 +123,8 @@ Until those gates exist and pass, the correct claim is **literature-informed kin
 ## Production solver selection
 
 The crab rig uses constrained CCD as the production solver pending measured acceptance. Constrained FABRIK failed the current crab rig's target convergence and temporal continuity tests. This is an empirical implementation decision; the locomotion literature does not prescribe a particular inverse-kinematics algorithm. The FABRIK implementation remains vendored and available for future comparative work.
+
+
+## Distal IK chain boundary
+
+The production solver must solve the distal dactylus/propodus/carpus chain against the terminal dactyl tip while preserving the carpus as a proximal anchor. The coxa, basiischium and merus support-thigh geometry must not be allowed to collapse in response to distal foothold error. The anatomy still exposes all six podomeres and six articulations; this is a kinematic solver boundary, not an assertion that the proximal joints are anatomically fused.

@@ -36,7 +36,7 @@ For the *Carcinus*-like reference, the joint-plane sequence is TC horizontal, CB
 
 The test suite intentionally contains hard specification assertions, not permissive snapshots of the current implementation. A failure is a real outstanding acceptance item. In particular, missing podomere/joint metadata and terminal target error above 0.08 must remain visible as failures; do not weaken thresholds or rewrite assertions to match an incomplete rig.
 
-The renderer constructs six independent podomere bones per walking leg and exposes the six named articulations in the anatomy definition. CCD is configured over the complete seven-frame effector-to-root chain, with a constraint at each of the six joints. The IK-threejs constraint axes and angular limits are expressed in its canonical bind frame: +Z follows the child bone, -X gives the vertical hinge a zero-radian neutral, +Y gives the horizontal hinge a 3π/2-radian neutral, and TC polar excursion is measured about +Z. Authored limits are offsets from those bind-pose neutral angles. Left/right reflection is supplied by the transformed bind frame, not by negating the scalar limits. This is an implementation change, not yet a release claim: the exact-commit CI results and browser inspection must still demonstrate target convergence, stable stance/swing, and natural rendered motion.
+The renderer constructs six independent podomere bones per walking leg and exposes the six named articulations in the anatomy definition. Constrained CCD solves the distal four-frame chain (dactyl tip, dactylus, propodus, carpus); the carpus remains the proximal anchor so IK cannot collapse the coxa/basiischium/merus support thigh. The IK-threejs constraint axes and angular limits are expressed in its canonical bind frame: +Z follows the child bone, -X gives the vertical hinge a zero-radian neutral, +Y gives the horizontal hinge a 3π/2-radian neutral, and TC polar excursion is measured about +Z. Authored limits are offsets from those bind-pose neutral angles. Left/right reflection is supplied by the transformed bind frame, not by negating the scalar limits. This is an implementation change, not yet a release claim: the exact-commit CI results and browser inspection must still demonstrate target convergence, stable stance/swing, and natural rendered motion.
 
 ## Evidence required for release
 
@@ -66,3 +66,8 @@ IK-threejs represents hinge angles in [0, 2π). A joint interval that crosses th
 ### Solver acceptance decision
 
 Production crab walking legs use constrained CCD because the pinned FABRIK implementation failed the terminal-contact and temporal-stability gates on the current chain and constraint model. The generic adapter continues to expose FABRIK for isolated comparison. No release acceptance threshold is relaxed to accommodate either solver.
+
+
+### Distal-chain boundary
+
+The distal IK chain must contain exactly four frames (dactyl tip, dactylus, propodus, carpus) and three active joint constraints. The carpus is the proximal anchor. The coxa, basiischium and merus must retain their authored support pose during distal target solving; their independent anatomical frames remain present but are not part of this distal IK solve. Tests must check both distal target convergence and proximal thigh invariance.

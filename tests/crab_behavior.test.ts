@@ -535,7 +535,7 @@ describe('Extended Crab Behavior & Multi-Species Morphology', () => {
     expect(Math.abs(crab.z)).toBeLessThan(0.02);
   });
 
-  it('builds constrained Three.js bone chains and solves crab foot targets through FABRIK', () => {
+  it('builds constrained Three.js bone chains and solves crab foot targets through constrained CCD', () => {
     const { sim } = createCrabTestSetup(2);
     const scene = new THREE.Scene();
     const renderer = new MicroFaunaRenderer(scene, sim);

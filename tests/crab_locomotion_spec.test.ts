@@ -176,7 +176,7 @@ describe('Crab locomotion specification — morphology gates', () => {
     expect(tc.polar[1]).toBeGreaterThan(0);
   });
 
-  it('enables constraints on every joint of the complete seven-frame IK chain', () => {
+  it('constrains the distal four-frame chain while preserving the proximal thigh', () => {
     const f = fixture();
     try {
       f.renderer.update(1 / 60);
@@ -189,10 +189,11 @@ describe('Crab locomotion specification — morphology gates', () => {
       expect(solver.constraintsEnabler).toBe(true);
       expect(solver.chains).toHaveLength(8);
       for (const chain of solver.chains) {
-        expect(chain.chain).toHaveLength(7);
-        expect(chain.constraints).toHaveLength(7);
+        expect(chain.chain).toHaveLength(4);
+        expect(chain.constraints).toHaveLength(4);
         expect(chain.constraints[0]).toBeNull();
         expect(chain.constraints.slice(1).every(Boolean)).toBe(true);
+        expect(chain.chain[3]).toBeGreaterThanOrEqual(0);
       }
     } finally {
       f.dispose();
