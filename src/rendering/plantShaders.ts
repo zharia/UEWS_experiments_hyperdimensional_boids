@@ -331,3 +331,79 @@ export function createPlantShaderMaterial(params: PlantShaderParams): THREE.Shad
   });
 }
 
+
+
+/**
+ * Build a depth-pass material that mirrors the visible botanical stem's vertex
+ * deformation. Uniform objects are shared with the colour material so growth,
+ * senescence, water current and sway remain phase-coherent in the shadow pass.
+ */
+export function createPlantShadowDepthMaterial(
+  source: THREE.ShaderMaterial
+): THREE.MeshDepthMaterial {
+  const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+  depth.customProgramCacheKey = () => 'aquarium-plant-shadow-depth-v1';
+  depth.onBeforeCompile = (shader) => {
+    const uniformNames = [
+      'uTime',
+      'uHeightRange',
+      'uSwayStrength',
+      'uGrowthScale',
+      'uWiltAmount',
+      'uWaterFlow',
+      'uWaterTurbulence',
+      'uRootOrigin',
+    ] as const;
+    for (const name of uniformNames) {
+      shader.uniforms[name] = source.uniforms[name];
+    }
+
+    shader.vertexShader = shader.vertexShader.replace(
+      '#include <common>',
+      `#include <common>
+      uniform float uTime;
+      uniform vec2 uHeightRange;
+      uniform float uSwayStrength;
+      uniform float uGrowthScale;
+      uniform float uWiltAmount;
+      uniform vec3 uWaterFlow;
+      uniform float uWaterTurbulence;
+      uniform vec3 uRootOrigin;
+      `
+    );
+
+    shader.vertexShader = shader.vertexShader.replace(
+      '#include <begin_vertex>',
+      `#include <begin_vertex>
+      float plantTotalH = max(0.001, uHeightRange.y - uHeightRange.x);
+      float plantH = clamp((position.y - uHeightRange.x) / plantTotalH, 0.0, 1.0);
+      float plantGrowthT = clamp(uGrowthScale, 0.03, 1.05);
+      float plantScaleY = plantGrowthT;
+      float plantScaleXZ = plantGrowthT * (1.12 - 0.12 * clamp(plantGrowthT, 0.0, 1.0));
+      float plantSubsurface = step(position.y, uHeightRange.x);
+      float plantEffectiveScaleY = mix(plantScaleY, max(0.75, plantScaleY), plantSubsurface);
+      transformed.y = uHeightRange.x + (transformed.y - uHeightRange.x) * plantEffectiveScaleY;
+      transformed.x = uRootOrigin.x + (transformed.x - uRootOrigin.x) * plantScaleXZ;
+      transformed.z = uRootOrigin.z + (transformed.z - uRootOrigin.z) * plantScaleXZ;
+
+      float plantWiltSag = pow(plantH, 2.2) * uWiltAmount * 1.4 * plantScaleY;
+      transformed.y -= plantWiltSag;
+      transformed.x += sin(transformed.z * 1.5 + 0.8) * pow(plantH, 2.0) * uWiltAmount * 0.6 * plantScaleXZ;
+      transformed.y = max(uRootOrigin.y - 0.24, transformed.y);
+
+      vec4 plantShadowWorld = modelMatrix * vec4(transformed, 1.0);
+      float plantSwayAmt = plantH * plantH * uSwayStrength * plantGrowthT;
+      float plantSwayX = sin(uTime * 1.4 + plantShadowWorld.y * 0.35 + plantShadowWorld.z * 0.2)
+        * (1.0 + uWaterTurbulence * 2.0) * plantSwayAmt;
+      float plantSwayZ = cos(uTime * 1.1 + plantShadowWorld.y * 0.3 + plantShadowWorld.x * 0.2)
+        * (1.0 + uWaterTurbulence * 2.0) * (plantSwayAmt * 0.7);
+      vec3 plantFlowDisplacement = uWaterFlow * (plantH * plantH * 2.5 * plantGrowthT);
+      plantShadowWorld.x += plantSwayX + plantFlowDisplacement.x;
+      plantShadowWorld.y += plantFlowDisplacement.y * 0.3;
+      plantShadowWorld.z += plantSwayZ + plantFlowDisplacement.z;
+      transformed = (inverse(modelMatrix) * plantShadowWorld).xyz;
+      `
+    );
+  };
+  return depth;
+}
