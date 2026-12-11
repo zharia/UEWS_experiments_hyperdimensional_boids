@@ -239,18 +239,6 @@ describe('Crab locomotion specification — kinematic integrity', () => {
       const node = f.nodes.get(shore.id)!;
       node.group.updateWorldMatrix(true, true);
       const errors = node.crabArticulation!.legs.map((leg) => world(leg.footTipGroup).distanceTo(world(leg.target)));
-      console.log('CRAB_IK_DIAGNOSTIC', JSON.stringify({
-        rootPosition: node.group.position.toArray(),
-        rootScale: node.group.scale.toArray(),
-        legs: node.crabArticulation!.legs.map((leg) => ({
-          side: leg.side, pair: leg.pairIndex,
-          knee: world(leg.kneeGroup).toArray(),
-          tip: world(leg.footTipGroup).toArray(),
-          target: world(leg.target).toArray(),
-          kneeTargetDistance: world(leg.kneeGroup).distanceTo(world(leg.target)),
-          distalLength: world(leg.kneeGroup).distanceTo(world(leg.propodusBone)) + world(leg.propodusBone).distanceTo(world(leg.ankleGroup)) + world(leg.ankleGroup).distanceTo(world(leg.footTipGroup)),
-        })),
-      }));
       expect(errors).toHaveLength(8);
       for (const error of errors) expect(error).toBeLessThan(0.08);
     } finally {
