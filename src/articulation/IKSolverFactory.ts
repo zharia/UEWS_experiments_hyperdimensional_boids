@@ -9,7 +9,7 @@
 import type { Object3D, Skeleton } from 'three';
 // The pinned upstream solver is vendored with two narrow numerical fixes:
 // hinge-axis singularity handling and omitted-iteration configuration.
-// @ts-expect-error Upstream source is maintained as JavaScript and audited against its pinned commit.
+// @ts-ignore Upstream source is maintained as JavaScript and audited against its pinned commit.
 import { CCDIKSolver, FABRIKSolver } from '../../vendor/ikthree/js/IKSolver.js';
 
 export type IKAlgorithm = 'fabrik' | 'ccd';

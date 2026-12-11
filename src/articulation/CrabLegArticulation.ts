@@ -8,7 +8,8 @@
  */
 
 import * as THREE from 'three';
-import { FABRIKSolver } from '@upf-gti/ikthree';
+// @ts-ignore Vendored upstream solver is JavaScript; its runtime API is covered by project types.
+import { FABRIKSolver } from '../../vendor/ikthree/js/IKSolver.js';
 import { createIKSolver } from './IKSolverFactory';
 import type { IKChainSolver } from './IKSolverFactory';
 import { validateSkeletalAnatomy } from './Anatomy';
