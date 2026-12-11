@@ -43,22 +43,6 @@ try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   const failures = [];
 
-  // The production build embeds the GitHub Pages repository prefix in every
-  // asset URL. Vite preview serves the same dist directory at its local root,
-  // so mirror that prefix locally without changing the generated artefact.
-  const basePath = new URL(appPath, origin).pathname;
-  const basePrefix = basePath.endsWith('/') ? basePath : `${basePath}/`;
-  if (basePrefix !== '/') {
-    await page.route(`${origin}/**`, (route) => {
-      const url = new URL(route.request().url());
-      if (url.pathname.startsWith(basePrefix)) {
-        url.pathname = url.pathname.slice(basePrefix.length - 1) || '/';
-        return route.continue({ url: url.toString() });
-      }
-      return route.continue();
-    });
-  }
-
   page.on('pageerror', (error) => failures.push(`Uncaught browser exception: ${error.stack || error.message}`));
   page.on('console', (message) => {
     if (message.type() === 'error') failures.push(`Browser console error: ${message.text()}`);
