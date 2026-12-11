@@ -8,6 +8,7 @@ import type { ProceduralFloraSimulation } from '../src/simulation/flora';
 type DiagnosticLeg = {
   side: number;
   pairIndex: number;
+  chainName: string;
   target: THREE.Object3D;
   footTipGroup: THREE.Bone;
   merusBone: THREE.Bone;
