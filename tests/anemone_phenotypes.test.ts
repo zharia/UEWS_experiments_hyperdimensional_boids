@@ -119,7 +119,7 @@ describe('Multi-Phenotype Sea Anemone Ecosystem', () => {
     expect(colGeo.getIndex()!.count).toBeGreaterThan(40 * 26 * 6);
     const profile = colGeo.attributes.aProfile;
     const positions = colGeo.attributes.position;
-    const profileCount = 32; // fixed radial-lathe profile ring count
+    const profileCount = 34; // fixed radial-lathe profile ring count
     const radialSegments = 40;
     const lastProfileVertex = (profileCount - 1) * (radialSegments + 1);
     const mouthFanCenter = profile.count - (radialSegments + 2);
