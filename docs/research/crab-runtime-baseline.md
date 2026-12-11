@@ -189,3 +189,12 @@ The full design contract, proposed canonical record, evidence classes, solver im
 ### CI status correction
 
 Simulation CI run [#209](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/48792010968), for bind-neutral regression commit `cabd978a063bf12bede453536ff8f656ceca5a17`, is **cancelled**, not pending. It returned no job results, so it provides no pass/fail evidence for the new test. No local test run is claimed. CRAB-0.1 remains blocked pending a valid exact-commit CI result and the outstanding baseline failures.
+
+
+## 10. Signed-angle constraint sweep
+
+Commit `e00d5b16b6e915280c5d741af607b272487a2160` adds a direct constraint-level sweep to `tests/crab_locomotion_spec.test.ts`. It exercises every active hinge constraint across all eight mirrored brachyuran distal chains. For each actual constraint it probes below the lower endpoint, three interior positions, and above the upper endpoint, then reconstructs the solver angle after `JCHinge._applyConstraintSwing` and checks the expected clamp.
+
+This test is deliberately narrower than a locomotion acceptance test: it checks the solver's signed-angle and asymmetric-bound semantics, not biological endpoint validity, preferred posture, target convergence or temporal gait stability. It uses the vendored solver's internal constraint API and should be treated as a regression fixture tied to that implementation.
+
+Simulation CI run [#217](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/48793778757) for this exact commit was created and was pending with no jobs returned at the time of this update. No local test run is claimed.
