@@ -96,3 +96,8 @@ The hash now receives a 32-bit avalanche finalizer before conversion to a unit i
 A separate solver defect was identified in the vertical hinge conversion. The authored carpus range [-0.35, 1.25] straddles the solver's zero-angle bind pose, but the implementation passed -0.35 directly to IK-threejs. The solver's hinge representation is [0, 2π), so the correct interval is [2π - 0.35, 1.25], wrapping through zero. Passing a negative lower bound selects the wrong angular branch and is consistent with the observed full-range distal-joint flips. The adapter now wraps negative absolute bounds into [0, 2π). This correction is intended to remove a concrete solver discontinuity, not cosmetically smooth its output.
 
 The same commit records the failed exact-commit CI baseline: 15 of 536 tests failed on commit 14af308, including the wrapped hinge assertion, a 1.23-radian adjacent-frame dactyl joint jump, target convergence, stance contact and inter-foot clearance. These failures are not waived. The next CI run must establish whether the hinge correction resolves the branch-switch and associated contact failures.
+
+
+### Solver-selection discrepancy (11 December 2026)
+
+The audit found that the crab constructor selected `ccd` even though the documented and tested architecture specified constrained FABRIK. This mismatch meant the production rig was not running the algorithm described by its own implementation contract. The crab rig now explicitly selects FABRIK; CCD remains available through the shared factory for other chains. A regression test asserts the actual runtime solver class.

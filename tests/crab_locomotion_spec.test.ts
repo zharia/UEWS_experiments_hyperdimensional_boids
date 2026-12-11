@@ -259,6 +259,18 @@ describe('Crab locomotion specification — morphology gates', () => {
 });
 
 describe('Crab locomotion specification — gait coordination', () => {
+  it('uses the documented constrained FABRIK solver for crab walking legs', () => {
+    const f = fixture();
+    try {
+      const crab = f.sim.entities.find((entity) => entity.species === 'shore_crab')!;
+      const solver = f.nodes.get(crab.id)!.crabArticulation!.solver as { constructor: { name: string } };
+      expect(solver.constructor.name).toBe('FABRIKSolver');
+    } finally {
+      f.dispose();
+    }
+  });
+
+
   it('keeps the eight brachyuran legs in the documented alternating tetrapod groups', () => {
     const phase = (side: -1 | 1, pair: number) =>
       getCrabLegGaitProfile('specimen-A', side, pair, false, 0.36).phaseOffset;
