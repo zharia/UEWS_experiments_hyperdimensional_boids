@@ -28,6 +28,19 @@ import { TerrainContactIndex } from '../articulation/TerrainContact';
 import { applyShrimpPereiopodPose } from '../articulation/ShrimpArticulation';
 
 
+/**
+ * Enable directional shadow casting for every rigid component in a crab's
+ * articulated hierarchy. Traversal is deliberate: legs, chelipeds, eye stalks
+ * and (for hermits) the gastropod shelter shell are nested beneath bones/groups.
+ */
+export function enableCrabShadowCasters(root: THREE.Object3D): void {
+  root.traverse((object) => {
+    if (object instanceof THREE.Mesh) {
+      object.castShadow = true;
+    }
+  });
+}
+
 type MedusaMorphSpecies = 'hydromedusa' | 'moon_jelly' | 'sea_nettle' | 'crown_jelly';
 
 interface MedusaMorphSpec {
@@ -1310,6 +1323,9 @@ export class MicroFaunaRenderer {
       new CrabChelipedArticulationRig(right.clawGroup, right.propodus, right.dactyl),
     ];
 
+    // Every anatomical mesh casts: the walking legs and articulated claws are
+    // as important to the crab's substrate silhouette as its carapace.
+    enableCrabShadowCasters(root);
 
     return {
       group: root,
