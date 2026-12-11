@@ -25,3 +25,12 @@ The staged evolution plan is maintained in **[Development Roadmap](DEVELOPMENT_R
 - **Garwood, J. C., Musgrave, R. C., & Lucas, A. J. (2020)** — *Life in Internal Waves*, Oceanography 33(3):38–49 ([`reference/33-3_garwood-Life in Internal Waves.pdf`](../reference/33-3_garwood-Life%20in%20Internal%20Waves.pdf))
 - **Bergmann, M., & Iollo, A. (2010)** — *Modeling and Numerical Simulations of Fish-Like Swimming* ([`reference/Bergmann-Modeling and numerical simulations of fish likeswimming.pdf`](../reference/Bergmann-Modeling%20and%20numerical%20simulations%20of%20fish%20likeswimming.pdf))
 - **Submarine Basaltic Lava & Bingham Levee Model** — [`reference/lava_model.md`](../reference/lava_model.md)
+
+
+## Crab locomotion research programme
+
+- **[Crab Locomotion Research & Validation Workstream](CRAB_LOCOMOTION_RESEARCH_WORKSTREAM.md)** — Dedicated CRAB-0–CRAB-6 milestones and sprints covering evidence reconciliation, anatomy, joint mechanics/IK, empirical gait kinematics, sensory contact, biological validation and research release.
+- **[Crab anatomy and locomotion audit](08-crab-anatomy-locomotion-audit.md)** — Current implementation audit and known anatomical/kinematic defects.
+- **[Crab locomotion verification contract](09-crab-locomotion-verification-contract.md)** — Executable acceptance requirements and evidence needed for release.
+- **[Crab literature-derived specification](10-crab-locomotion-literature-specification.md)** — Species-scoped requirements, evidence hierarchy and implementation compliance ledger.
+- **[Crab research corpus](../reference/literature/README.md)** — Primary papers, reviews, algorithm references and source links.
