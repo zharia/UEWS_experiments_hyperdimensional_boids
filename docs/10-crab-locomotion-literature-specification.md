@@ -122,7 +122,7 @@ Until those gates exist and pass, the correct claim is **literature-informed kin
 
 ## Production solver selection
 
-The crab rig uses constrained CCD on the distal dactylus/propodus/carpus chain, with the knee as its stable proximal anchor. Constrained FABRIK failed the current crab rig's target convergence and temporal continuity tests. This is an empirical implementation decision; the locomotion literature does not prescribe a particular inverse-kinematics algorithm. FABRIK remains vendored and available for future comparative work.
+The crab rig uses constrained CCD on the terminal dactylus/propodus/carpus chain plus the horizontal merus/BM hinge. TC and CB remain fixed, preserving the elevated support thigh while BM permits bounded horizontal knee repositioning. Constrained FABRIK failed the current crab rig's target convergence and temporal continuity tests. This is an empirical implementation decision; the locomotion literature does not prescribe a particular inverse-kinematics algorithm. FABRIK remains vendored and available for future comparative work.
 
 
 ## Distal IK chain boundary

@@ -440,18 +440,18 @@ export class CrabArticulationRig {
           chainName: `leg.${side}.${pairIndex}`,
         });
 
-        // Solve the complete anatomical chain, from the terminal dactyl tip
-        // through PD/CP/MC/BM/CB to the TC socket. Joint-specific constraints
-        // preserve the alternating horizontal/vertical articulation planes.
+        // Solve the terminal dactyl chain through PD/CP/MC and the horizontal BM
+        // merus joint. CB and TC remain fixed so the elevated support thigh
+        // cannot collapse while the merus can yaw to reach lateral footholds.
         this.pendingChains.push({
-          // Solve the complete six-joint limb. The proximal support thigh is
-        // included so lateral footholds remain reachable; its operational
-        // solver envelope is narrower than the full anatomical ROM.
+          // Include the horizontal merus/BM joint as the chain root. This permits
+        // lateral knee repositioning without allowing CB/TC to lower the thigh.
         indices: [
           baseIndex + 6, // terminal dactyl tip (effector)
           baseIndex + 5, // dactylus / PD
           baseIndex + 4, // propodus / CP
-          baseIndex + 3, // carpus / MC; knee position is the proximal anchor
+          baseIndex + 3, // carpus / MC
+          baseIndex + 2, // merus / BM; horizontal yaw root, knee height preserved
         ],
           name: `leg.${side}.${pairIndex}`,
           side: side as -1 | 1,
@@ -498,6 +498,7 @@ export class CrabArticulationRig {
           getCrabHingeConstraint('dactylus', chain.side, true),
           getCrabHingeConstraint('propodus', chain.side, true),
           getCrabHingeConstraint('carpus', chain.side, true),
+          getCrabHingeConstraint('merus', chain.side, true),
         ],
         this.legs.find((leg) => leg.chainName === chain.name)!.target,
         chain.name

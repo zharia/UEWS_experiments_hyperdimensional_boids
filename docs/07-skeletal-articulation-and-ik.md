@@ -82,7 +82,7 @@ Cheliped anatomy remains a separate three-bone merus/propodus/dactylus chain; ta
 
 ### 4.1 Bone hierarchy and solver
 
-Each walking leg retains all six anatomical articulations, but foothold IK is deliberately bounded to the distal chain [foot tip, dactylus, propodus, carpus]. The carpus/knee position is the stable proximal anchor; the three distal hinges solve terminal dactyl contact. The coxa–basiischium–merus support thigh remains in its authored outward and slightly upward pose rather than being dragged or folded by a distal foothold request. This is an explicit solver boundary, not an assertion that the proximal joints are anatomically fused. Shore crabs receive four walking-leg pairs; hermit crabs receive three.
+Each walking leg retains all six anatomical articulations, but foothold IK is deliberately bounded to [foot tip, dactylus, propodus, carpus, merus]. The horizontal merus/BM hinge may yaw the knee to reach lateral footholds; the coxa/TC and basiischium/CB joints remain fixed, preserving the authored outward and slightly upward support-thigh elevation. This is an explicit solver boundary, not an assertion that the proximal joints are anatomically fused. Shore crabs receive four walking-leg pairs; hermit crabs receive three.
 
 **IK-threejs bind-frame convention is material to the limits.** The library constructs a canonical frame in which +Z follows the bind-pose child bone and +Y is projected anatomical up. The +X hinge axis therefore controls vertical-plane flexion; +Y controls horizontal-plane excursion. Its hinge angle is measured from an internal `swingRight` reference, not from zero quaternion rotation. The vertical hinge uses -X so its bind neutral is 0 radians; the horizontal hinge uses +Y and its bind neutral is 3π/2 radians. Authored angular limits are offsets from those neutral angles and are converted to the solver's absolute [0, 2π) intervals. The TC ball-socket uses +Z, the bind-bone direction, as its polar axis; azimuth remains unrestricted. These conventions prevent the solver from snapping a neutral limb to a constraint boundary.
 
@@ -181,7 +181,7 @@ The five paired ghost-shrimp walking legs use a project-owned coxa/merus/dactylu
 
 ## 7. Performance and numerical constraints
 
-- Crab CCD uses a fixed, bounded iteration count (currently 192) and solves the three distal hinges in the four-frame effector-to-knee chain.
+- Crab CCD uses a fixed, bounded iteration count (currently 192) and solves the four distal/intermediate hinges in the five-frame effector-to-merus chain.
 - Solver work is limited to the active crab rigs already being rendered.
 - Bone topology and rest geometry are created once per organism rig, not per frame.
 - Foot targets, anchors and vector scratch objects are retained per leg.
@@ -244,7 +244,7 @@ The crab production rig uses constrained CCD. FABRIK remains available through t
 
 ## Crab chain boundary
 
-The crab's production IK chain contains four frames: terminal dactyl tip, dactylus, propodus and carpus. The carpus/knee is the proximal anchor. The proximal support thigh remains in its authored outward/upward pose and is not moved by distal foothold IK.
+The crab's production IK chain contains four frames: terminal dactyl tip, dactylus, propodus, carpus and merus. The merus/BM joint supplies bounded horizontal knee yaw; TC and CB remain fixed to preserve the elevated support thigh.
 
 
 ### PD bind frame

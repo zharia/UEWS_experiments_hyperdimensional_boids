@@ -202,7 +202,7 @@ describe('Crab locomotion specification — morphology gates', () => {
     expect(tc.polar).toEqual([0, 0.34]);
   });
 
-  it('solves the distal dactyl/propodus/carpus chain from a stable knee anchor', () => {
+  it('solves the distal chain with bounded horizontal merus yaw and a stable elevated thigh', () => {
     const f = fixture();
     try {
       f.renderer.update(1 / 60);
@@ -215,8 +215,8 @@ describe('Crab locomotion specification — morphology gates', () => {
       expect(solver.constraintsEnabler).toBe(true);
       expect(solver.chains).toHaveLength(8);
       for (const chain of solver.chains) {
-        expect(chain.chain).toHaveLength(4);
-        expect(chain.constraints).toHaveLength(4);
+        expect(chain.chain).toHaveLength(5);
+        expect(chain.constraints).toHaveLength(5);
         expect(chain.constraints[0]).toBeNull();
         expect(chain.constraints.slice(1).every(Boolean)).toBe(true);
       }
