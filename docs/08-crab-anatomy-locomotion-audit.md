@@ -39,7 +39,37 @@ Sideways walking is not simply a forward-walking metachronal wave rotated by 90 
 
 The current code's alternating tetrapod phase assignment is consistent with the published group pattern, but its foot trajectory is still a procedural approximation. The current rig advances swing targets along local Z while the body heading is intentionally offset from its direction of travel for sideways progression. That relationship needs a body-frame trajectory test and visual trajectory comparison; a phase-only unit test cannot establish that the feet propel the crab in the correct direction.
 
-## Segment proportion audit and current adjustment\n\nVidal-Gadea et al. (2008) report *Carcinus maenas* L5 merus, carpus and propus lengths normalised to thorax size of approximately 0.34, 0.09 and 0.23. The authored values are 0.32, 0.09 and 0.23, respectively. The remaining coxa, basiischium and dactylus values are model-specific approximations because the paper excludes coxa and dactyl from its direct segment-length comparison. The whole-leg length plotted for *Carcinus* is approximately 1.3–1.4 thorax-size units.\n\nThe user-facing silhouette nevertheless read too elongated. The complete limb is therefore uniformly scaled to 0.92 at the coxa root. This preserves the published-like proportions among podomeres and reduces total reach by 8%; it is an explicit visual proportion adjustment, not a claim that the paper measured a 0.92 correction. The coxa socket remains fixed to the carapace, and distal reachable-workspace calculations use the same factor. A regression test asserts the factor and checks the scaled bone lengths.\n\n## Required implementation work before claiming anatomical correctness
+## Segment proportion audit and current adjustment\n\nVidal-Gadea et al. (2008) report *Carcinus maenas* L5 merus, carpus and propus lengths normalised to thorax size of approximately 0.34, 0.09 and 0.23. The authored values are 0.32, 0.09 and 0.23, respectively. The remaining coxa, basiischium and dactylus values are model-specific approximations because the paper excludes coxa and dactyl from its direct segment-length comparison. The whole-leg length plotted for *Carcinus* is approximately 1.3–1.4 thorax-size units.\n\nThe user-facing silhouette nevertheless read too elongated. The complete limb is therefore uniformly scaled to 0.92 at the coxa root. This preserves the published-like proportions among podomeres and reduces total reach by 8%; it is an explicit visual proportion adjustment, not a claim that the paper measured a 0.92 correction. The coxa socket remains fixed to the carapace, and distal reachable-workspace calculations use the same factor. A regression test asserts the factor and checks the scaled bone lengths.\n\n## Distal contact and stance audit (11 December 2026)
+
+The user's report that the claws appear to drag across the terrain is consistent with a specific implementation defect: after the IK solver placed the terminal dactyl tip at its contact target, the update loop clamped the ankle/dactyl-root quaternion to a maximum per-frame rotation. That post-solve edit changed the solved chain geometry and displaced the actual tip from its target. The target remained planted, but the rendered contact point did not. This was a direct contradiction between the contact invariant and the presentation smoothing.
+
+**Correction committed:** the post-IK ankle quaternion clamp and its now-obsolete previous-quaternion state have been removed. The solver's terminal effector is the dactyl tip, and no cosmetic joint transform is applied after solving. Continuity remains the responsibility of the eased swing-foot trajectory, not a post-solve mutation that breaks contact.
+
+The target trajectory already distinguishes the two locomotor phases:
+- **Swing:** lift the dactyl tip, carry it to a projected landing location with a quintic-eased path, then lower it to the substrate.
+- **Stance:** retain the world-space foothold and solve the articulated chain so the dactyl tip remains at that location while the body advances.
+- **Contact:** the target is sampled from terrain height with a small 0.025-unit clearance to avoid visual penetration. This is a numerical/rendering tolerance, not a claim that the animal's dactyl is physically floating.
+
+The biological interpretation is deliberately more precise than "claws": in a walking pereopod, the distal dactylus is the terminal contact structure. Chelipeds (the true claws) have a distinct role. In brachyurans, the dactyl's distal mechanoreceptors signal substrate contact, while more proximal dactyl receptors are sensitive to loading; during lateral walking, trailing legs generate stronger propulsive forces than leading legs. The stance phase is therefore a loaded, planted interaction, not a continuous foot-drag animation (Zill, Libersat & Clarac, 1987; Zill, Libersat & Clarac, 1985). Herreid & Full's land-crab synthesis also distinguishes walking-leg strokes from cheliped support/contact behaviours in the taxa discussed. The Chinese mitten crab study further cautions that gait coordination adapts to terrain roughness rather than preserving a fixed idealized cycle.
+
+### New executable acceptance gate
+
+`tests/crab_locomotion_spec.test.ts` now samples the moving brachyuran gait over 120 deterministic phases and checks every stance leg's actual world-space dactyl tip against both:
+1. its latched stance anchor; and
+2. the current IK target.
+
+Each error must remain below 0.08 model units, and the test requires more than 100 stance samples so it cannot pass vacuously. This tests the rendered effector, not merely the invisible target or ankle joint. The existing planted-anchor, swing-lift, multi-heading contact, and full-cycle finite-pose tests remain in place.
+
+This change addresses the identified mechanical cause. A passing automated test will establish geometric contact fidelity, not by itself prove visually natural force distribution or validate a full rigid-body dynamics model. The simulation still uses kinematic IK rather than a force/torque-integrating multibody solver.
+
+### Additional locomotion sources
+
+- Zill, S.N., Libersat, F. & Clarac, F. (1987). “Force-sensitive mechanoreceptors of the dactyl of the crab: single-unit responses during walking and evaluation of function.” *Journal of Neurophysiology*. PMID: 3585482.
+- Zill, S.N., Libersat, F. & Clarac, F. (1985). “Single unit sensory activity in free walking crabs: force sensitive mechanoreceptors of the dactyl.” *Brain Research* 336(2):337–341. DOI: 10.1016/0006-8993(85)90663-8.
+- Chapple, W. (2012). “Kinematics of walking in the hermit crab, *Pagurus pollicarus*.” *Arthropod Structure & Development* 41(2):119–131. DOI: 10.1016/j.asd.2011.11.004.
+- “An Experimental Study on the Gait Patterns and Kinematics of Chinese Mitten Crabs.” *Journal of Bionic Engineering* 10(3), 2013, 305–315. DOI: 10.1016/S1672-6529(13)60226-7.
+
+## Required implementation work before claiming anatomical correctness
 
 1. Replace the four-piece render chain with six independent podomeres: coxa, basiischium, merus, carpus, propodus and dactylus.
 2. Represent TC, CB, BM, MC, CP and PD as distinct joint frames. Do not collapse CP into the carpus/propodus mesh or conflate MC with CP.
