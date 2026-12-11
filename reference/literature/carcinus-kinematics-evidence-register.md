@@ -1,0 +1,107 @@
+# *Carcinus maenas* Kinematic Evidence Register
+
+**Status:** literature extraction v0.1; source-backed constraints only.  
+**Primary source:** Vidal-Gadea, Rinehart & Belanger (2008), *Arthropod Structure & Development* 37:95–108, DOI [10.1016/j.asd.2007.06.002](https://doi.org/10.1016/j.asd.2007.06.002). [Open full text](https://bpb-us-w2.wpmucdn.com/about.illinoisstate.edu/dist/d/46/files/2019/10/Vidal_Gadea_2008.pdf).
+
+This register distinguishes what the paper measured from what is available to us in a reusable numerical form. It is not a reconstructed biological ground-truth dataset.
+
+## Evidence and acquisition
+
+The study compared *Carcinus maenas* with *Libinia emarginata* and *Procambarus clarkii*. Six animals of each species were filmed, with five to eight trials per animal. Three cameras captured animals walking and standing on a flat, level felt substrate covered by a thin layer of sand. Recording rate was 30 frames/s. The authors used Peak Motus 3D motion analysis; raw coordinates were aligned and averaged in MATLAB to produce species caricatures.
+
+For *Carcinus*, the carapace landmarks included the rostrum tip, repeated widest points, and posterior thorax midline. Leg landmarks were placed at distal segment ends. The ischium landmark on L2 was obstructed. Leg insertion points were measured in x/y/z relative to the rostrum. Distal joint angles were measured directly; proximal TC and CB angles were inferred from displacement of the ischium relative to the leg insertion point.
+
+**Evidence classification:** direct 3D acquisition, but published numerical availability is incomplete. The article does not provide a downloadable per-frame 3D coordinate/angle table or raw video. Figure 1 publishes a representative fourth leading-leg trace with stance/swing shading and angular excursions; this is suitable for cautious figure digitisation, not equivalent to the original observations. Its plotted time and angle scale bars are 500 ms and 90°.
+
+## Anatomical ontology
+
+The *Carcinus* walking leg is described as six serial podomeres:
+
+1. Coxa
+2. Basiischium (basis and ischium fused)
+3. Merus
+4. Carpus
+5. Propodus (also termed propus)
+6. Dactylus
+
+The six articulations, including the thorax attachment, are TC, CB, BM, MC, CP and PD. The paper describes the crab joints as predominantly uniplanar. TC and CP act in the frontal plane; CB, MC and PD act in the transverse plane. BM is diagonal to those planes (less so in *Carcinus* than in *Libinia*) and rotates the leg's longitudinal axis anteriorly. This anatomy must not be represented as six interchangeable hinges.
+
+## Quantitative observations
+
+### Joint total ranges of motion
+
+Table 3 reports the following *Carcinus* total ROM values (mean ± reported dispersion, degrees):
+
+| Joint | Total ROM | Evidence interpretation |
+|---|---:|---|
+| TC | 123 ± 24° | Horizontal/frontal-plane joint |
+| BM | 26 ± 6° | Diagonal-plane joint |
+| CP | 79 ± 11° | Horizontal/frontal-plane joint |
+| CB | 138 ± 15° | Vertical/transverse-plane joint |
+| MC | 123 ± 22° | Vertical/transverse-plane joint |
+| PD | 151 ± 11° | Vertical/transverse-plane joint |
+
+**Do not convert these total excursions directly into symmetric signed solver bounds.** The methods describe moving joints of cooled, anaesthetised animals through their available ranges. The table does not give a common signed zero convention or the directional endpoints required to define each model's lower and upper limits. Total ROM, directional endpoint allocation, operational solver bounds, gait excursion and preferred posture must remain separate fields. Mean ± dispersion is not an absolute individual limit.
+
+### Resting TC joint angles
+
+The paper reports the following *Carcinus* TC angles in its resting-stance analysis:
+
+| Leg | Mean ± reported dispersion |
+|---|---:|
+| L2 | 159 ± 9° |
+| L3 | 174 ± 4° |
+| L4 | 175 ± 3° |
+| L5 | 169 ± 6° |
+
+These are posture observations, not ROM endpoints. The other resting joint-angle means are presented graphically in Figure 8, not as a machine-readable table in the article. Do not invent exact values by reading approximate bar heights as precise measurements.
+
+### Segment proportions
+
+For L5, the paper reports segment lengths normalised to thorax size. The merus is 0.34 ± 0.03, carpus 0.09 ± 0.01, and propus 0.23 ± 0.02. The coxa and dactylus were excluded from the authors' segment-length comparison because the CB musculature lies largely within the thorax and the dactyl houses no musculature. These values are not absolute lengths and must retain their thorax-size normalisation.
+
+The study reports that *Carcinus* legs are generally similar in morphology and increase slightly in length posteriorly, except L5, which is shorter and wider and specialised for swimming. Do not copy L2–L4 proportions onto L5 or treat L5 as an ordinary walking leg.
+
+### Whole-leg horizontal workspace and stance
+
+The combined horizontal ROM for *Carcinus* legs is reported as 223 ± 5°. The authors also measured resting limb arrangements, insertion points, dactyl placement and stance width. Figure 7 provides averaged spatial caricatures and normalised plots, not individual per-frame footfall coordinates. These are morphology/posture constraints, not dynamic foot-placement ground truth.
+
+### Dynamic gait evidence
+
+Figure 1B shows the typical angular excursions of the fourth leading leg (right side in the illustrated sideways-walking example). It labels stance (ground contact) and swing (no ground contact), and plots TC, CB, MC, CP and PD angular traces. The figure caption describes trajectories of marked points along the leg and thorax. The representative trace is useful for qualitative phase and shape comparison; any digitised series must record image resolution, axis calibration, trace-picking uncertainty and the fact that it is a published representative trace rather than a population-level raw dataset.
+
+## What this source can and cannot validate
+
+| Candidate validation target | Status | Reason |
+|---|---|---|
+| Six-podomere topology and fused basiischium | Supported | Explicit anatomical description |
+| Six named articulations and joint-plane distinctions | Supported | Explicit joint definitions and movement planes |
+| Aggregate joint total ROM | Supported with caveats | Table 3; not signed limits or individual envelopes |
+| L5 merus/carpus/propus proportions | Supported with caveats | Normalised segment measurements |
+| Resting TC angles by leg | Supported | Explicit numerical values |
+| Representative L4 leading-leg angular trace | Figure-level only | Digitisation required; one representative trace |
+| Population distribution of complete joint trajectories | Not available | No raw per-frame numerical dataset |
+| Per-leg 3D dactyl-tip trajectories over complete strides | Not available as downloadable data | 3D filming described, but raw coordinates not published |
+| Contact force, friction, slip, substrate compliance | Not measured in this study | Flat substrate and kinematics, not force-resolved contact mechanics |
+| Hermit-crab locomotion | Not supported | Different taxon; requires separate evidence |
+
+## Required extraction protocol before using digitised figures
+
+1. Preserve the source PDF and record its checksum, page number and figure/panel.
+2. Digitise each plotted trace independently; do not infer hidden dimensions or reconstruct 3D coordinates from a 2D graph.
+3. Calibrate the horizontal axis from the 500 ms scale bar and the vertical axis from the 90° scale bar; verify whether the plotted scale applies identically to all traces.
+4. Record pixel coordinates, converted values, trace identity, stance/swing intervals and per-point digitisation uncertainty.
+5. Have a second independent pass digitise the same trace; quantify inter-annotator disagreement.
+6. Store the result as **figure-digitised representative kinematics**, not raw observations or a population distribution.
+7. Keep it out of held-out validation if it was used to tune the gait profile.
+
+## Source locator
+
+- Methods: journal pp. 97–98 (three-camera filming, landmarking, 30 fps, coordinate processing and joint-angle measurement).
+- Figure 1: journal p. 96 (representative dynamic trace and stance/swing intervals).
+- Table 3: journal p. 102 (joint total ROM).
+- Segment proportions: journal p. 103 (normalised segment lengths).
+- Resting TC angles: journal p. 104 (resting joint posture).
+- Figure 7: journal pp. 104–105 (insertion points, dactyl placement and stance geometry).
+
+**Interpretive rule:** this source is strong enough to constrain anatomy, aggregate ROM, resting posture and a representative gait trace. It is not sufficient to manufacture a full 3D biological trajectory corpus. Missing raw data remains missing.
