@@ -905,6 +905,10 @@ describe('Crab locomotion specification — kinematic integrity', () => {
       previousConstrainedAngle: null, constrainedAngle: null, hingeDelta: null, hingeLimits: null,
     };
     const jointNames = ['TC/coxa', 'CB/basiischium', 'BM/merus', 'MC/carpus', 'CP/propodus', 'PD/dactylus'];
+    const transitionTrace: Array<{
+      frame: number; requested: number; previous: number | null;
+      applied: number | null; vector: [number, number, number];
+    }> = [];
     // The fixture owns and restores the seeded random stream, including
     // population construction. Each seed therefore controls the entire case.
     for (const seed of [1, 7, 19, 41, 97]) {
@@ -930,10 +934,6 @@ describe('Crab locomotion specification — kinematic integrity', () => {
             } | null>;
           }>;
         };
-        const transitionTrace: Array<{
-          frame: number; requested: number; previous: number | null;
-          applied: number | null; vector: [number, number, number];
-        }> = [];
         const traceLeg = rig.legs.find((leg) => leg.side === -1 && leg.pairIndex === 3)!;
         const traceChain = solverInternals.chains?.find((entry) => entry.name === traceLeg.chainName);
         const traceConstraint = traceChain?.constraints?.[2];
