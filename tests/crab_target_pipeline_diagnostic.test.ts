@@ -166,23 +166,7 @@ describe('Crab target pipeline diagnostics', () => {
         ).toFixed(5)),
       }));
 
-      // Diagnostic counterfactual only: retain the same targets and current pose,
-      // then allow one additional CCD pass with hinge constraints disabled.
-      // This measures constraint-induced residual, not a candidate production mode.
-      solverInternals.constraintsEnabler = false;
-      solverOriginal();
-      node.group.updateWorldMatrix(true, true);
-      const unconstrainedResiduals = rig.legs.map((leg) => ({
-        side: leg.side,
-        pair: leg.pairIndex,
-        residual: Number(leg.target.getWorldPosition(new THREE.Vector3()).distanceTo(
-          leg.footTipGroup.getWorldPosition(new THREE.Vector3())
-        ).toFixed(5)),
-      }));
-
-      // One-at-a-time hinge ablation. Restore the exact constrained pose and
-      // each constraint's unwrapped-angle state before every trial, so the
-      // measured delta is attributable to the single disabled hinge.
+      // Snapshot the production constrained state before any counterfactual.
       const allBones = rig.legs.flatMap((leg) => [
         leg.merusBone, leg.carpusBone, leg.propodusBone, leg.ankleGroup,
       ]);
@@ -193,6 +177,7 @@ describe('Crab target pipeline diagnostics', () => {
         lastAngles: chain.constraints.map((constraint) => constraint?._lastConstrainedAngle ?? null),
       })) ?? [];
       const restoreConstrainedState = () => {
+        solverInternals.constraintsEnabler = true;
         allBones.forEach((bone, index) => bone.quaternion.copy(poseSnapshot[index]));
         for (const snapshot of constraintSnapshot) {
           snapshot.chain.constraints = snapshot.constraints.slice();
@@ -202,6 +187,24 @@ describe('Crab target pipeline diagnostics', () => {
         }
         node.group.updateWorldMatrix(true, true);
       };
+
+      // Diagnostic counterfactual only: retain the same targets, restore the
+      // original constrained pose after this pass, and never carry its state
+      // into the one-hinge trials.
+      solverInternals.constraintsEnabler = false;
+      solverOriginal();
+      node.group.updateWorldMatrix(true, true);
+      const unconstrainedResiduals = rig.legs.map((leg) => ({
+        side: leg.side,
+        pair: leg.pairIndex,
+        residual: Number(leg.target.getWorldPosition(new THREE.Vector3()).distanceTo(
+          leg.footTipGroup.getWorldPosition(new THREE.Vector3())
+        ).toFixed(5)),
+      }));
+      restoreConstrainedState();
+
+      // One-at-a-time hinge ablation from the identical constrained pose and
+      // unwrapped-angle state. Exactly one hinge is disabled per trial.
       const singleHingeAblations: Array<{ side: number; pair: number; jointIndex: number; baseline: number; ablated: number; improvement: number }> = [];
       for (const leg of rig.legs) {
         const chain = solverInternals.chains?.find((entry) => entry.name === leg.chainName);
@@ -231,9 +234,9 @@ describe('Crab target pipeline diagnostics', () => {
       }
       restoreConstrainedState();
 
-      console.info('[CRAB_TARGET_PIPELINE_DIAGNOSTIC]', JSON.stringify({
+      process.stdout.write('[CRAB_TARGET_PIPELINE_DIAGNOSTIC] ' + JSON.stringify({
         stages, residuals, jointState, unconstrainedResiduals, singleHingeAblations,
-      }));
+      }) + '\\n');
       expect(stages.length).toBeGreaterThan(0);
       expect(residuals.every((entry) => Number.isFinite(entry.residual))).toBe(true);
       expect(unconstrainedResiduals.every((entry) => Number.isFinite(entry.residual))).toBe(true);
