@@ -34,3 +34,6 @@ The staged evolution plan is maintained in **[Development Roadmap](DEVELOPMENT_R
 - **[Crab locomotion verification contract](09-crab-locomotion-verification-contract.md)** — Executable acceptance requirements and evidence needed for release.
 - **[Crab literature-derived specification](10-crab-locomotion-literature-specification.md)** — Species-scoped requirements, evidence hierarchy and implementation compliance ledger.
 - **[Crab research corpus](../reference/literature/README.md)** — Primary papers, reviews, algorithm references and source links.
+
+
+- **[CRAB-0.1 Runtime Baseline](research/crab-runtime-baseline.md)** — Source-traced anatomy and solver topology, validator coverage, exact CI results, diagnostic isolation of constrained versus unconstrained CCD, and unresolved acceptance failures.
