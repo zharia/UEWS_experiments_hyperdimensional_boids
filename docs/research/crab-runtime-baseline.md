@@ -1,0 +1,128 @@
+# Crab Runtime Baseline — CRAB-0.1
+
+**Audit status:** source inspection complete; acceptance gate **FAILED**  
+**Audited default-branch commit:** `0c22f0c677a744363e195ad2996e8eb14d82c75f`  
+**Runtime source snapshot:** `src/articulation/CrabLegArticulation.ts` blob `5758b1b08058d11b70a280464f39161be2dcae24`  
+**CI evidence:** [Simulation CI run #199](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/48790010651)
+
+This document is the current runtime snapshot for CRAB-0.1. Earlier audit tables in docs 07–10 contain historical observations; where they conflict with this report, prefer the source-derived facts below until a subsequent implementation commit changes them.
+
+## 1. Verified runtime anatomy
+
+### 1.1 Topology
+
+`CRAB_WALKING_LEG_ANATOMY` defines six named podomeres in order:
+
+1. coxa — 0.14 model units
+2. basiischium — 0.11
+3. merus — 0.32
+4. carpus — 0.09
+5. propodus — 0.23
+6. dactylus — 0.26
+
+The rig constructs separate Three.js bones for all six segments and a seventh terminal `footTipGroup` effector. The anatomical joint order is TC, CB, BM, MC, CP, PD. This corrects the older four-piece audit table in docs/08; the old table must be treated as historical, not as a description of the current rig.
+
+The `joints` hierarchy stores each child joint's distance from its parent (the length of the preceding podomere); the `podomeres` array stores the length under the segment's own name. These arrays are offset by one index by design, not a segment-length mismatch. Tests independently check all six parent-child distances after solving.
+
+### 1.2 Species boundary
+
+The same `CRAB_WALKING_LEG_ANATOMY` definition currently declares `species: 'shore_crab|hermit_crab'`. The renderer instantiates four walking-leg pairs for shore crabs and three for hermit crabs, with different attachment geometry and gait phase progression, but the same six-podomere dimensions and joint metadata are reused. This is not a species-specific anatomical validation of hermit crabs. The workstream must keep brachyuran evidence scoped to *Carcinus maenas* and establish a distinct anomuran anatomy/locomotion model before claiming hermit-crab fidelity.
+
+### 1.3 Schema validator coverage
+
+`validateSkeletalAnatomy` checks joint identifiers, duplicate joint IDs, finite/non-negative lengths, root length, positive child lengths, required finite/non-zero axes for hinge/ball-socket joints, optional angular limit ordering, preferred bend vectors, unique root, missing parents, cycles and root connectivity.
+
+It does **not** currently validate the optional `podomeres` or `articulations` arrays: their IDs, uniqueness, ordering, plane labels, degrees of freedom, unit axes, cross-plane orthogonality, limit ranges or consistency with the joint hierarchy are not checked by the validator. Some of these properties are asserted in crab-specific tests, but the generic schema validator does not enforce them. This is a concrete CRAB-1.1/CRAB-0.2 gap.
+
+## 2. Verified production solver and chain
+
+The production constructor calls `createIKSolver(this.skeleton, 'ccd', ...)`. The runtime solver is `CCDIKSolver`, with:
+- constraints enabled;
+- 192 iterations;
+- squared target threshold 0.0009;
+- squared iteration displacement threshold 0.000001.
+
+Each brachyuran leg chain contains **five frames** in effector-to-root order:
+
+1. terminal foot-tip effector;
+2. dactylus / PD;
+3. propodus / CP;
+4. carpus / MC;
+5. merus / BM.
+
+Thus the chain has four active constrained joint frames (BM, MC, CP, PD) plus the effector. TC and CB remain outside the solve and retain their authored proximal pose. The full skeleton still contains all six anatomical articulations; it is inaccurate to say that the current IK solver dynamically solves all six.
+
+The chain topology is deliberate: BM permits horizontal merus yaw while the proximal coxa/basiischium support thigh remains elevated. It is nevertheless a kinematic restriction, not a biological claim that TC/CB are immobile in a real crab.
+
+The active solver's hinge limits are not a full empirical ROM implementation. The code separates full ROM constants from narrower BM operational limits, while the distal joints use their full configured interval widths. TC's polar cone is an operational model constraint and is not directly interchangeable with the published total TC ROM.
+
+## 3. Current test and CI evidence
+
+Simulation CI run #199 was executed against the audited documentation commit. It completed typechecking, production build and browser smoke test successfully, but the Vitest step failed.
+
+| CI stage | Result |
+|---|---|
+| Typecheck / `npm run lint` | Pass |
+| Vitest | **Fail: 10 failed, 530 passed (540 total)** |
+| Production build | Pass |
+| Browser runtime smoke test | Pass |
+| Browser screenshot artifact | Not produced; workflow reported no file at `artifacts/aquarium-runtime.png` |
+
+The ten failed tests are concentrated in two crab test files:
+
+- `tests/crab_behavior.test.ts`: terminal dactyl target error exceeded 0.08 (observed 0.3031 in run #199).
+- `tests/crab_locomotion_spec.test.ts`: rest-pose terminal target error exceeded 0.08 (0.1756).
+- The five heading fixtures (0, π/4, π/2, π, -π/2) failed terminal target error; the reported examples ranged from 0.2036 to 0.3906.
+- Seeded temporal continuity failed: maximum adjacent-frame joint rotation was 0.68949 rad, versus the 0.30 rad gate, at seed 1, frame 52, leg index 3, joint index 4. The target moved only 0.03666 model units during that sample.
+- Planted-contact test failed: stance anchor error was 0.18536, versus the 0.08 gate, at frame 0, leg side -1 / pair 0.
+- Body-relative swing-stride-axis test failed.
+
+The exact run and its job logs are linked above. No thresholds were changed to accommodate these failures.
+
+## 4. Diagnostic isolation: constraints versus target geometry
+
+The crab diagnostic test measures the same target/chain with constraints enabled and disabled. On run #199:
+
+| Side / pair | Constrained error | Unconstrained error |
+|---|---:|---:|
+| L0 | 0.1245 | 0.0230 |
+| L1 | 0.1490 | 0.0277 |
+| L2 | 0.1706 | 0.0189 |
+| L3 | 0.1867 | 0.0265 |
+| R0 | 0.2009 | 0.0212 |
+| R1 | 0.3012 | 0.0099 |
+| R2 | 0.2806 | 0.0149 |
+| R3 | 0.2654 | 0.0187 |
+
+This is a useful isolation result: the same targets are reachable to within roughly 0.01–0.028 units when constraints are disabled, while constrained CCD leaves 0.12–0.30 units of residual error. The immediate failure is therefore not simply that the target object is globally misplaced or that the chain has no geometric reach. The constraint projection / bind-frame angle mapping, or the constrained workspace implied by those limits, is the primary suspect.
+
+This diagnostic does **not** yet distinguish among:
+- incorrect solver-space neutral-angle derivation;
+- a joint axis/frame mismatch in one or more constraints;
+- active ROM intervals that make the authored rest/foothold targets unreachable;
+- temporal state carried by `_lastConstrainedAngle` selecting an inappropriate unwrapped branch.
+
+The solver's diagnostic fields show some constraints sitting at interval boundaries. That is a clue, not proof of which of the above is causal. CRAB-0.1 must not label the issue fixed until a targeted test isolates the exact mapping and reproduces the correction across both sides and all four leg pairs.
+
+## 5. Documentation discrepancies to resolve
+
+- **docs/07:** says the solver is bounded to 32 iterations; current constructor configures 192.
+- **docs/08:** its opening findings table still describes the earlier four-piece chain and missing basiischium; this is stale relative to current source and later text in the same document.
+- **docs/09:** its five-frame distal chain description is consistent with runtime; it must not be conflated with the six-joint anatomical topology.
+- **docs/10:** its implementation ledger correctly identifies leading/trailing asymmetry and sensory feedback as not implemented; keep those gaps explicit.
+- **README/docs index:** documentation pages are published into the research site, but the latest browser workflow did not produce its expected screenshot artifact.
+
+## 6. CRAB-0.1 outcome and next actions
+
+**Completed within this sprint:** source tracing of anatomy, bone hierarchy, joint metadata, solver factory, production solver instantiation, chain order, active limits, target reach clamp, test inventory and CI workflow.
+
+**Not accepted / still open:** passing runtime test suite; exact cause of constrained CCD residual; reconciliation of stale documentation; visual browser evidence. CRAB-0.1 therefore remains **in progress**.
+
+Next implementation sequence:
+1. Add focused tests that measure the actual bind-pose angle and axis for each of BM/MC/CP/PD, on both left and right limbs, before and after one solver iteration.
+2. Verify that the solver-space neutral and limits map to the intended anatomical excursions. Do not derive these from assumed +Z alignment without checking the actual bind matrices.
+3. Add a reachability fixture that compares target requests against the **constrained** workspace, not merely a spherical radius based on total chain length.
+4. Fix the source of constraint saturation/branch selection; retain the 0.08 target/contact and 0.30 temporal gates.
+5. Re-run `npm test`, typecheck, production build and browser smoke test on the exact resulting commit; inspect the generated browser render separately.
+
+Only after those pass should CRAB-0.1 close and CRAB-0.2/CRAB-1.1 proceed as implementation sprints.
