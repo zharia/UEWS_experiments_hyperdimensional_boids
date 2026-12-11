@@ -1,7 +1,7 @@
 # Crab Locomotion Research & Validation Workstream
 
 **Workstream ID:** CRAB-W  
-**Status:** Planned; begin at CRAB-0.1  
+**Status:** In progress; CRAB-0.1 source audit recorded, acceptance remains blocked by failing CI  
 **Reference taxon:** sideways-walking green shore crab (*Carcinus maenas*)  
 **Boundary:** hermit crabs (Anomura) require a separate species-specific evidence and validation programme.
 
@@ -235,3 +235,8 @@ At minimum, maintain records for constrained CCD, FABRIK comparison, joint-limit
 The workstream is complete only when articulated geometry and joint frames are coherent for the named species; every important parameter and algorithm has provenance or is explicitly heuristic; gait/contact behaviour is quantitatively compared to empirical observations where data exist; tests cover topology, joint frames, ROM, reachability, contact, coordination, perturbation recovery and determinism; visual review is recorded separately; exact-commit CI passes; and published claims state actual fidelity and uncertainty.
 
 Until then, describe the system as a **literature-informed, kinematic crab locomotion approximation**.
+
+
+## Current execution record
+
+CRAB-0.1 has a source-traced runtime baseline in [docs/research/crab-runtime-baseline.md](research/crab-runtime-baseline.md). The anatomy and solver topology are documented, but the exact-commit simulation CI currently fails 10 crab tests. The diagnostic shows unconstrained CCD reaches the same targets closely while constrained CCD does not; constraint-space mapping/workspace remains under investigation. CRAB-0.1 is not complete. The next action is to add bind-frame/angle isolation tests and fix the constrained solver behaviour without relaxing target, contact or continuity gates.
