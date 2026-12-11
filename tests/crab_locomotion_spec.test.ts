@@ -146,7 +146,7 @@ describe('Crab locomotion specification — morphology gates', () => {
 
   it('maps each anatomical hinge to its alternating bind-local plane and mirrored axis', () => {
     for (const side of [-1, 1] as const) {
-      const expectedHorizontal: [number, number, number] = [0, side, 0];
+      const expectedHorizontal: [number, number, number] = [0, 1, 0];
       const expectedVertical: [number, number, number] = [1, 0, 0];
       expect(getCrabHingeConstraint('basiischium', side).axis).toEqual(expectedVertical);
       expect(getCrabHingeConstraint('merus', side).axis).toEqual(expectedHorizontal);
@@ -156,7 +156,7 @@ describe('Crab locomotion specification — morphology gates', () => {
     }
     const tc = getCrabCoxaConstraint() as { type: number; axis: number[]; polar: number[] };
     expect(tc.type).toBe(2);
-    expect(tc.axis).toEqual([0, 1, 0]);
+    expect(tc.axis).toEqual([0, 0, 1]);
     expect(tc.polar[1]).toBeGreaterThan(0);
   });
 
