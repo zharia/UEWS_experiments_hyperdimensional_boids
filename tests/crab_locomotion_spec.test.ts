@@ -377,16 +377,37 @@ describe('Crab locomotion specification — kinematic integrity', () => {
       const rig = node.crabArticulation!;
       const solver = rig.solver as { constraintsEnabler: boolean; update: () => void };
       const before = rig.legs.map((leg) => world(leg.footTipGroup).distanceTo(world(leg.target)));
-      solver.constraintsEnabler = false;
+      const solverInternals = solver as typeof solver & {
+        chains: Array<{ constraints: Array<Record<string, unknown> | null> }>;
+      };
+      const original = solverInternals.chains.map((chain) => chain.constraints.slice());
+      const runCase = (label: string, activeJoint: number | null) => {
+        rig.skeleton.pose();
+        node.group.updateWorldMatrix(true, true);
+        solverInternals.chains.forEach((chain, index) => {
+          chain.constraints.fill(null);
+          if (activeJoint !== null) chain.constraints[activeJoint] = original[index][activeJoint];
+        });
+        solver.constraintsEnabler = true;
+        solver.update();
+        node.group.updateWorldMatrix(true, true);
+        const errors = rig.legs.map((leg) => world(leg.footTipGroup).distanceTo(world(leg.target)));
+        console.info('CRAB_IK_JOINT_DIAGNOSTIC', JSON.stringify({ label, errors }));
+      };
+      runCase('unconstrained', null);
+      runCase('dactylus-only', 1);
+      runCase('propodus-only', 2);
+      runCase('carpus-only', 3);
+      rig.skeleton.pose();
+      node.group.updateWorldMatrix(true, true);
+      solverInternals.chains.forEach((chain, index) => {
+        chain.constraints.splice(0, chain.constraints.length, ...original[index]);
+      });
+      solver.constraintsEnabler = true;
       solver.update();
       node.group.updateWorldMatrix(true, true);
-      const after = rig.legs.map((leg) => ({
-        error: world(leg.footTipGroup).distanceTo(world(leg.target)),
-        target: world(leg.target).toArray(),
-        tip: world(leg.footTipGroup).toArray(),
-        knee: world(leg.kneeGroup).toArray(),
-      }));
-      console.info('CRAB_IK_DIAGNOSTIC', JSON.stringify({ before, after }));
+      const constrained = rig.legs.map((leg) => world(leg.footTipGroup).distanceTo(world(leg.target)));
+      console.info('CRAB_IK_DIAGNOSTIC', JSON.stringify({ before, constrained }));
     } finally {
       f.dispose();
     }
