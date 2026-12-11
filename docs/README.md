@@ -33,6 +33,8 @@ The staged evolution plan is maintained in **[Development Roadmap](DEVELOPMENT_R
 - **[Crab anatomy and locomotion audit](08-crab-anatomy-locomotion-audit.md)** — Current implementation audit and known anatomical/kinematic defects.
 - **[Crab locomotion verification contract](09-crab-locomotion-verification-contract.md)** — Executable acceptance requirements and evidence needed for release.
 - **[Crab literature-derived specification](10-crab-locomotion-literature-specification.md)** — Species-scoped requirements, evidence hierarchy and implementation compliance ledger.
+- **[Carcinus kinematic evidence register](../reference/literature/carcinus-kinematics-evidence-register.md)** — Source methods, measured ROM/posture, representative gait-trace limits, load-dependent joint roles and contact-sensory evidence boundaries.
+- **[CRAB-W systematic resolution process](research/crab-resolution-process.md)** — Gated QP/CCD development, workspace feasibility and BM coordinate ablation protocol.
 - **[Crab research corpus](../reference/literature/README.md)** — Primary papers, reviews, algorithm references and source links.
 
 
