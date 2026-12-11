@@ -51,6 +51,15 @@ export function getCrabCoxaConstraint(): Record<string, unknown> {
 }
 
 
+/**
+ * Compact presentation adjustment relative to the Carcinus-like reference.
+ * The underlying six-podomere ratios remain unchanged; the complete walking
+ * appendage is shortened uniformly so the carapace reads as the dominant mass.
+ * This is a model-scale tuning factor, not a claim that real crabs share one
+ * absolute leg/body ratio.
+ */
+export const CRAB_LEG_LENGTH_SCALE = 0.92;
+
 export const CRAB_REST_ANGLES = { coxa: 1.78, merus: 1.82, carpus: 0.78, dactylus: 0.55 } as const;
 
 /** Stable per-animal/per-limb variation: organic, reproducible, and allocation-free at runtime. */
@@ -241,7 +250,7 @@ export class CrabArticulationRig {
         const coxa = new THREE.Bone();
         coxa.name = `crab.${entity.id}.leg.${side}.${pairIndex}.coxa`;
         coxa.position.set(legX, options.isHermit ? 0.030 : 0.04, legZ);
-        coxa.rotation.y = baseYaw;
+        coxa.rotation.y = baseYaw;\n        // Keep the socket fixed at the carapace while shortening the complete\n        // articulated limb. Scaling the root bone preserves all joint ratios.\n        coxa.scale.setScalar(CRAB_LEG_LENGTH_SCALE);
 
         const { coxa: coxaAngle, merus: merusAngle, carpus: carpusAngle, dactylus: dactylAngle } = CRAB_REST_ANGLES;
         const offset = (length: number, angle: number) =>
@@ -462,7 +471,7 @@ export class CrabArticulationRig {
     // from FABRIK; targets beyond the carpus/propodus/dactylus reach cannot
     // converge and must be brought back into the reachable horizontal disc.
     leg.kneeGroup.getWorldPosition(this._normal);
-    const distalReach = (0.09 + 0.23 + 0.26) * this.root.scale.x * 0.88;
+    const distalReach = (0.09 + 0.23 + 0.26) * this.root.scale.x * CRAB_LEG_LENGTH_SCALE * 0.88;
     const vertical = this._world.y - this._normal.y;
     const horizontalReachSq = Math.max(0, distalReach * distalReach - vertical * vertical);
     const dx = this._world.x - this._normal.x;
