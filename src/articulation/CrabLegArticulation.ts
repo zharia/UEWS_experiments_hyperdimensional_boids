@@ -451,10 +451,7 @@ export class CrabArticulationRig {
           baseIndex + 6, // terminal dactyl tip (effector)
           baseIndex + 5, // dactylus / PD
           baseIndex + 4, // propodus / CP
-          baseIndex + 3, // carpus / MC
-          baseIndex + 2, // merus / BM
-          baseIndex + 1, // basiischium / CB
-          baseIndex,      // coxa / TC
+          baseIndex + 3, // carpus / MC; knee position is the proximal anchor
         ],
           name: `leg.${side}.${pairIndex}`,
           side: side as -1 | 1,
@@ -501,9 +498,6 @@ export class CrabArticulationRig {
           getCrabHingeConstraint('dactylus', chain.side, true),
           getCrabHingeConstraint('propodus', chain.side, true),
           getCrabHingeConstraint('carpus', chain.side, true),
-          getCrabHingeConstraint('merus', chain.side, true),
-          getCrabHingeConstraint('basiischium', chain.side, true),
-          getCrabCoxaConstraint(),
         ],
         this.legs.find((leg) => leg.chainName === chain.name)!.target,
         chain.name

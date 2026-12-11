@@ -82,7 +82,7 @@ Cheliped anatomy remains a separate three-bone merus/propodus/dactylus chain; ta
 
 ### 4.1 Bone hierarchy and solver
 
-Each walking leg is solved as the complete effector-to-root chain [foot tip, dactylus, propodus, carpus, merus, basiischium, coxa]. All six anatomical joints receive their own constraint; the effector entry is intentionally unconstrained. The proximal coxa–basiischium–merus assembly is authored outward and slightly upward, but it is no longer frozen: the solver may make bounded corrections while preserving the knee trajectory. Shore crabs receive four walking-leg pairs; hermit crabs receive three.
+Each walking leg retains all six anatomical articulations, but foothold IK is deliberately bounded to the distal chain [foot tip, dactylus, propodus, carpus]. The carpus/knee position is the stable proximal anchor; the three distal hinges solve terminal dactyl contact. The coxa–basiischium–merus support thigh remains in its authored outward and slightly upward pose rather than being dragged or folded by a distal foothold request. This is an explicit solver boundary, not an assertion that the proximal joints are anatomically fused. Shore crabs receive four walking-leg pairs; hermit crabs receive three.
 
 **IK-threejs bind-frame convention is material to the limits.** The library constructs a canonical frame in which +Z follows the bind-pose child bone and +Y is projected anatomical up. The +X hinge axis therefore controls vertical-plane flexion; +Y controls horizontal-plane excursion. Its hinge angle is measured from an internal `swingRight` reference, not from zero quaternion rotation. The vertical hinge uses -X so its bind neutral is 0 radians; the horizontal hinge uses +Y and its bind neutral is 3π/2 radians. Authored angular limits are offsets from those neutral angles and are converted to the solver's absolute [0, 2π) intervals. The TC ball-socket uses +Z, the bind-bone direction, as its polar axis; azimuth remains unrestricted. These conventions prevent the solver from snapping a neutral limb to a constraint boundary.
 
@@ -167,8 +167,8 @@ The caller owns the semantic decision about which meshes are walkable. The autho
 
 | Organism | Current implementation | Next justified extension |
 |---|---|---|
-| Shore and hermit crabs | Walking-leg Bone chains + FABRIK; cheliped merus/propodus/dactylus Bone chains with constrained hinge; stance/swing targets | Species-specific anatomical subdivision; register actual walkable seabed geometry |
-| Ghost shrimp | Six abdominal somites, ten three-segment pereiopod chains, ten somite-parented pleopods and four tail-fan uropods form one branched 50-bone Skeleton; existing metachronal and gait controllers remain | Species-owned coxa/merus/dactylus limits now bound each gait pose; FABRIK/FABRIK only if a concrete end-effector task emerges |
+| Shore and hermit crabs | Walking-leg Bone chains + constrained CCD distal-chain IK; cheliped merus/propodus/dactylus Bone chains with constrained hinge; stance/swing targets | Species-specific anatomical subdivision; register actual walkable seabed geometry |
+| Ghost shrimp | Six abdominal somites, ten three-segment pereiopod chains, ten somite-parented pleopods and four tail-fan uropods form one branched 50-bone Skeleton; existing metachronal and gait controllers remain | Species-owned coxa/merus/dactylus limits now bound each gait pose; CCD for crab distal-chain contact; FABRIK remains an isolated alternative |
 | Fish | Existing single-manifold GPU morphology and travelling-wave locomotion retained | Add a small axial/fin skeleton only if it can coexist with the current GPU manifold without duplicating deformation |
 | Anemones and jellyfish | Existing compliant tentacle / soft-body Verlet systems retained | Reuse the anatomical schema for appendage metadata; do not force soft tissue into rigid bones |
 | Snails | Existing muscular body and surface attachment model retained | No skeletal conversion justified at present |
@@ -181,7 +181,7 @@ The five paired ghost-shrimp walking legs use a project-owned coxa/merus/dactylu
 
 ## 7. Performance and numerical constraints
 
-- Crab FABRIK uses a fixed, bounded iteration count (currently thirty-two) and solves all six constrained anatomical joints in the seven-frame effector-to-root chain.
+- Crab CCD uses a fixed, bounded iteration count (currently 192) and solves the three distal hinges in the four-frame effector-to-knee chain.
 - Solver work is limited to the active crab rigs already being rendered.
 - Bone topology and rest geometry are created once per organism rig, not per frame.
 - Foot targets, anchors and vector scratch objects are retained per leg.
@@ -213,7 +213,7 @@ Visual acceptance still requires running the aquarium and inspecting crabs trave
 
 ## 10. Decision summary
 
-The first functional articulation path is now present: **project-owned anatomy → Three.js bones/skeleton → FABRIK through a solver adapter → persistent stance/swing targets → optional BVH terrain contact → existing renderer**. Shrimp abdominal somites also use native bones. FABRIK is available through the adapter for future chains, while Rapier remains deliberately absent.
+The articulation path is: **project-owned anatomy → Three.js bones/skeleton → constrained CCD distal-chain IK → persistent stance/swing targets → optional BVH terrain contact → existing renderer**. Shrimp abdominal somites also use native bones. FABRIK is available through the adapter for future chains, while Rapier remains deliberately absent.
 
 This establishes the reusable substrate without replacing the simulation's existing GPU fish morphology or compliant jellyfish/anemone dynamics.
 
@@ -239,12 +239,12 @@ The sideways-walking shore-crab profile uses the alternating tetrapod support pa
 
 ## Solver selection evidence
 
-The crab production rig uses constrained FABRIK. The vendored FABRIK implementation remains available through the adapter, but it failed the crab's exact-chain reach, stance and temporal-continuity acceptance tests on commit `0e610647c1ffe235fcf41beaa0e0f080e082c891`. The solver choice is therefore based on measured rig behaviour rather than an algorithm preference. Reconsider FABRIK only after the same regression suite passes without weakened thresholds.
+The crab production rig uses constrained CCD. FABRIK remains available through the adapter, but its complete-chain attempt failed terminal reach, stance and temporal-continuity acceptance by a wide margin. CCD is retained because its measured errors are substantially smaller; the production chain is now bounded to the distal joints with a stable knee anchor. Reconsider FABRIK only after the same regression suite passes without weakened thresholds.
 
 
 ## Crab chain boundary
 
-The crab's production IK chain contains all seven frames: terminal dactyl tip, dactylus, propodus, carpus, merus, basiischium and coxa. The complete chain is required for lateral footholds; the proximal support thigh uses a narrower operational gait envelope than its full anatomical ROM so it can reposition without collapsing the authored outward/upward pose.
+The crab's production IK chain contains four frames: terminal dactyl tip, dactylus, propodus and carpus. The carpus/knee is the proximal anchor. The proximal support thigh remains in its authored outward/upward pose and is not moved by distal foothold IK.
 
 
 ### PD bind frame
@@ -259,4 +259,4 @@ The constrained six-joint chain uses up to 128 FABRIK iterations per solve. The 
 
 ### Continuous wrapped hinge angles
 
-The FABRIK hinge adapter stores the last constrained angle in an unwrapped representation. Each new requested angle is mapped to its nearest equivalent modulo 2π, then clamped against the corresponding continuous interval. This removes the discontinuity at the atan2 branch cut; it is not a low-pass filter and does not delay a legitimate angular movement. The seeded adjacent-frame test is the acceptance gate.
+The CCD hinge adapter stores the last constrained angle in an unwrapped representation. Each new requested angle is mapped to its nearest equivalent modulo 2π, then clamped against the corresponding continuous interval. This removes the discontinuity at the atan2 branch cut; it is not a low-pass filter and does not delay a legitimate angular movement. The seeded adjacent-frame test is the acceptance gate.
