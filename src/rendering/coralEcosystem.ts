@@ -202,7 +202,7 @@ function bindSharedCoralShader(
  */
 export function buildCoralColonyCatalog(): CoralColonySpec[] {
   const relativeScale = 1.35;
-  return [
+  const catalog: CoralColonySpec[] = [
     {
       id: 'CORAL_TABLE_SUNBURST',
       commonName: 'Sunburst Tiered Table Coral',
@@ -599,7 +599,8 @@ export function buildCoralColonyCatalog(): CoralColonySpec[] {
       polypTipColorHex: '#5eead4',
       seed: 1818,
     },
-  ].map((spec) => ({
+  ];
+  return catalog.map((spec) => ({
     ...spec,
     // Scale geometry and its ecological/collision footprint together.
     sizeScale: spec.sizeScale * relativeScale,
