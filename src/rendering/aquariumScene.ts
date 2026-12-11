@@ -16,7 +16,7 @@ import {
 } from '../types';
 import { UnderwaterWeatherSystem } from '../ecology/environment/UnderwaterWeatherSystem';
 import { CoralSceneObjects, createCoralReef } from './coralGeometries';
-import { createFishGeometry, createFishShaderMaterial } from './fishShaders';
+import { createFishGeometry, createFishShaderMaterial, createFishShadowDepthMaterial } from './fishShaders';
 import { createFireflyMesh, FireflyMeshSystem } from './fireflyShaders';
 import { getSandBedHeight, MicroFaunaSimulation } from '../simulation/microFauna';
 import { MicroFaunaRenderer } from './microFaunaRender';
@@ -1401,6 +1401,8 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
     this.fishMaterial = createFishShaderMaterial();
 
     this.fishMesh = new THREE.InstancedMesh(fishGeo, this.fishMaterial, maxBoids);
+    this.fishMesh.customDepthMaterial = createFishShadowDepthMaterial(this.fishMaterial);
+    this.fishMesh.castShadow = true;
     this.fishMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
 
     // Packed Boid state attribute: speed, temporalAlpha, speciesIndex, bioluminescence
