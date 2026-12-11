@@ -270,8 +270,17 @@ describe('Crab locomotion specification — gait coordination', () => {
     for (const a of groupA) for (const b of groupA) expect(phaseDistance(a, b)).toBeLessThan(0.22);
     for (const a of groupB) for (const b of groupB) expect(phaseDistance(a, b)).toBeLessThan(0.22);
     for (const a of groupA) for (const b of groupB) expect(phaseDistance(a, b)).toBeGreaterThan(0.28);
-    const sameSideAnteriorPosterior = [phase(-1, 0), phase(-1, 2), phase(1, 0), phase(1, 2)];
-    expect(Math.max(...sameSideAnteriorPosterior) - Math.min(...sameSideAnteriorPosterior)).toBeGreaterThan(0.08);
+    const ipsilateralNonAdjacentPairs = ([-1, 1] as const).flatMap((side) => [
+      [phase(side, 0), phase(side, 2)] as const,
+      [phase(side, 1), phase(side, 3)] as const,
+    ]);
+    // At least three of the four same-side non-adjacent pairs must have
+    // meaningful phase separation. This specifically catches the old
+    // suffix-hash correlation; cross-side half-cycle separation cannot make
+    // this assertion pass accidentally.
+    expect(ipsilateralNonAdjacentPairs.filter(([a, b]) => phaseDistance(a, b) > 0.02)).toHaveLength(4);
+    const phaseValues = ([-1, 1] as const).flatMap((side) => [0, 1, 2, 3].map((pair) => phase(side, pair)));
+    expect(new Set(phaseValues).size).toBe(8);
   });
 
   it('is deterministic for a fixed animal identity and varies between individuals', () => {
