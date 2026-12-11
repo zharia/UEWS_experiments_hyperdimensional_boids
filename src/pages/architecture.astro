@@ -1,7 +1,25 @@
 ---
 import SiteLayout from '../layouts/SiteLayout.astro';
+const base = import.meta.env.BASE_URL;
+const description = 'Explore the Chronos Aquarium software architecture: TypeScript, React, Three.js, WebGL and GLSL rendering over authoritative 4D terrain, environmental fields, autonomous ecological agents and organism locomotion.';
 ---
-<SiteLayout title="Architecture"><article class="page-wrap"><div class="page-kicker">System overview / architecture</div><h1 class="page-title">A coupled ecology,<br/>not a particle show.</h1><p class="page-lede">Chronos Aquarium is a real-time, multi-scalar artificial aquatic ecology. Its systems distinguish authoritative simulation state from the visual projection that presents it.</p><div class="prose"><h2>Simulation domains</h2><p><strong>Spacetime and terrain.</strong> Organisms inhabit a periodic fourth coordinate, <code>w</code>, while the camera presents a three-dimensional slice.</p><p><strong>Environmental fields.</strong> Internal waves, temperature, nutrients, weather, geology and volumetric ecology influence behaviour and habitat.</p><p><strong>Organisms and cognition.</strong> Fish, micro-fauna and reef organisms maintain distinct behaviours, morphology and ecological interactions. Agents operate with bounded perception.</p><p><strong>Rendering and projection.</strong> Three.js, WebGL and GLSL render procedural geometry, shader-driven morphology and GPU effects. Rendering consumes state; it is not the authority for ecological identity.</p><h2>System flow</h2><pre><code>4D terrain + environmental fields
+<SiteLayout title="Simulation Architecture" description={description}>
+  <article class="page-wrap">
+    <div class="page-kicker">System overview / architecture</div>
+    <h1 class="page-title">A coupled ecology,<br/>not a particle show.</h1>
+    <p class="page-lede">Chronos Aquarium is a real-time, multi-scalar artificial aquatic ecology. Its systems distinguish authoritative simulation state from the visual projection that presents it.</p>
+    <figure class="page-reference">
+      <img src={base+'assets/images/chronos-aquarium-2026-12-11T23-35-07.png'} alt="Rendered Chronos Aquarium environment illustrating the simulation's terrain, reef organisms, lighting and shadows" loading="lazy" width="1600" height="900" />
+      <figcaption>Rendered output of the coupled simulation and rendering pipeline</figcaption>
+    </figure>
+    <div class="prose">
+      <h2>Simulation domains</h2>
+      <p><strong>Spacetime and terrain.</strong> Organisms inhabit a periodic fourth coordinate, <code>w</code>, while the camera presents a three-dimensional slice.</p>
+      <p><strong>Environmental fields.</strong> Internal waves, temperature, nutrients, weather, geology and volumetric ecology influence behaviour and habitat.</p>
+      <p><strong>Organisms and cognition.</strong> Fish, micro-fauna and reef organisms maintain distinct behaviours, morphology and ecological interactions. Agents operate with bounded perception.</p>
+      <p><strong>Rendering and projection.</strong> Three.js, WebGL and GLSL render procedural geometry, shader-driven morphology and GPU effects. Rendering consumes state; it is not the authority for ecological identity.</p>
+      <h2>System flow</h2>
+      <pre><code>4D terrain + environmental fields
               ↓
     ecological agents & organisms
               ↓
@@ -9,4 +27,10 @@ import SiteLayout from '../layouts/SiteLayout.astro';
               ↓
  authoritative state → GPU projection
               ↓
-      Three.js / GLSL rendering</code></pre><h2>Implementation</h2><p>TypeScript, React and Three.js form the application stack. Vite builds the simulation; Vitest exercises behavioural and environmental invariants.</p><p>Read the <a href={import.meta.env.BASE_URL+'research/'}>research monographs</a> or inspect the source repository.</p></div></article></SiteLayout>
+      Three.js / GLSL rendering</code></pre>
+      <h2>Implementation</h2>
+      <p>TypeScript, React and Three.js form the application stack. Vite builds the simulation; Vitest exercises behavioural and environmental invariants.</p>
+      <p>Read the <a href={base+'research/'}>research monographs</a> or inspect the <a href="https://github.com/zharia/UEWS_experiments_hyperdimensional_boids">source repository</a>.</p>
+    </div>
+  </article>
+</SiteLayout>
