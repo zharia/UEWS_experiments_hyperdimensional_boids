@@ -5,6 +5,8 @@
 
 This register distinguishes what the paper measured from what is available to us in a reusable numerical form. It is not a reconstructed biological ground-truth dataset.
 
+A machine-readable extraction record now exists at [`datasets/vidal-gadea-2008-fig1b-carcinus-l4-leading.json`](./datasets/vidal-gadea-2008-fig1b-carcinus-l4-leading.json), validated against [the companion JSON Schema](./carcinus-kinematics.schema.json). Its status is **pending**: it records the exact source panel and acquisition provenance, but contains no digitised samples until the figure crop and scale bars can be calibrated and independently traced.
+
 ## Evidence and acquisition
 
 The study compared *Carcinus maenas* with *Libinia emarginata* and *Procambarus clarkii*. Six animals of each species were filmed, with five to eight trials per animal. Three cameras captured animals walking and standing on a flat, level felt substrate covered by a thin layer of sand. Recording rate was 30 frames/s. The authors used Peak Motus 3D motion analysis; raw coordinates were aligned and averaged in MATLAB to produce species caricatures.
