@@ -116,3 +116,10 @@ The solver-facing total hinge widths are CB 138°, BM 26°, MC 123°, CP 79° an
 ### Bounded limb-to-limb stride variation
 
 The per-leg stride scale is constrained to 0.94–1.06. With a 0.42 base swing fraction and a 0.40–0.44 active swing interval, this keeps the stance-distance mismatch below 0.011 simulation units while preserving measurable limb-to-limb amplitude variation. Phase dispersion remains the principal source of asynchronous timing.
+
+
+## Joint-angle calibration gate
+
+The acceptance model distinguishes four independent quantities: anatomical neutral/bind reference, anatomical ROM, operational solver envelope and context-dependent preferred operating posture. Neutral is not assumed to equal the interval midpoint. Total ROM widths do not establish directional endpoints; endpoint allocation must be source-supported or labelled heuristic/unknown. The current runtime's CRAB_REST_ANGLES are rig geometry parameters, not empirical preferred joint angles, and no dynamic preferred-posture objective is currently implemented.
+
+Tests must exercise signed excursions from the actual mirrored bind frames, verify both endpoint clamps and wrapped-interval continuity, and keep hard limits independent from any future soft posture objective. A posture preference must not displace authoritative stance contact. See [Crab Joint-Angle Calibration](research/crab-joint-angle-calibration.md) for the parameter contract and calibration sequence.
