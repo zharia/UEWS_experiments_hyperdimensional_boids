@@ -128,3 +128,22 @@ This functional account does not list BM among the five joints contributing to w
 
 **Modelling consequence:** do not equate six anatomical articulations with six independently actuated gait DOFs. Keep separate fields for anatomical articulation, measured mobility/ROM, muscle actuation evidence, gait-specific motor/strut role, and solver participation. BM's functional role in the target gait is unresolved by these sources; do not silently delete it or assume it is an independently commanded motor. This should be investigated in the joint-frame and actuator mapping sprint.
 
+## Reconciliation against the current production rig
+
+The current `src/articulation/CrabLegArticulation.ts` production chain is built as:
+
+- **Solver coordinates:** BM, MC, CP and PD.
+- **Held fixed:** TC and CB.
+- **BM's implemented role:** horizontal merus yaw, used as the chain root to reposition the knee.
+- **Effector:** terminal dactyl tip.
+
+This is an engineering choice, not a literature-derived actuator map. It differs from Dewell & Belanger's functional account, which identifies TC, CB, MC, CP and PD as joints contributing to walking output, with TC/MC/PD acting as motors and CB/CP as struts during sideways walking. BM is not included in that five-joint account. The anatomical study nevertheless identifies BM as an articulation and reports a total ROM of 26 ± 6°.
+
+The present implementation therefore has three unresolved biological mismatches:
+1. It permits BM as an independent solver coordinate although the functional source does not identify it among the five walking-output joints.
+2. It fixes TC and CB despite the functional source assigning them gait-dependent motor/strut roles.
+3. It treats CP as a freely available IK coordinate, whereas the functional source describes it as a strut during sideways walking. A strut may move passively; it should not automatically be interpreted as an independently commanded motor.
+
+This is not proof that the existing kinematic chain cannot realise plausible poses. It is proof that the present chain's active-coordinate selection is not yet biologically validated. An IK coordinate is a numerical degree of freedom, not a statement about muscle actuation. Keep at least these model properties separate: anatomical articulation, available mechanical mobility, active muscle/neuromuscular drive, passive/strut role, and numerical solver participation.
+
+**Required follow-up before biological solver acceptance:** compare the current four-coordinate chain with evidence-aligned alternatives. At minimum, model TC/CB/MC/CP/PD functional roles explicitly and retain BM as an anatomical joint with unresolved gait-actuation status. Evaluate whether strut joints should be passive/compliant or simply remain geometric solver freedoms; do not silently map either choice to biological actuation. The constrained QP/CCD comparison remains a numerical solver experiment until this joint-role mapping is resolved.
