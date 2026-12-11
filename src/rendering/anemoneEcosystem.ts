@@ -445,7 +445,7 @@ export function buildAnemonePhenotypeCatalog(): AnemonePhenotypeSpec[] {
       preferredW: 15,
       wBandwidth: 80,
       columnHeight: 0.82,
-      discRadius: 0.24,
+      discRadius: 0.32,
       ruffleAmp: 0.025,
       tentacleCount: 40,
       tentacleLength: 1.05,
@@ -509,7 +509,7 @@ export function buildAnemonePhenotypeCatalog(): AnemonePhenotypeSpec[] {
       preferredW: 30,
       wBandwidth: 78,
       columnHeight: 0.76,
-      discRadius: 0.23,
+      discRadius: 0.32,
       ruffleAmp: 0.025,
       tentacleCount: 38,
       tentacleLength: 0.98,
@@ -541,7 +541,7 @@ export function buildAnemonePhenotypeCatalog(): AnemonePhenotypeSpec[] {
       preferredW: 68,
       wBandwidth: 82,
       columnHeight: 0.90,
-      discRadius: 0.25,
+      discRadius: 0.34,
       ruffleAmp: 0.025,
       tentacleCount: 40,
       tentacleLength: 1.15,
@@ -1102,13 +1102,21 @@ export function createAnemoneColumnGeometry(): THREE.BufferGeometry {
     [0.48, 0.72],
     [0.62, 0.90],
     [0.84, 0.98],
+    // Distinct, flattened oral disc: a softly raised marginal lip,
+    // shallow upper surface, and a recessed central mouth.
     [1.00, 1.00],
-    [1.02, 0.96],
-    [0.90, 0.94],
-    [0.68, 0.96],
-    [0.42, 0.95],
-    [0.18, 0.91],
-    [0.02, 0.84],
+    [1.06, 1.015],
+    [1.04, 0.985],
+    [0.96, 0.965],
+    [0.82, 0.955],
+    [0.66, 0.955],
+    [0.52, 0.965],
+    [0.44, 0.985],
+    [0.36, 0.975],
+    [0.30, 0.93],
+    [0.22, 0.88],
+    [0.12, 0.84],
+    [0.02, 0.82],
   ];
 
   const profileCount = profile.length;
@@ -1475,11 +1483,11 @@ export class AnemoneEcosystem {
           if (isInnerWhorl) {
             radialNorm = 0.28 + seededRand(tIdx * 5.3) * 0.16;
             tiltOut = 0.12 + seededRand(tIdx * 9.7) * 0.12;
-            lenFactor = 0.32 + seededRand(tIdx * 13.1) * 0.12;
+            lenFactor = 0.46 + seededRand(tIdx * 13.1) * 0.12;
             radFactor = 0.82;
           } else {
             radialNorm = 0.78 + seededRand(tIdx * 5.3) * 0.16;
-            tiltOut = 0.42 + seededRand(tIdx * 9.7) * 0.18;
+            tiltOut = 1.00 + seededRand(tIdx * 9.7) * 0.24;
             lenFactor = 0.92 + seededRand(tIdx * 13.1) * 0.24;
           }
         } else if (spec.morphology === 'carpet_skirt') {
@@ -1644,7 +1652,7 @@ export class AnemoneEcosystem {
           float rCurr = length(pos.xz);
 
           // Tube mode keeps cylindrical radius uniform from base to collar
-          float tubeRadius = mix(0.68, 0.72, isOral);
+          float tubeRadius = mix(0.42, 0.58, isOral);
           float targetR = mix(rCurr, tubeRadius, isTube * isAbove * (1.0 - smoothstep(0.82, 0.98, t)));
 
           // Chalice mode flares gracefully upward
