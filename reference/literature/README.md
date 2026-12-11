@@ -23,6 +23,10 @@ This directory records the primary scientific sources used to specify the *Carci
 11. Jamon, M. & Clarac, F. (1997). “Variability of leg kinematics in free-walking crayfish, *Procambarus clarkii*, and related inter-joint coordination.” *Journal of Experimental Biology* 200:1201–1213. DOI: [10.1242/jeb.200.8.1201](https://doi.org/10.1242/jeb.200.8.1201); [PubMed PMID 9319050](https://pubmed.ncbi.nlm.nih.gov/9319050/). Comparative decapod evidence; not a brachyuran gait template.
 12. Chapple, W. (2012). “Kinematics of walking in the hermit crab, *Pagurus pollicarus*.” *Arthropod Structure & Development* 41(2):119–131. DOI: [10.1016/j.asd.2011.11.004](https://doi.org/10.1016/j.asd.2011.11.004); [PubMed PMID 22321513](https://pubmed.ncbi.nlm.nih.gov/22321513/). Separate anomuran comparison; not evidence for the shore-crab controller.
 
+## Extracted *Carcinus* kinematic evidence
+
+- **[Carcinus kinematic evidence register](carcinus-kinematics-evidence-register.md)** — methods, coordinate landmarks, six-joint ontology, quantitative ROM and resting-posture values, segment proportions, representative gait-trace limits, and explicit unavailable-data boundaries. The register distinguishes direct 3D acquisition from what the article actually publishes in reusable numerical form.
+
 ## Interpretation constraints
 
 - The tetrapod grouping is a broad support-phase pattern. It does not imply identical trajectories, exact phase locking under every speed/terrain condition, or a universal gait across all crab taxa.
