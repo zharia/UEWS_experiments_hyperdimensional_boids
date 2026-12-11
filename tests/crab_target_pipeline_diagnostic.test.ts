@@ -7,7 +7,7 @@ import type { ProceduralFloraSimulation } from '../src/simulation/flora';
 import { captureCrabSolverState } from './helpers/crabSolverState';
 import { createIKSolver } from '../src/articulation/IKSolverFactory';
 import { getCrabHingeConstraint } from '../src/articulation/CrabLegArticulation';
-import { finiteDifferencePositionJacobian, readCrabHingeCoordinate, writeCrabHingeCoordinate } from '../src/articulation/CrabHingeCoordinates';
+import { finiteDifferencePositionJacobian, readCrabHingeCoordinate, revolutePositionJacobian, writeCrabHingeCoordinate } from '../src/articulation/CrabHingeCoordinates';
 import { buildDampedJacobianQP, solveBoxConstrainedQuadratic } from '../src/articulation/BoundedJacobianQP';
 
 type DiagnosticLeg = {
@@ -471,7 +471,13 @@ describe('Crab target pipeline diagnostics', () => {
         for (let iteration = 0; iteration < 24 && residual > 0.01; iteration++) {
           const tip = evaluate(coordinates);
           const error = target.clone().sub(tip);
-          const jacobian = finiteDifferencePositionJacobian(evaluate, coordinates, 1e-4);
+          const pivotsWorld = entries.map((entry) => entry.bone.getWorldPosition(new THREE.Vector3()));
+          const axesWorld = entries.map((entry) => {
+            const parentQuaternion = new THREE.Quaternion();
+            entry.bone.parent!.getWorldQuaternion(parentQuaternion);
+            return entry.frame.swingFront.clone().applyQuaternion(parentQuaternion).normalize();
+          });
+          const jacobian = revolutePositionJacobian(tip, pivotsWorld, axesWorld);
           const lower = entries.map((entry, index) =>
             Math.max(entry.minimum - coordinates[index], -trustRadius)
           );

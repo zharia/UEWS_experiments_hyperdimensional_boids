@@ -108,3 +108,35 @@ export function finiteDifferencePositionJacobian(
   }
   return jacobian;
 }
+
+
+/**
+ * Geometric position Jacobian for revolute coordinates:
+ * dp/dq_i = axisWorld_i x (effectorWorld - pivotWorld_i).
+ *
+ * The caller must supply axes in world space. For the production crab hinge
+ * coordinates, the fixed-front-axis form is separately checked against
+ * finite-difference FK on the actual rig before this function is used.
+ */
+export function revolutePositionJacobian(
+  effectorWorld: THREE.Vector3,
+  pivotsWorld: THREE.Vector3[],
+  axesWorld: THREE.Vector3[]
+): number[][] {
+  if (pivotsWorld.length === 0 || pivotsWorld.length !== axesWorld.length) {
+    throw new RangeError('Revolute Jacobian requires matching non-empty pivot and axis arrays');
+  }
+  const jacobian = Array.from({ length: 3 }, () => new Array<number>(pivotsWorld.length).fill(0));
+  for (let column = 0; column < pivotsWorld.length; column++) {
+    const pivot = pivotsWorld[column];
+    const axis = axesWorld[column];
+    if (![pivot.x, pivot.y, pivot.z, axis.x, axis.y, axis.z].every(Number.isFinite) || axis.lengthSq() < 1e-12) {
+      throw new RangeError('Revolute Jacobian pivots and axes must be finite with non-zero axes');
+    }
+    const derivative = axis.clone().normalize().cross(effectorWorld.clone().sub(pivot));
+    jacobian[0][column] = derivative.x;
+    jacobian[1][column] = derivative.y;
+    jacobian[2][column] = derivative.z;
+  }
+  return jacobian;
+}

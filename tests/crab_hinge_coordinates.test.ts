@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import {
   finiteDifferencePositionJacobian,
   readCrabHingeCoordinate,
+  revolutePositionJacobian,
   unwrapCrabHingeAngle,
   writeCrabHingeCoordinate,
 } from '../src/articulation/CrabHingeCoordinates';
@@ -62,6 +63,23 @@ describe('production crab hinge coordinate mapping', () => {
   it('unwraps across the 0/2π branch cut without changing the represented pose', () => {
     expect(unwrapCrabHingeAngle(0.08, Math.PI * 2 + 0.1)).toBeCloseTo(Math.PI * 2 + 0.08, 10);
     expect(unwrapCrabHingeAngle(Math.PI * 2 - 0.08, -0.1)).toBeCloseTo(-0.08, 10);
+  });
+
+  it('builds a geometric revolute Jacobian from world axes and pivots', () => {
+    const jacobian = revolutePositionJacobian(
+      new THREE.Vector3(1, 0, 0),
+      [new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, 1)],
+      [new THREE.Vector3(0, 0, 2), new THREE.Vector3(0, 3, 0)],
+    );
+    expect(jacobian[0][0]).toBeCloseTo(0, 10);
+    expect(jacobian[1][0]).toBeCloseTo(1, 10);
+    expect(jacobian[2][0]).toBeCloseTo(0, 10);
+    expect(jacobian[0][1]).toBeCloseTo(-1, 10);
+    expect(jacobian[1][1]).toBeCloseTo(0, 10);
+    expect(jacobian[2][1]).toBeCloseTo(-1, 10);
+    expect(() => revolutePositionJacobian(
+      new THREE.Vector3(), [], []
+    )).toThrow(/non-empty/);
   });
 
   it('computes a central-difference FK Jacobian with the expected columns', () => {
