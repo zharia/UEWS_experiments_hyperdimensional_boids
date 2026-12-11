@@ -115,10 +115,17 @@ For brachyuran sideways walking, phase offsets form two alternating tetrapod sup
 Walking-leg targets are coordinated as a set before the IK solve. A swing leg is
 kept at least a nominal 0.19 world units from the horizontal projection of
 every other leg's current target. Four bounded relaxation passes distribute
-corrections when multiple legs are in swing simultaneously. Stance targets are
-read-only during this pass: a moving limb yields around a planted contact rather
-than dragging the planted foot. The corrected target is re-sampled against the
+corrections when multiple legs are in swing simultaneously. Pair corrections
+are accumulated symmetrically from a per-pass snapshot (Jacobi relaxation), so
+the result does not depend on leg iteration order. Stance targets are read-only
+during this pass: a moving limb yields around a planted contact rather than
+dragging the planted foot. The corrected target is re-sampled against the
 walkable seabed while retaining its current swing-arc lift.
+
+The default swing duty factor is 0.40. Swing timing uses a bounded, monotonic
+time warp that adds a subtle hesitation through the middle of the arc while
+preserving exact lift-off and touchdown endpoints. This is intentionally a
+small modulation, not a stop-start gait or a reversal of foot travel.
 
 This is a foothold-level coordination constraint, not a full rigid-body
 self-collision solver. It prevents multiple legs from requesting the same
