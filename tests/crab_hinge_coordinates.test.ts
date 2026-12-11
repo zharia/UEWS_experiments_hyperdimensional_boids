@@ -1,0 +1,69 @@
+import { describe, expect, it } from 'vitest';
+import * as THREE from 'three';
+import {
+  finiteDifferencePositionJacobian,
+  readCrabHingeCoordinate,
+  unwrapCrabHingeAngle,
+  writeCrabHingeCoordinate,
+} from '../src/articulation/CrabHingeCoordinates';
+
+function makeFrame(front: THREE.Vector3) {
+  const boneDirection = new THREE.Vector3(0, 0, 1);
+  const swingRight = new THREE.Vector3(0, 1, 0).cross(front).normalize();
+  const swingUp = front.clone().cross(swingRight).normalize();
+  const bindRotation = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.31, -0.22, 0.17));
+  return {
+    boneDirection,
+    swingFront: front.clone(),
+    swingRight,
+    swingUp,
+    bindRotation,
+    inverseBindRotation: bindRotation.clone().invert(),
+  };
+}
+
+describe('production crab hinge coordinate mapping', () => {
+  it.each([
+    { name: 'vertical CB/MC/PD plane', front: new THREE.Vector3(-1, 0, 0), angle: 6.12 },
+    { name: 'horizontal BM/CP plane', front: new THREE.Vector3(0, 1, 0), angle: 4.91 },
+  ])('round-trips $name through bind-relative swing decomposition', ({ front, angle }) => {
+    const frame = makeFrame(front);
+    const bindPose = frame.bindRotation.clone();
+    const posed = writeCrabHingeCoordinate(bindPose, frame, angle);
+    expect(readCrabHingeCoordinate(posed, frame, angle)).toBeCloseTo(angle, 9);
+  });
+
+  it('preserves the bind-relative twist while changing the hinge swing coordinate', () => {
+    const frame = makeFrame(new THREE.Vector3(-1, 0, 0));
+    const twist = new THREE.Quaternion().setFromAxisAngle(frame.boneDirection, 0.027);
+    const twistedBindPose = twist.multiply(frame.bindRotation.clone());
+    const posed = writeCrabHingeCoordinate(twistedBindPose, frame, 6.2);
+    expect(readCrabHingeCoordinate(posed, frame, 6.2)).toBeCloseTo(6.2, 8);
+    const relative = posed.clone().multiply(frame.inverseBindRotation);
+    const projected = new THREE.Vector3(relative.x, relative.y, relative.z).projectOnVector(frame.boneDirection);
+    const recoveredTwist = new THREE.Quaternion(projected.x, projected.y, projected.z, relative.w).normalize();
+    expect(recoveredTwist.angleTo(twist)).toBeLessThan(1e-7);
+  });
+
+  it('unwraps across the 0/2π branch cut without changing the represented pose', () => {
+    expect(unwrapCrabHingeAngle(0.08, Math.PI * 2 + 0.1)).toBeCloseTo(Math.PI * 2 + 0.08, 10);
+    expect(unwrapCrabHingeAngle(Math.PI * 2 - 0.08, -0.1)).toBeCloseTo(-0.08, 10);
+  });
+
+  it('computes a central-difference FK Jacobian with the expected columns', () => {
+    const evaluate = ([a, b]: number[]) => new THREE.Vector3(
+      Math.cos(a) + 0.5 * Math.cos(a + b),
+      Math.sin(a) + 0.5 * Math.sin(a + b),
+      b * 0.25
+    );
+    const coordinates = [0.4, -0.2];
+    const jacobian = finiteDifferencePositionJacobian(evaluate, coordinates, 1e-5);
+    const a = coordinates[0];
+    const b = coordinates[1];
+    expect(jacobian[0][0]).toBeCloseTo(-Math.sin(a) - 0.5 * Math.sin(a + b), 7);
+    expect(jacobian[1][0]).toBeCloseTo(Math.cos(a) + 0.5 * Math.cos(a + b), 7);
+    expect(jacobian[0][1]).toBeCloseTo(-0.5 * Math.sin(a + b), 7);
+    expect(jacobian[1][1]).toBeCloseTo(0.5 * Math.cos(a + b), 7);
+    expect(jacobian[2][1]).toBeCloseTo(0.25, 8);
+  });
+});
