@@ -27,7 +27,7 @@ const basePrefix = new URL(appPath, origin).pathname;
 const server = createServer(async (request, response) => {
   try {
     const pathname = new URL(request.url || '/', origin).pathname;
-    if (pathname === '/') {
+    if (pathname === '/' && basePrefix !== '/') {
       response.writeHead(302, { Location: basePrefix });
       response.end();
       return;
