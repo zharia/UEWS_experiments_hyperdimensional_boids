@@ -125,12 +125,20 @@ This is a small convex box-constrained QP (four variables per leg). A determinis
 
 | Order | Work item | Status | Next concrete deliverable |
 |---|---|---|---|
-| 1 | Gate A | In progress | Deterministic pose/target snapshot and restore helper |
-| 2 | Gate B | Blocked on A | Paired CCD/FABRIK benchmark using identical constrained fixtures |
-| 3 | Gate C | Pending | Forward-kinematic joint-limited workspace sampler |
-| 4 | Gate D | Pending | Stance/swing acceptance after solver selection |
+| 1 | Gate A | Complete | Shared exact-state snapshot/restore and deterministic CCD replay |
+| 2 | Gate B | In progress | Extend QP screening across multiple captured poses; validate velocity bounds and KKT behaviour under real chain states |
+| 3 | Gate C | In progress, parallel | Build a conservative coupled joint-limited workspace classifier from forward-kinematic samples |
+| 4 | Gate D | Blocked on solver/workspace evidence | Re-run stance/swing acceptance with the selected constrained solver |
 | 5 | Gate E | Pending | Evidence-backed leg-local CPG and contact feedback |
 | 6 | Gate F | Pending | Full CI and release report |
+
+### Gate B implementation status: bounded QP prototype
+
+The generic box-constrained QP core is implemented in `src/articulation/BoundedJacobianQP.ts`. It enumerates lower/free/upper active sets (at most 81 for four hinges), solves each free face, and accepts only KKT-consistent candidates. Unit coverage includes analytic unconstrained solutions, lower/upper saturation, coupled active faces, fixed coordinates, intersected bounds, continuity regularisation, near-rank-deficient Jacobians with damping, and malformed inputs.
+
+The production-rig coordinate map is implemented in `src/articulation/CrabHingeCoordinates.ts`. Coordinate round-trip and central-difference step-convergence checks pass for all eight walking legs. The first QP refinement is test-only and runs from a restored production CCD pose; production CCD remains unchanged.
+
+This is a screening result, not a solver selection. The current experiment has one deterministic target/pose fixture, uses a translational finite-difference Jacobian, and has not yet integrated a time-step velocity bound. Extend the corpus and test the Jacobian/QP at multiple poses before comparing solver quality or runtime.
 
 ## Stop / escalation rules
 
