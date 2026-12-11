@@ -100,6 +100,14 @@ try {
   await page.waitForFunction(() => document.querySelectorAll('canvas').length > 0, { timeout: 30_000 });
   await page.waitForTimeout(8_000);
 
+  // Preserve the exact production render inspected by this smoke test. The
+  // workflow uploads this path as a short-lived CI artifact.
+  await mkdir('artifacts', { recursive: true });
+  await page.screenshot({
+    path: resolve('artifacts/aquarium-runtime.png'),
+    fullPage: false,
+  });
+
   const startupFailure = await page.locator('[role="alert"]').filter({ hasText: 'Aquarium initialisation failed' }).count();
   if (startupFailure > 0) {
     const detail = await page.locator('[role="alert"]').innerText();
