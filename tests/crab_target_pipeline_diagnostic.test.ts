@@ -195,6 +195,50 @@ describe('Crab target pipeline diagnostics', () => {
 
       renderer.update(1 / 60);
       capturePdRequests = false;
+
+      // Controlled signed-angle sweep through each real production PD hinge.
+      // The test synthesizes swing directions from the solver's own bind-frame
+      // basis, then verifies the actual JCHinge clamp and unwrapped endpoint.
+      const pdSignedAngleSweep: Array<{
+        side: number; pair: number; requested: number; expected: number; applied: number;
+        basisHandedness: number;
+      }> = [];
+      for (const leg of rig.legs) {
+        const chain = solverInternals.chains?.find((entry) => entry.name === leg.chainName);
+        const pd = chain?.constraints[1];
+        if (!pd?._applyConstraintSwing || !pd._swingFront || !pd._swingRight || !pd._swingUp || !pd._limits) continue;
+        const savedLastAngle = pd._lastConstrainedAngle ?? null;
+        const front = pd._swingFront.clone();
+        const right = pd._swingRight.clone();
+        const up = pd._swingUp.clone();
+        const min = pd._limits[0];
+        let max = pd._limits[1];
+        if (min > max) max += circle;
+        const midpoint = (min + max) * 0.5;
+        const basisHandedness = right.clone().cross(up).dot(front);
+        expect(basisHandedness).toBeCloseTo(1, 5);
+        const samples = [min - 0.1, min, min + 0.1, max - 0.1, max, max + 0.1];
+        for (const requested of samples) {
+          pd._lastConstrainedAngle = null;
+          const swing = right.clone().applyAxisAngle(front, requested);
+          pd._applyConstraintSwing(swing);
+          const unwrapped = requested + Math.round((midpoint - requested) / circle) * circle;
+          const expected = Math.max(min, Math.min(max, unwrapped));
+          const applied = pd._lastConstrainedAngle ?? Number.NaN;
+          expect(applied).toBeCloseTo(expected, 5);
+          pdSignedAngleSweep.push({
+            side: leg.side,
+            pair: leg.pairIndex,
+            requested: Number(requested.toFixed(6)),
+            expected: Number(expected.toFixed(6)),
+            applied: Number(applied.toFixed(6)),
+            basisHandedness: Number(basisHandedness.toFixed(6)),
+          });
+        }
+        pd._lastConstrainedAngle = savedLastAngle;
+      }
+      expect(pdSignedAngleSweep).toHaveLength(rig.legs.length * 6);
+
       const jointState = rig.legs.map((leg) => {
         const chain = solverInternals.chains?.find((entry) => entry.name === leg.chainName);
         const bones = [leg.merusBone, leg.carpusBone, leg.propodusBone, leg.ankleGroup];
@@ -339,7 +383,7 @@ describe('Crab target pipeline diagnostics', () => {
       restoreConstrainedState();
 
       process.stdout.write('[CRAB_TARGET_PIPELINE_DIAGNOSTIC] ' + JSON.stringify({
-        stages, residuals, jointState, unconstrainedResiduals, singleHingeAblations, pdComponentAblations, pdAngleRequests,
+        stages, residuals, jointState, unconstrainedResiduals, singleHingeAblations, pdComponentAblations, pdAngleRequests, pdSignedAngleSweep,
       }) + '\\n');
       expect(stages.length).toBeGreaterThan(0);
       expect(residuals.every((entry) => Number.isFinite(entry.residual))).toBe(true);
