@@ -21,9 +21,9 @@ import type { TerrainContactIndex } from './TerrainContact';
 export const CRAB_HINGE_LIMITS = {
   basiischium: [-0.12, 0.12],
   merus: [-0.20, 0.24],
-  carpus: [-0.35, 1.25],
+  carpus: [-0.55, 1.55],
   propodus: [-0.24, 0.82],
-  dactylus: [-0.18, 1.05],
+  dactylus: [-0.30, 1.30],
 } as const;
 
 export type CrabHingeJoint = keyof typeof CRAB_HINGE_LIMITS;
@@ -384,7 +384,7 @@ export class CrabArticulationRig {
           null,
           getCrabHingeConstraint('dactylus', chain.name.includes('.-1.') ? -1 : 1),
           null, // propodus remains free to preserve terminal reach
-          null, // knee remains free to supply primary distal flexion
+          getCrabHingeConstraint('carpus', chain.name.includes('.-1.') ? -1 : 1),
         ],
         this.legs.find((leg) => leg.chainName === chain.name)!.target,
         chain.name
