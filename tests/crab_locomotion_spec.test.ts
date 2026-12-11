@@ -191,7 +191,7 @@ describe('Crab locomotion specification — morphology gates', () => {
       dactylus: 151 * Math.PI / 180,
     } as const;
     for (const [joint, widthExpected] of Object.entries(activeEnvelope) as [keyof typeof activeEnvelope, number][]) {
-      const limit = getCrabHingeConstraint(joint, 1) as { min: number; max: number };
+      const limit = getCrabHingeConstraint(joint, 1, true) as { min: number; max: number };
       const width = ((limit.max - limit.min) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
       expect(width).toBeCloseTo(widthExpected, 8);
     }

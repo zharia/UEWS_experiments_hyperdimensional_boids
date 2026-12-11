@@ -35,12 +35,13 @@ export const CRAB_HINGE_LIMITS = {
 } as const;
 
 export const CRAB_IK_OPERATIONAL_LIMITS = {
-  // Full anatomical ROM remains in CRAB_HINGE_LIMITS. These narrower gait
-  // limits preserve the elevated support thigh while allowing lateral steps.
-  basiischium: [-0.12, 0.55],
-  merus: [...CRAB_HINGE_LIMITS.merus],
+  // Full anatomical ROM remains in CRAB_HINGE_LIMITS. The ordinary gait
+  // envelope keeps the elevated support thigh from collapsing while leaving
+  // the distal chain enough excursion to reach uneven footholds.
+  basiischium: [-0.12, 0.12],
+  merus: [-0.20, 0.20],
   carpus: [-0.35, 1.25],
-  propodus: [...CRAB_HINGE_LIMITS.propodus],
+  propodus: [-0.24, 0.82],
   dactylus: [...CRAB_HINGE_LIMITS.dactylus],
 } as const;
 

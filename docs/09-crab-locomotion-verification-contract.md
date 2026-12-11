@@ -105,7 +105,7 @@ For each species, the distance-coupled phase coefficient must satisfy `2π / coe
 
 ### Operational gait envelope
 
-The full literature ROM is retained in the anatomical specification. The production IK solver uses a narrower gait envelope for the proximal support joints: TC polar cone [0, 0.34] rad about the authored bind direction, CB [-0.12, 0.55] rad, BM at its full measured 26° interval, and MC [-0.35, 1.25] rad. CP and PD retain their measured full ranges. This separation allows the proximal leg to reposition for lateral steps without permitting the thigh to collapse during ordinary gait.
+The full literature ROM is retained in the anatomical specification. The production IK solver uses a narrower gait envelope for the support and intermediate joints: TC polar cone [0, 0.34] rad about the authored bind direction, CB [-0.12, 0.12] rad, BM [-0.20, 0.20] rad, MC [-0.35, 1.25] rad, and CP [-0.24, 0.82] rad. PD retains its measured full range. This separation allows the proximal leg to reposition for lateral steps without permitting the thigh to collapse during ordinary gait.
 
 
 ### ROM and swing timing
