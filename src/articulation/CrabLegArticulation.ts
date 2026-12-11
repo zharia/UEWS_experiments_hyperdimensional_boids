@@ -84,9 +84,9 @@ export const CRAB_LEG_LENGTH_SCALE = 0.92;
 export const CRAB_REST_ANGLES = { coxa: 1.78, merus: 1.82, carpus: 0.78, dactylus: 0.55 } as const;
 
 /** Stable per-animal/per-limb variation: organic, reproducible, and allocation-free at runtime. */
-function crabLegVariation(entityId: string, side: number, pairIndex: number): number {
+function crabLegVariation(entityId: string, side: number, pairIndex: number, channel: string): number {
   let hash = 2166136261;
-  const key = `${entityId}:${side}:${pairIndex}`;
+  const key = `${entityId}:${side}:${pairIndex}:${channel}`;
   for (let i = 0; i < key.length; i++) {
     hash ^= key.charCodeAt(i);
     hash = Math.imul(hash, 16777619);
@@ -134,7 +134,10 @@ export function getCrabLegGaitProfile(
   isHermit: boolean,
   baseSwingFraction: number
 ): CrabLegGaitProfile {
-  const variation = crabLegVariation(entityId, side, pairIndex);
+  const phaseVariation = crabLegVariation(entityId, side, pairIndex, 'phase');
+  const strideVariation = crabLegVariation(entityId, side, pairIndex, 'stride');
+  const swingVariation = crabLegVariation(entityId, side, pairIndex, 'swing');
+  const dutyVariation = crabLegVariation(entityId, side, pairIndex, 'duty');
   // Brachyuran sideways walking uses an alternating tetrapod pattern:
   // left P2/P4 + right P3/P5 form one support group; the opposing legs
   // form the other. Hermit crabs retain a distinct diagonal progression.
@@ -148,12 +151,12 @@ export function getCrabLegGaitProfile(
   // trajectories of limbs that share a class. Brachyuran phase dispersion is
   // intentionally wider than hermit progression; it is a deterministic
   // model of individual timing differences, not a measured universal range.
-  const phaseJitter = (variation - 0.5) * (isHermit ? 0.10 : 0.22);
+  const phaseJitter = (phaseVariation - 0.5) * (isHermit ? 0.10 : 0.22);
   return {
     phaseOffset: wrapUnitPhase(basePhase + phaseJitter),
-    strideScale: 0.86 + variation * 0.28,
-    swingScale: 0.84 + variation * 0.32,
-    swingFraction: THREE.MathUtils.clamp(baseSwingFraction * (0.88 + variation * 0.24), 0.30, 0.44),
+    strideScale: 0.86 + strideVariation * 0.28,
+    swingScale: 0.84 + swingVariation * 0.32,
+    swingFraction: THREE.MathUtils.clamp(baseSwingFraction * (0.88 + dutyVariation * 0.24), 0.30, 0.44),
   };
 }
 
