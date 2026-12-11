@@ -401,7 +401,13 @@ export function createPlantShadowDepthMaterial(
       plantShadowWorld.x += plantSwayX + plantFlowDisplacement.x;
       plantShadowWorld.y += plantFlowDisplacement.y * 0.3;
       plantShadowWorld.z += plantSwayZ + plantFlowDisplacement.z;
-      transformed = (inverse(modelMatrix) * plantShadowWorld).xyz;
+      // Botanical meshes are authored in aquarium world coordinates beneath
+      // identity scene groups, so the world-space displacement is also local.
+      transformed += vec3(
+        plantSwayX + plantFlowDisplacement.x,
+        plantFlowDisplacement.y * 0.3,
+        plantSwayZ + plantFlowDisplacement.z
+      );
       `
     );
   };
