@@ -120,7 +120,7 @@ export interface CrabLegGaitProfile {
  */
 export function getCautiousSwingProgress(progress: number): number {
   const t = THREE.MathUtils.clamp(progress, 0, 1);
-  const hesitation = 0.028 * Math.sin(t * Math.PI * 2) * Math.sin(t * Math.PI) ** 2;
+  const hesitation = 0.024 * Math.sin(t * Math.PI * 2) * Math.sin(t * Math.PI) ** 2;
   const u = THREE.MathUtils.clamp(t + hesitation, 0, 1);
   return u * u * u * (u * (u * 6 - 15) + 10);
 }

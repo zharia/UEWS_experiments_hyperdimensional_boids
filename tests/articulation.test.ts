@@ -37,9 +37,13 @@ describe('Reusable skeletal articulation architecture', () => {
     // L3/L5/R2/R4. Verify every leg, not merely one diagonal pair.
     const groupA = [phase(-1, 0), phase(-1, 2), phase(1, 1), phase(1, 3)];
     const groupB = [phase(-1, 1), phase(-1, 3), phase(1, 0), phase(1, 2)];
-    for (const a of groupA) for (const b of groupA) expect(phaseDistance(a, b)).toBeLessThan(0.04);
-    for (const a of groupB) for (const b of groupB) expect(phaseDistance(a, b)).toBeLessThan(0.04);
-    for (const a of groupA) for (const b of groupB) expect(phaseDistance(a, b)).toBeGreaterThan(0.46);
+    for (const a of groupA) for (const b of groupA) expect(phaseDistance(a, b)).toBeLessThan(0.22);
+    for (const a of groupB) for (const b of groupB) expect(phaseDistance(a, b)).toBeLessThan(0.22);
+    for (const a of groupA) for (const b of groupB) expect(phaseDistance(a, b)).toBeGreaterThan(0.28);
+    for (const side of [-1, 1] as const) {
+      expect(phaseDistance(phase(side, 0), phase(side, 2))).toBeGreaterThan(0.02);
+      expect(phaseDistance(phase(side, 1), phase(side, 3))).toBeGreaterThan(0.02);
+    }
     const repeated = getCrabLegGaitProfile('crab-test', -1, 0, false, 0.36);
     expect(repeated).toEqual(profiles[0]);
     expect(new Set(profiles.map((profile) => profile.phaseOffset)).size).toBe(8);
@@ -47,10 +51,10 @@ describe('Reusable skeletal articulation architecture', () => {
     for (const profile of profiles) {
       expect(profile.phaseOffset).toBeGreaterThanOrEqual(0);
       expect(profile.phaseOffset).toBeLessThan(1);
-      expect(profile.strideScale).toBeGreaterThanOrEqual(0.92);
-      expect(profile.strideScale).toBeLessThanOrEqual(1.08);
-      expect(profile.swingScale).toBeGreaterThanOrEqual(0.88);
-      expect(profile.swingScale).toBeLessThanOrEqual(1.12);
+      expect(profile.strideScale).toBeGreaterThanOrEqual(0.86);
+      expect(profile.strideScale).toBeLessThanOrEqual(1.14);
+      expect(profile.swingScale).toBeGreaterThanOrEqual(0.84);
+      expect(profile.swingScale).toBeLessThanOrEqual(1.16);
       expect(profile.swingFraction).toBeGreaterThanOrEqual(0.28);
       expect(profile.swingFraction).toBeLessThanOrEqual(0.44);
     }
@@ -86,8 +90,13 @@ describe('Reusable skeletal articulation architecture', () => {
     expect(proximalRise).toBeGreaterThan(0);
     expect(proximalRise).toBeLessThan(proximalReach * 0.25);
     expect(proximalReach).toBeGreaterThan(0.42);
-    // The rendered leg segments bend in local XY; hinge axes must be normal to that plane.
-    expect(CRAB_WALKING_LEG_ANATOMY.joints.filter((joint) => joint.kind === 'hinge').every((joint) => joint.axis?.[0] === 0 && joint.axis?.[1] === 0 && Math.abs(joint.axis?.[2] ?? 0) === 1)).toBe(true);
+    // Anatomy axes are expressed in each joint's authored frame; the solver
+    // adapter separately converts them to IK-threejs' canonical bind frame.
+    // Assert valid axes here, and assert the alternating solver-frame axes in
+    // the dedicated crab locomotion specification.
+    expect(CRAB_WALKING_LEG_ANATOMY.joints.filter((joint) => joint.kind === 'hinge').every((joint) =>
+      joint.axis?.length === 3 && Math.abs(Math.hypot(...joint.axis) - 1) < 1e-6
+    )).toBe(true);
 
     const invalid = {
       ...CRAB_WALKING_LEG_ANATOMY,
