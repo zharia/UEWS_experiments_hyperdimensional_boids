@@ -573,7 +573,7 @@ export function buildAnemonePhenotypeCatalog(): AnemonePhenotypeSpec[] {
       preferredW: 85,
       wBandwidth: 82,
       columnHeight: 0.80,
-      discRadius: 0.24,
+      discRadius: 0.32,
       ruffleAmp: 0.025,
       tentacleCount: 38,
       tentacleLength: 1.02,
