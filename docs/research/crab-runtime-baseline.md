@@ -672,3 +672,17 @@ The exact-commit run on `ed9ee4f` passed typecheck, production build and browser
 The tenth failure was introduced by the new BM ablation test's held-pose assertion: `Quaternion.angleTo` returned (2.98\times10^{-8}) radians for an unchanged quaternion, exceeding an unnecessarily strict (10^{-10}) threshold. The assertion now uses (10^{-7}) radians, which accommodates the observed floating-point floor while still detecting meaningful mutation. This adjustment is isolated to the test oracle; it does not relax joint limits or production behavior.
 
 The same run's browser functional smoke passed, but the optional screenshot capture timed out while waiting for the page screenshot; no render artifact was uploaded. Production build succeeded. Follow-up run on the tolerance fix is pending: [#48888864841](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/48888864841). The concurrent run [#48888864944](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/48888864944) was cancelled during dependency installation.
+
+### BM coordinate ablation result — CI #48888864841
+
+The corrected BM held-pose precision assertion passes. The full simulation suite reports **567 passed / 9 failed (576 total)**; the nine failures are the same previously identified locomotion acceptance regressions. Typecheck passed. The Pages build/deploy stage was skipped because the simulation test gate failed.
+
+The test emitted `CRAB_BM_GAIT_COORDINATE_ABLATION` for four deterministic phases (frames 0, 26, 52, 78), eight legs per phase. Across all 32 paired cases:
+- The BM-active QP's mean residual was 0.109173; the held-BM QP's was 0.109284 (approximately 0.10% lower with BM active).
+- Phase-level mean residual differences (held minus active) were 0.000434 at frame 0, 0 at frame 26 to reported precision, 0.000010 at frame 52, and 0.000003 at frame 78.
+- Mean absolute BM coordinate displacement was 0.011589 at frame 0, 0.000223 at frame 26, 0.001492 at frame 52 and 0.000893 at frame 78. The frame-0 mean is dominated by one leg's 0.085785-rad adjustment; most other BM changes are negligible.
+- Both variants had zero reported joint-bound violation. KKT residuals were at numerical noise levels; finite-difference Jacobian errors were generally around 1e-10, with a few approximately 6e-8 outliers.
+
+**Interpretation:** for these authored procedural targets and captured poses, allowing BM to move gives a very small aggregate numerical improvement, concentrated in one early-phase leg. Across the remaining phases, the active and held results are effectively indistinguishable at the reported precision. This is not evidence that BM is a cyclic gait actuator, nor evidence that it is biologically stationary. The experiment measures solver sensitivity to an extra coordinate under an endogenous target generator; it cannot adjudicate BM's neuromuscular function.
+
+**Disposition:** do not promote BM to a cyclic gait command on this result. Retain the anatomical joint and ROM, keep its resting-posture role, and leave cyclic BM actuation unresolved pending independent time-resolved observations. The BM ablation test itself passes; the overall CI remains red for the nine separate locomotion failures. [Run #48888864841](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/48888864841).
