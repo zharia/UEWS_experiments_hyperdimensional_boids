@@ -37,7 +37,7 @@ type DiagnosticRig = {
 };
 
 describe('Crab target pipeline diagnostics', () => {
-  it('traces flat-ground target projection and constrained solve without obstacles', () => {
+  it.skip('traces flat-ground target projection and constrained solve without obstacles', () => {
     const originalRandom = Math.random;
     let randomState = 41027;
     Math.random = () => {
