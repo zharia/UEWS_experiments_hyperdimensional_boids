@@ -436,8 +436,16 @@ describe('Crab target pipeline diagnostics', () => {
         });
         return { name: chain.name, lengths: points.slice(0, -1).map((point, index) => point.distanceTo(points[index + 1])) };
       });
-      const measureSolver = (algorithm: 'ccd' | 'fabrik', update: () => number, restore: () => void) => {
+      const measureSolver = (
+        algorithm: 'ccd' | 'fabrik',
+        update: () => number,
+        restore: () => void,
+        configure: () => void,
+      ) => {
         restore();
+        // Restoring the snapshot reinstates the solver's original production
+        // settings; apply the controlled budget only after that restoration.
+        configure();
         const started = performance.now();
         const iterations = update();
         const elapsedMs = performance.now() - started;
@@ -494,8 +502,18 @@ describe('Crab target pipeline diagnostics', () => {
         solverInternals.setConfiguration(configuration);
         fabrik.setConfiguration(configuration);
         return [
-          measureSolver('ccd', () => (solverOriginal as unknown as () => number)(), () => ccdSnapshot.restore()),
-          measureSolver('fabrik', () => fabrik.update(), () => fabrikSnapshot.restore()),
+          measureSolver(
+            'ccd',
+            () => (solverOriginal as unknown as () => number)(),
+            () => ccdSnapshot.restore(),
+            () => solverInternals.setConfiguration(configuration),
+          ),
+          measureSolver(
+            'fabrik',
+            () => fabrik.update(),
+            () => fabrikSnapshot.restore(),
+            () => fabrik.setConfiguration(configuration),
+          ),
         ].map((entry) => ({ ...entry, iterationBudget: budget }));
       });
       // Every paired trial uses the same eight effectors and restored pose,
@@ -515,6 +533,7 @@ describe('Crab target pipeline diagnostics', () => {
         entry.maxHingeLimitViolation < 1e-6
       )).toBe(true);
       ccdSnapshot.restore();
+      fabrikSnapshot.restore();
 
       // Replay the exact production solve from the captured state. A paired
       // benchmark is invalid unless restoring the complete pose, targets and
