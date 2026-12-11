@@ -34,7 +34,7 @@ type Leg = {
 };
 type CrabNode = {
   group: THREE.Group;
-  crabArticulation?: { legs: Leg[]; skeleton: THREE.Skeleton };
+  crabArticulation?: { legs: Leg[]; skeleton: THREE.Skeleton; solver: unknown };
 };
 type Fixture = {
   sim: MicroFaunaSimulation;
