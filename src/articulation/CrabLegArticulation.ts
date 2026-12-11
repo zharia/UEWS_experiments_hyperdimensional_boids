@@ -231,7 +231,7 @@ export class CrabArticulationRig {
         const legX = side * (options.isHermit ? 0.095 : 0.34 - Math.abs(legZ) * 0.12);
         const baseYaw = options.isHermit
           ? -side * (0.28 + pairIndex * 0.22)
-          : side * (pairIndex - (legPairs - 1) * 0.5) * 0.32;
+          : side * (pairIndex - (legPairs - 1) * 0.5) * 0.26;
 
         const coxa = new THREE.Bone();
         coxa.name = `crab.${entity.id}.leg.${side}.${pairIndex}.coxa`;
@@ -374,7 +374,7 @@ export class CrabArticulationRig {
       iterations: 32,
       thresholdTargetSq: 0.0009,
       thresholdIterSqDist: 0.000001,
-      constraintsEnabler: false,
+      constraintsEnabler: true,
     });
 
     for (const chain of this.pendingChains) {
