@@ -7,7 +7,7 @@ import type { ProceduralFloraSimulation } from '../src/simulation/flora';
 import { captureCrabSolverState } from './helpers/crabSolverState';
 import { createIKSolver } from '../src/articulation/IKSolverFactory';
 import { getCrabHingeConstraint } from '../src/articulation/CrabLegArticulation';
-import { finiteDifferencePositionJacobian, readCrabHingeCoordinate, revolutePositionJacobian, writeCrabHingeCoordinate } from '../src/articulation/CrabHingeCoordinates';
+import { angularVelocityPositionJacobian, finiteDifferencePositionJacobian, hingeCoordinateAngularVelocityWorld, readCrabHingeCoordinate, writeCrabHingeCoordinate } from '../src/articulation/CrabHingeCoordinates';
 import { buildDampedJacobianQP, solveBoxConstrainedQuadratic } from '../src/articulation/BoundedJacobianQP';
 
 type DiagnosticLeg = {
@@ -472,12 +472,17 @@ describe('Crab target pipeline diagnostics', () => {
           const tip = evaluate(coordinates);
           const error = target.clone().sub(tip);
           const pivotsWorld = entries.map((entry) => entry.bone.getWorldPosition(new THREE.Vector3()));
-          const axesWorld = entries.map((entry) => {
+          const angularVelocitiesWorld = entries.map((entry, index) => {
             const parentQuaternion = new THREE.Quaternion();
             entry.bone.parent!.getWorldQuaternion(parentQuaternion);
-            return entry.frame.swingFront.clone().applyQuaternion(parentQuaternion).normalize();
+            return hingeCoordinateAngularVelocityWorld(
+              entry.baselineRotation,
+              entry.frame,
+              coordinates[index],
+              parentQuaternion,
+            );
           });
-          const jacobian = revolutePositionJacobian(tip, pivotsWorld, axesWorld);
+          const jacobian = angularVelocityPositionJacobian(tip, pivotsWorld, angularVelocitiesWorld);
           const lower = entries.map((entry, index) =>
             Math.max(entry.minimum - coordinates[index], -trustRadius)
           );
