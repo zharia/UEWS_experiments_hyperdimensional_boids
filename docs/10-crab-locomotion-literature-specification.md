@@ -157,35 +157,12 @@ The home foothold is positioned at 88% of the carpus-to-dactyl-tip reach, and th
 
 
 
-## Anatomical maximum ROM versus active gait envelope
+
+
+## Mechanical joint ROM and gait excursion
 
 Vidal-Gadea et al. (2008), Table 3, report total joint ranges of motion for *Carcinus maenas*: TC 123° ± 24°, CB 138° ± 15°, BM 26° ± 6°, MC 123° ± 22°, CP 79° ± 11°, and PD 151° ± 11°.
 
-These values describe measured anatomical excursion, not the angle traversed during every walking cycle. They must not be copied uncritically into the IK solver as its active gait envelope. In particular, the paper's total ROM values do not establish absolute endpoints relative to this project's bind pose, nor do they establish that every joint should approach its anatomical extreme during ordinary locomotion.
+The runtime hinge limits use the measured total ROM for CB, BM, MC, CP and PD, with the negative extension allocation retained as an explicit bind-pose modelling assumption. The paper reports total widths, not absolute endpoints relative to this rig's bind pose. The TC reference value remains metadata because the current authored ball-socket constraint uses a limited polar cone; the measured TC azimuth must not be mistaken for a polar limit.
 
-The runtime therefore retains a conservative, bind-pose-relative active envelope for the proximal joints (CB ±0.12 rad, BM ±0.20 rad, MC −0.35..1.25 rad, CP −0.24..0.82 rad), with the PD interval spanning the published 151° total ROM. TC retains its authored bind-frame polar cone (0..0.34 rad); the measured 123° TC maximum remains a reference datum, not a directly supported solver azimuth limit. Extending these active limits requires species- and pose-specific evidence plus measured solver convergence, not merely the existence of a larger anatomical ROM.
-
-
-## Distance-coupled gait timing and lateral stride
-
-The stride axis is body-local X, the crab's lateral travel axis after the renderer's 90° heading offset. It is not body-local Z (fore-aft). The gait phase coefficient is derived from each species' stride length and base swing fraction:
-
-`cycleDistance = strideLength / (1 - baseSwingFraction)`
-
-`gaitDistanceCoefficient = 2π / cycleDistance`
-
-Each limb's swing fraction is then derived from its own stride scale:
-
-`swingFraction = 1 - strideScale × (1 - baseSwingFraction)`
-
-Thus stance travel per cycle equals that limb's actual stride length. This prevents the planted foot from being dragged farther than the leg's planned step before lift-off. Shore-crab and hermit-crab stride lengths remain distinct. The regression suite verifies the distance identity for minimum, nominal and maximum stride scales, and verifies that the rendered swing displacement is lateral in body coordinates.
-
-
-## Wrapped hinge continuity
-
-The dactyl PD hinge range crosses 0 radians. The solver must treat this as a single continuous interval, not independently compare normalised angles on either side of the 0/2π branch cut. The vendored CCD hinge therefore unwraps each requested angle to the equivalent nearest its previous constrained angle before applying the limits. This preserves continuous joint motion without smoothing the pose or weakening anatomical limits.
-
-
-## Full-chain IK and operational envelope
-
-The production solver now includes all six articulations in a seven-frame effector-to-coxa chain. Full literature ROM remains in the anatomy definition; the gait solver applies a narrower operational envelope to TC, CB and MC to preserve the outward/upward support thigh while allowing the knee to reposition for lateral footholds. BM, CP and PD retain their literature-derived ranges. This is a distinction between anatomical capacity and the subset exercised by the current walking controller.
+These limits define the mechanically permitted joint range, not the motion a leg should traverse on every step. Normal gait remains a smaller, target-driven trajectory. The swing interval is separately bounded to 0.38–0.44 of the gait cycle, with stride-dependent per-leg variation.

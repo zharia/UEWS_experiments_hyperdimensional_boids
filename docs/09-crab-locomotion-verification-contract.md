@@ -106,3 +106,8 @@ For each species, the distance-coupled phase coefficient must satisfy `2π / coe
 ### Operational gait envelope
 
 The full literature ROM is retained in the anatomical specification. The production IK solver uses a narrower gait envelope for the proximal support joints: TC azimuth ±0.45 rad, CB [-0.12, 0.55] rad, BM at its full measured 26° interval, and MC [-0.35, 1.25] rad. CP and PD retain their measured full ranges. This separation allows the proximal leg to reposition for lateral steps without permitting the thigh to collapse during ordinary gait.
+
+
+### ROM and swing timing
+
+The solver-facing total hinge widths are CB 138°, BM 26°, MC 123°, CP 79° and PD 151°, based on Vidal-Gadea et al. (2008), Table 3. The absolute endpoint allocation around the bind pose remains a model assumption. These are mechanical limits, not prescribed gait excursions. Swing duration is independently constrained to 0.38–0.44 of the cycle and must remain distinct from the stance interval.

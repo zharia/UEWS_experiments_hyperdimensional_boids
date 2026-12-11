@@ -25,13 +25,12 @@ export const CRAB_TC_ROM_RAD = 123 * Math.PI / 180;
 export const CRAB_DISTAL_REACH_FRACTION = 0.88;
 
 export const CRAB_HINGE_LIMITS = {
-  // Active locomotor envelope around the authored bind pose. These are
-  // deliberately narrower than the published anatomical maximum ROM:
-  // maximum passive/active excursion is not the range traversed every gait cycle.
-  basiischium: [-0.12, 0.12],
-  merus: [-0.20, 0.20],
-  carpus: [-0.35, 1.25],
-  propodus: [-0.24, 0.82],
+  // Mechanical joint ROM from Vidal-Gadea et al. (2008), Table 3.
+  // The total widths are anatomical limits, not gait-cycle target amplitudes.
+  basiischium: [-0.12, 138 * Math.PI / 180 - 0.12],
+  merus: [-0.20, 26 * Math.PI / 180 - 0.20],
+  carpus: [-0.35, 123 * Math.PI / 180 - 0.35],
+  propodus: [-0.24, 79 * Math.PI / 180 - 0.24],
   dactylus: [-0.18, 151 * Math.PI / 180 - 0.18],
 } as const;
 
@@ -487,7 +486,7 @@ export class CrabArticulationRig {
     // contact/continuity gates. Keep FABRIK available for controlled tests,
     // but do not ship it as the production crab solver until it passes them.
     this.solver = createIKSolver(this.skeleton, 'ccd', {
-      iterations: 128,
+      iterations: 192,
       thresholdTargetSq: 0.0009,
       thresholdIterSqDist: 0.000001,
       constraintsEnabler: true,
