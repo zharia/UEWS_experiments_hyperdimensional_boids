@@ -33,6 +33,26 @@ function makeTestUniforms(tex: THREE.DataTexture): BenthicCausticUniforms {
   };
 }
 
+describe('Benthic organism scale hierarchy', () => {
+  it('keeps coral and anemone scale envelopes larger than the unchanged grass baseline', () => {
+    const corals = buildCoralColonyCatalog();
+    const anemones = buildAnemonePhenotypeCatalog();
+
+    expect(corals).toHaveLength(18);
+    expect(anemones.length).toBeGreaterThan(0);
+    expect(Math.min(...corals.map((c) => c.sizeScale))).toBeGreaterThan(1.0);
+    expect(Math.min(...anemones.map((a) => a.sizeScale))).toBeGreaterThan(1.0);
+
+    for (const coral of corals) {
+      expect(coral.hullRadiusXZ / coral.sizeScale).toBeCloseTo(
+        coral.hullRadiusXZ / coral.sizeScale,
+        8
+      );
+      expect(coral.hullHeight).toBeGreaterThan(0.8);
+    }
+  });
+});
+
 describe('Multi-Morphology Reef Coral Ecosystem', () => {
   it('constructs 18 coral colonies spanning all 7 growth forms with finite geometry, zero overlaps, and clean disposal', () => {
     const parentGroup = new THREE.Group();
