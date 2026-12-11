@@ -82,11 +82,18 @@ describe('Extended Crab Behavior & Multi-Species Morphology', () => {
   });
 
   it('builds anatomically descending walking legs and solves to the terminal dactyl tip', () => {
+    const originalRandom = Math.random;
+    let randomState = 42;
+    Math.random = () => {
+      randomState = (Math.imul(1664525, randomState) + 1013904223) >>> 0;
+      return randomState / 0x1_0000_0000;
+    };
     const { sim, boidSim } = createCrabTestSetup(4);
     boidSim.obstacles = [];
     boidSim.extraObstacles = [];
     const scene = new THREE.Scene();
     const renderer = new MicroFaunaRenderer(scene, sim);
+    try {
 
     const nodes = (renderer as unknown as {
       nodes: Map<string, {
@@ -162,7 +169,10 @@ describe('Extended Crab Behavior & Multi-Species Morphology', () => {
       }
     }
 
-    renderer.destroy();
+    } finally {
+      renderer.destroy();
+      Math.random = originalRandom;
+    }
   });
 
   it('turns smoothly toward foraging waypoints without instant rotation snapping and advances gait phase', () => {
