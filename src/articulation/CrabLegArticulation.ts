@@ -374,7 +374,7 @@ export class CrabArticulationRig {
       iterations: 32,
       thresholdTargetSq: 0.0009,
       thresholdIterSqDist: 0.000001,
-      constraintsEnabler: false,
+      constraintsEnabler: true,
     });
 
     for (const chain of this.pendingChains) {
@@ -383,8 +383,8 @@ export class CrabArticulationRig {
         [
           null,
           getCrabHingeConstraint('dactylus', chain.name.includes('.-1.') ? -1 : 1),
-          getCrabHingeConstraint('propodus', chain.name.includes('.-1.') ? -1 : 1),
-          null, // keep the knee free to supply the primary distal flexion
+          null, // propodus remains free to preserve terminal reach
+          null, // knee remains free to supply primary distal flexion
         ],
         this.legs.find((leg) => leg.chainName === chain.name)!.target,
         chain.name
