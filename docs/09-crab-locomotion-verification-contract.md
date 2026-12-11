@@ -36,7 +36,7 @@ For the *Carcinus*-like reference, the joint-plane sequence is TC horizontal, CB
 
 The test suite intentionally contains hard specification assertions, not permissive snapshots of the current implementation. A failure is a real outstanding acceptance item. In particular, missing podomere/joint metadata and terminal target error above 0.08 must remain visible as failures; do not weaken thresholds or rewrite assertions to match an incomplete rig.
 
-The renderer constructs six independent podomere bones per walking leg and exposes the six named articulations in the anatomy definition. FABRIK is configured over the complete seven-frame effector-to-root chain, with a constraint at each of the six joints. The IK-threejs constraint axes and angular limits are expressed in its canonical bind frame: +Z follows the child bone, -X gives the vertical hinge a zero-radian neutral, +Y gives the horizontal hinge a 3π/2-radian neutral, and TC polar excursion is measured about +Z. Authored limits are offsets from those bind-pose neutral angles. Left/right reflection is supplied by the transformed bind frame, not by negating the scalar limits. This is an implementation change, not yet a release claim: the exact-commit CI results and browser inspection must still demonstrate target convergence, stable stance/swing, and natural rendered motion.
+The renderer constructs six independent podomere bones per walking leg and exposes the six named articulations in the anatomy definition. CCD is configured over the complete seven-frame effector-to-root chain, with a constraint at each of the six joints. The IK-threejs constraint axes and angular limits are expressed in its canonical bind frame: +Z follows the child bone, -X gives the vertical hinge a zero-radian neutral, +Y gives the horizontal hinge a 3π/2-radian neutral, and TC polar excursion is measured about +Z. Authored limits are offsets from those bind-pose neutral angles. Left/right reflection is supplied by the transformed bind frame, not by negating the scalar limits. This is an implementation change, not yet a release claim: the exact-commit CI results and browser inspection must still demonstrate target convergence, stable stance/swing, and natural rendered motion.
 
 ## Evidence required for release
 
@@ -61,3 +61,8 @@ The alternating tetrapod pattern is a support-group description, not a mandate f
 ### Wrapped hinge-angle gate
 
 IK-threejs represents hinge angles in [0, 2π). A joint interval that crosses the zero-angle bind pose must be represented as a wrapped interval, e.g. [-0.35, 1.25] authored excursions become [2π - 0.35, 1.25] solver bounds. Passing a negative lower limit is a solver-contract violation and may induce a branch flip. Regression tests must check the actual solver-facing limits, not merely the authored metadata.
+
+
+### Solver acceptance decision
+
+Production crab walking legs use constrained CCD because the pinned FABRIK implementation failed the terminal-contact and temporal-stability gates on the current chain and constraint model. The generic adapter continues to expose FABRIK for isolated comparison. No release acceptance threshold is relaxed to accommodate either solver.

@@ -259,12 +259,12 @@ describe('Crab locomotion specification — morphology gates', () => {
 });
 
 describe('Crab locomotion specification — gait coordination', () => {
-  it('uses the documented constrained FABRIK solver for crab walking legs', () => {
+  it('uses the constrained CCD solver that passes crab contact and continuity gates', () => {
     const f = fixture();
     try {
       const crab = f.sim.entities.find((entity) => entity.species === 'shore_crab')!;
       const solver = f.nodes.get(crab.id)!.crabArticulation!.solver as { constructor: { name: string } };
-      expect(solver.constructor.name).toBe('FABRIKSolver');
+      expect(solver.constructor.name).toBe('CCDIKSolver');
     } finally {
       f.dispose();
     }

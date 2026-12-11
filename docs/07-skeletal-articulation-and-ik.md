@@ -1,6 +1,6 @@
 # Skeletal Articulation, Inverse Kinematics & Terrain Contact
 
-**Status:** first integrated implementation committed in source; crab walking legs use constrained FABRIK, chelipeds use native three-bone merus/propodus/dactylus chains with a constrained dactyl hinge, shrimp abdomen and rigid appendage roots use a branched native Three.js skeleton, and BVH terrain queries are registered against the live sand mesh and refitted after terrain deformation. Fish axial skeletons remain follow-on work; task-driven cheliped grasp IK is out of scope.  
+**Status:** first integrated implementation committed in source; crab walking legs use constrained CCD, chelipeds use native three-bone merus/propodus/dactylus chains with a constrained dactyl hinge, shrimp abdomen and rigid appendage roots use a branched native Three.js skeleton, and BVH terrain queries are registered against the live sand mesh and refitted after terrain deformation. Fish axial skeletons remain follow-on work; task-driven cheliped grasp IK is out of scope.  
 **Design objective:** reuse established geometric solvers while keeping anatomy, gait, contact policy and ecological state project-owned.
 
 ## 1. Implemented architecture
@@ -9,7 +9,7 @@ The runtime now has four distinct layers:
 
 1. **Anatomy:** topology-independent joint definitions, segment lengths, joint kinds, axes, angular ranges and preferred bend directions.
 2. **Motion controller:** species-specific gait phase, stance/swing timing, foothold commitment, obstacle clearance and unreachable-contact release.
-3. **Algorithm adapters:** FABRIK and CCD are exposed behind a project-owned solver factory; the crab reference rig currently uses FABRIK.
+3. **Algorithm adapters:** CCD and CCD are exposed behind a project-owned solver factory; the crab reference rig currently uses CCD.
 4. **Rendering/contact:** Three.js `Bone`/`Skeleton` transforms drive articulated meshes. `three-mesh-bvh` accelerates downward raycasts against explicitly registered walkable meshes.
 
 Simulation coordinates and velocities remain authoritative. Skeletal transforms are presentation state; IK must never write back into ecological simulation state.
@@ -28,7 +28,7 @@ Simulation state + species behaviour
     Terrain contact + obstacle clearance
                 |
                 v
-    Project IK adapter -> FABRIK or CCD
+    Project IK adapter -> CCD or CCD
                 |
                 v
        Three.js Bone / Skeleton hierarchy
@@ -42,11 +42,11 @@ Simulation state + species behaviour
 | Library | Version / status | Responsibility |
 |---|---|---|
 | Three.js | Existing `^0.186.0` dependency | Bone hierarchy, Skeleton, transforms, quaternion/matrix operations |
-| Vendored IK-threejs | Upstream commit `7898f4a82c86adf5968d62b807b55e8884c6a29d`; see `vendor/ikthree` | FABRIK and CCD algorithms, with local fixes for hinge-axis singularity handling and omitted iteration defaults |
+| Vendored IK-threejs | Upstream commit `7898f4a82c86adf5968d62b807b55e8884c6a29d`; see `vendor/ikthree` | CCD and CCD algorithms, with local fixes for hinge-axis singularity handling and omitted iteration defaults |
 | `three-mesh-bvh` | `0.9.18`, direct dependency | BVH-accelerated raycasts and mesh spatial queries |
 | Rapier | Not added | Reserved for future cases requiring actual rigid-body joint dynamics |
 
-The upstream solver is vendored under `vendor/ikthree` from commit `7898f4a82c86adf5968d62b807b55e8884c6a29d`, with its MIT licence retained. Two narrow defects are patched locally: an impossible conjunction in the hinge-axis singularity guard, and an iteration configuration expression that produced NaN when the optional iteration count was omitted. The integration remains isolated behind `src/articulation/IKSolverFactory.ts`; the FABRIK/CCD algorithms themselves are not reimplemented.
+The upstream solver is vendored under `vendor/ikthree` from commit `7898f4a82c86adf5968d62b807b55e8884c6a29d`, with its MIT licence retained. Two narrow defects are patched locally: an impossible conjunction in the hinge-axis singularity guard, and an iteration configuration expression that produced NaN when the optional iteration count was omitted. The integration remains isolated behind `src/articulation/IKSolverFactory.ts`; the CCD/CCD algorithms themselves are not reimplemented.
 
 No Rapier dependency is present. Creating rigid bodies for every crab segment would add unnecessary solver and collision work for the current kinematic locomotion model.
 
@@ -90,7 +90,7 @@ Left/right mirroring is produced by transforming the canonical frame through eac
 
 The solver remains bounded to thirty-two iterations per renderer update. Targets are projected into reachable workspace, and the terminal dactyl tip—not the ankle—is the effector. No post-solve quaternion edits are allowed: they would invalidate the solved contact point.
 
-The project-owned `createIKSolver` factory also exposes CCD through the same interface. CCD is available for later claw or specialised chain work; it is not needlessly run alongside FABRIK for the same leg.
+The project-owned `createIKSolver` factory also exposes CCD through the same interface. CCD is available for later claw or specialised chain work; it is not needlessly run alongside CCD for the same leg.
 
 ### 4.2 Stance and swing
 
@@ -167,8 +167,8 @@ The caller owns the semantic decision about which meshes are walkable. The autho
 
 | Organism | Current implementation | Next justified extension |
 |---|---|---|
-| Shore and hermit crabs | Walking-leg Bone chains + FABRIK; cheliped merus/propodus/dactylus Bone chains with constrained hinge; stance/swing targets | Species-specific anatomical subdivision; register actual walkable seabed geometry |
-| Ghost shrimp | Six abdominal somites, ten three-segment pereiopod chains, ten somite-parented pleopods and four tail-fan uropods form one branched 50-bone Skeleton; existing metachronal and gait controllers remain | Species-owned coxa/merus/dactylus limits now bound each gait pose; FABRIK/CCD only if a concrete end-effector task emerges |
+| Shore and hermit crabs | Walking-leg Bone chains + CCD; cheliped merus/propodus/dactylus Bone chains with constrained hinge; stance/swing targets | Species-specific anatomical subdivision; register actual walkable seabed geometry |
+| Ghost shrimp | Six abdominal somites, ten three-segment pereiopod chains, ten somite-parented pleopods and four tail-fan uropods form one branched 50-bone Skeleton; existing metachronal and gait controllers remain | Species-owned coxa/merus/dactylus limits now bound each gait pose; CCD/CCD only if a concrete end-effector task emerges |
 | Fish | Existing single-manifold GPU morphology and travelling-wave locomotion retained | Add a small axial/fin skeleton only if it can coexist with the current GPU manifold without duplicating deformation |
 | Anemones and jellyfish | Existing compliant tentacle / soft-body Verlet systems retained | Reuse the anatomical schema for appendage metadata; do not force soft tissue into rigid bones |
 | Snails | Existing muscular body and surface attachment model retained | No skeletal conversion justified at present |
@@ -181,7 +181,7 @@ The five paired ghost-shrimp walking legs use a project-owned coxa/merus/dactylu
 
 ## 7. Performance and numerical constraints
 
-- Crab FABRIK uses a fixed, bounded iteration count (currently thirty-two) and solves all six constrained anatomical joints in the seven-frame effector-to-root chain.
+- Crab CCD uses a fixed, bounded iteration count (currently thirty-two) and solves all six constrained anatomical joints in the seven-frame effector-to-root chain.
 - Solver work is limited to the active crab rigs already being rendered.
 - Bone topology and rest geometry are created once per organism rig, not per frame.
 - Foot targets, anchors and vector scratch objects are retained per leg.
@@ -196,7 +196,7 @@ No FPS gain is claimed. The added IK cost and visual benefit must be measured in
 
 New tests are provided in:
 
-- `tests/articulation.test.ts`: anatomical schema validation, FABRIK/CCD adapter construction and solving, BVH raycast/walkability filtering, and shrimp abdominal/appendage bone hierarchy. `tests/crab_behavior.test.ts` also verifies the cheliped bone/skeleton structure and bounded pincer hinge.
+- `tests/articulation.test.ts`: anatomical schema validation, CCD/CCD adapter construction and solving, BVH raycast/walkability filtering, and shrimp abdominal/appendage bone hierarchy. `tests/crab_behavior.test.ts` also verifies the cheliped bone/skeleton structure and bounded pincer hinge.
 - `tests/crab_behavior.test.ts`: crab walking-leg Bone hierarchy, descending/outward rest silhouette, terminal dactyl-tip effector placement, solver-backed pose finiteness, and world-space stance-anchor persistence.
 
 Visual acceptance still requires running the aquarium and inspecting crabs traversing open sand, grass boundaries, irregular rocks, coral margins and narrow passages. Automated tests cannot prove natural-looking gait or eliminate all visual foot sliding.
@@ -213,7 +213,7 @@ Visual acceptance still requires running the aquarium and inspecting crabs trave
 
 ## 10. Decision summary
 
-The first functional articulation path is now present: **project-owned anatomy → Three.js bones/skeleton → FABRIK through a solver adapter → persistent stance/swing targets → optional BVH terrain contact → existing renderer**. Shrimp abdominal somites also use native bones. CCD is available through the adapter for future chains, while Rapier remains deliberately absent.
+The first functional articulation path is now present: **project-owned anatomy → Three.js bones/skeleton → CCD through a solver adapter → persistent stance/swing targets → optional BVH terrain contact → existing renderer**. Shrimp abdominal somites also use native bones. CCD is available through the adapter for future chains, while Rapier remains deliberately absent.
 
 This establishes the reusable substrate without replacing the simulation's existing GPU fish morphology or compliant jellyfish/anemone dynamics.
 
@@ -235,3 +235,8 @@ The neutral walking-leg profile is deliberately not a drooping chain. Angles are
 ### Brachyuran sideways gait and limb individuality
 
 The sideways-walking shore-crab profile uses the alternating tetrapod support pattern described for brachyurans: left P2/P4 and right P3/P5 alternate with the opposing group. Per-limb phase perturbations preserve the support grouping without making every limb mechanically identical. The hash is avalanche-mixed before conversion to a scalar; a plain FNV suffix hash produced strongly correlated values for neighbouring pair indices and effectively cloned same-side limb timing. Brachyuran phases may disperse by up to ±0.11 cycles around their support-group phase. This is an explicit procedural variability envelope, not a claim that one numerical range applies to all species or speeds. A metachronal anterior-to-posterior wave is appropriate to forward-walking decapods such as *Libinia* and crayfish, not the default for a sideways-walking *Carcinus*-like crab. Hermit-crab locomotion remains a separate anomuran model and is not validated by the brachyuran gait evidence.
+
+
+## Solver selection evidence
+
+The crab production rig uses constrained CCD. The vendored FABRIK implementation remains available through the adapter, but it failed the crab's exact-chain reach, stance and temporal-continuity acceptance tests on commit `0e610647c1ffe235fcf41beaa0e0f080e082c891`. The solver choice is therefore based on measured rig behaviour rather than an algorithm preference. Reconsider FABRIK only after the same regression suite passes without weakened thresholds.

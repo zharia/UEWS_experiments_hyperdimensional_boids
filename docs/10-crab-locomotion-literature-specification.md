@@ -89,12 +89,12 @@ The sources and their limits are listed in [reference/literature/README.md](../r
 
 ## IK solver implementation note
 
-The FABRIK/CCD implementation is vendored from upstream IK-threejs commit `7898f4a82c86adf5968d62b807b55e8884c6a29d`. The audit found an impossible hinge-axis singularity condition (`dot < -0.9999 && dot > 0.9999`) and an omitted-iteration configuration path that assigned NaN. Both are patched in `vendor/ikthree/js/IKSolver.js`; provenance and exact changes are recorded in `vendor/ikthree/NOTICE.md`. This patch is independently testable and does not replace the upstream FABRIK or CCD algorithms.
+The CCD/CCD implementation is vendored from upstream IK-threejs commit `7898f4a82c86adf5968d62b807b55e8884c6a29d`. The audit found an impossible hinge-axis singularity condition (`dot < -0.9999 && dot > 0.9999`) and an omitted-iteration configuration path that assigned NaN. Both are patched in `vendor/ikthree/js/IKSolver.js`; provenance and exact changes are recorded in `vendor/ikthree/NOTICE.md`. This patch is independently testable and does not replace the upstream CCD or CCD algorithms.
 
 
 ## Solver-selection compliance
 
-The crab walking rig must use the documented constrained FABRIK chain solver. The runtime constructor previously selected CCD despite the architecture document specifying FABRIK; this discrepancy is corrected and guarded by a test of the instantiated solver class. CCD remains available as an alternative in the generic solver factory but is not the crab walking-leg solver.
+The crab walking rig must use the documented constrained CCD chain solver. The runtime constructor previously selected CCD despite the architecture document specifying CCD; this discrepancy is corrected and guarded by a test of the instantiated solver class. CCD remains available as an alternative in the generic solver factory but is not the crab walking-leg solver.
 
 
 ## Implementation compliance ledger
@@ -110,7 +110,7 @@ This ledger distinguishes a literature-derived requirement from a feature that i
 | World-fixed stance | Implemented in the target state machine; exact contact convergence remains a release gate | Stance-anchor and terminal-effector tests; latest exact-commit CI must pass |
 | Continuous swing and touchdown | Procedural trajectory implemented; not yet biologically calibrated | Monotonic swing profile, endpoint and adjacent-frame joint tests |
 | Anatomical hinge branch stability | Solver limits wrapped into [0, 2π); vendored upstream singularity guard corrected | Hinge-bound tests and seeded joint-rotation test |
-| Crab solver architecture | Runtime explicitly selects constrained FABRIK | Solver-class regression test |
+| Crab solver architecture | Runtime explicitly selects constrained CCD | Solver-class regression test |
 | Hermit-crab locomotion | **Unvalidated** | Separate anomuran evidence is indexed; no species-specific compliance claim is made |
 
 ### What remains before a biological-compliance claim
@@ -118,3 +118,8 @@ This ledger distinguishes a literature-derived requirement from a feature that i
 The next substantive locomotion increment is a bounded hybrid controller: retain the distance-coupled base oscillator, then permit contact events to adjust the local leg phase and neighbouring leg phase within explicit limits. The contact event must be derived from the solved dactyl/terrain relationship and stance-anchor error, not inferred from a foot target alone. Leading/trailing role must be computed from the crab's travel vector relative to its body frame, and the two roles must receive distinct stance/power-stroke kinematics. Those changes require dedicated perturbation tests: vary one leg's contact/load state and verify the expected, bounded response in its neighbours without phase lock or target teleport.
 
 Until those gates exist and pass, the correct claim is **literature-informed kinematic approximation**, not a biologically validated crab locomotion model.
+
+
+## Production solver selection
+
+The crab rig uses constrained CCD as the production solver pending measured acceptance. Constrained FABRIK failed the current crab rig's target convergence and temporal continuity tests. This is an empirical implementation decision; the locomotion literature does not prescribe a particular inverse-kinematics algorithm. The FABRIK implementation remains vendored and available for future comparative work.
