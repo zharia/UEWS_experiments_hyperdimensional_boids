@@ -1,6 +1,6 @@
 # Crab Locomotion Research & Validation Workstream
 
-**ID:** CRAB-1  
+**Workstream ID:** CRAB-W  
 **Status:** Planned; begin at CRAB-0.1  
 **Reference taxon:** sideways-walking green shore crab (*Carcinus maenas*)  
 **Boundary:** hermit crabs (Anomura) require a separate species-specific evidence and validation programme.
