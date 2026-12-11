@@ -920,13 +920,48 @@ describe('Crab locomotion specification — kinematic integrity', () => {
         const solverInternals = rig.solver as unknown as {
           chains?: Array<{
             name?: string;
-            constraints?: Array<{ _lastConstrainedAngle?: number | null; _limits?: number[] | null } | null>;
+            constraints?: Array<{
+              _lastConstrainedAngle?: number | null;
+              _limits?: number[] | null;
+              _swingFront?: THREE.Vector3;
+              _swingRight?: THREE.Vector3;
+              _swingUp?: THREE.Vector3;
+              _applyConstraintSwing?: (swingPos: THREE.Vector3) => void;
+            } | null>;
           }>;
         };
+        const transitionTrace: Array<{
+          frame: number; requested: number; previous: number | null;
+          applied: number | null; vector: [number, number, number];
+        }> = [];
+        const traceLeg = rig.legs.find((leg) => leg.side === -1 && leg.pairIndex === 3)!;
+        const traceChain = solverInternals.chains?.find((entry) => entry.name === traceLeg.chainName);
+        const traceConstraint = traceChain?.constraints?.[2];
+        const originalApply = traceConstraint?._applyConstraintSwing;
+        let activeFrame = -1;
+        if (traceConstraint && originalApply) {
+          traceConstraint._applyConstraintSwing = function (swingPos: THREE.Vector3): void {
+            const previousAngle = this._lastConstrainedAngle ?? null;
+            const requested = this._swingRight && this._swingUp
+              ? Math.atan2(swingPos.dot(this._swingUp), swingPos.dot(this._swingRight))
+              : Number.NaN;
+            originalApply.call(this, swingPos);
+            if (activeFrame >= 50 && activeFrame <= 53) {
+              transitionTrace.push({
+                frame: activeFrame,
+                requested,
+                previous: previousAngle,
+                applied: this._lastConstrainedAngle ?? null,
+                vector: [swingPos.x, swingPos.y, swingPos.z],
+              });
+            }
+          };
+        }
         let previous: THREE.Quaternion[] | undefined;
         let previousTargets: THREE.Vector3[] = [];
         let previousConstraintAngles: Array<number | null> = [];
         for (let frame = 0; frame < 90; frame++) {
+          activeFrame = seed === 1 ? frame : -1;
           crab.crabGaitPhase = frame * 0.11;
           f.renderer.update(1 / 60);
           const legs = rig.legs;
@@ -974,7 +1009,7 @@ describe('Crab locomotion specification — kinematic integrity', () => {
         f.dispose();
       }
     }
-    expect(worst.angle, `maximum adjacent-frame joint rotation: ${JSON.stringify(worst)}`).toBeLessThan(0.30);
+    expect(worst.angle, `maximum adjacent-frame joint rotation: ${JSON.stringify({ ...worst, transitionTrace })}`).toBeLessThan(0.30);
   });});
 
 describe('Crab locomotion specification — contact and trajectory', () => {
