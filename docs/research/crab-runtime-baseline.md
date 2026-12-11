@@ -349,3 +349,19 @@ The constrained diagnostic remains asymmetric. Side -1 errors by pair are 0.1614
 The next production-rig test must compare anatomically corresponding legs under an explicit reflection transform, not merely test two independent one-joint chains. Record, for each corresponding hinge, its local axis, world axis, bind quaternion, current quaternion, interval endpoints, requested angle, applied angle and end-effector residual. Reflect the full transform hierarchy and target positions, then compare the transformed solved pose. Preserve all current ROM and acceptance limits. The goal is to identify the first joint at which the mirrored states diverge.
 
 The browser screenshot timeout is independent. It currently aborts the smoke test before its runtime assertions, so screenshot capture should become best-effort: runtime validation must complete and report independently; failure to capture a visual artifact should warn and leave the artifact absent, not masquerade as an application runtime failure.
+
+
+## 14. Production-rig mirror diagnostic added after CI #244-era baseline
+
+The latest completed run on `aaed79de` reports 9 failures / 535 passes (544 total). Typecheck and production build pass. Browser functional smoke passes, but screenshot capture still times out and produces no artifact. The kinematic failures remain the terminal-target, heading, temporal-continuity and stance-contact groups; the production runtime is not yet accepted.
+
+A new diagnostic was added to `tests/crab_locomotion_spec.test.ts` at commit `825183455e07060d29c4bcc855aa2ed331699ab8`. It compares each of the four contralateral production leg pairs after the ordinary constrained solve, recording:
+
+- reflected world-position error at coxa, basiischium, merus, carpus, propodus, dactylus and terminal tip;
+- reflected world-orientation error at each of those frames;
+- local and world quaternions on both sides;
+- reflected target-position error.
+
+The reflection is the full sagittal transform, not a scalar sign flip: positions use `diag(-1,1,1)`; orientation quaternions use the equivalent axial-vector mapping `(x,y,z,w) -> (x,-y,-z,w)`. The diagnostic does not modify the rig, assert a biological symmetry law, or alter ROM/acceptance thresholds. Its purpose is to locate the first frame at which the actual production hierarchies cease to be geometric mirrors, and to distinguish bind/pose asymmetry from CCD solver asymmetry.
+
+This commit has not yet been validated by CI. The next interpretation must use the emitted `mirrorComparison` values alongside the existing per-hinge requested/applied-angle traces. A reflected pose mismatch already present before CCD would implicate rig construction or target generation; a mismatch appearing only after solving would implicate constraint-frame construction or solver update composition. A symmetric pose with asymmetric target residuals would instead direct attention to target feasibility and the joint-limited workspace.
