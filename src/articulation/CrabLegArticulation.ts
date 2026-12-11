@@ -33,7 +33,7 @@ export function getCrabHingeConstraint(joint: CrabHingeJoint, side: -1 | 1): Rec
   const [minimum, maximum] = CRAB_HINGE_LIMITS[joint];
   return {
     type: FABRIKSolver.JOINTTYPES.HINGE,
-    axis: [1, 0, 0],
+    axis: [0, 0, 1],
     min: side > 0 ? minimum : -maximum,
     max: side > 0 ? maximum : -minimum,
     twist: [-0.08, 0.08],
@@ -398,8 +398,6 @@ export class CrabArticulationRig {
   }
 
   private pendingChains: Array<{ indices: number[]; name: string }> = [];
-  /** First solve establishes a valid constrained pose; damping starts on subsequent frames. */
-  private hasSolvedPose = false;
 
   private groundHeight(x: number, z: number, referenceY: number): number {
     const hit = this.terrainContact?.raycastDown(x, referenceY + 2.0, z, 5.0, 0.58);
@@ -521,30 +519,11 @@ export class CrabArticulationRig {
       }
     }
 
-    // Snapshot the current articulated pose before solving. FABRIK can choose
-    // a different equivalent branch when a target crosses the chain's plane;
-    // rate-limiting the resulting local rotations prevents visible one-frame
-    // snaps while retaining exact planted-foot targets.
-    for (const leg of this.legs) {
-      const poseBones = [leg.coxaGroup, leg.basiischiumBone, leg.merusBone, leg.kneeGroup, leg.propodusBone, leg.ankleGroup];
-      for (let i = 0; i < poseBones.length; i++) leg.previousPose[i].copy(poseBones[i].quaternion);
-    }
+    // Solve planted and swing contacts exactly. Smoothing joint rotations
+    // after IK displaces the terminal effector from its world-space contact
+    // target; temporal continuity belongs in the gait target trajectory.
     this.root.updateWorldMatrix(true, true);
     this.solver.update();
-    if (this.hasSolvedPose) {
-      const poseAlpha = 1 - Math.exp(-Math.max(0, Math.min(deltaSeconds, 0.05)) * 12);
-      for (const leg of this.legs) {
-        const poseBones = [leg.coxaGroup, leg.basiischiumBone, leg.merusBone, leg.kneeGroup, leg.propodusBone, leg.ankleGroup];
-        for (let i = 0; i < poseBones.length; i++) {
-          poseBones[i].quaternion.slerp(leg.previousPose[i], 1 - poseAlpha).normalize();
-        }
-      }
-    } else {
-      // Do not interpolate from the bind pose on first contact: that leaves
-      // the feet visibly detached from their targets and creates a large
-      // initial correction on the next frame.
-      this.hasSolvedPose = true;
-    }
     this.root.updateWorldMatrix(true, true);
 
     // A planted stance anchor is a world-space constraint. Never rewrite it
