@@ -906,7 +906,7 @@ describe('Crab locomotion specification — kinematic integrity', () => {
     };
     const jointNames = ['TC/coxa', 'CB/basiischium', 'BM/merus', 'MC/carpus', 'CP/propodus', 'PD/dactylus'];
     const transitionTrace: Array<{
-      frame: number; requested: number; previous: number | null;
+      frame: number; solveCall: number; requested: number; previous: number | null;
       applied: number | null; vector: [number, number, number];
     }> = [];
     // The fixture owns and restores the seeded random stream, including
@@ -939,6 +939,13 @@ describe('Crab locomotion specification — kinematic integrity', () => {
         const traceConstraint = traceChain?.constraints?.[2];
         const originalApply = traceConstraint?._applyConstraintSwing;
         let activeFrame = -1;
+        let activeSolveCall = 0;
+        const solverObject = rig.solver as unknown as { update: () => void };
+        const originalSolverUpdate = solverObject.update;
+        solverObject.update = function (): void {
+          activeSolveCall++;
+          originalSolverUpdate.call(this);
+        };
         if (traceConstraint && originalApply) {
           traceConstraint._applyConstraintSwing = function (swingPos: THREE.Vector3): void {
             const previousAngle = this._lastConstrainedAngle ?? null;
@@ -949,6 +956,7 @@ describe('Crab locomotion specification — kinematic integrity', () => {
             if (activeFrame >= 50 && activeFrame <= 53) {
               transitionTrace.push({
                 frame: activeFrame,
+                solveCall: activeSolveCall,
                 requested,
                 previous: previousAngle,
                 applied: this._lastConstrainedAngle ?? null,
@@ -962,6 +970,7 @@ describe('Crab locomotion specification — kinematic integrity', () => {
         let previousConstraintAngles: Array<number | null> = [];
         for (let frame = 0; frame < 90; frame++) {
           activeFrame = seed === 1 ? frame : -1;
+          activeSolveCall = 0;
           crab.crabGaitPhase = frame * 0.11;
           f.renderer.update(1 / 60);
           const legs = rig.legs;
