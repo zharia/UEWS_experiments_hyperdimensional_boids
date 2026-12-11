@@ -5,6 +5,8 @@ import { BoidSimulation4D } from '../src/simulation/boids4D';
 import { MicroFaunaRenderer } from '../src/rendering/microFaunaRender';
 import type { ProceduralFloraSimulation } from '../src/simulation/flora';
 import { captureCrabSolverState } from './helpers/crabSolverState';
+import { createIKSolver } from '../src/articulation/IKSolverFactory';
+import { getCrabHingeConstraint } from '../src/articulation/CrabLegArticulation';
 
 type DiagnosticLeg = {
   side: number;
@@ -365,6 +367,128 @@ describe('Crab target pipeline diagnostics', () => {
       }
       restoreConstrainedState();
 
+      // Gate B screening comparison: production CCD and vendored FABRIK
+      // receive the same skeleton, target objects, pose and hinge history.
+      // This is one deterministic start (a screening result, not acceptance);
+      // the full gate still requires additional independent starts.
+      const productionChains = solverInternals.chains ?? [];
+      const fabrik = createIKSolver(
+        (solverInternals as unknown as { skeleton: THREE.Skeleton }).skeleton,
+        'fabrik',
+        {
+          iterations: 192,
+          thresholdTargetSq: 0.0009,
+          thresholdIterSqDist: 0.000001,
+          constraintsEnabler: true,
+        },
+      ) as unknown as {
+        update: () => number;
+        constraintsEnabler: boolean;
+        chains: Array<{
+          name: string;
+          chain: number[];
+          target: THREE.Object3D;
+          constraints: Array<{
+            _limits?: number[] | null;
+            _twist?: number[] | null;
+            _lastConstrainedAngle?: number | null;
+          } | null>;
+        }>;
+        createChain: (chain: number[], constraints: Array<Record<string, unknown> | null>, target: THREE.Object3D, name: string) => void;
+      };
+      for (const sourceChain of productionChains) {
+        const leg = rig.legs.find((entry) => entry.chainName === sourceChain.name);
+        if (!leg) throw new Error(`Missing leg for IK chain ${sourceChain.name}`);
+        fabrik.createChain(
+          sourceChain.chain,
+          [
+            null,
+            getCrabHingeConstraint('dactylus', leg.side as -1 | 1, true),
+            getCrabHingeConstraint('propodus', leg.side as -1 | 1, true),
+            getCrabHingeConstraint('carpus', leg.side as -1 | 1, true),
+            getCrabHingeConstraint('merus', leg.side as -1 | 1, true),
+          ],
+          sourceChain.target,
+          sourceChain.name,
+        );
+        const candidateChain = fabrik.chains.find((entry) => entry.name === sourceChain.name)!;
+        candidateChain.constraints.forEach((constraint, index) => {
+          const source = sourceChain.constraints[index];
+          if (constraint && source) {
+            constraint._lastConstrainedAngle = source._lastConstrainedAngle ?? null;
+          }
+        });
+      }
+
+      const ccdSnapshot = captureCrabSolverState(node.group, rig.legs.map((leg) => leg.target), solverInternals);
+      const fabrikSnapshot = captureCrabSolverState(node.group, rig.legs.map((leg) => leg.target), fabrik);
+      const referenceSegmentLengths = productionChains.map((chain) => {
+        const points = chain.chain.map((boneIndex) => {
+          const point = new THREE.Vector3();
+          (solverInternals as unknown as { skeleton: THREE.Skeleton }).skeleton.bones[boneIndex].getWorldPosition(point);
+          return point;
+        });
+        return { name: chain.name, lengths: points.slice(0, -1).map((point, index) => point.distanceTo(points[index + 1])) };
+      });
+      const measureSolver = (algorithm: 'ccd' | 'fabrik', update: () => number, restore: () => void) => {
+        restore();
+        const started = performance.now();
+        const iterations = update();
+        const elapsedMs = performance.now() - started;
+        node.group.updateWorldMatrix(true, true);
+        const perLeg = rig.legs.map((leg) => ({
+          side: leg.side,
+          pair: leg.pairIndex,
+          residual: leg.target.getWorldPosition(new THREE.Vector3()).distanceTo(
+            leg.footTipGroup.getWorldPosition(new THREE.Vector3())
+          ),
+        }));
+        const segmentErrors = productionChains.map((chain) => {
+          const reference = referenceSegmentLengths.find((entry) => entry.name === chain.name)!;
+          const points = chain.chain.map((boneIndex) => {
+            const point = new THREE.Vector3();
+            (solverInternals as unknown as { skeleton: THREE.Skeleton }).skeleton.bones[boneIndex].getWorldPosition(point);
+            return point;
+          });
+          return points.slice(0, -1).map((point, index) => Math.abs(point.distanceTo(points[index + 1]) - reference.lengths[index]));
+        }).flat();
+        const candidateChains = algorithm === 'ccd' ? productionChains : fabrik.chains;
+        const hingeViolations = candidateChains.flatMap((chain) => chain.constraints.map((constraint) => {
+          if (!constraint?._limits || constraint._lastConstrainedAngle === null || constraint._lastConstrainedAngle === undefined) return 0;
+          const [minimum, rawMaximum] = constraint._limits;
+          const maximum = minimum > rawMaximum ? rawMaximum + Math.PI * 2 : rawMaximum;
+          let angle = constraint._lastConstrainedAngle;
+          if (minimum > rawMaximum && angle < minimum) angle += Math.PI * 2;
+          return Math.max(0, minimum - angle, angle - maximum);
+        }));
+        const errors = perLeg.map((entry) => entry.residual);
+        return {
+          algorithm,
+          iterations,
+          elapsedMs: Number(elapsedMs.toFixed(3)),
+          meanResidual: Number((errors.reduce((sum, value) => sum + value, 0) / errors.length).toFixed(6)),
+          maxResidual: Number(Math.max(...errors).toFixed(6)),
+          perLeg: perLeg.map((entry) => ({ ...entry, residual: Number(entry.residual.toFixed(6)) })),
+          maxSegmentLengthError: Number(Math.max(0, ...segmentErrors).toFixed(8)),
+          maxHingeLimitViolation: Number(Math.max(0, ...hingeViolations).toFixed(8)),
+        };
+      };
+      const pairedSolverScreening = [
+        measureSolver('ccd', () => solverOriginal() as unknown as number, () => ccdSnapshot.restore()),
+        measureSolver('fabrik', () => fabrik.update(), () => fabrikSnapshot.restore()),
+      ];
+      // Both algorithms must have been measured against the same eight
+      // effectors, with finite outputs and unchanged segment lengths.
+      expect(pairedSolverScreening[0].perLeg).toHaveLength(8);
+      expect(pairedSolverScreening[1].perLeg).toHaveLength(8);
+      expect(pairedSolverScreening.every((entry) =>
+        Number.isFinite(entry.meanResidual) &&
+        Number.isFinite(entry.maxResidual) &&
+        Number.isFinite(entry.maxSegmentLengthError) &&
+        Number.isFinite(entry.maxHingeLimitViolation)
+      )).toBe(true);
+      ccdSnapshot.restore();
+
       // Replay the exact production solve from the captured state. A paired
       // benchmark is invalid unless restoring the complete pose, targets and
       // hinge history reproduces the original per-leg residuals.
@@ -385,7 +509,7 @@ describe('Crab target pipeline diagnostics', () => {
       });
 
       process.stdout.write('[CRAB_TARGET_PIPELINE_DIAGNOSTIC] ' + JSON.stringify({
-        stages, residuals, baselineReplayResiduals, jointState, unconstrainedResiduals, singleHingeAblations, pdComponentAblations, pdAngleRequests, pdSignedAngleSweep,
+        stages, residuals, baselineReplayResiduals, jointState, unconstrainedResiduals, singleHingeAblations, pdComponentAblations, pdAngleRequests, pdSignedAngleSweep, pairedSolverScreening,
       }) + '\\n');
       expect(stages.length).toBeGreaterThan(0);
       expect(residuals.every((entry) => Number.isFinite(entry.residual))).toBe(true);
