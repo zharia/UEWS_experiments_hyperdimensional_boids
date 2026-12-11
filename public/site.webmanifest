@@ -1,0 +1,17 @@
+{
+  "name": "Chronos Aquarium",
+  "short_name": "Chronos",
+  "description": "An interactive 4D artificial aquatic ecology simulation.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#06131f",
+  "theme_color": "#06131f",
+  "icons": [
+    {
+      "src": "./favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
