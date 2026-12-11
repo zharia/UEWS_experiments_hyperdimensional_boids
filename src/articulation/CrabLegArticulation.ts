@@ -537,6 +537,61 @@ export class CrabArticulationRig {
   }
 
 
+  /**
+   * Coordinate swing footholds against every other limb's current target.
+   * Stance anchors are immutable: only a leg in swing may yield. This is a
+   * target-space clearance constraint, deliberately applied before IK so the
+   * solver receives a coordinated set of footholds rather than eight
+   * independent requests that can occupy the same patch of seabed.
+   */
+  private resolveInterLegFootClearance(): void {
+    const minimumDistance = 0.19;
+    const minimumDistanceSq = minimumDistance * minimumDistance;
+    // A few bounded relaxation passes allow two simultaneously swinging legs
+    // to share the correction without introducing frame-order-dependent jumps.
+    for (let pass = 0; pass < 4; pass++) {
+      for (let i = 0; i < this.legs.length; i++) {
+        const leg = this.legs[i];
+        if (!leg.wasSwing) continue;
+        leg.target.getWorldPosition(leg.scratchWorld);
+        let moved = false;
+        for (let j = 0; j < this.legs.length; j++) {
+          if (i === j) continue;
+          const other = this.legs[j];
+          other.target.getWorldPosition(this._local);
+          let dx = leg.scratchWorld.x - this._local.x;
+          let dz = leg.scratchWorld.z - this._local.z;
+          const distanceSq = dx * dx + dz * dz;
+          if (distanceSq >= minimumDistanceSq) continue;
+          let distance = Math.sqrt(Math.max(distanceSq, 1e-8));
+          if (distance < 1e-4) {
+            // Coincident targets separate outward from the body, never toward
+            // the contralateral limb. The fore/aft tie-break is deterministic.
+            dx = leg.side;
+            dz = (leg.pairIndex - (this.legs.length / 2 - 0.5)) * 0.025;
+            distance = Math.hypot(dx, dz);
+          }
+          const penetration = minimumDistance - distance;
+          const correction = Math.min(penetration * 0.72, 0.075);
+          leg.scratchWorld.x += (dx / distance) * correction;
+          leg.scratchWorld.z += (dz / distance) * correction;
+          moved = true;
+        }
+        if (moved) {
+          // Re-establish the substrate height after horizontal separation.
+          leg.scratchWorld.y = this.groundHeight(
+            leg.scratchWorld.x,
+            leg.scratchWorld.z,
+            leg.scratchWorld.y
+          ) + 0.025;
+          leg.scratchLocal.copy(leg.scratchWorld);
+          this.root.worldToLocal(leg.scratchLocal);
+          leg.target.position.copy(leg.scratchLocal);
+        }
+      }
+    }
+  }
+
   public update(entity: MicroFaunaEntity, _deltaSeconds = 1 / 60): void {
     const speed = Math.hypot(entity.vx, entity.vz);
     const isBurrowing = entity.state === 'burrowing';
@@ -624,6 +679,10 @@ export class CrabArticulationRig {
         this.setAnchorTarget(leg);
       }
     }
+
+    // Resolve inter-limb target conflicts before solving any chain. Swing legs
+    // yield around stance anchors; planted contacts are never displaced.
+    this.resolveInterLegFootClearance();
 
     // Constraints are applied by the solver during the full-chain solve.
     // Do not post-edit joint quaternions: such edits invalidate the solved
