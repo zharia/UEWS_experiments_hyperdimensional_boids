@@ -124,3 +124,16 @@ The same-pose frame-52 counterfactual remains important but limited: full constr
 ## Change log
 
 - 2026-12-11: Established gated resolution process after CCD damping regression was reverted. Entry baseline: `6d4d9cbb`; 10/546 tests fail, including nine existing crab locomotion failures and one separate jellyfish failure.
+
+
+## Gate A complete; Gate B screening harness under correction
+
+**Verified commit:** `93c530176b31411f9e274cb1500962730553f242` (fixed-budget CCD/FABRIK harness; CI run [#48862140644](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/48862140644)).
+
+Gate A's shared pose/target/hinge-state snapshot and deterministic CCD replay are implemented. The replay check exposed a precision defect in its own fixture: the stored baseline residuals were rounded to five decimal places while replay residuals retained eight. A difference of 0.00000612 therefore failed a nominal five-decimal comparison despite being a rounding artefact. Commit `c1a0b9c68add27eb3acc9787a448d7784ca4d2bf` retains eight decimal places in the original baseline measurement; it changes no solver behaviour, ROM, or acceptance threshold.
+
+The first fixed-budget harness configured both CCD and FABRIK for outer iteration budgets 1, 8, 32 and 192, with target and movement early-exit thresholds disabled. CI confirmed typecheck, production build and browser functional smoke passed, but the test stopped at the replay precision assertion before emitting the paired solver results. Consequently **there is no valid fixed-budget CCD/FABRIK result yet**. The previous one-start comparison (CCD 0.253809 mean / 0.422891 max; FABRIK 0.267615 mean / 0.473512 max) remains only a preliminary, unfair screen because CCD stopped after one iteration while FABRIK used 192.
+
+The same CI run reported 10 failed / 536 passed (546 total). The established crab failures remain: descending residual 0.201986; rest residual 0.087491; heading residuals 0.180352–0.269271; temporal CP/propodus change 0.689493 rad against 0.30; stance dactyl-tip error 0.318888 against 0.08. The target moved only 0.036665 during the temporal sample. These are not solver-comparison results. Browser functional checks passed; screenshot capture still timed out and produced no artifact. Pages deployment did not proceed past its test gate.
+
+**Next controlled action:** rerun CI for the precision-only correction. If the benchmark completes, inspect all eight budget/solver rows and the per-leg segment-length and hinge-limit invariants. Then extend the paired corpus to at least three deterministic starting poses, including the difficult frame-52 state, before selecting a solver. No production solver change is authorised by the current evidence.
