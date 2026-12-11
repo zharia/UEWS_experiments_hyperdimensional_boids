@@ -48,8 +48,8 @@ describe('Reusable skeletal articulation architecture', () => {
     for (const a of groupB) for (const b of groupB) expect(phaseDistance(a, b)).toBeLessThan(0.22);
     for (const a of groupA) for (const b of groupB) expect(phaseDistance(a, b)).toBeGreaterThan(0.28);
     for (const side of [-1, 1] as const) {
-      expect(phaseDistance(phase(side, 0), phase(side, 2))).toBeGreaterThan(0.02);
-      expect(phaseDistance(phase(side, 1), phase(side, 3))).toBeGreaterThan(0.02);
+      expect(phaseDistance(phase(side, 0), phase(side, 2))).toBeGreaterThan(0.04);
+      expect(phaseDistance(phase(side, 1), phase(side, 3))).toBeGreaterThan(0.04);
     }
     const repeated = getCrabLegGaitProfile('crab-test', -1, 0, false, 0.36);
     expect(repeated).toEqual(profiles[0]);

@@ -151,7 +151,21 @@ export function getCrabLegGaitProfile(
   // trajectories of limbs that share a class. Brachyuran phase dispersion is
   // intentionally wider than hermit progression; it is a deterministic
   // model of individual timing differences, not a measured universal range.
-  const phaseJitter = (phaseVariation - 0.5) * (isHermit ? 0.10 : 0.22);
+  const phaseJitter = isHermit
+    ? (phaseVariation - 0.5) * 0.10
+    : (() => {
+        // Four deterministic phase slots within each brachyuran support
+        // class prevent ipsilateral P2/P4 or P3/P5 pairs from collapsing to
+        // one oscillator. A per-animal rotation/reflection changes the order
+        // without changing the alternating support classes.
+        const groupSlot = Math.floor(pairIndex / 2) + (side > 0 ? 2 : 0);
+        const phaseRotation = Math.floor(crabLegVariation(entityId, 0, 0, 'phase-order') * 4);
+        const phaseDirection = crabLegVariation(entityId, 0, 0, 'phase-direction') < 0.5 ? -1 : 1;
+        const slot = (groupSlot + phaseRotation) % 4;
+        const withinGroupOffset = (slot - 1.5) * 0.065 * phaseDirection;
+        const microJitter = (phaseVariation - 0.5) * 0.02;
+        return withinGroupOffset + microJitter;
+      })();
   return {
     phaseOffset: wrapUnitPhase(basePhase + phaseJitter),
     strideScale: 0.86 + strideVariation * 0.28,

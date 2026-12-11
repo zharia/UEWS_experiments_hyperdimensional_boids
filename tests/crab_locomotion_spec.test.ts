@@ -290,7 +290,7 @@ describe('Crab locomotion specification — gait coordination', () => {
     // meaningful phase separation. This specifically catches the old
     // suffix-hash correlation; cross-side half-cycle separation cannot make
     // this assertion pass accidentally.
-    expect(ipsilateralNonAdjacentPairs.filter(([a, b]) => phaseDistance(a, b) > 0.02).length).toBeGreaterThanOrEqual(3);
+    expect(ipsilateralNonAdjacentPairs.every(([a, b]) => phaseDistance(a, b) > 0.04)).toBe(true);
     const phaseValues = ([-1, 1] as const).flatMap((side) => [0, 1, 2, 3].map((pair) => phase(side, pair)));
     expect(new Set(phaseValues).size).toBe(8);
   });
