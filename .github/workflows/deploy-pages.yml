@@ -47,6 +47,8 @@ jobs:
           touch dist/.nojekyll
       - name: Verify production browser runtime
         run: npm run test:browser
+        env:
+          VITE_BASE_PATH: ${{ steps.pages.outputs.base_path }}/simulation/
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
