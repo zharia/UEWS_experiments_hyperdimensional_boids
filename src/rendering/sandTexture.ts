@@ -162,7 +162,15 @@ export function createProceduralSandTextures(): {
 
       // Bump/Height map value (0-255) & normalized linear height/roughness buffers
       const normH = Math.max(0, Math.min(1, height));
-      const bumpVal = Math.round(normH * 255);
+      // Dedicated grain-scale bump signal: keep dune/ripple relief in the normal
+      // map, while this map describes individual grains and tiny inter-grain pits.
+      const grainNoise = perlin(nx * 132.0 + 23.4, ny * 132.0 - 17.1);
+      const grainRidges = Math.sin(nx * Math.PI * 2.0 * 196.0 + grainNoise * 1.8)
+        * Math.cos(ny * Math.PI * 2.0 * 181.0 - grainNoise * 1.4);
+      const grainHeight = Math.max(0, Math.min(1,
+        0.5 + grainNoise * 0.31 + grainRidges * 0.12 + f3 * 0.08
+      ));
+      const bumpVal = Math.round(grainHeight * 255);
       bBuf[idx] = bumpVal;
       bBuf[idx + 1] = bumpVal;
       bBuf[idx + 2] = bumpVal;
@@ -313,10 +321,12 @@ export function createSandMesh(uniforms?: BenthicCausticUniforms): THREE.Mesh {
   }
   sandGeo.computeVertexNormals();
 
-  const { sandTexture, sandNormalTexture, sandRoughnessTexture } = createProceduralSandTextures();
+  const { sandTexture, sandBumpTexture, sandNormalTexture, sandRoughnessTexture } = createProceduralSandTextures();
 
   const sandMat = new THREE.MeshStandardMaterial({
     map: sandTexture,
+    bumpMap: sandBumpTexture,
+    bumpScale: 0.038,
     normalMap: sandNormalTexture,
     normalScale: new THREE.Vector2(0.95, 0.95),
     roughnessMap: sandRoughnessTexture,
