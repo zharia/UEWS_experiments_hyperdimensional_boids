@@ -1088,7 +1088,15 @@ export function createAnemoneColumnGeometry(): THREE.BufferGeometry {
   const radialSegs = 40;
   // (r, y) profile points from buried pedal anchor foot -> stalk -> oral skirt -> central mouth
   const profile: Array<[number, number]> = [
-    [0.02, -0.24],
+    // A long, narrow parchment tube continues down into the sediment.
+    // The tube is deliberately slender; the pedal flange begins only at its
+    // buried terminus instead of making the organism look like a short stump.
+    [0.17, -1.80],
+    [0.18, -1.65],
+    [0.18, -1.30],
+    [0.17, -0.90],
+    [0.17, -0.50],
+    [0.18, -0.24],
     [0.28, -0.24],
     [0.52, -0.235],
     [0.70, -0.22],
@@ -1122,11 +1130,14 @@ export function createAnemoneColumnGeometry(): THREE.BufferGeometry {
   const profileCount = profile.length;
   const cols = radialSegs + 1;
   const vertCount = profileCount * cols;
+  // A separate radial fan closes the oral centre as a recessed mouth surface.
+  const capVertexCount = radialSegs + 2; // centre + duplicated circular rim
+  const totalVertexCount = vertCount + capVertexCount;
 
-  const positions = new Float32Array(vertCount * 3);
-  const normals = new Float32Array(vertCount * 3);
-  const uvs = new Float32Array(vertCount * 2);
-  const profileAttrs = new Float32Array(vertCount * 2); // (angleNorm, profileT)
+  const positions = new Float32Array(totalVertexCount * 3);
+  const normals = new Float32Array(totalVertexCount * 3);
+  const uvs = new Float32Array(totalVertexCount * 2);
+  const profileAttrs = new Float32Array(totalVertexCount * 2); // (angleNorm, profileT)
 
   for (let j = 0; j < profileCount; j++) {
     const t = j / (profileCount - 1);
@@ -1163,6 +1174,33 @@ export function createAnemoneColumnGeometry(): THREE.BufferGeometry {
     }
   }
 
+  // Close the oral disc with a shallow, recessed central mouth. The previous
+  // lathe ended at a 0.02-radius ring, leaving an actual hole in the top mesh.
+  const capCenterIndex = vertCount;
+  const capRingStart = capCenterIndex + 1;
+  positions[capCenterIndex * 3] = 0;
+  positions[capCenterIndex * 3 + 1] = 0.80;
+  positions[capCenterIndex * 3 + 2] = 0;
+  normals[capCenterIndex * 3 + 1] = 1;
+  uvs[capCenterIndex * 2] = 0.5;
+  uvs[capCenterIndex * 2 + 1] = 0.5;
+  profileAttrs[capCenterIndex * 2] = 0;
+  profileAttrs[capCenterIndex * 2 + 1] = 1;
+  for (let i = 0; i <= radialSegs; i++) {
+    const u = i / radialSegs;
+    const theta = u * Math.PI * 2;
+    const idx = capRingStart + i;
+    const radius = 0.12;
+    positions[idx * 3] = Math.cos(theta) * radius;
+    positions[idx * 3 + 1] = 0.84;
+    positions[idx * 3 + 2] = Math.sin(theta) * radius;
+    normals[idx * 3 + 1] = 1;
+    uvs[idx * 2] = 0.5 + Math.cos(theta) * 0.5;
+    uvs[idx * 2 + 1] = 0.5 + Math.sin(theta) * 0.5;
+    profileAttrs[idx * 2] = u;
+    profileAttrs[idx * 2 + 1] = 1;
+  }
+
   const indices: number[] = [];
   for (let j = 0; j < profileCount - 1; j++) {
     for (let i = 0; i < radialSegs; i++) {
@@ -1176,6 +1214,11 @@ export function createAnemoneColumnGeometry(): THREE.BufferGeometry {
       indices.push(a, d, b);
       indices.push(a, c, d);
     }
+  }
+  // Counter-clockwise in XZ yields an upward-facing fan under the chosen
+  // right-handed coordinate convention.
+  for (let i = 0; i < radialSegs; i++) {
+    indices.push(capCenterIndex, capRingStart + i + 1, capRingStart + i);
   }
 
   const geo = new THREE.BufferGeometry();
@@ -1596,6 +1639,7 @@ export class AnemoneEcosystem {
 
   private createColumnMaterial(): THREE.ShaderMaterial {
     return new THREE.ShaderMaterial({
+      side: THREE.DoubleSide,
       uniforms: {
         uTime: { value: 0 },
         uNightGlow: { value: 0.2 },
@@ -1741,6 +1785,9 @@ export class AnemoneEcosystem {
           float mesenteryPleats = sin(angle * 16.0) * (1.0 - smoothstep(0.55, 0.82, t)) * (1.0 - isTube);
           float colBumpH = mix(discStripes * 0.5 + mesenteryPleats * 0.4, tubeRings, isTube) + mottle * isCarpet * 0.45;
           vec3 N = chronosPerturbNormal(vWorldPos, normalize(vNormalWorld), colBumpH, 0.036);
+          // The column is intentionally two-sided: flip the lighting normal
+          // when viewing the reverse side rather than allowing a dark void.
+          if (!gl_FrontFacing) N = -N;
           vec3 V = normalize(cameraPosition - vWorldPos);
           float NdotL = dot(N, uLightDir);
           float wrapDiff = max(0.0, (NdotL + 0.45) / 1.45);
