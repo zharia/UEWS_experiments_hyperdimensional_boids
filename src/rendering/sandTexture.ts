@@ -476,7 +476,7 @@ export function createSandMesh(uniforms?: BenthicCausticUniforms): THREE.Mesh {
   sandMesh.rotation.x = -Math.PI / 2;
   sandMesh.position.y = -6.8;
   sandMesh.position.z = 0;
-  sandMesh.receiveShadow = false;
+  sandMesh.receiveShadow = true;
 
   // Closed vertical cross-section perimeter walls + bottom seal so viewer never sees under the terrain
   const sandSkirtMesh = createSandSkirtMesh(
