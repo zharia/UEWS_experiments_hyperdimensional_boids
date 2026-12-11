@@ -319,3 +319,33 @@ The nine failures remain in the two crab locomotion test files. They include the
 **Current conclusion:** retain the production CCD composition candidate for the next controlled test because the isolated rotated-parent test passes and the diagnostic side reversal shows a substantial, repeatable change in constrained behaviour. However, mark the candidate **unvalidated at gait level**. The next experiment should sweep target positions in matched mirrored fixtures, preserving identical body transforms, joint limits and target coordinates under the declared reflection transform. Record per-joint requested/applied angles and residuals. That will discriminate a remaining mirror-frame/axis convention defect from a genuinely asymmetric joint-limited reachable set.
 
 The browser screenshot timeout is independent and should be investigated separately in `scripts/smoke-browser.mjs`; it must not be conflated with simulation correctness. No local test execution is claimed.
+
+
+## 13. Matched mirrored CCD regression and Simulation CI #238
+
+Simulation CI [#238](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/48811496664), head `7586d6a15b543ce6918243c3df7a8142bb705a5f`, adds a paired original/reflected rotated-parent CCD fixture. The reflection is across the sagittal X plane: polar positions transform by `diag(-1,1,1)`; axial rotation vectors transform by `diag(1,-1,-1)`. Both isolated cases reached their targets within the test tolerance (2/2 pass). This establishes that the local-frame correction works for those deliberately constructed hierarchies. It does not establish production-rig mirror equivariance, nor does it prove the previous multiplication order would fail this fixture.
+
+### 13.1 CI results
+
+| Stage | Result |
+|---|---|
+| Typecheck | Pass |
+| Vitest | **9 failed, 535 passed (544 total)** |
+| Production build | Pass |
+| Browser smoke test | Fail: `page.screenshot()` timed out after 30 seconds while waiting for screenshot capture; fonts had loaded |
+| Screenshot artifact | Not produced |
+
+The nine failures remain in `crab_behavior.test.ts` and `crab_locomotion_spec.test.ts`:
+- Anatomically descending leg terminal target: 0.202 > 0.08.
+- Rest-pose terminal target: 0.0875 > 0.08.
+- Four heading-dependent terminal errors: 0.180, 0.222, 0.227 and 0.269 > 0.08 (heading 0 also fails at 0.198).
+- Adjacent-frame joint rotation: 0.689 rad > 0.30 rad at seed 1, frame 52, leg 3, joint 4; target displacement is only 0.0367.
+- Stance anchor error: 0.319 > 0.08 at frame 0, side -1, pair 0.
+
+The constrained diagnostic remains asymmetric. Side -1 errors by pair are 0.1614, 0.1716, 0.1936 and 0.2920; side +1 errors are 0.0127, 0.0127, 0.0173 and 0.0383. Thus the isolated mirrored test has not reproduced the production asymmetry. Do not infer biological asymmetry from this result: it may still be a rig-frame, constraint-axis, bind-pose or target-construction mismatch.
+
+### 13.2 Next diagnostic requirement
+
+The next production-rig test must compare anatomically corresponding legs under an explicit reflection transform, not merely test two independent one-joint chains. Record, for each corresponding hinge, its local axis, world axis, bind quaternion, current quaternion, interval endpoints, requested angle, applied angle and end-effector residual. Reflect the full transform hierarchy and target positions, then compare the transformed solved pose. Preserve all current ROM and acceptance limits. The goal is to identify the first joint at which the mirrored states diverge.
+
+The browser screenshot timeout is independent. It currently aborts the smoke test before its runtime assertions, so screenshot capture should become best-effort: runtime validation must complete and report independently; failure to capture a visual artifact should warn and leave the artifact absent, not masquerade as an application runtime failure.
