@@ -1,7 +1,29 @@
 ---
 import {getCollection,render} from 'astro:content';
 import SiteLayout from '../../layouts/SiteLayout.astro';
-export async function getStaticPaths(){const entries=await getCollection('research');return entries.filter(e=>e.id!=='README').map(entry=>({params:{slug:entry.id},props:{entry}}));}
-const {entry}=Astro.props;const {Content}=await render(entry);const title=entry.id.replace(/^\d+-/,'').replace(/-/g,' ').replace(/\b\w/g,c=>c.toUpperCase());
+
+export async function getStaticPaths() {
+  const entries = await getCollection('research');
+  return entries
+    .filter(entry => entry.id !== 'README')
+    .map(entry => ({params:{slug:entry.id}, props:{entry}}));
+}
+
+const {entry} = Astro.props;
+const {Content} = await render(entry);
+const title = entry.id.replace(/^\d+-/,'').replace(/-/g,' ').replace(/\b\w/g,c=>c.toUpperCase());
+const description = `Technical monograph: ${title}. Research, modelling methods and implementation notes for the Chronos Aquarium artificial aquatic ecosystem simulation.`;
+const base = import.meta.env.BASE_URL;
 ---
-<SiteLayout title={title}><article class="page-wrap"><div class="breadcrumb"><a href={import.meta.env.BASE_URL}>SIMULATION</a> / <a href={import.meta.env.BASE_URL+'research/'}>RESEARCH</a> / {entry.id.toUpperCase()}</div><h1 class="article-title">{title}</h1><div class="prose"><Content/></div><p style="margin-top:48px"><a class="button secondary" href={import.meta.env.BASE_URL+'research/'}>← All monographs</a></p></article></SiteLayout>
+<SiteLayout title={title} description={description} type="article">
+  <article class="page-wrap">
+    <div class="breadcrumb"><a href={base}>SIMULATION</a> / <a href={base+'research/'}>RESEARCH</a> / {entry.id.toUpperCase()}</div>
+    <h1 class="article-title">{title}</h1>
+    <figure class="page-reference">
+      <img src={base+'assets/images/chronos-aquarium-2026-12-11T23-35-07.png'} alt="Chronos Aquarium simulated underwater ecosystem accompanying the technical research monograph" loading="lazy" width="1600" height="900" />
+      <figcaption>Chronos Aquarium · simulation reference for this research series</figcaption>
+    </figure>
+    <div class="prose"><Content/></div>
+    <p style="margin-top:48px"><a class="button secondary" href={base+'research/'}>← All monographs</a></p>
+  </article>
+</SiteLayout>
