@@ -140,6 +140,7 @@ describe('Crab target pipeline diagnostics', () => {
         constraintsEnabler: boolean;
         chains?: Array<{ name?: string; chain: number[]; constraints: Array<{
           _limits?: number[] | null;
+          _twist?: number[] | null;
           _lastConstrainedAngle?: number | null;
           _boneDir?: THREE.Vector3;
           _swingFront?: THREE.Vector3;
@@ -186,6 +187,8 @@ describe('Crab target pipeline diagnostics', () => {
         chain,
         constraints: chain.constraints.slice(),
         lastAngles: chain.constraints.map((constraint) => constraint?._lastConstrainedAngle ?? null),
+        limits: chain.constraints.map((constraint) => constraint?._limits?.slice() ?? null),
+        twists: chain.constraints.map((constraint) => constraint?._twist?.slice() ?? null),
       })) ?? [];
       const restoreConstrainedState = () => {
         solverInternals.constraintsEnabler = true;
@@ -193,7 +196,11 @@ describe('Crab target pipeline diagnostics', () => {
         for (const snapshot of constraintSnapshot) {
           snapshot.chain.constraints = snapshot.constraints.slice();
           snapshot.chain.constraints.forEach((constraint, index) => {
-            if (constraint) constraint._lastConstrainedAngle = snapshot.lastAngles[index];
+            if (constraint) {
+            constraint._lastConstrainedAngle = snapshot.lastAngles[index];
+            constraint._limits = snapshot.limits[index]?.slice() ?? null;
+            constraint._twist = snapshot.twists[index]?.slice() ?? null;
+          }
           });
         }
         node.group.updateWorldMatrix(true, true);
@@ -242,6 +249,45 @@ describe('Crab target pipeline diagnostics', () => {
             improvement: Number((baseline - ablated).toFixed(5)),
           });
         }
+      }
+      restoreConstrainedState();
+
+      // Isolate the two independent PD constraint components. The vendor
+      // JCHinge always projects onto its hinge plane; _limits controls the
+      // angular arc and _twist controls axial rotation independently.
+      const pdComponentAblations: Array<{ side: number; pair: number; baseline: number; noTwist: number; noSwingLimits: number }> = [];
+      for (const leg of rig.legs) {
+        const chain = solverInternals.chains?.find((entry) => entry.name === leg.chainName);
+        const pd = chain?.constraints[1];
+        if (!chain || !pd) continue;
+        restoreConstrainedState();
+        const baseline = leg.target.getWorldPosition(new THREE.Vector3()).distanceTo(
+          leg.footTipGroup.getWorldPosition(new THREE.Vector3())
+        );
+        const savedTwist = pd._twist?.slice() ?? null;
+        pd._twist = null;
+        solverOriginal();
+        node.group.updateWorldMatrix(true, true);
+        const noTwist = leg.target.getWorldPosition(new THREE.Vector3()).distanceTo(
+          leg.footTipGroup.getWorldPosition(new THREE.Vector3())
+        );
+        restoreConstrainedState();
+        const restoredPd = chain.constraints[1]!;
+        const savedLimits = restoredPd._limits?.slice() ?? null;
+        restoredPd._limits = null;
+        solverOriginal();
+        node.group.updateWorldMatrix(true, true);
+        const noSwingLimits = leg.target.getWorldPosition(new THREE.Vector3()).distanceTo(
+          leg.footTipGroup.getWorldPosition(new THREE.Vector3())
+        );
+        pdComponentAblations.push({
+          side: leg.side,
+          pair: leg.pairIndex,
+          baseline: Number(baseline.toFixed(5)),
+          noTwist: Number(noTwist.toFixed(5)),
+          noSwingLimits: Number(noSwingLimits.toFixed(5)),
+        });
+        restoreConstrainedState();
       }
       restoreConstrainedState();
 
