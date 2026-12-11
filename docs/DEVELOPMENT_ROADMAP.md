@@ -506,3 +506,14 @@ All remaining milestones stay **Not started** until explicitly executed and veri
 - Volumetric field stepping remains 30 Hz by design, but now consumes exact 1/30-second quanta and retains its fractional remainder instead of discarding the entire accumulator after one step. Multiple due steps are processed when simulation time is accelerated. Each catch-up step currently uses the latest scene input snapshot; replaying historical per-step inputs is not implemented.
 - Added `tests/weather_fixed_step.test.ts` to compare seeded weather state after equivalent 30/60/120 Hz render partitions and to verify paused time does not advance weather.
 - No FPS improvement is claimed; CI and browser runtime validation remain outstanding.
+
+
+---
+
+# CRAB-1 — Crab Locomotion Research & Validation Workstream
+
+The crab programme is maintained as a dedicated, species-scoped workstream rather than folded into the general aquarium milestones. Its canonical plan is **[docs/CRAB_LOCOMOTION_RESEARCH_WORKSTREAM.md](CRAB_LOCOMOTION_RESEARCH_WORKSTREAM.md)**. It contains seven dependency-ordered milestones (CRAB-0–CRAB-6), each subdivided into bounded sprints with explicit deliverables and acceptance criteria.
+
+The programme covers: evidence/runtime reconciliation; source and algorithm provenance; reproducible baseline fixtures; six-podomere anatomy and 3D joint frames; measured ROM versus solver/gait envelopes; constrained-IK benchmarking; empirical gait datasets and leading/trailing asymmetry; dactyl contact/load and inter-leg feedback; quantitative validation, uncertainty and falsification; integration and research release.
+
+**Execution rule:** complete one sprint at a time, update the relevant monographs and evidence register in the same increment, run the relevant tests, and report exact-commit results. Documentation-only completion does not satisfy an implementation sprint. Do not claim biological validation until the CRAB-5 comparison and CRAB-6 release gates pass.
