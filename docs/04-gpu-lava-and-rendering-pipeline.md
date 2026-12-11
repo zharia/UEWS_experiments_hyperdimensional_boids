@@ -90,3 +90,10 @@ Only the overhead key light casts a shadow map; the desk spotlight and fill ligh
 - **Auto Zoom-Focus Vignette (`stepAutoFocusVignette`)**:
   Computes an optical vignette envelope combining camera FOV narrowing ($42^\circ \to 35^\circ$), forward zoom distance ($z: 26.5 \to 12.4$), and each shot's mid-focus curve (`0.72 + 0.28 * sin(π t)`), exponentially ramping in ($\lambda = 0.85\text{ s}^{-1}$) as away mode begins and fading smoothly back to zero ($\lambda = 1.9\text{ s}^{-1}$) the moment the user returns.
 - **Procedural Surface Detail (`surfaceMaps.ts`)**: Generates coral skeleton, wood grain, brushed brass, and crustacean/mollusk normal + roughness maps in pure Canvas/TypedArrays alongside derivative screen-space bump perturbation (`dFdx`/`dFdy`).
+
+
+## Benthic organism scale hierarchy
+
+The reef's stony coral colonies are enlarged by a coherent **1.35×** factor and sea anemones by **1.30×**. These multipliers are applied at the phenotype/catalog boundary, not as a late scene-only transform: coral geometry, collision hulls and exclusion radii remain commensurate, while anemone columns, oral discs, tentacle lengths/radii and ray-picking envelopes all derive from the same enlarged phenotype scale. Seagrass and turf dimensions are deliberately unchanged, preserving their role as a lower canopy layer. Tall macroalgae are not treated as grass and are not globally reduced.
+
+Visual acceptance: inspect near/far colonies, all seven coral growth forms, carpet and bubble-tip anemones, fish clearance around enlarged colonies, and grass-to-reef transitions. Confirm the enlarged organisms do not float above or intersect the substrate, and that collision avoidance matches their visible envelopes.
