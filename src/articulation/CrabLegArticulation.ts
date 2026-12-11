@@ -384,7 +384,7 @@ export class CrabArticulationRig {
           null,
           getCrabHingeConstraint('dactylus', chain.name.includes('.-1.') ? -1 : 1),
           getCrabHingeConstraint('propodus', chain.name.includes('.-1.') ? -1 : 1),
-          getCrabHingeConstraint('carpus', chain.name.includes('.-1.') ? -1 : 1),
+          null, // keep the knee free to supply the primary distal flexion
         ],
         this.legs.find((leg) => leg.chainName === chain.name)!.target,
         chain.name
@@ -455,7 +455,7 @@ export class CrabArticulationRig {
     // from FABRIK; targets beyond the carpus/propodus/dactylus reach cannot
     // converge and must be brought back into the reachable horizontal disc.
     leg.kneeGroup.getWorldPosition(this._normal);
-    const distalReach = (0.09 + 0.23 + 0.26) * this.root.scale.x * 0.96;
+    const distalReach = (0.09 + 0.23 + 0.26) * this.root.scale.x * 0.88;
     const vertical = this._world.y - this._normal.y;
     const horizontalReachSq = Math.max(0, distalReach * distalReach - vertical * vertical);
     const dx = this._world.x - this._normal.x;
