@@ -166,3 +166,8 @@ Vidal-Gadea et al. (2008), Table 3, report total joint ranges of motion for *Car
 The runtime hinge limits use the measured total ROM for CB, BM, MC, CP and PD, with the negative extension allocation retained as an explicit bind-pose modelling assumption. The paper reports total widths, not absolute endpoints relative to this rig's bind pose. The TC reference value remains metadata because the current authored ball-socket constraint uses a limited polar cone [0, 0.34] rad about the bind direction; the measured TC ROM must not be mistaken for a polar limit.
 
 These limits define the mechanically permitted joint range, not the motion a leg should traverse on every step. Normal gait remains a smaller, target-driven trajectory. The swing interval is separately bounded to 0.38–0.44 of the gait cycle, with stride-dependent per-leg variation.
+
+
+## Bounded stride variation
+
+The active swing fraction is clamped to 0.40–0.44 of the gait cycle. Per-leg stride scaling is correspondingly bounded to 0.94–1.06, keeping the stance travel discrepancy below 0.011 simulation units while retaining distinct limb amplitudes. The per-leg phase offsets remain independent, so reducing amplitude variation does not synchronize ipsilateral limbs.

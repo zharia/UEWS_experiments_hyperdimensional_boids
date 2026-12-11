@@ -182,7 +182,7 @@ export function getCrabLegGaitProfile(
         const microJitter = (phaseVariation - 0.5) * 0.02;
         return withinGroupOffset + microJitter;
       })();
-  const strideScale = 0.86 + strideVariation * 0.28;
+  const strideScale = 0.94 + strideVariation * 0.12;
   return {
     phaseOffset: wrapUnitPhase(basePhase + phaseJitter),
     strideScale,

@@ -111,3 +111,8 @@ The full literature ROM is retained in the anatomical specification. The product
 ### ROM and swing timing
 
 The solver-facing total hinge widths are CB 138°, BM 26°, MC 123°, CP 79° and PD 151°, based on Vidal-Gadea et al. (2008), Table 3. The absolute endpoint allocation around the bind pose remains a model assumption. These are mechanical limits, not prescribed gait excursions. Swing duration is independently constrained to 0.38–0.44 of the cycle and must remain distinct from the stance interval.
+
+
+### Bounded limb-to-limb stride variation
+
+The per-leg stride scale is constrained to 0.94–1.06. With a 0.42 base swing fraction and a 0.40–0.44 active swing interval, this keeps the stance-distance mismatch below 0.011 simulation units while preserving measurable limb-to-limb amplitude variation. Phase dispersion remains the principal source of asynchronous timing.

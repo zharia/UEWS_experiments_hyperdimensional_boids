@@ -58,8 +58,8 @@ describe('Reusable skeletal articulation architecture', () => {
     for (const profile of profiles) {
       expect(profile.phaseOffset).toBeGreaterThanOrEqual(0);
       expect(profile.phaseOffset).toBeLessThan(1);
-      expect(profile.strideScale).toBeGreaterThanOrEqual(0.86);
-      expect(profile.strideScale).toBeLessThanOrEqual(1.14);
+      expect(profile.strideScale).toBeGreaterThanOrEqual(0.94);
+      expect(profile.strideScale).toBeLessThanOrEqual(1.06);
       expect(profile.swingScale).toBeGreaterThanOrEqual(0.84);
       expect(profile.swingScale).toBeLessThanOrEqual(1.16);
       expect(profile.swingFraction).toBeGreaterThanOrEqual(0.40);

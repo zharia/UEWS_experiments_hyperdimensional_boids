@@ -6,8 +6,8 @@
  * travels exactly one planned stride before the next lift-off.
  */
 export const CRAB_GAIT_CONFIG = {
-  shore_crab: { strideLength: 0.35, swingFraction: 0.40 },
-  hermit_crab: { strideLength: 0.29, swingFraction: 0.40 },
+  shore_crab: { strideLength: 0.35, swingFraction: 0.42 },
+  hermit_crab: { strideLength: 0.29, swingFraction: 0.42 },
 } as const;
 
 export function getCrabGaitDistanceCoefficient(config: { strideLength: number; swingFraction: number }): number {
