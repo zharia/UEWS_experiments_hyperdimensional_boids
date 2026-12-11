@@ -20,6 +20,7 @@ import { getSandBedHeight } from '../simulation/microFauna';
 import type { TerrainContactIndex } from './TerrainContact';
 
 export const CRAB_TC_ROM_RAD = 123 * Math.PI / 180;
+export const CRAB_DISTAL_REACH_FRACTION = 0.88;
 
 export const CRAB_HINGE_LIMITS = {
   // Carcinus maenas total joint ROM from Vidal-Gadea et al. (2008), Table 3.
@@ -466,7 +467,7 @@ export class CrabArticulationRig {
       const kneeLocal = root.worldToLocal(leg.scratchWorld.clone());
       leg.footTipGroup.getWorldPosition(leg.homeLocal);
       root.worldToLocal(leg.homeLocal);
-      leg.homeLocal.sub(kneeLocal).multiplyScalar(0.88).add(kneeLocal);
+      leg.homeLocal.sub(kneeLocal).multiplyScalar(CRAB_DISTAL_REACH_FRACTION).add(kneeLocal);
     }
     this.skeleton = new THREE.Skeleton(this.bones);
     // CCD is selected because the vendored FABRIK implementation applies
@@ -556,7 +557,7 @@ export class CrabArticulationRig {
     // from FABRIK; targets beyond the carpus/propodus/dactylus reach cannot
     // converge and must be brought back into the reachable horizontal disc.
     leg.kneeGroup.getWorldPosition(this._normal);
-    const distalReach = (0.09 + 0.23 + 0.26) * this.root.scale.x * CRAB_LEG_LENGTH_SCALE * 0.88;
+    const distalReach = (0.09 + 0.23 + 0.26) * this.root.scale.x * CRAB_LEG_LENGTH_SCALE * CRAB_DISTAL_REACH_FRACTION;
     const vertical = this._world.y - this._normal.y;
     const horizontalReachSq = Math.max(0, distalReach * distalReach - vertical * vertical);
     const dx = this._world.x - this._normal.x;

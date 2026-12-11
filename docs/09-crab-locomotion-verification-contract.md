@@ -86,3 +86,8 @@ Wrapped hinge limits use a 0.12-radian boundary-selection hysteresis band. If th
 ### Literature ROM acceptance
 
 The solver-facing total hinge widths must match the Carcinus maenas reference values in Table 3 of Vidal-Gadea et al. (2008): CB 138°, BM 26°, MC 123°, CP 79°, PD 151°. TC is constrained to a horizontal-plane azimuth interval of 123° with a narrow polar tolerance about 90°. The authored endpoint split remains a modelling assumption; tests verify total widths and axis/plane compatibility.
+
+
+### Reach-reserve invariant
+
+The home foothold interpolation and distal horizontal workspace projection must use the same exported `CRAB_DISTAL_REACH_FRACTION` (0.88). A mismatch makes the nominal target and the IK workspace disagree and can create unreachable dactyl targets. The regression suite asserts the shared value.
