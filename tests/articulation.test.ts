@@ -60,7 +60,7 @@ describe('Reusable skeletal articulation architecture', () => {
     expect(validateSkeletalAnatomy(CRAB_WALKING_LEG_ANATOMY)).toEqual([]);
     const right = getCrabHingeConstraint('carpus', 1);
     const left = getCrabHingeConstraint('carpus', -1);
-    expect(right.axis).toEqual([1, 0, 0]);
+    expect(right.axis).toEqual([0, 0, 1]);
     expect(left.min).toBeCloseTo(-(right.max as number));
     expect(left.max).toBeCloseTo(-(right.min as number));
     expect(CRAB_HINGE_LIMITS.merus[1]).toBeGreaterThan(Math.abs(CRAB_HINGE_LIMITS.merus[0]));
