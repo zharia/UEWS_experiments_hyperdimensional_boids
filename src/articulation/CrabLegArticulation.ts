@@ -28,17 +28,12 @@ export const CRAB_HINGE_LIMITS = {
 
 export type CrabHingeJoint = keyof typeof CRAB_HINGE_LIMITS;
 
-/**
- * IK-threejs expresses the constraint axis in a frame where +Z follows the
- * constrained bone. For this rig's XY bend plane, local +X maps to the
- * perpendicular Z hinge axis; using [0,0,1] makes the hinge axis collinear
- * with the bone and degenerates the bend constraint.
- */
+/** IK-threejs maps the supplied hinge axis from its canonical +Z bone frame into the authored bone frame. */
 export function getCrabHingeConstraint(joint: CrabHingeJoint, side: -1 | 1): Record<string, unknown> {
   const [minimum, maximum] = CRAB_HINGE_LIMITS[joint];
   return {
     type: FABRIKSolver.JOINTTYPES.HINGE,
-    axis: [1, 0, 0],
+    axis: [0, 0, 1],
     min: side > 0 ? minimum : -maximum,
     max: side > 0 ? maximum : -minimum,
     twist: [-0.08, 0.08],
