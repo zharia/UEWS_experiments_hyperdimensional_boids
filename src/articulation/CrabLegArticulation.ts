@@ -228,14 +228,14 @@ export class CrabArticulationRig {
         const legZ = options.isHermit ? 0.065 + pairIndex * 0.052 : -0.22 + pairIndex * 0.13;
         const legX = side * (options.isHermit ? 0.095 : 0.34 - Math.abs(legZ) * 0.12);
         const baseYaw = options.isHermit
-          ? -side * (0.22 + pairIndex * 0.14)
+          ? -side * (0.28 + pairIndex * 0.18)
           : side * (pairIndex - (legPairs - 1) * 0.5) * 0.32;
 
         const coxa = new THREE.Bone();
         coxa.name = `crab.${entity.id}.leg.${side}.${pairIndex}.coxa`;
         coxa.position.set(legX, options.isHermit ? 0.030 : 0.04, legZ);
         coxa.rotation.y = baseYaw;
-        if (options.isHermit) coxa.scale.set(0.62, 0.62, 0.62);
+        if (options.isHermit) coxa.scale.set(0.56, 0.62, 0.62);
 
         const { coxa: coxaAngle, merus: merusAngle, carpus: carpusAngle, dactylus: dactylAngle } = CRAB_REST_ANGLES;
         const offset = (length: number, angle: number) =>
