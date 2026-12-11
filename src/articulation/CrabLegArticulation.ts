@@ -154,6 +154,8 @@ export interface CrabLegRig {
   anchorValid: boolean;
   homeLocal: THREE.Vector3;
   swingStartLocal: THREE.Vector3;
+  swingStartWorld: THREE.Vector3;
+  swingEndWorld: THREE.Vector3;
   swingStartValid: boolean;
   scratchWorld: THREE.Vector3;
   scratchLocal: THREE.Vector3;
@@ -329,6 +331,8 @@ export class CrabArticulationRig {
           anchorValid: false,
           homeLocal,
           swingStartLocal: new THREE.Vector3(),
+          swingStartWorld: new THREE.Vector3(),
+          swingEndWorld: new THREE.Vector3(),
           swingStartValid: false,
           scratchWorld: new THREE.Vector3(),
           scratchLocal: new THREE.Vector3(),
@@ -478,6 +482,21 @@ export class CrabArticulationRig {
     leg.target.position.copy(leg.scratchLocal);
   }
 
+  private setSwingWorldTarget(leg: CrabLegRig, x: number, z: number, lift: number, referenceY: number): void {
+    const initialGroundY = this.groundHeight(x, z, referenceY);
+    this.clearFootTarget(x, z, initialGroundY, leg.side);
+    const wasProjected = Math.abs(this._world.x - x) + Math.abs(this._world.z - z) > 1e-5;
+    const contactY = wasProjected
+      ? this.groundHeight(this._world.x, this._world.z, this._world.y)
+      : initialGroundY;
+    this._world.y = contactY + 0.025 + lift;
+    leg.scratchWorld.copy(this._world);
+    leg.scratchLocal.copy(this._world);
+    this.root.worldToLocal(leg.scratchLocal);
+    leg.target.position.copy(leg.scratchLocal);
+  }
+
+
   public update(entity: MicroFaunaEntity, _deltaSeconds = 1 / 60): void {
     const speed = Math.hypot(entity.vx, entity.vz);
     const isBurrowing = entity.state === 'burrowing';
@@ -502,30 +521,33 @@ export class CrabArticulationRig {
       if (inSwing) {
         const progress = phase / leg.swingFraction;
         const xOffset = leg.side * (0.035 + crouch * 0.05);
+        const endX = leg.homeLocal.x + xOffset;
+        const endZ = leg.homeLocal.z + stride * 0.5 * leg.strideScale;
         if (!leg.wasSwing || !leg.swingStartValid) {
-          // Begin swing at the actual planted world foothold expressed in the
-          // current body frame. Reconstructing a nominal start point here
-          // creates a discontinuity whenever body velocity and stride phase
-          // are not perfectly phase-locked.
+          // Preserve the committed world foothold exactly at lift-off. Project
+          // the landing point once, then interpolate in world space; projecting
+          // each intermediate sample can teleport a planted foot when the
+          // moving knee crosses the distal reach boundary.
           if (leg.anchorValid) {
-            leg.swingStartLocal.copy(leg.stanceAnchorWorld);
-            this.root.worldToLocal(leg.swingStartLocal);
+            leg.swingStartWorld.copy(leg.stanceAnchorWorld);
           } else {
-            leg.swingStartLocal.set(
+            this._local.set(
               leg.homeLocal.x + xOffset,
               leg.homeLocal.y,
               leg.homeLocal.z - stride * 0.5 * leg.strideScale
             );
+            this.root.localToWorld(leg.swingStartWorld.copy(this._local));
           }
+          this.setGroundTarget(leg, endX, endZ, 0);
+          leg.swingEndWorld.copy(leg.scratchWorld);
           leg.swingStartValid = true;
         }
-        const endX = leg.homeLocal.x + xOffset;
-        const endZ = leg.homeLocal.z + stride * 0.5 * leg.strideScale;
         const easedProgress = progress * progress * (3 - 2 * progress);
-        const targetX = THREE.MathUtils.lerp(leg.swingStartLocal.x, endX, easedProgress);
-        const targetZ = THREE.MathUtils.lerp(leg.swingStartLocal.z, endZ, easedProgress);
+        const targetX = THREE.MathUtils.lerp(leg.swingStartWorld.x, leg.swingEndWorld.x, easedProgress);
+        const targetZ = THREE.MathUtils.lerp(leg.swingStartWorld.z, leg.swingEndWorld.z, easedProgress);
+        const referenceY = THREE.MathUtils.lerp(leg.swingStartWorld.y, leg.swingEndWorld.y, easedProgress);
         const lift = Math.pow(Math.sin(progress * Math.PI), 0.85) * this.swingHeight * leg.swingScale * this.root.scale.y;
-        this.setGroundTarget(leg, targetX, targetZ, lift);
+        this.setSwingWorldTarget(leg, targetX, targetZ, lift, referenceY);
         leg.wasSwing = true;
       } else {
         if (leg.wasSwing || !leg.anchorValid) {
