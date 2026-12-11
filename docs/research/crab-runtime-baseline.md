@@ -338,7 +338,7 @@ Simulation CI [#238](https://github.com/zharia/UEWS_experiments_hyperdimensional
 The nine failures remain in `crab_behavior.test.ts` and `crab_locomotion_spec.test.ts`:
 - Anatomically descending leg terminal target: 0.202 > 0.08.
 - Rest-pose terminal target: 0.0875 > 0.08.
-- Four heading-dependent terminal errors: 0.180, 0.222, 0.227 and 0.269 > 0.08 (heading 0 also fails at 0.198).
+- Five heading-dependent terminal errors: 0.198, 0.180, 0.227, 0.222 and 0.269 > 0.08.
 - Adjacent-frame joint rotation: 0.689 rad > 0.30 rad at seed 1, frame 52, leg 3, joint 4; target displacement is only 0.0367.
 - Stance anchor error: 0.319 > 0.08 at frame 0, side -1, pair 0.
 
