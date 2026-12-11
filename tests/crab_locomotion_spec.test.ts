@@ -35,6 +35,7 @@ type Leg = {
   swingStartValid: boolean;
   phaseOffset: number;
   swingFraction: number;
+  chainName: string;
 };
 type CrabNode = {
   group: THREE.Group;
