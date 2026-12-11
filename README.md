@@ -22,6 +22,8 @@ Chronos Aquarium is not a static 3D fishbowl or a scripted screensaver. It is a 
 ## Documentation Index
 
 - **[Development Roadmap](docs/DEVELOPMENT_ROADMAP.md)** — Eight general milestones and their implementation sprints.\n- **[Crab Locomotion Research Workstream](docs/CRAB_LOCOMOTION_RESEARCH_WORKSTREAM.md)** — Dedicated CRAB-0–CRAB-6 programme for literature-grounded anatomy, gait, contact mechanics, validation and algorithm provenance.
+- **[Carcinus Kinematic Evidence Register](reference/literature/carcinus-kinematics-evidence-register.md)** — Measured anatomy/ROM, gait-trace provenance, load-dependent joint roles and contact-sensory evidence boundaries.
+- **[Crab Locomotion Verification Contract](docs/09-crab-locomotion-verification-contract.md)** — Separates implementation invariants from independent biological validation.
 - **[Gemini Development Instructions](GEMINI.md)** — Execution contract for Gemini in Google AI Studio; begin with the repository audit (M0.1).
 
 <details open>
