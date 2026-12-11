@@ -154,6 +154,7 @@ export interface CrabLegRig {
   anchorValid: boolean;
   homeLocal: THREE.Vector3;
   swingStartLocal: THREE.Vector3;
+  swingEndLocal: THREE.Vector3;
   swingStartWorld: THREE.Vector3;
   swingEndWorld: THREE.Vector3;
   previousDactylQuaternion: THREE.Quaternion;
@@ -332,6 +333,7 @@ export class CrabArticulationRig {
           anchorValid: false,
           homeLocal,
           swingStartLocal: new THREE.Vector3(),
+          swingEndLocal: new THREE.Vector3(),
           swingStartWorld: new THREE.Vector3(),
           swingEndWorld: new THREE.Vector3(),
           previousDactylQuaternion: ankle.quaternion.clone(),
@@ -544,23 +546,29 @@ export class CrabArticulationRig {
             );
             this.root.localToWorld(leg.swingStartWorld.copy(this._local));
           }
+          // Store the swing trajectory in body-local coordinates. This makes
+          // the stride rotate with crab heading while preserving the exact
+          // world-space contact at lift-off.
+          leg.swingStartLocal.copy(leg.swingStartWorld);
+          this.root.worldToLocal(leg.swingStartLocal);
           this.setGroundTarget(leg, endX, endZ, 0);
           leg.swingEndWorld.copy(leg.scratchWorld);
+          leg.swingEndLocal.copy(leg.scratchWorld);
+          this.root.worldToLocal(leg.swingEndLocal);
           leg.swingStartValid = true;
         }
         const easedProgress = progress * progress * (3 - 2 * progress);
-        const targetX = THREE.MathUtils.lerp(leg.swingStartWorld.x, leg.swingEndWorld.x, easedProgress);
-        const targetZ = THREE.MathUtils.lerp(leg.swingStartWorld.z, leg.swingEndWorld.z, easedProgress);
-        const referenceY = THREE.MathUtils.lerp(leg.swingStartWorld.y, leg.swingEndWorld.y, easedProgress);
+        this._local.lerpVectors(leg.swingStartLocal, leg.swingEndLocal, easedProgress);
+        this.root.localToWorld(this._world.copy(this._local));
         const lift = Math.pow(Math.sin(progress * Math.PI), 0.85) * this.swingHeight * leg.swingScale * this.root.scale.y;
-        this.setSwingWorldTarget(leg, targetX, targetZ, lift, referenceY);
+        this.setSwingWorldTarget(leg, this._world.x, this._world.z, lift, this._world.y);
         leg.wasSwing = true;
       } else {
         if (leg.wasSwing || !leg.anchorValid) {
           // Commit the projected swing endpoint itself. Reconstructing it from
           // the nominal home pose can shift the target at touchdown.
           if (leg.wasSwing && leg.swingStartValid) {
-            leg.stanceAnchorWorld.copy(leg.swingEndWorld);
+            leg.target.getWorldPosition(leg.stanceAnchorWorld);
           } else {
             const xOffset = leg.side * (0.035 + crouch * 0.05);
             this.setGroundTarget(leg, leg.homeLocal.x + xOffset, leg.homeLocal.z + stride * 0.5 * leg.strideScale, 0);
