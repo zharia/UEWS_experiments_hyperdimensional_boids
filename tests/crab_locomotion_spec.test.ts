@@ -406,6 +406,35 @@ describe('Crab locomotion specification — contact and trajectory', () => {
     }
   });
 
+  it('keeps the terminal dactyl tip planted instead of dragging it during stance', () => {
+    const f = fixture();
+    try {
+      const crab = f.sim.entities.find((entity) => entity.species === 'shore_crab')!;
+      crab.state = 'foraging';
+      crab.stateTimer = 30;
+      crab.vx = 0.28;
+      crab.vz = 0.07;
+      let checkedStanceSamples = 0;
+      for (let frame = 0; frame < 120; frame++) {
+        crab.crabGaitPhase = frame * Math.PI * 2 / 120;
+        f.renderer.update(1 / 60);
+        const legs = f.nodes.get(crab.id)!.crabArticulation!.legs;
+        for (const leg of legs) {
+          if (!leg.anchorValid || leg.wasSwing) continue;
+          const tip = world(leg.footTipGroup);
+          const anchorError = tip.distanceTo(leg.stanceAnchorWorld);
+          const targetError = tip.distanceTo(world(leg.target));
+          expect(anchorError, `stance anchor error at frame ${frame}, leg ${leg.side}/${leg.pairIndex}`).toBeLessThan(0.08);
+          expect(targetError, `dactyl target error at frame ${frame}, leg ${leg.side}/${leg.pairIndex}`).toBeLessThan(0.08);
+          checkedStanceSamples++;
+        }
+      }
+      expect(checkedStanceSamples).toBeGreaterThan(100);
+    } finally {
+      f.dispose();
+    }
+  });
+
   it('lifts swing feet above their stance height and returns them to ground contact', () => {
     const f = fixture();
     try {
