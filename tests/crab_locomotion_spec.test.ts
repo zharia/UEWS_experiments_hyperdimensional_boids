@@ -910,6 +910,7 @@ describe('Crab locomotion specification — kinematic integrity', () => {
       applied: number | null; vector: [number, number, number];
     }> = [];
     const constraintGeometryTrace: Array<Record<string, unknown>> = [];
+    const frame52Counterfactuals: Array<Record<string, unknown>> = [];
     // The fixture owns and restores the seeded random stream, including
     // population construction. Each seed therefore controls the entire case.
     for (const seed of [1, 7, 19, 41, 97]) {
@@ -923,6 +924,7 @@ describe('Crab locomotion specification — kinematic integrity', () => {
         crab.vz = 0.1;
         const rig = f.nodes.get(crab.id)!.crabArticulation!;
         const solverInternals = rig.solver as unknown as {
+          constraintsEnabler?: boolean;
           chains?: Array<{
             name?: string;
             constraints?: Array<{
@@ -954,7 +956,70 @@ describe('Crab locomotion specification — kinematic integrity', () => {
 
         solverObject.update = function (): void {
           activeSolveCall++;
+          const captureFrame52 = activeFrame === 52 && activeSolveCall === 1;
+          const bones = rig.skeleton.bones;
+          const prePose = captureFrame52 ? bones.map((bone) => bone.quaternion.clone()) : null;
+          const preConstraints = captureFrame52 ? solverInternals.chains?.map((chain) => ({
+            chain,
+            constraints: chain.constraints?.slice() ?? [],
+            lastAngles: chain.constraints?.map((constraint) => constraint?._lastConstrainedAngle ?? null) ?? [],
+          })) ?? [] : null;
+          const preConstraintsEnabler = solverInternals.constraintsEnabler;
           originalSolverUpdate.call(this);
+          if (captureFrame52 && prePose && preConstraints) {
+            const postPose = bones.map((bone) => bone.quaternion.clone());
+            const postConstraints = solverInternals.chains?.map((chain) => ({
+              chain,
+              constraints: chain.constraints?.slice() ?? [],
+              lastAngles: chain.constraints?.map((constraint) => constraint?._lastConstrainedAngle ?? null) ?? [],
+            })) ?? [];
+            const restore = (
+              pose: THREE.Quaternion[],
+              states: Array<{ chain: NonNullable<typeof solverInternals.chains>[number]; constraints: Array<NonNullable<NonNullable<typeof solverInternals.chains>[number]['constraints']>[number]>; lastAngles: Array<number | null> }>,
+              enabled: boolean | undefined,
+            ): void => {
+              bones.forEach((bone, index) => bone.quaternion.copy(pose[index]));
+              solverInternals.constraintsEnabler = enabled;
+              for (const state of states) {
+                if (!state.chain.constraints) continue;
+                state.chain.constraints = state.constraints.slice();
+                state.chain.constraints.forEach((constraint, index) => {
+                  if (constraint) constraint._lastConstrainedAngle = state.lastAngles[index] ?? null;
+                });
+              }
+              node.group.updateWorldMatrix(true, true);
+            };
+            const traceChainState = preConstraints.find((state) => state.chain.name === traceLeg.chainName);
+            const trials = [
+              { name: 'full-chain', keep: [1, 2, 3, 4] },
+              { name: 'CP-only', keep: [2] },
+              { name: 'PD-only', keep: [1] },
+              { name: 'MC+CP', keep: [2, 3] },
+            ];
+            for (const trial of trials) {
+              restore(prePose, preConstraints, true);
+              const chainState = preConstraints.find((state) => state.chain.name === traceLeg.chainName);
+              if (chainState?.chain.constraints) {
+                chainState.chain.constraints = chainState.chain.constraints.map((constraint, index) =>
+                  index === 0 || trial.keep.includes(index) ? constraint : null
+                );
+              }
+              originalSolverUpdate.call(this);
+              node.group.updateWorldMatrix(true, true);
+              const tip = traceLeg.footTipGroup.getWorldPosition(new THREE.Vector3());
+              const target = traceLeg.target.getWorldPosition(new THREE.Vector3());
+              const jointChanges = [
+                traceLeg.merusBone, traceLeg.carpusBone, traceLeg.propodusBone, traceLeg.ankleGroup,
+              ].map((bone) => Number(prePose[bones.indexOf(bone)].angleTo(bone.quaternion).toFixed(6)));
+              frame52Counterfactuals.push({
+                trial: trial.name,
+                residual: Number(tip.distanceTo(target).toFixed(6)),
+                jointChanges,
+                cpPivotEffectorRadius: Number(traceLeg.propodusBone.parent?.getWorldPosition(new THREE.Vector3()).distanceTo(tip).toFixed(6) ?? NaN),
+              });
+            }
+            restore(postPose, postConstraints, preConstraintsEnabler);
+          }
         };
         solverObject._applyConstraint = function (chainInfo, chainBoneIndex, newQuat): void {
           const isTraceJoint = chainInfo.name === traceLeg.chainName && chainBoneIndex === 2;
@@ -1069,7 +1134,7 @@ describe('Crab locomotion specification — kinematic integrity', () => {
         f.dispose();
       }
     }
-    expect(worst.angle, `maximum adjacent-frame joint rotation: ${JSON.stringify({ ...worst, transitionTrace, constraintGeometryTrace })}`).toBeLessThan(0.30);
+    expect(worst.angle, `maximum adjacent-frame joint rotation: ${JSON.stringify({ ...worst, transitionTrace, constraintGeometryTrace, frame52Counterfactuals })}`).toBeLessThan(0.30);
   });});
 
 describe('Crab locomotion specification — contact and trajectory', () => {
