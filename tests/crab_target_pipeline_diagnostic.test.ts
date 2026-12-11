@@ -475,19 +475,40 @@ describe('Crab target pipeline diagnostics', () => {
           maxHingeLimitViolation: Number(Math.max(0, ...hingeViolations).toFixed(8)),
         };
       };
-      const pairedSolverScreening = [
-        measureSolver('ccd', () => (solverOriginal as unknown as () => number)(), () => ccdSnapshot.restore()),
-        measureSolver('fabrik', () => fabrik.update(), () => fabrikSnapshot.restore()),
-      ];
-      // Both algorithms must have been measured against the same eight
-      // effectors, with finite outputs and unchanged segment lengths.
-      expect(pairedSolverScreening[0].perLeg).toHaveLength(8);
-      expect(pairedSolverScreening[1].perLeg).toHaveLength(8);
+      // Force identical iteration budgets. The vendor solvers normally stop
+      // early on their own movement heuristic, which makes their returned
+      // iteration counts incomparable. A negative movement threshold keeps
+      // each outer iteration active; a zero target threshold avoids an
+      // algorithm-specific early target exit. Timings remain wall-clock
+      // observations, not equal-operation counts.
+      const pairedSolverScreening = [1, 8, 32, 192].flatMap((budget) => {
+        const configuration = {
+          iterations: budget,
+          thresholdTargetSq: 0,
+          thresholdIterSqDist: -1,
+        };
+        solverInternals.setConfiguration(configuration);
+        fabrik.setConfiguration(configuration);
+        return [
+          measureSolver('ccd', () => (solverOriginal as unknown as () => number)(), () => ccdSnapshot.restore()),
+          measureSolver('fabrik', () => fabrik.update(), () => fabrikSnapshot.restore()),
+        ].map((entry) => ({ ...entry, iterationBudget: budget }));
+      });
+      // Every paired trial uses the same eight effectors and restored pose,
+      // targets and hinge history. Both implementations must preserve bone
+      // segment lengths and remain inside the configured hinge intervals.
+      expect(pairedSolverScreening).toHaveLength(8);
       expect(pairedSolverScreening.every((entry) =>
+        entry.iterations === entry.iterationBudget &&
+        entry.perLeg.length === 8 &&
         Number.isFinite(entry.meanResidual) &&
         Number.isFinite(entry.maxResidual) &&
         Number.isFinite(entry.maxSegmentLengthError) &&
         Number.isFinite(entry.maxHingeLimitViolation)
+      )).toBe(true);
+      expect(pairedSolverScreening.every((entry) =>
+        entry.maxSegmentLengthError < 1e-6 &&
+        entry.maxHingeLimitViolation < 1e-6
       )).toBe(true);
       ccdSnapshot.restore();
 
