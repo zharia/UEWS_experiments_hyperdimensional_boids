@@ -608,7 +608,7 @@ export class CrabArticulationRig {
     // immediately re-solve the terminal effector. The clamp is never the final
     // operation on a contact frame: the final pose must satisfy the world-space
     // target rather than leaving the tip displaced by cosmetic smoothing.
-    for ( (const leg of this.legs) {
+    for (const leg of this.legs) {
       leg.previousDactylQuaternion.copy(leg.ankleGroup.quaternion);
     }
     this.root.updateWorldMatrix(true, true);
