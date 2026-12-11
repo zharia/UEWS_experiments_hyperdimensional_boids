@@ -1301,7 +1301,7 @@ export class MicroFaunaRenderer {
         terrainContact: this.terrainContact,
         strideLength: isHermit ? 0.32 : 0.39,
         swingFraction: 0.36,
-        swingHeight: isHermit ? 0.15 : 0.18,
+        swingHeight: isHermit ? 0.16 : 0.20,
       }
     );
     const crabLegs = crabArticulation.legs;
