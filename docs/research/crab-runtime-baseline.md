@@ -146,3 +146,16 @@ For the MC/carpus hinge, the supplied vertical-plane axis is [-1, 0, 0]. In the 
 This narrows, but does not settle, the interpretation: the requested target/CCD update is asking MC to move beyond the currently permitted negative excursion, or the signed axis/frame mapping makes the solver perceive that request on that side of the interval. It does **not** establish that the biological carpus ROM is wrong, nor that simply shifting or widening the interval is justified. The next test must inspect the actual constraint object's `_boneDir`, `_swingFront`, `_swingRight`, `_swingUp`, and the angle of the unchanged bind pose for all four active hinges on both mirrored sides; then apply controlled positive and negative perturbations and verify the resulting measured solver angle and endpoint. The test should distinguish the anatomical joint frame from the constraint's canonical frame explicitly.
 
 The diagnostic and source inspection do not justify a source change yet. In particular, the 0.08 contact/target and 0.30 temporal gates remain unchanged. No runtime test has been run locally in this audit; the cited CI evidence remains run #199.
+
+
+## 8. Bind-neutral regression test added
+
+Commit `cabd978a063bf12bede453536ff8f656ceca5a17` adds a regression test to `tests/crab_locomotion_spec.test.ts`. It enumerates all eight brachyuran distal chains and reconstructs the neutral angle from the vendored solver's actual `_boneDir`, `_swingFront`, `_swingRight`, and `_swingUp` basis, using the same projection and signed-angle convention as `JCHinge._applyConstraintSwing`.
+
+The test checks:
+- all four active hinges on every mirrored chain;
+- orthogonality of the generated constraint basis;
+- a well-defined projection of the bind direction onto the hinge plane;
+- expected neutral coordinates of 0 for vertical-plane PD/MC and 3π/2 for horizontal-plane CP/BM.
+
+This is a bind-frame invariant test, not a gait-performance test. It does not establish that the allowed ROM is biologically correct or that the current gait targets are reachable. Simulation CI for this exact commit is pending at the time of this report update. No local test run is claimed.
