@@ -153,6 +153,8 @@ export interface CrabLegRig {
   wasSwing: boolean;
   anchorValid: boolean;
   homeLocal: THREE.Vector3;
+  swingStartLocal: THREE.Vector3;
+  swingStartValid: boolean;
   scratchWorld: THREE.Vector3;
   scratchLocal: THREE.Vector3;
   phaseOffset: number;
@@ -235,7 +237,6 @@ export class CrabArticulationRig {
         coxa.name = `crab.${entity.id}.leg.${side}.${pairIndex}.coxa`;
         coxa.position.set(legX, options.isHermit ? 0.030 : 0.04, legZ);
         coxa.rotation.y = baseYaw;
-        if (options.isHermit) coxa.scale.set(0.60, 0.62, 0.62);
 
         const { coxa: coxaAngle, merus: merusAngle, carpus: carpusAngle, dactylus: dactylAngle } = CRAB_REST_ANGLES;
         const offset = (length: number, angle: number) =>
@@ -327,6 +328,8 @@ export class CrabArticulationRig {
           wasSwing: false,
           anchorValid: false,
           homeLocal,
+          swingStartLocal: new THREE.Vector3(),
+          swingStartValid: false,
           scratchWorld: new THREE.Vector3(),
           scratchLocal: new THREE.Vector3(),
           ...gaitProfile,
@@ -367,7 +370,7 @@ export class CrabArticulationRig {
       leg.homeLocal.sub(kneeLocal).multiplyScalar(0.88).add(kneeLocal);
     }
     this.skeleton = new THREE.Skeleton(this.bones);
-    this.solver = createIKSolver(this.skeleton, 'fabrik', {
+    this.solver = createIKSolver(this.skeleton, 'ccd', {
       iterations: 32,
       thresholdTargetSq: 0.0009,
       thresholdIterSqDist: 0.000001,
@@ -498,10 +501,30 @@ export class CrabArticulationRig {
       const inSwing = phase < leg.swingFraction;
       if (inSwing) {
         const progress = phase / leg.swingFraction;
-        const zOffset = (progress - 0.5) * stride * leg.strideScale;
         const xOffset = leg.side * (0.035 + crouch * 0.05);
+        if (!leg.wasSwing || !leg.swingStartValid) {
+          // Begin swing at the actual planted world foothold expressed in the
+          // current body frame. Reconstructing a nominal start point here
+          // creates a discontinuity whenever body velocity and stride phase
+          // are not perfectly phase-locked.
+          if (leg.anchorValid) {
+            leg.swingStartLocal.copy(leg.stanceAnchorWorld);
+            this.root.worldToLocal(leg.swingStartLocal);
+          } else {
+            leg.swingStartLocal.set(
+              leg.homeLocal.x + xOffset,
+              leg.homeLocal.y,
+              leg.homeLocal.z - stride * 0.5 * leg.strideScale
+            );
+          }
+          leg.swingStartValid = true;
+        }
+        const endX = leg.homeLocal.x + xOffset;
+        const endZ = leg.homeLocal.z + stride * 0.5 * leg.strideScale;
+        const targetX = THREE.MathUtils.lerp(leg.swingStartLocal.x, endX, progress);
+        const targetZ = THREE.MathUtils.lerp(leg.swingStartLocal.z, endZ, progress);
         const lift = Math.pow(Math.sin(progress * Math.PI), 0.85) * this.swingHeight * leg.swingScale * this.root.scale.y;
-        this.setGroundTarget(leg, leg.homeLocal.x + xOffset, leg.homeLocal.z + zOffset, lift);
+        this.setGroundTarget(leg, targetX, targetZ, lift);
         leg.wasSwing = true;
       } else {
         if (leg.wasSwing || !leg.anchorValid) {
@@ -511,6 +534,7 @@ export class CrabArticulationRig {
           leg.stanceAnchorWorld.copy(leg.scratchWorld);
           leg.anchorValid = true;
           leg.wasSwing = false;
+          leg.swingStartValid = false;
         }
         this.setAnchorTarget(leg);
       }
