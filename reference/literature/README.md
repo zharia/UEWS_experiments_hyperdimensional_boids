@@ -61,3 +61,10 @@ These sources support the engineering methods used to solve articulated chains. 
 - **Implementation provenance:** [IK-threejs](https://github.com/lo-th/ik-three), pinned commit `7898f4a82c86adf5968d62b807b55e8884c6a29d); local patch history in [vendor/ikthree/NOTICE.md](../../vendor/ikthree/NOTICE.md). This is upstream software provenance, not a peer-reviewed biological model.
 
 For each solver or controller adopted in the crab workstream, retain a decision record with the cited method, exact implementation version, adaptations, coordinate conventions, tolerances, failure modes, deterministic tests and benchmark results. See [the crab locomotion workstream](../../docs/CRAB_LOCOMOTION_RESEARCH_WORKSTREAM.md).
+
+## Machine-readable kinematic reference records
+
+- [Carcinus kinematics JSON Schema](./carcinus-kinematics.schema.json) — provenance, specimen/leg identity, acquisition conditions, figure calibration, digitisation uncertainty and per-joint trace samples.
+- [Vidal-Gadea et al. (2008), Figure 1B, *Carcinus* L4 leading leg](./datasets/vidal-gadea-2008-fig1b-carcinus-l4-leading.json) — a pending extraction record. It intentionally contains no fabricated trace samples; scale-bar pixel calibration, first-pass tracing and independent second-pass review remain outstanding.
+
+The figure record is explicitly a representative two-dimensional plot of five joint angular excursions. It is not a raw 3D dataset, population distribution, absolute joint-angle series or force/contact record. TC and CB are inferred from landmark displacement; MC, CP and PD are directly measured.
