@@ -167,6 +167,7 @@ export interface CrabLegRig {
   swingEndWorld: THREE.Vector3;
   swingReferenceQuaternion: THREE.Quaternion;
   swingReferencePosition: THREE.Vector3;
+  previousDactylQuaternion: THREE.Quaternion;
   swingStartValid: boolean;
   scratchWorld: THREE.Vector3;
   scratchLocal: THREE.Vector3;
@@ -350,6 +351,7 @@ export class CrabArticulationRig {
           swingEndWorld: new THREE.Vector3(),
           swingReferenceQuaternion: new THREE.Quaternion(),
           swingReferencePosition: new THREE.Vector3(),
+          previousDactylQuaternion: ankle.quaternion.clone(),
           swingStartValid: false,
           scratchWorld: new THREE.Vector3(),
           scratchLocal: new THREE.Vector3(),
@@ -605,6 +607,9 @@ export class CrabArticulationRig {
     // Solve planted and swing contacts exactly. Smoothing joint rotations
     // after IK displaces the terminal effector from its world-space contact
     // target; temporal continuity belongs in the gait target trajectory.
+    for (const leg of this.legs) {
+      leg.previousDactylQuaternion.copy(leg.ankleGroup.quaternion);
+    }
     this.root.updateWorldMatrix(true, true);
     this.solver.update();
     this.root.updateWorldMatrix(true, true);
@@ -624,6 +629,21 @@ export class CrabArticulationRig {
         this.solver.update();
         this.root.updateWorldMatrix(true, true);
       }
+    }
+
+    if (isMoving) {
+      const maxDactylStep = 0.24;
+      for (const leg of this.legs) {
+        const angle = leg.previousDactylQuaternion.angleTo(leg.ankleGroup.quaternion);
+        if (angle > maxDactylStep) {
+          leg.ankleGroup.quaternion.slerpQuaternions(
+            leg.previousDactylQuaternion,
+            leg.ankleGroup.quaternion,
+            maxDactylStep / angle
+          ).normalize();
+        }
+      }
+      this.root.updateWorldMatrix(true, true);
     }
 
     // A planted stance anchor is a world-space constraint. Never rewrite it
