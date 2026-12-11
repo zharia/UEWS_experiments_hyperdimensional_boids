@@ -515,3 +515,12 @@ The revert restores the solver's exact frame-composition behaviour; it does **no
 ### 22.1 Process decision
 
 The serial CP-trace diagnostic branch is closed. The next work is now governed by [the CRAB-W systematic resolution process](crab-resolution-process.md): freeze deterministic fixtures; benchmark constrained CCD and FABRIK from identical restored poses/targets/limits; then build a joint-limited workspace feasibility model; then resolve stance/swing continuity; only after stable articulation, implement the evidence-labelled locomotor controller. Each gate has a decision rule and exit criterion. Do not start another solver patch before the paired benchmark establishes its effect.
+
+
+## 23. Fixed-budget solver comparison: first harness run
+
+Commit `93c530176b31411f9e274cb1500962730553f242` introduced a paired CCD/FABRIK screen at outer iteration budgets 1, 8, 32 and 192. Both algorithms receive the same eight target objects, restored skeleton pose, hinge limits and starting unwrapped-angle state. The harness disables target-distance and movement early exits so the configured outer iteration count is reached; wall-clock time is retained as an observation, not treated as equal computational work.
+
+CI run [#48862140644](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/48862140644) passed typecheck, production build and browser functional smoke. Vitest reported 10 failed / 536 passed (546 total). The paired benchmark did **not** emit results: its baseline replay assertion compared an eight-decimal replay value against a baseline residual rounded to five decimals. For one leg, 0.42061612 was compared with 0.42061, producing a 0.00000612 difference against the 0.000005 tolerance. This is diagnostic precision loss, not evidence of solver nondeterminism.
+
+Commit `c1a0b9c68add27eb3acc9787a448d7784ca4d2bf` changes only the stored baseline residual precision from five to eight decimal places. It does not change the solver, target, fixture, ROM or any acceptance threshold. The paired comparison must be rerun before any conclusion is drawn. The prior CCD/FABRIK one-start screen is not comparable because it used unequal iteration counts (CCD 1, FABRIK 192).
