@@ -138,3 +138,21 @@ The correction is constrained by the *Carcinus* stance observations in Vidal-Gad
 A regression assertion now checks the bind-frame lateral axis for every shore-crab leg: posterior sockets must point toward negative longitudinal Z and anterior sockets toward positive Z. This is a geometry/orientation invariant, not a biological gait oracle. The hermit-crab yaw model is unchanged.
 
 **Implementation:** src/articulation/CrabLegArticulation.ts; regression: tests/crab_behavior.test.ts.
+
+
+## Whole-rig morphology acceptance (12 December 2026)
+
+The radial-fan defect escaped because the previous acceptance gate checked a bind-frame lateral axis but did not check the distal endpoint produced by the complete articulated appendage. That was incomplete: a proximal orientation can be correct while downstream transforms, segment geometry or joint poses still place the foot incorrectly.
+
+The shore-crab morphology test now inspects each constructed leg's actual terminal home point (homeLocal) relative to its own coxa socket. For all eight walking legs it requires:
+
+- longitudinal displacement of the terminal point to continue outward from that socket (posterior legs posteriorly; anterior legs anteriorly);
+- terminal radial distance from the body-frame origin to exceed the socket radius;
+- lateral terminal reach to remain outward from the body;
+- the articulated hierarchy and segment lengths to remain valid.
+
+The yaw expectation imports the production fan-angle constant rather than maintaining a second literal. Crucially, the distal endpoint assertions do not calculate an expected endpoint by repeating the production yaw formula: they inspect the constructed rig's resulting geometry.
+
+These are engineering morphology invariants, not a complete biological oracle. They prevent the specific inward-fan regression and catch a broader class of whole-limb transform errors. They do not establish that the stance envelope matches a living Carcinus quantitatively. That requires digitisation of independent published measurements and visual comparison against the source figures.
+
+**Release rule:** never accept a crab anatomy change solely on joint-angle, solver-residual, target-tracking or proximal-axis tests. The complete eight-leg stance envelope must pass endpoint geometry checks, and the rendered animal must be visually inspected at the exact tested commit. Any numerical biological claim must cite an independently sourced measurement; authored target geometry is not its own validation oracle.
