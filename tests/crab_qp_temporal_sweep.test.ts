@@ -144,6 +144,7 @@ function runGaitSweep(mode: 'foraging' | 'seeking_food' | 'retreating', expected
       }
       snapshot.restore();
       nextSample++;
+      if (nextSample >= samplePhases.length) break;
     }
 
     expect(nextSample).toBe(samplePhases.length);
