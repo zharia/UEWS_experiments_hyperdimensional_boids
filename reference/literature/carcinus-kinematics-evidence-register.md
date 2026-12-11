@@ -183,3 +183,15 @@ The abstract reports free-walking video and 3D motion-analysis reconstruction fo
 3. Swing fraction should be conditional on load state; a fixed swing fraction cannot be treated as a biological constant across land/water conditions.
 4. A test that applies the same joint excursion, angular-velocity and contact-role oracle to every leg is biologically under-specified.
 5. This source is suitable for defining future held-out validation strata: leading/trailing × land/underwater × load condition × leg pair. Exact sample sizes, numerical effect sizes and uncertainty must be extracted from the full thesis before use.
+
+## Dactyl contact sensing during stance (1987)
+
+Libersat, F., Clarac, F. & Zill, S. (1987). “Force-sensitive mechanoreceptors of the dactyl of the crab: single-unit responses during walking and evaluation of function.” *Journal of Neurophysiology* 57(5):1618–1637. DOI [10.1152/jn.1987.57.5.1618](https://doi.org/10.1152/jn.1987.57.5.1618). [PubMed record](https://pubmed.ncbi.nlm.nih.gov/3585482/).
+
+The study recorded individual force-sensitive mechanoreceptors in the dactyl of freely walking *Carcinus maenas* and mechanically/electrically stimulated them in freely moving animals. The abstract reports that these receptors fire during stance and are silent during swing, with regular phase relationships to leg-muscle motor-neuron bursts. It also distinguishes the more forceful active push of trailing legs from the less forceful pull of leading legs.
+
+**Evidence class:** direct sensory physiology during free walking. It does not supply dactyl-tip trajectories or force magnitudes in the accessible abstract, but it establishes that biological stance is coupled to dactyl loading/contact feedback, not merely to an internally scheduled gait phase.
+
+### Consequence for stance-anchor tests
+
+A test that proves only that the rendered dactyl remains at a latched procedural world-space anchor validates anchor retention, not biological stance. A stronger software contract must separately test: (a) geometric substrate contact, (b) contact/load state, (c) anchor creation only on touchdown/contact, (d) anchor persistence while stance load is present, and (e) release when the limb enters swing/unloads. Without a force/sensory model, the simulation can validate only its explicit kinematic contact-state abstraction; it must not claim to reproduce the crab's mechanoreceptor control loop.
