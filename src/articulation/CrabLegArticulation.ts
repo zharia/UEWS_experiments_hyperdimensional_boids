@@ -529,7 +529,11 @@ export class CrabArticulationRig {
           // each intermediate sample can teleport a planted foot when the
           // moving knee crosses the distal reach boundary.
           if (leg.anchorValid) {
-            leg.swingStartWorld.copy(leg.stanceAnchorWorld);
+            // Start from the target's actual rendered world position. The
+            // committed anchor is authoritative for stance, but the target
+            // can differ slightly after terrain projection or body transforms;
+            // using it here guarantees a C0-continuous lift-off trajectory.
+            leg.target.getWorldPosition(leg.swingStartWorld);
           } else {
             this._local.set(
               leg.homeLocal.x + xOffset,
@@ -551,10 +555,15 @@ export class CrabArticulationRig {
         leg.wasSwing = true;
       } else {
         if (leg.wasSwing || !leg.anchorValid) {
-          // Commit the final swing foothold once; never resample it each frame.
-          const xOffset = leg.side * (0.035 + crouch * 0.05);
-          this.setGroundTarget(leg, leg.homeLocal.x + xOffset, leg.homeLocal.z + stride * 0.5 * leg.strideScale, 0);
-          leg.stanceAnchorWorld.copy(leg.scratchWorld);
+          // Commit the projected swing endpoint itself. Reconstructing it from
+          // the nominal home pose can shift the target at touchdown.
+          if (leg.wasSwing && leg.swingStartValid) {
+            leg.stanceAnchorWorld.copy(leg.swingEndWorld);
+          } else {
+            const xOffset = leg.side * (0.035 + crouch * 0.05);
+            this.setGroundTarget(leg, leg.homeLocal.x + xOffset, leg.homeLocal.z + stride * 0.5 * leg.strideScale, 0);
+            leg.stanceAnchorWorld.copy(leg.scratchWorld);
+          }
           leg.anchorValid = true;
           leg.wasSwing = false;
           leg.swingStartValid = false;
