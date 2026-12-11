@@ -32,14 +32,16 @@ export type CrabHingeJoint = keyof typeof CRAB_HINGE_LIMITS;
 export function getCrabHingeConstraint(joint: CrabHingeJoint, side: -1 | 1): Record<string, unknown> {
   const [minimum, maximum] = CRAB_HINGE_LIMITS[joint];
   const isHorizontalPlane = joint === 'merus' || joint === 'propodus';
+  // Joint axes are pseudovectors under left/right reflection. A horizontal
+  // yaw axis reverses; a vertical flexion axis remains parallel to body X.
   const axis: [number, number, number] = isHorizontalPlane
-    ? [0, 1, 0]
-    : [side > 0 ? 1 : -1, 0, 0];
+    ? [0, side > 0 ? 1 : -1, 0]
+    : [1, 0, 0];
   return {
     type: FABRIKSolver.JOINTTYPES.HINGE,
     axis,
-    min: side > 0 ? minimum : -maximum,
-    max: side > 0 ? maximum : -minimum,
+    min: minimum,
+    max: maximum,
     twist: [-0.04, 0.04],
   };
 }
@@ -50,7 +52,6 @@ export function getCrabCoxaConstraint(side: -1 | 1 = 1): Record<string, unknown>
     type: FABRIKSolver.JOINTTYPES.BALLSOCKET,
     axis: [0, 1, 0],
     polar: [0, 0.34],
-    azimuth: side > 0 ? [0, Math.PI * 2] : [0, Math.PI * 2],
     twist: [-0.04, 0.04],
   };
 }
