@@ -381,3 +381,29 @@ The independent hinge traces from the completed run remain informative but not c
 ## 16. Bind-pose versus post-solve comparison
 
 Commit `adf0b3d0ca78e6097a2cb5d67bceef73a491188b` adds a pre-update snapshot of the production rig's constructor/rest hierarchy to the same root-local mirror diagnostic. The test now records both `bindMirrorComparison` (before renderer target updates and CCD) and `mirrorComparison` (after the constrained solve). This is necessary because a post-solve mismatch alone cannot identify whether the asymmetry existed in the rig or was introduced by target generation / constraint solving. The new commit is awaiting CI; no conclusions may be drawn until its output is available.
+
+
+## 17. CI #48817263427: bind pose is mirrored; runtime targets and solved poses are not
+
+Simulation CI [#48817263427](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/48817263427), on `20a8c4719ea0ec663af73217ab693b264f35f9d7`, completed. Typecheck and production build passed. Vitest reported **9 failed, 535 passed (544 total)**. Browser runtime functional checks passed (`title`, root content, one canvas and one WebGL canvas); best-effort screenshot capture still timed out after 10 seconds and no image artifact was produced.
+
+The pre-update `bindMirrorComparison` reports zero position and orientation error, to floating-point precision, for all seven recorded frames on all four contralateral pairs. Within the declared root-local reflection convention, the constructor/rest hierarchy is therefore mirrored in this fixture. This is geometric evidence about this synthetic rig only, not a biological symmetry claim.
+
+After the renderer has generated targets and the constrained CCD solve has run, the comparison changes:
+
+| Pair | Reflected target-position error | Dactylus orientation error | Foot-tip position error |
+|---:|---:|---:|---:|
+| 0 | 0.1252 | 0.3924 rad | 0.0919 |
+| 1 | 0.1339 | 0.4440 rad | 0.1047 |
+| 2 | 0.1508 | 0.6064 rad | 0.1428 |
+| 3 | 0.1726 | 2.1037 rad | 0.3434 |
+
+The target positions are already non-mirrored before attributing the final discrepancy to CCD. The same diagnostic records strongly different merus-relative target heights: side -1 ranges from approximately -0.173 to -0.295, while side +1 ranges from +0.031 to -0.014. The production target path samples world-space terrain and applies obstacle and reach projections; those environmental inputs are not constrained to be sagittally symmetric. Consequently, this test does **not** establish that target generation is defective, nor can its post-solve mirror mismatch by itself establish a CCD defect. It establishes that the current production scene is not a matched mirrored-target experiment.
+
+The hinge trace remains consistent with a constrained-workspace problem on side -1: MC/carpus (chain index 3) hits its lower configured endpoint on all 7 calls for pairs 0–2, with requested values around 5.63–5.68 rad versus 5.9332 rad. Pair 3 additionally shows a distal PD/dactylus request clamp of up to approximately 0.5595 rad. Side +1 shows substantially less clamp activity in this snapshot. The unconstrained solve reduces the side -1 residuals to approximately 0.012–0.027, while constrained residuals remain approximately 0.161–0.292. This is evidence of constraint-sensitive reach, not proof that the anatomical ROM endpoints are incorrect.
+
+### 17.1 Next discriminating experiment
+
+Do not change ROM, neutral angles, or acceptance thresholds. The next test must hold the target geometry constant under reflection: capture one side's root-local target, reflect it to the contralateral chain, then solve both chains from their mirrored bind poses with identical constraints and compare every joint's requested/applied angle and final effector pose. Run this as a separate controlled solver experiment, not by interpreting terrain-generated production targets as symmetric. If matched targets still diverge, inspect the constraint frames, hinge axes and CCD composition; if they converge, investigate terrain/obstacle/foothold projection and stance-anchor lifecycle as the source of production asymmetry.
+
+The nine locomotion failures remain unresolved: descending-leg terminal residual 0.202; rest residual 0.0875; five heading residuals 0.180–0.269; adjacent-frame joint rotation 0.6895 rad against 0.30; stance-anchor error 0.3189 against 0.08. No ROM or acceptance threshold was relaxed. The screenshot timeout remains a separate browser-capture issue.
