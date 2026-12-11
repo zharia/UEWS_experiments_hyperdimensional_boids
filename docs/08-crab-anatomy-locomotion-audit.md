@@ -2,6 +2,8 @@
 
 **Audit status: NOT ANATOMICALLY COMPLETE.** This audit compares the current implementation with published brachyuran morphology and locomotion. It records verified defects rather than treating a passing unit test as evidence of biological fidelity.
 
+> **Version note:** several early findings tables and append-only implementation notes below describe historical rigs and solver selections. They are not a current runtime specification. For present topology, active solver chain, exact test inventory and CI status, use [CRAB-0.1 runtime baseline](research/crab-runtime-baseline.md) and the [current research workstream](CRAB_LOCOMOTION_RESEARCH_WORKSTREAM.md). The six-podomere runtime now supersedes the old four-piece/FABRIK descriptions; historical entries are retained for provenance.
+
 ## Reference model
 
 The primary morphological comparison is the green shore crab (*Carcinus maenas*) in Vidal-Gadea, Rinehart & Belanger (2008), supplemented by Schmidt, Hazerli & Richter (2020) and the Portunus walking-leg kinematics study by Hu et al. (2024).
@@ -106,3 +108,21 @@ The audit found that the crab constructor selected `ccd` even though the documen
 ### Distal-chain correction (11 December 2026)
 
 The previous solver chain included coxa, basiischium and merus despite target projection being calculated from the carpus/knee. This allowed distal target error to rotate the entire proximal support thigh, violating the required outward/upward silhouette. The production chain now contains only the terminal dactyl tip, dactylus, propodus and carpus. The carpus is the fixed anchor of the distal solve; the proximal support thigh retains its authored pose. The verification contract now checks this boundary explicitly.
+
+## Evidence update: load-dependent gait and contact sensing (12 December 2026)
+
+The evidence register has been extended with Schreiner (2004) and Bévengut, Libersat & Clarac (1986). Schreiner's LSU repository abstract confirms 3D motion reconstruction and reports for *Carcinus* greater trailing-leg than leading-leg MC excursion on land, faster return-stroke angular velocity on land than underwater, shorter swing duration under loaded conditions, and a PD role that changes from weight-supporting strut to thrust generator in trailing legs on land. Exact numerical effect sizes and uncertainty remain pending full thesis figure/table extraction.
+
+Libersat et al. (1987) report dactyl force-sensitive receptors active during stance and silent during swing. Bévengut et al. (1986) report contact-sensitive afferents in the terminal segment of the last walking-leg pair associated with walking/swimming mode selection. These sources make a procedural stance anchor insufficient as a biological contact model: anchor retention is a kinematic invariant, while contact, load, sensory input and locomotor-mode selection are separate biological quantities.
+
+### BM interpretation — explicitly provisional
+
+Vidal-Gadea et al. (2008) measure BM anatomical ROM and include BM in resting-stance joint-angle analysis (Figure 8). Their representative L4 leading-leg dynamic trace (Figure 1) plots TC, CB, MC, CP and PD, not BM. Clarac & Coulmance (1971) report dynamic CB/MC/PD angles; Dewell & Belanger (2008) describe five joints contributing to walking output without listing BM. This makes a cyclic BM command unsupported by the currently cited dynamic data, but does not prove BM is stationary during gait. Keep BM in the skeleton, preserve its anatomical ROM and posture contribution, and treat a posture/orientation-only BM coordinate as a hypothesis to be tested—not a settled biological fact.
+
+The repository's test-only QP ablation compares four solver coordinates (PD/CP/MC/BM) with three (PD/CP/MC, BM held). It answers only whether BM freedom improves numerical convergence to the current procedural targets. It cannot determine muscle activation or biological joint function.
+
+### Leg-pair scope
+
+The *Carcinus* L5 is shorter and wider and specialized for swimming. Do not treat all four walking-leg pairs as identical in every context. The current generic four-pair rig remains an approximation until L5 walking/swimming use is represented separately or explicitly excluded from the intended behaviour.
+
+See the [Carcinus kinematic evidence register](../reference/literature/carcinus-kinematics-evidence-register.md) for source methods, numerical ROM, figure-level limits and provenance.
