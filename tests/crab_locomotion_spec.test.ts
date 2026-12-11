@@ -48,7 +48,13 @@ type Fixture = {
   dispose: () => void;
 };
 
-function fixture(): Fixture {
+function fixture(randomSeed = 41027): Fixture {
+  const originalRandom = Math.random;
+  let randomState = randomSeed >>> 0;
+  Math.random = () => {
+    randomState = (Math.imul(1664525, randomState) + 1013904223) >>> 0;
+    return randomState / 0x1_0000_0000;
+  };
   const boid = new BoidSimulation4D(41027);
   boid.obstacles = [];
   boid.extraObstacles = [];
@@ -63,7 +69,7 @@ function fixture(): Fixture {
   sim.setPopulationCounts({ crabs: 2, snails: 0, shrimp: 0, medusae: 0 });
   const renderer = new MicroFaunaRenderer(new THREE.Scene(), sim);
   const nodes = (renderer as unknown as { nodes: Map<string, CrabNode> }).nodes;
-  return { sim, boid, renderer, nodes, dispose: () => renderer.destroy() };
+  return { sim, boid, renderer, nodes, dispose: () => { renderer.destroy(); Math.random = originalRandom; } };
 }
 
 function world(object: THREE.Object3D): THREE.Vector3 {
@@ -723,20 +729,12 @@ describe('Crab locomotion specification — kinematic integrity', () => {
   });
 
   it('does not snap joint orientation between adjacent rendered frames across seeded populations', () => {
-    const originalRandom = Math.random;
     let worst = { seed: 0, frame: 0, leg: 0, joint: 0, angle: 0, targetDelta: 0, phase: 0, wasSwing: false };
-    try {
-      // Population creation contains stochastic variation. Exercise several
-      // reproducible populations so this kinematic gate cannot pass or fail
-      // merely because the global random stream happened to differ in CI.
-      for (const seed of [1, 7, 19, 41, 97]) {
-        let state = seed >>> 0;
-        Math.random = () => {
-          state = (Math.imul(1664525, state) + 1013904223) >>> 0;
-          return state / 0x1_0000_0000;
-        };
-        const f = fixture();
-        try {
+    // The fixture owns and restores the seeded random stream, including
+    // population construction. Each seed therefore controls the entire case.
+    for (const seed of [1, 7, 19, 41, 97]) {
+      const f = fixture(seed);
+      try {
           const crab = f.sim.entities.find((entity) => entity.species === 'shore_crab')!;
           crab.rotationY = 0;
           crab.state = 'foraging';
@@ -773,12 +771,9 @@ describe('Crab locomotion specification — kinematic integrity', () => {
             previous = current;
             previousTargets = targetPositions;
           }
-        } finally {
-          f.dispose();
-        }
+      } finally {
+        f.dispose();
       }
-    } finally {
-      Math.random = originalRandom;
     }
     expect(worst.angle, `maximum adjacent-frame joint rotation: ${JSON.stringify(worst)}`).toBeLessThan(0.30);
   });});
