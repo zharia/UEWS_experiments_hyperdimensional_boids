@@ -1,6 +1,6 @@
 # CRAB-W Systematic Resolution Process
 
-**Status:** Active; production locomotion acceptance blocked  
+**Status:** Active; Gate A complete, Gate B multi-start validation in progress; production locomotion acceptance blocked  
 **Last verified source commit:** `6d4d9cbbd709aff3d38a95846f23bce4906b071c`  
 **Canonical implementation issue:** [CRAB-W research and validation #1](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/issues/1)
 
@@ -145,3 +145,27 @@ The first corrected-precision rerun (Simulation CI #297, run `48862983671`) show
 This is a second harness defect, not a production locomotion change. Commits `e8f0f436cb82a1d3451490cc414099a5cb32a5df` and `934a8b4e57652135d7193020af0e53d5e683ec15` extend the shared snapshot to include solver iterations and convergence thresholds, and apply each fixed budget only after restoring the snapshot. Both CCD and FABRIK configurations are restored after the paired trials before the original CCD replay. The same snapshot helper is used by the earlier deterministic replay test, so the stronger restoration invariant applies there too.
 
 CI #297 passed typecheck, production build, browser runtime smoke and screenshot preservation, but the simulation suite remained 10 failed / 536 passed. The paired benchmark emitted no result because the replay assertion failed before diagnostic output. The other nine failures are the existing crab locomotion gates; the tenth is the replay harness itself. The next run must prove the baseline replay first, then emit all eight budget/solver measurements. No solver selection can be made from this run.
+
+
+## Gate B: first valid fixed-budget screening result
+
+**Verified source commit:** `e75f6e2a9ba907cf354357ab7f74037197f0d43c`  
+**Simulation CI:** [#48863870211](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/48863870211)  
+**Pages workflow:** [#48863870147](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/48863870147)
+
+The shared snapshot now restores bone/root/target transforms, hinge arrays and angle history, constraint enablement, and solver iteration/convergence configuration. The diagnostic's baseline replay passed: each of the eight per-leg residuals reproduced the original production CCD measurement to the asserted precision. The fixed-budget comparison emitted all eight solver/budget rows.
+
+| Outer iteration budget | CCD mean | CCD worst | FABRIK mean | FABRIK worst |
+|---:|---:|---:|---:|---:|
+| 1 | 0.252813 | 0.422891 | 0.400436 | 1.073693 |
+| 8 | 0.247834 | 0.422891 | 0.272894 | 0.473512 |
+| 32 | 0.246792 | 0.422891 | 0.270225 | 0.473512 |
+| 192 | 0.246792 | 0.422891 | 0.272167 | 0.473512 |
+
+Both candidates reported zero segment-length error and zero hinge-limit violation in this fixture. CCD's aggregate residual improves slightly by 32 iterations, then plateaus; its worst residual remains 0.422891. FABRIK is worse at every tested budget and its worst residual reaches 1.073693 at one iteration. These are equal outer-iteration comparisons, not equal-operation or equal-time comparisons; wall-clock timings are noisy observations and are not used as the decision criterion.
+
+**Decision:** this one-start screen does not justify replacing production CCD with FABRIK. It does not yet complete Gate B: the protocol requires at least three deterministic starting poses, including the difficult seed-1 frame-52 state, and an equal-work comparison. No production solver, ROM, operational limit or acceptance threshold changed.
+
+CI verified TypeScript typecheck, production build and browser functional smoke. The simulation suite remains **9 failed / 537 passed (546 total)**: the existing crab locomotion acceptance failures persist. Browser screenshot capture timed out after 10 seconds and no image artifact was produced. Pages deployment remains blocked by the simulation test gate.
+
+**Next controlled action:** extend the paired benchmark to three captured deterministic gait poses, including frame 52, while preserving the same exact-state replay invariant. Do not tune FABRIK or CCD based on this single start.
