@@ -169,3 +169,8 @@ Vidal-Gadea et al. (2008), Table 3, report the following total ranges of motion 
 | Propodus-dactyl (PD) | Vertical | 151° ± 11° | 151° total |
 
 The TC constraint uses a vertical axis, a polar band around 90°, and a 123° azimuth interval. The hinge constraints use the measured total ROMs. The split between extension and flexion around the authored bind pose is an explicit model allocation and must not be misrepresented as an independently measured endpoint.
+
+
+## Constrained solver convergence budget
+
+The production distal-chain CCD solve allows 128 iterations. This is an implementation convergence budget, not a biological parameter. The terminal contact and adjacent-frame tests remain the release gates; increasing iterations does not justify relaxing their thresholds.

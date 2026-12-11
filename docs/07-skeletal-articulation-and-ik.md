@@ -250,3 +250,8 @@ The crab's production IK chain is deliberately limited to four frames: terminal 
 ### Mirrored PD bind frame
 
 The propodus-dactyl (PD) hinge is the one distal hinge whose canonical bind axis changes sign on the opposite side of the body. The runtime adapter therefore uses `[-1,0,0]` for the negative-side reference leg and `[1,0,0]` for the mirrored positive-side dactylus. This is an explicit bind-frame mirror, not a side-dependent change to the measured ROM.
+
+
+### CCD convergence budget
+
+The constrained distal three-joint chain uses up to 128 CCD iterations per solve. The production chain contains only the distal joints, and the proximal thigh remains the stable anchor. The solver budget is intentionally higher than the earlier 32-iteration setting because the literature-calibrated joint intervals create a narrower feasible workspace than unconstrained IK.

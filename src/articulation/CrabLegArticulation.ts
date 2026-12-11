@@ -475,7 +475,7 @@ export class CrabArticulationRig {
     // contact/continuity gates. Keep FABRIK available for controlled tests,
     // but do not ship it as the production crab solver until it passes them.
     this.solver = createIKSolver(this.skeleton, 'ccd', {
-      iterations: 32,
+      iterations: 128,
       thresholdTargetSq: 0.0009,
       thresholdIterSqDist: 0.000001,
       constraintsEnabler: true,
