@@ -143,3 +143,8 @@ The 151° total PD ROM is not centred symmetrically. The authored dactyl bind po
 ## Hinge-limit branch continuity
 
 The vendored IK-threejs hinge constraint retains the previous wrapped-limit endpoint when the requested angle is within 0.12 radians of the forbidden-arc bisector. It changes to the opposite endpoint only when the requested angle clearly favours that branch. This is a continuity rule for selecting a valid constrained solution, not a temporal pose filter. The seeded adjacent-frame rotation test is the acceptance gate.
+
+
+## Mirrored PD constraint frame
+
+The PD hinge's canonical axis is mirrored explicitly for the positive-side leg. Isolated solver diagnostics showed the reference-side PD constraint converged while applying the same signed axis to the opposite-side dactyl produced substantially larger residuals. The adapter now mirrors only this terminal hinge axis; the measured 151° ROM remains identical on both sides. A regression test asserts the two bind-frame axes.

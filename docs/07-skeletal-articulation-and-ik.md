@@ -245,3 +245,8 @@ The crab production rig uses constrained CCD. The vendored FABRIK implementation
 ## Crab chain boundary
 
 The crab's production IK chain is deliberately limited to four frames: terminal dactyl tip, dactylus, propodus and carpus. The carpus joint is the fixed proximal anchor of this solve. Coxa, basiischium and merus retain the authored outward/upward support-thigh pose rather than being dragged by distal target error. This boundary is verified by the crab morphology and stance tests. The remaining proximal articulations remain separately modelled in the anatomy and are not yet driven by a force-based motor controller.
+
+
+### Mirrored PD bind frame
+
+The propodus-dactyl (PD) hinge is the one distal hinge whose canonical bind axis changes sign on the opposite side of the body. The runtime adapter therefore uses `[-1,0,0]` for the negative-side reference leg and `[1,0,0]` for the mirrored positive-side dactylus. This is an explicit bind-frame mirror, not a side-dependent change to the measured ROM.
