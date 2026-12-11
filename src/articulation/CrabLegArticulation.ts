@@ -146,12 +146,12 @@ export const CRAB_WALKING_LEG_ANATOMY: SkeletalAnatomyDefinition = {
     { id: 'dactylus', segmentLength: 0.26 },
   ],
   articulations: [
-    { id: 'TC', plane: 'horizontal', degreesOfFreedom: 2, axis: [0, 1, 0], limits: [-0.34, 0.34] },
-    { id: 'CB', plane: 'vertical', degreesOfFreedom: 1, axis: [1, 0, 0], limits: [-0.12, 0.12] },
+    { id: 'TC', plane: 'horizontal', degreesOfFreedom: 2, axis: [0, 0, 1], limits: [-0.34, 0.34] },
+    { id: 'CB', plane: 'vertical', degreesOfFreedom: 1, axis: [-1, 0, 0], limits: [-0.12, 0.12] },
     { id: 'BM', plane: 'horizontal', degreesOfFreedom: 1, axis: [0, 1, 0], limits: [-0.20, 0.20] },
-    { id: 'MC', plane: 'vertical', degreesOfFreedom: 1, axis: [1, 0, 0], limits: [-0.35, 1.25] },
+    { id: 'MC', plane: 'vertical', degreesOfFreedom: 1, axis: [-1, 0, 0], limits: [-0.35, 1.25] },
     { id: 'CP', plane: 'horizontal', degreesOfFreedom: 1, axis: [0, 1, 0], limits: [-0.24, 0.82] },
-    { id: 'PD', plane: 'vertical', degreesOfFreedom: 1, axis: [1, 0, 0], limits: [-0.18, 1.05] },
+    { id: 'PD', plane: 'vertical', degreesOfFreedom: 1, axis: [-1, 0, 0], limits: [-0.18, 1.05] },
   ],
 };
 
