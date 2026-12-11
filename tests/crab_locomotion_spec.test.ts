@@ -208,7 +208,7 @@ describe('Crab locomotion specification — morphology gates', () => {
     expect(tc.polar).toEqual([0, 0.34]);
   });
 
-  it('solves the distal chain with bounded horizontal merus yaw and a stable elevated thigh', () => {
+  it('configures a five-frame distal CCD chain with four active hinges rooted at merus', () => {
     const f = fixture();
     try {
       f.renderer.update(1 / 60);
@@ -832,7 +832,7 @@ describe('Crab locomotion specification — contact and trajectory', () => {
     }
   });
 
-  it('lifts swing feet above their stance height and returns them to ground contact', () => {
+  it('generates lifted swing-foot targets and returns them to ground contact', () => {
     const f = fixture();
     try {
       const crab = f.sim.entities.find((entity) => entity.species === 'shore_crab')!;
@@ -916,7 +916,7 @@ describe('Crab locomotion specification — contact and trajectory', () => {
     }
   });
 
-  it('keeps planned swing foothold targets clear of neighbouring foothold targets', () => {
+  it('keeps planned swing foothold targets separated from neighbouring foothold targets', () => {
     const f = fixture();
     try {
       const crab = f.sim.entities.find((entity) => entity.species === 'shore_crab')!;
