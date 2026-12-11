@@ -365,6 +365,11 @@ describe('Crab locomotion specification — contact and trajectory', () => {
       f.renderer.update(1 / 60);
       const legs = f.nodes.get(crab.id)!.crabArticulation!.legs;
       const leg = legs[0];
+      // Establish a known mid-stance baseline before measuring swing lift;
+      // population initialization deliberately randomizes gait phase.
+      const stancePhase = leg.swingFraction + (1 - leg.swingFraction) * 0.5;
+      crab.crabGaitPhase = ((stancePhase - leg.phaseOffset + 1) % 1) * Math.PI * 2;
+      f.renderer.update(1 / 60);
       const groundY = world(leg.target).y;
       crab.crabGaitPhase = (1 - leg.phaseOffset) * Math.PI * 2 + leg.swingFraction * Math.PI * 0.5;
       f.renderer.update(1 / 60);
