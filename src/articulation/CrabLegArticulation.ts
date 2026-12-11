@@ -730,7 +730,6 @@ export class CrabArticulationRig {
     const gait = entity.crabGaitPhase ?? entity.animCycle * 3.4;
     const direction = entity.crabMoveDirSign ?? 1;
     const stride = this.strideLength * direction;
-    const crouch = entity.crabCrouch ?? 0;
 
     this.root.updateWorldMatrix(true, true);
     for (const leg of this.legs) {
