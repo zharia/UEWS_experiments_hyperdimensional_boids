@@ -9,6 +9,7 @@ import { createIKSolver } from '../src/articulation/IKSolverFactory';
 import { getCrabHingeConstraint } from '../src/articulation/CrabLegArticulation';
 import { angularVelocityPositionJacobian, finiteDifferencePositionJacobian, hingeCoordinateAngularVelocityWorld, readCrabHingeCoordinate, writeCrabHingeCoordinate } from '../src/articulation/CrabHingeCoordinates';
 import { buildDampedJacobianQP, solveBoxConstrainedQuadratic } from '../src/articulation/BoundedJacobianQP';
+import { screenCrabQpLeg, type CrabQpSolver } from './helpers/crabQpScreening';
 
 type DiagnosticLeg = {
   side: number;
@@ -852,6 +853,125 @@ describe('Crab target pipeline diagnostics', () => {
       expect(stages.length).toBeGreaterThan(0);
       expect(residuals.every((entry) => Number.isFinite(entry.residual))).toBe(true);
       expect(unconstrainedResiduals.every((entry) => Number.isFinite(entry.residual))).toBe(true);
+    } finally {
+      renderer.destroy();
+      Math.random = originalRandom;
+    }
+  });
+});
+
+describe('Crab QP multi-pose screening', () => {
+  it('screens the constrained analytic QP across gait poses including frame 52', () => {
+    const originalRandom = Math.random;
+    let randomState = 1;
+    Math.random = () => {
+      randomState = (Math.imul(1664525, randomState) + 1013904223) >>> 0;
+      return randomState / 0x1_0000_0000;
+    };
+    const boid = new BoidSimulation4D(41027);
+    boid.obstacles = [];
+    boid.extraObstacles = [];
+    boid.boids.length = 0;
+    boid.foodPellets.length = 0;
+    const flora = {
+      width: 512,
+      height: 256,
+      cleanRadius: () => undefined,
+    } as unknown as ProceduralFloraSimulation;
+    const sim = new MicroFaunaSimulation(boid, flora);
+    sim.setPopulationCounts({ crabs: 2, snails: 0, shrimp: 0, medusae: 0 });
+    const renderer = new MicroFaunaRenderer(new THREE.Scene(), sim);
+
+    try {
+      const crab = sim.entities.find((entity) => entity.species === 'shore_crab')!;
+      crab.rotationY = 0;
+      crab.state = 'foraging';
+      crab.stateTimer = 30;
+      crab.vx = 0.3;
+      crab.vz = 0.1;
+      const nodes = (renderer as unknown as {
+        nodes: Map<string, {
+          group: THREE.Group;
+          crabArticulation?: { legs: DiagnosticLeg[]; skeleton: THREE.Skeleton; solver: unknown };
+        }>;
+      }).nodes;
+      const node = nodes.get(crab.id)!;
+      const rig = node.crabArticulation!;
+      const solver = rig.solver as CrabQpSolver & {
+        constraintsEnabler: boolean;
+        iterations?: number;
+        thresholdTargetSq?: number;
+        thresholdCosAngle?: number;
+        thresholdIterSqDist?: number;
+      };
+      const sampleFrames = [0, 26, 52, 78];
+      const snapshots: Array<{
+        frame: number;
+        restore: () => void;
+        baselineResiduals: number[];
+      }> = [];
+      for (let frame = 0; frame <= 78; frame++) {
+        crab.crabGaitPhase = frame * 0.11;
+        renderer.update(1 / 60);
+        if (!sampleFrames.includes(frame)) continue;
+        node.group.updateWorldMatrix(true, true);
+        const baselineResiduals = rig.legs.map((leg) =>
+          leg.target.getWorldPosition(new THREE.Vector3())
+            .distanceTo(leg.footTipGroup.getWorldPosition(new THREE.Vector3()))
+        );
+        const snapshot = captureCrabSolverState(
+          node.group,
+          rig.legs.map((leg) => leg.target),
+          solver,
+        );
+        snapshot.restore();
+        const replayResiduals = rig.legs.map((leg) =>
+          leg.target.getWorldPosition(new THREE.Vector3())
+            .distanceTo(leg.footTipGroup.getWorldPosition(new THREE.Vector3()))
+        );
+        replayResiduals.forEach((residual, index) => {
+          expect(residual, `frame ${frame} baseline replay leg ${index}`).toBeCloseTo(baselineResiduals[index], 6);
+        });
+        snapshots.push({ frame, restore: snapshot.restore, baselineResiduals });
+      }
+
+      const results: Array<{
+        frame: number;
+        side: number;
+        pair: number;
+        baselineResidual: number;
+        refinedResidual: number;
+        acceptedSteps: number;
+        iterations: number;
+        maxBoundViolation: number;
+        maxKktResidual: number;
+      }> = [];
+      for (const pose of snapshots) {
+        for (const leg of rig.legs) {
+          pose.restore();
+          const result = screenCrabQpLeg(node.group, leg, solver);
+          expect(result.maxBoundViolation, `frame ${pose.frame} bound violation ${leg.chainName}`).toBeLessThan(1e-6);
+          expect(result.maxKktResidual, `frame ${pose.frame} KKT residual ${leg.chainName}`).toBeLessThan(1e-6);
+          expect(Number.isFinite(result.refinedResidual)).toBe(true);
+          results.push({ frame: pose.frame, ...result });
+        }
+        pose.restore();
+      }
+      const byFrame = sampleFrames.map((frame) => {
+        const samples = results.filter((entry) => entry.frame === frame);
+        return {
+          frame,
+          legs: samples.length,
+          baselineMean: samples.reduce((sum, entry) => sum + entry.baselineResidual, 0) / samples.length,
+          refinedMean: samples.reduce((sum, entry) => sum + entry.refinedResidual, 0) / samples.length,
+          baselineWorst: Math.max(...samples.map((entry) => entry.baselineResidual)),
+          refinedWorst: Math.max(...samples.map((entry) => entry.refinedResidual)),
+          maxKktResidual: Math.max(...samples.map((entry) => entry.maxKktResidual)),
+        };
+      });
+      process.stdout.write('[CRAB_QP_MULTI_POSE] ' + JSON.stringify({ byFrame, results }) + '\\n');
+      expect(snapshots.map((pose) => pose.frame)).toEqual(sampleFrames);
+      expect(results).toHaveLength(sampleFrames.length * rig.legs.length);
     } finally {
       renderer.destroy();
       Math.random = originalRandom;
