@@ -4,6 +4,7 @@ import { configureAquariumShadowPipeline } from '../src/rendering/shadowConfigur
 import { createPlantShaderMaterial } from '../src/rendering/plantShaders';
 import { createPlantSplatMesh } from '../src/rendering/plantSplats';
 import { createFishShaderMaterial, createFishShadowDepthMaterial } from '../src/rendering/fishShaders';
+import { enableCrabShadowCasters } from '../src/rendering/microFaunaRender';
 import { PlantLifecycleSimulation } from '../src/simulation/plantLifecycle';
 
 describe('aquarium shadow configuration', () => {
@@ -145,5 +146,33 @@ describe('deformation-aware fish shadows', () => {
 
     visible.dispose();
     depth.dispose();
+  });
+});
+
+
+describe('crab directional shadows', () => {
+  it('enables shadow casting on every articulated anatomical mesh', () => {
+    const crab = new THREE.Group();
+    const carapace = new THREE.Mesh(new THREE.SphereGeometry(), new THREE.MeshStandardMaterial());
+    const walkingLeg = new THREE.Bone();
+    const legSegment = new THREE.Mesh(new THREE.CapsuleGeometry(), new THREE.MeshStandardMaterial());
+    const cheliped = new THREE.Bone();
+    const claw = new THREE.Mesh(new THREE.SphereGeometry(), new THREE.MeshStandardMaterial());
+    const hermitShell = new THREE.Mesh(new THREE.SphereGeometry(), new THREE.MeshStandardMaterial());
+    const antenna = new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 1, 0)]),
+      new THREE.LineBasicMaterial()
+    );
+
+    crab.add(carapace, walkingLeg, cheliped, hermitShell, antenna);
+    walkingLeg.add(legSegment);
+    cheliped.add(claw);
+
+    enableCrabShadowCasters(crab);
+
+    for (const mesh of [carapace, legSegment, claw, hermitShell]) {
+      expect(mesh.castShadow).toBe(true);
+    }
+    expect(antenna.castShadow).toBe(false);
   });
 });
