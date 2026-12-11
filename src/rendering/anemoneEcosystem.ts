@@ -1082,7 +1082,7 @@ export function buildAnemonePhenotypeCatalog(): AnemonePhenotypeSpec[] {
 /**
  * Parametric radial-lathe geometry for the pedal column, subterranean anchor foot,
  * ruffled oral disc skirt, and central mouth cavity.
- * Base anchor foot extends down to y = -0.24 so sloped mounts remain 100% embedded.
+ * Cerianthid tube extends to y = -1.80; its pedal flange remains buried below the substrate.
  */
 export function createAnemoneColumnGeometry(): THREE.BufferGeometry {
   const radialSegs = 40;
@@ -1190,9 +1190,11 @@ export function createAnemoneColumnGeometry(): THREE.BufferGeometry {
     const u = i / radialSegs;
     const theta = u * Math.PI * 2;
     const idx = capRingStart + i;
-    const radius = 0.12;
+    // Match the final lathe ring exactly; a larger radius leaves an annular
+    // hole between the lathe surface and the mouth fan.
+    const radius = 0.02;
     positions[idx * 3] = Math.cos(theta) * radius;
-    positions[idx * 3 + 1] = 0.84;
+    positions[idx * 3 + 1] = 0.82;
     positions[idx * 3 + 2] = Math.sin(theta) * radius;
     normals[idx * 3 + 1] = 1;
     uvs[idx * 2] = 0.5 + Math.cos(theta) * 0.5;
