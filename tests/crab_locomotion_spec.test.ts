@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import {
+  CRAB_HINGE_LIMITS,
   CRAB_LEG_LENGTH_SCALE,
   CRAB_WALKING_LEG_ANATOMY,
   getCrabCoxaConstraint,
@@ -124,6 +125,23 @@ describe('Crab locomotion specification — morphology gates', () => {
     for (const h of horizontal) for (const v of vertical) {
       expect(Math.abs(h.axis.reduce((sum, value, i) => sum + value * v.axis[i], 0))).toBeLessThan(0.02);
     }
+  });
+
+  it('keeps anatomical, articulation and solver hinge limits identical', () => {
+    const articulations = new Map(
+      (CRAB_WALKING_LEG_ANATOMY.articulations ?? []).map((joint) => [joint.id, joint.limits])
+    );
+    const joints = new Map(CRAB_WALKING_LEG_ANATOMY.joints.map((joint) => [joint.id, joint.angularLimits]));
+    expect(articulations.get('CB')).toEqual(CRAB_HINGE_LIMITS.basiischium);
+    expect(articulations.get('BM')).toEqual(CRAB_HINGE_LIMITS.merus);
+    expect(articulations.get('MC')).toEqual(CRAB_HINGE_LIMITS.carpus);
+    expect(articulations.get('CP')).toEqual(CRAB_HINGE_LIMITS.propodus);
+    expect(articulations.get('PD')).toEqual(CRAB_HINGE_LIMITS.dactylus);
+    expect(joints.get('basiischium')).toEqual(CRAB_HINGE_LIMITS.basiischium);
+    expect(joints.get('merus')).toEqual(CRAB_HINGE_LIMITS.merus);
+    expect(joints.get('carpus')).toEqual(CRAB_HINGE_LIMITS.carpus);
+    expect(joints.get('propodus')).toEqual(CRAB_HINGE_LIMITS.propodus);
+    expect(joints.get('dactylus')).toEqual(CRAB_HINGE_LIMITS.dactylus);
   });
 
   it('maps each anatomical hinge to its alternating bind-local plane and mirrored axis', () => {
