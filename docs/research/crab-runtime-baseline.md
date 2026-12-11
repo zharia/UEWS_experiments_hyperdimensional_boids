@@ -159,3 +159,33 @@ The test checks:
 - expected neutral coordinates of 0 for vertical-plane PD/MC and 3π/2 for horizontal-plane CP/BM.
 
 This is a bind-frame invariant test, not a gait-performance test. It does not establish that the allowed ROM is biologically correct or that the current gait targets are reachable. Simulation CI for this exact commit is pending at the time of this report update. No local test run is claimed.
+
+
+## 9. Joint-angle semantics and calibration contract
+
+The follow-up calibration discussion separates four quantities that must not be conflated:
+
+1. **Bind/anatomical neutral:** the reference coordinate established by the actual joint frame.
+2. **Anatomical ROM:** the measured or inferred range available to the joint.
+3. **Operational solver envelope:** the subset admitted by the current controller.
+4. **Preferred operating posture:** a context-dependent posture target or distribution during stance, swing, rest or other behaviour.
+
+Neutral is not assumed to be the midpoint of ROM. The present source stores asymmetric excursions around the selected bind-neutral coordinate. The total widths are attributed to Vidal-Gadea et al. (2008), Table 3, but the current negative/positive endpoint allocations are hand-authored offsets. The cited total widths alone do not establish those directional endpoints.
+
+Current source-derived excursion values are:
+
+| Joint | Negative | Positive | Interval midpoint relative to bind neutral |
+|---|---:|---:|---:|
+| CB / basiischium | −6.88° | +131.12° | +62.12° |
+| BM / merus | −11.46° | +14.54° | +1.54° |
+| MC / carpus | −20.05° | +102.95° | +41.45° |
+| CP / propodus | −13.75° | +65.25° | +25.75° |
+| PD / dactylus | −10.31° | +140.69° | +65.19° |
+
+These values describe the current implementation, not measured absolute flexion/extension endpoints. CB and BM are further restricted by the narrower operational limits. CRAB_REST_ANGLES are rig-construction geometry parameters, not empirical preferred joint angles. The production constrained-CCD path has no separate phase-, load- or substrate-conditioned preferred-posture objective at present.
+
+The full design contract, proposed canonical record, evidence classes, solver implications and calibration sequence are in [Crab Joint-Angle Calibration](crab-joint-angle-calibration.md). The immediate experiment is a signed-angle sweep through each actual hinge constraint on both mirrored sides, checking interior values, both clamps and wrapped-interval continuity. This verifies solver coordinates; it does not establish biological ROM.
+
+### CI status correction
+
+Simulation CI run [#209](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/48792010968), for bind-neutral regression commit `cabd978a063bf12bede453536ff8f656ceca5a17`, is **cancelled**, not pending. It returned no job results, so it provides no pass/fail evidence for the new test. No local test run is claimed. CRAB-0.1 remains blocked pending a valid exact-commit CI result and the outstanding baseline failures.
