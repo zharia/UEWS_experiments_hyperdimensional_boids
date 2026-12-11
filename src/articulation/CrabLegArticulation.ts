@@ -20,10 +20,10 @@ import type { TerrainContactIndex } from './TerrainContact';
 
 export const CRAB_HINGE_LIMITS = {
   basiischium: [-0.12, 0.12],
-  merus: [-0.20, 0.24],
-  carpus: [-0.55, 1.55],
+  merus: [-0.20, 0.20],
+  carpus: [-0.35, 1.25],
   propodus: [-0.24, 0.82],
-  dactylus: [-0.30, 1.30],
+  dactylus: [-0.18, 1.05],
 } as const;
 
 export type CrabHingeJoint = keyof typeof CRAB_HINGE_LIMITS;
