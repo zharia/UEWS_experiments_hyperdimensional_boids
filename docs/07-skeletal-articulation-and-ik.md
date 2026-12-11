@@ -88,7 +88,7 @@ Each walking leg retains all six anatomical articulations, but foothold IK is de
 
 Left/right mirroring is produced by transforming the canonical frame through each limb's actual bind direction. The constraint axis and scalar limits are therefore shared across contralateral limbs; negating the scalar limits again would double-mirror the joint.
 
-The solver remains bounded to thirty-two iterations per renderer update. Targets are projected into reachable workspace, and the terminal dactyl tip—not the ankle—is the effector. No post-solve quaternion edits are allowed: they would invalidate the solved contact point.
+The production crab CCD solver is configured for 192 iterations per renderer update (current source: `CrabLegArticulation.ts`). This is a configured maximum, not evidence that all iterations are always consumed. Targets are projected into reachable workspace, and the terminal dactyl tip—not the ankle—is the effector. No post-solve quaternion edits are allowed: they would invalidate the solved contact point.
 
 The project-owned `createIKSolver` factory also exposes FABRIK through the same interface. FABRIK is available for later claw or specialised chain work; it is not needlessly run alongside FABRIK for the same leg.
 
