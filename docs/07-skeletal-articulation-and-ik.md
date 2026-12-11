@@ -110,6 +110,26 @@ The crab rig now uses a committed foothold model:
 
 For brachyuran sideways walking, phase offsets form two alternating tetrapod support groups: left P2/P4 with right P3/P5, alternating against left P3/P5 with right P2/P4. Footholds are committed at the swing-to-stance transition rather than randomly resampled each frame, reducing foot sliding and target chatter. Newly generated targets are constrained to the reachable workspace of the distal chain.
 
+### 4.3 Inter-limb coordination
+
+Walking-leg targets are coordinated as a set before the IK solve. A swing leg is
+kept at least a nominal 0.19 world units from the horizontal projection of
+every other leg's current target. Four bounded relaxation passes distribute
+corrections when multiple legs are in swing simultaneously. Stance targets are
+read-only during this pass: a moving limb yields around a planted contact rather
+than dragging the planted foot. The corrected target is re-sampled against the
+walkable seabed while retaining its current swing-arc lift.
+
+This is a foothold-level coordination constraint, not a full rigid-body
+self-collision solver. It prevents multiple legs from requesting the same
+foothold and reduces the most direct source of crossed distal trajectories.
+It does not, by itself, mathematically guarantee non-intersection of every
+intermediate podomere. Visual acceptance must therefore inspect the complete
+limb silhouettes, including proximal segments, during simultaneous swing and
+stance. A future segment-capsule constraint must be integrated with the IK
+solve itself; post-solve bone edits are prohibited because they invalidate
+terminal contact and joint limits.
+
 ### 4.3 Contact policy
 
 The crab rig first uses the existing seabed profile and optional `crabFootingHeightResolver`. This preserves the established distinction between sand-dwelling crab grounding and elevated decorative geological formations.
