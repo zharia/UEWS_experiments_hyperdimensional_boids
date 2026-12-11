@@ -439,9 +439,11 @@ describe('Crab locomotion specification — contact and trajectory', () => {
     const f = fixture();
     try {
       const crab = f.sim.entities.find((entity) => entity.species === 'shore_crab')!;
-      crab.state = 'foraging';
+      // Burrowing keeps the crab's authored heading fixed while the gait
+      // phase advances, isolating body-frame covariance from waypoint steering.
+      crab.state = 'burrowing';
       crab.stateTimer = 30;
-      crab.vx = 0.3;
+      crab.vx = 0;
       crab.vz = 0;
       const node = f.nodes.get(crab.id)!;
       const leg = node.crabArticulation!.legs[0];
