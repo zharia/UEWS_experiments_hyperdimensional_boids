@@ -31,6 +31,7 @@ Existing source documents:
 - [Literature-derived specification](10-crab-locomotion-literature-specification.md)
 - [Research corpus](../reference/literature/README.md) and [BibTeX](../reference/literature/crab-locomotion.bib)
 - [Skeletal articulation and IK monograph](07-skeletal-articulation-and-ik.md)
+- [Joint-angle calibration contract](research/crab-joint-angle-calibration.md)
 
 The repository has meaningful foundations: six named podomeres in the newer anatomy contract, joint-specific ROM metadata, constrained-CCD production path, alternating brachyuran support groups, deterministic limb individuality, stance anchors, terminal dactyl contact tests and terrain-aware targets. These implementation elements do not yet establish complete biological fidelity.
 
@@ -42,7 +43,8 @@ Known gaps to carry into the programme:
 - gait trajectories and duty factors are not calibrated against digitised empirical time series;
 - terrain response is predominantly kinematic, not force/torque resolved;
 - hermit-crab locomotion is not validated by brachyuran evidence;
-- joint ROM, neutral-pose allocation and solver coordinate convention need one canonical machine-readable source;
+- joint ROM, neutral-pose allocation and solver coordinate convention need one canonical machine-readable source; current directional endpoint splits are provisional heuristics where the cited literature reports only total ROM;
+- preferred operating posture is not currently modelled independently from hard joint constraints; it must not be inferred from interval midpoints or from rig-construction angles;
 - generic IK adapter, vendored IK-threejs implementation and instantiated crab solver must remain explicitly connected and regression-tested.
 
 ## Milestones and sprints
@@ -99,6 +101,10 @@ Milestones are dependency-ordered. Each sprint is bounded and must include imple
 **Outcome:** stable constrained chain with independently testable numerical behaviour.
 
 **CRAB-2.1 — ROM and bind-pose calibration**
+- Keep anatomical neutral, measured ROM endpoints, operational solver bounds and preferred operating posture as independent fields; never assume neutral is the ROM midpoint.
+- Establish directional endpoints only where the source reports them; otherwise retain total ROM and mark endpoint allocation unknown or heuristic.
+- Treat the current CRAB_REST_ANGLES as rig-construction geometry, not calibrated preferred postures.
+- Calibrate bind frames and solver angles with signed sweeps before changing endpoint allocations.
 - Audit Vidal-Gadea et al. (2008) Table 3 joint mapping against the actual *Carcinus* convention.
 - Store measured total ROM separately from endpoint allocation, solver limits and gait excursion.
 - Document uncertainty and species/leg dependence; mean ± SD is not an absolute individual limit.
