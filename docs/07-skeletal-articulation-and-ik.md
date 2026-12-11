@@ -65,25 +65,30 @@ Anatomy definitions are independent of mesh vertex topology. Mesh replacement or
 
 ### Crab reference anatomy
 
-`CRAB_WALKING_LEG_ANATOMY` in `src/articulation/CrabLegArticulation.ts` currently defines a compact four-joint render chain:
+`CRAB_WALKING_LEG_ANATOMY` defines six serial podomeres and six named joint frames: TC, CB, BM, MC, CP and PD. The renderer has independent bones for coxa, basiischium, merus, carpus, propodus and dactylus, plus a terminal foot-tip effector. The schema and render hierarchy are separate from mesh topology; each podomere remains independently addressable.
 
-| Joint | Parent | Rest segment length | Constraint |
-|---|---|---:|---|
-| Coxa | Body/root | 0 | Ball-socket |
-| Coxa segment | Body/root → merus joint | 0.14 | Fixed proximal frame |
-| Merus (thigh) | Merus → knee | 0.32 | Fixed proximal frame |
-| Carpus/propodus visual assembly | Knee → dactylus joint | 0.34 | Bounded hinge |
-| Dactylus | Dactylus joint → tip | 0.26 | Bounded terminal hinge |
+| Joint | Anatomical articulation | Solver constraint |
+|---|---|---|
+| TC | Thorax–coxa | Ball-socket; narrow polar excursion, unrestricted azimuth |
+| CB | Coxa–basiischium | Vertical-plane hinge |
+| BM | Basiischium–merus | Horizontal-plane hinge |
+| MC | Merus–carpus | Vertical-plane hinge |
+| CP | Carpus–propodus | Horizontal-plane hinge |
+| PD | Propodus–dactylus | Vertical-plane hinge |
 
-This is the first articulated approximation matching the existing procedural crab geometry, not a claim that it exhausts decapod limb anatomy. Cheliped anatomy is now a separate three-bone merus/propodus/dactylus chain with a constrained hinge; task-driven grasp IK remains a later extension. Future species-specific refinement can insert basis/ischium or subdivide the propodus without changing the IK solver interface.
+Cheliped anatomy remains a separate three-bone merus/propodus/dactylus chain; task-driven grasp IK is out of scope.
 
 ## 4. Crab implementation
 
 ### 4.1 Bone hierarchy and solver
 
-Each walking leg is represented by six podomeres and a terminal foot-tip effector: coxa, basiischium, merus, carpus, propodus, dactylus and foot tip. The proximal coxa–basiischium–merus assembly is authored as a shallow outward-and-upward thigh. FABRIK receives the effector-to-root distal chain [foot tip, dactylus, propodus, carpus] only. The knee/carpus joint is therefore the proximal boundary of the IK solve; the coxa, basiischium and merus retain their authored trajectory rather than being rotated to chase a ground target. Shore crabs receive four walking-leg pairs; hermit crabs receive three.
+Each walking leg is solved as the complete effector-to-root chain [foot tip, dactylus, propodus, carpus, merus, basiischium, coxa]. All six anatomical joints receive their own constraint; the effector entry is intentionally unconstrained. The proximal coxa–basiischium–merus assembly is authored outward and slightly upward, but it is no longer frozen: the solver may make bounded corrections while preserving the knee trajectory. Shore crabs receive four walking-leg pairs; hermit crabs receive three.
 
-The distal chain has 0.58 units of nominal reach (0.09 + 0.23 + 0.26) before organism scaling. Ground targets are projected into the distal chain's reachable horizontal workspace using the current knee position, scaled link lengths and target terrain height. The projection re-samples terrain after changing the foothold's horizontal coordinates. This is necessary because a target outside the distal workspace cannot converge regardless of FABRIK iteration count. The solver remains bounded to thirty-two iterations per renderer update, and subsequent local-pose damping suppresses branch-switch snaps without rewriting committed world-space stance anchors.
+**IK-threejs bind-frame convention is material to the limits.** The library constructs a canonical frame in which +Z follows the bind-pose child bone and +Y is projected anatomical up. The +X hinge axis therefore controls vertical-plane flexion; +Y controls horizontal-plane excursion. Its hinge angle is measured from an internal `swingRight` reference, not from zero quaternion rotation. The vertical hinge uses -X so its bind neutral is 0 radians; the horizontal hinge uses +Y and its bind neutral is 3π/2 radians. Authored angular limits are offsets from those neutral angles and are converted to the solver's absolute [0, 2π) intervals. The TC ball-socket uses +Z, the bind-bone direction, as its polar axis; azimuth remains unrestricted. These conventions prevent the solver from snapping a neutral limb to a constraint boundary.
+
+Left/right mirroring is produced by transforming the canonical frame through each limb's actual bind direction. The constraint axis and scalar limits are therefore shared across contralateral limbs; negating the scalar limits again would double-mirror the joint.
+
+The solver remains bounded to thirty-two iterations per renderer update. Targets are projected into reachable workspace, and the terminal dactyl tip—not the ankle—is the effector. No post-solve quaternion edits are allowed: they would invalidate the solved contact point.
 
 The project-owned `createIKSolver` factory also exposes CCD through the same interface. CCD is available for later claw or specialised chain work; it is not needlessly run alongside FABRIK for the same leg.
 
@@ -149,7 +154,7 @@ The five paired ghost-shrimp walking legs use a project-owned coxa/merus/dactylu
 
 ## 7. Performance and numerical constraints
 
-- Crab FABRIK uses a fixed, bounded iteration count (currently thirty-two); only carpus and dactylus hinges are solved. The coxa/merus proximal assembly remains fixed in its authored outward/upward profile.
+- Crab FABRIK uses a fixed, bounded iteration count (currently thirty-two) and solves all six constrained anatomical joints in the seven-frame effector-to-root chain.
 - Solver work is limited to the active crab rigs already being rendered.
 - Bone topology and rest geometry are created once per organism rig, not per frame.
 - Foot targets, anchors and vector scratch objects are retained per leg.
