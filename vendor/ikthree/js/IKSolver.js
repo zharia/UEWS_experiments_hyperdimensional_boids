@@ -560,9 +560,10 @@ class FABRIKSolver extends BaseSolver {
             _quat.setFromUnitVectors( oldVec, newVec );
             // effectorLocal and targetLocal are expressed in this bone's local frame.
                     // Compose the local correction on the right of the current local pose;
-                    // premultiplication applies it in the parent frame and fails when the
-                    // joint has a rotated parent or a non-identity local orientation.
-                    _quat.copy( bones[ boneIdx ].quaternion ).multiply( _quat );
+                    // premultiplication applies it in the parent frame. Preserve the delta
+                    // in a scratch quaternion before replacing _quat with the new pose.
+                    _quat2.copy( _quat );
+                    _quat.copy( bones[ boneIdx ].quaternion ).multiply( _quat2 );
             _quat.normalize();
 
             this._applyConstraint( chainInfo, i, _quat );
