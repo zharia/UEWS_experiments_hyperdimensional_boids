@@ -225,6 +225,55 @@ describe('Crab locomotion specification — morphology gates', () => {
     }
   });
 
+  it('preserves bind-neutral hinge coordinates across every mirrored distal chain', () => {
+    const f = fixture();
+    try {
+      f.renderer.update(1 / 60);
+      const crab = f.sim.entities.find((entity) => entity.species === 'shore_crab')!;
+      const rig = f.nodes.get(crab.id)!.crabArticulation!;
+      const solver = rig.solver as unknown as {
+        chains: Array<{
+          name: string;
+          constraints: Array<{
+            _boneDir: THREE.Vector3;
+            _swingFront: THREE.Vector3;
+            _swingRight: THREE.Vector3;
+            _swingUp: THREE.Vector3;
+          } | null>;
+        }>;
+      };
+      const expectedNeutral = [0, 1.5 * Math.PI, 0, 1.5 * Math.PI];
+      expect(solver.chains).toHaveLength(8);
+
+      for (const chain of solver.chains) {
+        expect(chain.constraints).toHaveLength(5);
+        for (let index = 1; index <= 4; index++) {
+          const constraint = chain.constraints[index]!;
+          const direction = constraint._boneDir.clone().normalize();
+          const front = constraint._swingFront.clone().normalize();
+          const right = constraint._swingRight.clone().normalize();
+          const up = constraint._swingUp.clone().normalize();
+
+          // The solver projects the bind direction onto the hinge plane before
+          // measuring its angle from swingRight. Reproduce that exact convention.
+          const projected = direction.clone().addScaledVector(front, -direction.dot(front));
+          expect(projected.length()).toBeGreaterThan(0.999);
+          projected.normalize();
+          let neutral = right.angleTo(projected);
+          if (up.dot(projected) < 0) neutral = Math.PI * 2 - neutral;
+
+          expect(direction.length()).toBeCloseTo(1, 6);
+          expect(Math.abs(front.dot(right))).toBeLessThan(1e-6);
+          expect(Math.abs(front.dot(up))).toBeLessThan(1e-6);
+          expect(Math.abs(right.dot(up))).toBeLessThan(1e-6);
+          expect(neutral).toBeCloseTo(expectedNeutral[index - 1], 5);
+        }
+      }
+    } finally {
+      f.dispose();
+    }
+  });
+
   it('retains a positive outward and slightly upward proximal rest trajectory to the knee', () => {
     const f = fixture();
     try {
