@@ -107,13 +107,33 @@ export function createProceduralSandTextures(): {
       // Combined multi-frequency height / elevation
       const height = (f1 * 0.4 + f2 * 0.35 + f3 * 0.18 + f4 * 0.07) * 0.5 + 0.5;
 
-      // Color Palette: Natural warm silica reef sand
-      // Base warm ivory/champagne sand: (224, 206, 178)
-      // Shadow / wet furrow valleys: (175, 154, 130)
-      // Bright quartz ridge highlights: (245, 235, 215)
-      let r = 185 + height * 55;
-      let g = 165 + height * 52;
-      let b = 138 + height * 48;
+      // Multi-frequency sediment pigmentation is evaluated in substrate UV space,
+      // independently of the height/bump signal. This prevents relief from being
+      // the sole determinant of colour and gives broad mineral beds finer mottling.
+      const colourWarpX = nx + 0.018 * Math.sin(ny * Math.PI * 6.0);
+      const colourWarpY = ny + 0.014 * Math.cos(nx * Math.PI * 4.0);
+      const colourMacro = Math.sin(colourWarpX * Math.PI * 2.0 * 3.0 + 0.7)
+        * Math.cos(colourWarpY * Math.PI * 2.0 * 2.0 - 0.4);
+      const colourMeso = Math.sin((colourWarpX * 7.0 + colourWarpY * 3.0) * Math.PI * 2.0)
+        * 0.62 + Math.cos((colourWarpY * 9.0 - colourWarpX * 2.0) * Math.PI * 2.0) * 0.38;
+      const colourFine = perlin(colourWarpX * 38.0 + 11.7, colourWarpY * 38.0 - 4.2);
+      const colourMicro = Math.sin(nx * Math.PI * 2.0 * 83.0 + Math.sin(ny * 31.0))
+        * Math.cos(ny * Math.PI * 2.0 * 79.0);
+      const pigment = colourMacro * 0.48 + colourMeso * 0.27
+        + colourFine * 0.20 + colourMicro * 0.05;
+      const warmMineral = Math.max(0, pigment);
+      const coolMineral = Math.max(0, -pigment);
+
+      // Restrained ochre / ivory / muted taupe sediment palette. Broad and
+      // medium scales carry most of the chromatic variation; micrograin stays subtle.
+      const relief = (height - 0.5) * 22.0;
+      let r = 202 + relief + warmMineral * 17.0 - coolMineral * 10.0;
+      let g = 184 + relief * 0.88 + warmMineral * 8.0 - coolMineral * 5.0;
+      let b = 157 + relief * 0.72 - warmMineral * 5.0 + coolMineral * 9.0;
+      const paleQuartz = Math.max(0, colourFine * 0.55 + colourMicro * 0.18);
+      r += paleQuartz * 5.0;
+      g += paleQuartz * 6.0;
+      b += paleQuartz * 7.0;
 
       // Occasional mineral specks (dark volcanic basalt grains and pearl shell flecks)
       const speck = Math.sin(x * 123.4 + y * 567.8);
