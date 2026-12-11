@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { angularVelocityPositionJacobian, hingeCoordinateAngularVelocityWorld, readCrabHingeCoordinate, writeCrabHingeCoordinate } from '../../src/articulation/CrabHingeCoordinates';
+import { angularVelocityPositionJacobian, finiteDifferencePositionJacobian, hingeCoordinateAngularVelocityWorld, readCrabHingeCoordinate, writeCrabHingeCoordinate } from '../../src/articulation/CrabHingeCoordinates';
 import { buildDampedJacobianQP, solveBoxConstrainedQuadratic } from '../../src/articulation/BoundedJacobianQP';
 
 type QpConstraint = {
@@ -50,6 +50,7 @@ export interface CrabQpScreenResult {
   maxBoundViolation: number;
   maxTotalDeltaViolation: number;
   maxKktResidual: number;
+  maxJacobianError: number;
   maxAcceptedStep: number;
   initialCoordinates: number[];
   finalCoordinates: number[];
@@ -128,6 +129,7 @@ export function screenCrabQpLeg(
   let acceptedSteps = 0;
   let iterations = 0;
   let maxKktResidual = 0;
+  let maxJacobianError = 0;
   let maxAcceptedStep = 0;
   let previousStep = [0, 0, 0, 0];
 
@@ -147,6 +149,18 @@ export function screenCrabQpLeg(
       );
     });
     const jacobian = angularVelocityPositionJacobian(tip, pivotsWorld, angularVelocitiesWorld);
+    if (iterations === 0) {
+      const finiteDifferenceJacobian = finiteDifferencePositionJacobian(evaluate, coordinates, 5e-5);
+      for (let row = 0; row < 3; row++) {
+        for (let column = 0; column < 4; column++) {
+          maxJacobianError = Math.max(
+            maxJacobianError,
+            Math.abs(jacobian[row][column] - finiteDifferenceJacobian[row][column]),
+          );
+        }
+      }
+      evaluate(coordinates);
+    }
     const lower = entries.map((entry, index) =>
       Math.max(entry.minimum - coordinates[index], -trustRadius, initialCoordinates[index] - maxTotalDelta - coordinates[index])
     );
@@ -203,6 +217,7 @@ export function screenCrabQpLeg(
     maxBoundViolation,
     maxTotalDeltaViolation,
     maxKktResidual,
+    maxJacobianError,
     maxAcceptedStep,
     initialCoordinates,
     finalCoordinates: coordinates.slice(),
