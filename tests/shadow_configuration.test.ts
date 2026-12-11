@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { configureAquariumShadowPipeline } from '../src/rendering/shadowConfiguration';
 import { createPlantShaderMaterial } from '../src/rendering/plantShaders';
 import { createPlantSplatMesh } from '../src/rendering/plantSplats';
+import { createFishShaderMaterial, createFishShadowDepthMaterial } from '../src/rendering/fishShaders';
 import { PlantLifecycleSimulation } from '../src/simulation/plantLifecycle';
 
 describe('aquarium shadow configuration', () => {
@@ -125,5 +126,24 @@ describe('deformation-aware foliage shadows', () => {
     expect(depth.fragmentShader).toContain('uChlorosis');
     expect(depth.fragmentShader).toContain('packDepthToRGBA(gl_FragCoord.z)');
     expect(depth.fragmentShader).toContain('if (alpha < 0.02) discard;');
+  });
+});
+
+
+describe('deformation-aware fish shadows', () => {
+  it('uses the instanced morphological grammar and excludes temporal echoes', () => {
+    const visible = createFishShaderMaterial();
+    const depth = createFishShadowDepthMaterial(visible);
+
+    expect(depth.vertexShader).toBe(visible.vertexShader);
+    expect(depth.uniforms).toBe(visible.uniforms);
+    expect(depth.vertexShader).toContain('applyMorphologicalGrammarEx');
+    expect(depth.vertexShader).toContain('instanceMatrix');
+    expect(depth.vertexShader).toContain('aPosture');
+    expect(depth.fragmentShader).toContain('vTemporalAlpha < 0.95');
+    expect(depth.fragmentShader).toContain('packDepthToRGBA(gl_FragCoord.z)');
+
+    visible.dispose();
+    depth.dispose();
   });
 });
