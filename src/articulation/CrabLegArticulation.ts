@@ -167,7 +167,6 @@ export interface CrabLegRig {
   swingEndWorld: THREE.Vector3;
   swingReferenceQuaternion: THREE.Quaternion;
   swingReferencePosition: THREE.Vector3;
-  previousDactylQuaternion: THREE.Quaternion;
   swingStartValid: boolean;
   scratchWorld: THREE.Vector3;
   scratchLocal: THREE.Vector3;
@@ -351,7 +350,6 @@ export class CrabArticulationRig {
           swingEndWorld: new THREE.Vector3(),
           swingReferenceQuaternion: new THREE.Quaternion(),
           swingReferencePosition: new THREE.Vector3(),
-          previousDactylQuaternion: ankle.quaternion.clone(),
           swingStartValid: false,
           scratchWorld: new THREE.Vector3(),
           scratchLocal: new THREE.Vector3(),
