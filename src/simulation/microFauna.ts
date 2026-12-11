@@ -1341,7 +1341,11 @@ export class MicroFaunaSimulation {
       burrowDepth = Math.min(targetBurrow, burrowDepth + dt * 0.92);
       targetCrouch = Math.max(targetCrouch, 0.65);
       targetPosePitch = 0.14;
-      if (Math.random() < dt * 2.8) {
+      // Emit a deterministic entry plume, then occasional smaller puffs while
+      // sediment is being displaced. A burrow must visibly disturb the bed.
+      if (burrowDepth <= dt * 0.92 + 1e-8) {
+        this.onSedimentPuff?.(crab.x, crab.z, 0.35);
+      } else if (Math.random() < dt * 2.8) {
         this.onSedimentPuff?.(crab.x, crab.z, 0.32);
       }
       if (crab.stateTimer <= 0 || burrowDepth >= targetBurrow - 0.02) {
