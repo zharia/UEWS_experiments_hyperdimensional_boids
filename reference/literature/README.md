@@ -27,6 +27,8 @@ This directory records the primary scientific sources used to specify the *Carci
 
 - **[Carcinus kinematic evidence register](carcinus-kinematics-evidence-register.md)** — methods, coordinate landmarks, six-joint ontology, quantitative ROM and resting-posture values, segment proportions, representative gait-trace limits, and explicit unavailable-data boundaries. The register distinguishes direct 3D acquisition from what the article actually publishes in reusable numerical form.
 
+13. Dewell, R.B. & Belanger, J.H. (2008). “Degree of neuromuscular facilitation is correlated with contribution to walking in leg muscles of two species of crab.” *Journal of Comparative Physiology A* 194:1031–1041. DOI: [10.1007/s00359-008-0374-7](https://doi.org/10.1007/s00359-008-0374-7); [open full text](https://citeseerx.ist.psu.edu/document?doi=d411048b8c1c85d3348c68448ee1402e0f91f1aa&repid=rep1&type=pdf). Distinguishes five joints contributing to walking output and reports gait-specific motor/strut roles; complementary to anatomical ROM data.
+
 ## Interpretation constraints
 
 - The tetrapod grouping is a broad support-phase pattern. It does not imply identical trajectories, exact phase locking under every speed/terrain condition, or a universal gait across all crab taxa.
