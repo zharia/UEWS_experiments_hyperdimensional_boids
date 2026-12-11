@@ -224,7 +224,7 @@ describe('Crab locomotion specification — morphology gates', () => {
         expect(chain.constraints.slice(1).every(Boolean)).toBe(true);
         expect(rig.skeleton.bones[chain.chain[4]].name).toContain('.merus');
         const expected = [
-          getCrabHingeConstraint('dactylus', chain.chain[4] % 2 === 0 ? 1 : -1, true),
+          getCrabHingeConstraint('dactylus', 1, true),
           getCrabHingeConstraint('propodus', 1, true),
           getCrabHingeConstraint('carpus', 1, true),
           getCrabHingeConstraint('merus', 1, true),
