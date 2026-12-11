@@ -126,3 +126,13 @@ The immediate next experiment is a controlled signed-angle sweep for each actual
 
 - Vidal-Gadea, A. G., Rinehart, M. D. & Belanger, J. H. (2008). *Skeletal adaptations for sideways walking in the American lobster and green crab*. Journal of Experimental Biology. The project currently cites Table 3 for total joint ROM widths; exact endpoint conventions must be checked against the paper before assigning absolute directional limits.
 - IK-threejs vendored implementation, vendor/ikthree/js/IKSolver.js: JCHinge defines the solver's internal angular reference and wrapped interval behaviour. This is implementation provenance, not biological evidence.
+
+
+## 8. CI #224: joint-space feasibility is now the immediate calibration question
+
+The requested-versus-applied hinge instrumentation in Simulation CI #224 shows that the same scalar radial reach margin can conceal a target outside the actual joint-limited workspace. In the diagnostic pose, unconstrained CCD reaches all eight targets to within 0.03 units, while constrained residuals are approximately 0.025–0.046 on side -1 and 0.141–0.162 on side +1. The limiting hinge also differs by side: PD/dactylus initially clamps at its lower endpoint on side -1; MC/carpus persistently clamps at its lower endpoint on side +1. See the [runtime baseline report](crab-runtime-baseline.md#11-requested-versus-applied-hinge-diagnostics--simulation-ci-224) for the raw values and CI record.
+
+This does not justify shifting the neutral or widening either interval. It establishes that endpoint calibration cannot be separated from task feasibility: the controller must be tested against the reachable set induced by the complete chain, not merely a sphere whose radius is the sum of segment lengths.
+
+The next calibration experiment must therefore map the constrained workspace with controlled target sweeps, holding body transform and terrain fixed. A separate minimal CCD test must determine whether the vendored solver composes its local correction quaternion in the correct frame when the parent is rotated. Until those experiments discriminate between geometry, endpoint allocation and solver-frame composition, retain the current biological ROM metadata as provisional and do not tune it to make the locomotion tests pass.
+
