@@ -431,75 +431,78 @@ describe('Crab locomotion specification — gait coordination', () => {
   });
 
 
-  it('solves matched sagittally mirrored targets to mirrored production-chain poses', () => {
-    const f = fixture();
-    try {
-      const crab = f.sim.entities.find((entity) => entity.species === 'shore_crab')!;
-      const node = f.nodes.get(crab.id)!;
-      const rig = node.crabArticulation!;
-      const solver = rig.solver as unknown as {
-        setChainEnablerAll: (enabled: boolean) => void;
-        setChainEnabler: (name: string, enabled: boolean) => boolean;
-        update: () => void;
-      };
-      const left = rig.legs.find((leg) => leg.side === -1 && leg.pairIndex === 0)!;
-      const right = rig.legs.find((leg) => leg.side === 1 && leg.pairIndex === 0)!;
+  it('solves matched sagittally mirrored targets to mirrored production-chain poses for all four pairs', () => {
+    for (const pairIndex of [0, 1, 2, 3]) {
+      const f = fixture();
+      try {
+        const crab = f.sim.entities.find((entity) => entity.species === 'shore_crab')!;
+        const node = f.nodes.get(crab.id)!;
+        const rig = node.crabArticulation!;
+        const solver = rig.solver as unknown as {
+          setChainEnablerAll: (enabled: boolean) => void;
+          setChainEnabler: (name: string, enabled: boolean) => boolean;
+          update: () => void;
+        };
+        const left = rig.legs.find((leg) => leg.side === -1 && leg.pairIndex === pairIndex)!;
+        const right = rig.legs.find((leg) => leg.side === 1 && leg.pairIndex === pairIndex)!;
 
-      // Isolate two production chains. Both start from the untouched bind pose;
-      // all other chains remain disabled so there is no inter-chain coupling.
-      solver.setChainEnablerAll(false);
-      expect(solver.setChainEnabler(left.chainName, true)).toBe(true);
-      expect(solver.setChainEnabler(right.chainName, true)).toBe(true);
-      node.group.updateWorldMatrix(true, true);
+        // Isolate this contralateral pair in a fresh production rig. Each pair
+        // starts from its own untouched bind pose and independent hinge state.
+        solver.setChainEnablerAll(false);
+        expect(solver.setChainEnabler(left.chainName, true)).toBe(true);
+        expect(solver.setChainEnabler(right.chainName, true)).toBe(true);
+        node.group.updateWorldMatrix(true, true);
 
-      // Define one target in crab-root coordinates, then reflect it across
-      // the sagittal X plane. No terrain, foothold, or obstacle query enters
-      // this controlled solver comparison.
-      const leftTarget = node.group.worldToLocal(world(left.footTipGroup));
-      leftTarget.add(new THREE.Vector3(0, -0.025, 0.035));
-      const rightTarget = leftTarget.clone();
-      rightTarget.x *= -1;
-      left.target.position.copy(leftTarget);
-      right.target.position.copy(rightTarget);
+        const leftTarget = node.group.worldToLocal(world(left.footTipGroup));
+        leftTarget.add(new THREE.Vector3(0, -0.025, 0.035));
+        const rightTarget = leftTarget.clone();
+        rightTarget.x *= -1;
+        left.target.position.copy(leftTarget);
+        right.target.position.copy(rightTarget);
 
-      node.group.updateWorldMatrix(true, true);
-      solver.update();
-      node.group.updateWorldMatrix(true, true);
+        node.group.updateWorldMatrix(true, true);
+        solver.update();
+        node.group.updateWorldMatrix(true, true);
 
-      const rootQuaternion = node.group.getWorldQuaternion(new THREE.Quaternion());
-      const inverseRootQuaternion = rootQuaternion.clone().invert();
-      const reflectedLeftQuaternion = new THREE.Quaternion();
-      const leftBones = [
-        left.merusBone, left.kneeGroup, left.propodusBone,
-        left.ankleGroup, left.footTipGroup,
-      ];
-      const rightBones = [
-        right.merusBone, right.kneeGroup, right.propodusBone,
-        right.ankleGroup, right.footTipGroup,
-      ];
-      for (let i = 0; i < leftBones.length; i++) {
-        const leftPosition = node.group.worldToLocal(world(leftBones[i]));
-        const rightPosition = node.group.worldToLocal(world(rightBones[i]));
-        leftPosition.x *= -1;
-        expect(rightPosition.distanceTo(leftPosition), `mirrored position at chain frame ${i}`).toBeLessThan(1e-5);
+        const rootQuaternion = node.group.getWorldQuaternion(new THREE.Quaternion());
+        const inverseRootQuaternion = rootQuaternion.clone().invert();
+        const reflectedLeftQuaternion = new THREE.Quaternion();
+        const leftBones = [
+          left.merusBone, left.kneeGroup, left.propodusBone,
+          left.ankleGroup, left.footTipGroup,
+        ];
+        const rightBones = [
+          right.merusBone, right.kneeGroup, right.propodusBone,
+          right.ankleGroup, right.footTipGroup,
+        ];
+        for (let i = 0; i < leftBones.length; i++) {
+          const leftPosition = node.group.worldToLocal(world(leftBones[i]));
+          const rightPosition = node.group.worldToLocal(world(rightBones[i]));
+          leftPosition.x *= -1;
+          expect(
+            rightPosition.distanceTo(leftPosition),
+            `pair ${pairIndex}: mirrored position at chain frame ${i}`
+          ).toBeLessThan(1e-5);
 
-        const leftRelative = leftBones[i].getWorldQuaternion(new THREE.Quaternion()).premultiply(inverseRootQuaternion);
-        const rightRelative = rightBones[i].getWorldQuaternion(new THREE.Quaternion()).premultiply(inverseRootQuaternion);
-        // Quaternion vector parts encode axial rotations: reflection across
-        // X maps (x,y,z,w) to (x,-y,-z,w).
-        reflectedLeftQuaternion.set(
-          leftRelative.x, -leftRelative.y, -leftRelative.z, leftRelative.w
-        ).normalize();
-        expect(rightRelative.angleTo(reflectedLeftQuaternion), `mirrored orientation at chain frame ${i}`).toBeLessThan(1e-5);
+          const leftRelative = leftBones[i].getWorldQuaternion(new THREE.Quaternion()).premultiply(inverseRootQuaternion);
+          const rightRelative = rightBones[i].getWorldQuaternion(new THREE.Quaternion()).premultiply(inverseRootQuaternion);
+          reflectedLeftQuaternion.set(
+            leftRelative.x, -leftRelative.y, -leftRelative.z, leftRelative.w
+          ).normalize();
+          expect(
+            rightRelative.angleTo(reflectedLeftQuaternion),
+            `pair ${pairIndex}: mirrored orientation at chain frame ${i}`
+          ).toBeLessThan(1e-5);
+        }
+
+        const leftError = world(left.footTipGroup).distanceTo(world(left.target));
+        const rightError = world(right.footTipGroup).distanceTo(world(right.target));
+        expect(leftError, `pair ${pairIndex}: left mirrored target residual`).toBeLessThan(0.08);
+        expect(rightError, `pair ${pairIndex}: right mirrored target residual`).toBeLessThan(0.08);
+        expect(Math.abs(leftError - rightError), `pair ${pairIndex}: mirrored residual parity`).toBeLessThan(1e-6);
+      } finally {
+        f.dispose();
       }
-
-      const leftError = world(left.footTipGroup).distanceTo(world(left.target));
-      const rightError = world(right.footTipGroup).distanceTo(world(right.target));
-      expect(leftError, 'left mirrored target residual').toBeLessThan(0.08);
-      expect(rightError, 'right mirrored target residual').toBeLessThan(0.08);
-      expect(Math.abs(leftError - rightError)).toBeLessThan(1e-6);
-    } finally {
-      f.dispose();
     }
   });
 
