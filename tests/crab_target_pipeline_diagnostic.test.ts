@@ -79,7 +79,7 @@ describe('Crab target pipeline diagnostics', () => {
       const rig = node.crabArticulation as unknown as DiagnosticRig;
       const solverInternals = rig.solver as unknown as {
         constraintsEnabler: boolean;
-        chains?: Array<{ name?: string; chain: number[]; constraints: Array<{
+        chains?: Array<{ name?: string; chain: number[]; target: THREE.Object3D; constraints: Array<{
           _limits?: number[] | null;
           _twist?: number[] | null;
           _lastConstrainedAngle?: number | null;
