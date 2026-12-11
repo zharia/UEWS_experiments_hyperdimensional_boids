@@ -33,22 +33,16 @@ export const CRAB_HINGE_LIMITS = {
 export type CrabHingeJoint = keyof typeof CRAB_HINGE_LIMITS;
 
 /** Joint axes are authored in each joint's canonical bind-local frame. */
-export function getCrabHingeConstraint(joint: CrabHingeJoint, side: -1 | 1): Record<string, unknown> {
+export function getCrabHingeConstraint(joint: CrabHingeJoint, _side: -1 | 1): Record<string, unknown> {
   const [minimum, maximum] = CRAB_HINGE_LIMITS[joint];
   const isHorizontalPlane = joint === 'merus' || joint === 'propodus';
   // IK-threejs measures hinge angles from its canonical _swingRight vector,
   // not from zero rotation. With +Z as the bind bone direction, -X makes the
   // vertical-plane neutral angle 0; +Y makes the horizontal-plane neutral
   // angle 3PI/2. Express the authored limits as excursions from those poses.
-  // The terminal PD hinge has a mirrored bind frame on the two sides.
-  // Unlike the proximal vertical hinges, its canonical axis must follow that
-  // mirror explicitly; otherwise the right-side dactyl is constrained toward
-  // the wrong angular branch and cannot maintain contact.
   const axis: [number, number, number] = isHorizontalPlane
     ? [0, 1, 0]
-    : joint === 'dactylus' && side > 0
-      ? [1, 0, 0]
-      : [-1, 0, 0];
+    : [-1, 0, 0];
   const neutralAngle = isHorizontalPlane ? Math.PI * 1.5 : 0;
   const rawMin = neutralAngle + minimum;
   const rawMax = neutralAngle + maximum;
@@ -468,7 +462,7 @@ export class CrabArticulationRig {
       const kneeLocal = root.worldToLocal(leg.scratchWorld.clone());
       leg.footTipGroup.getWorldPosition(leg.homeLocal);
       root.worldToLocal(leg.homeLocal);
-      leg.homeLocal.sub(kneeLocal).multiplyScalar(0.80).add(kneeLocal);
+      leg.homeLocal.sub(kneeLocal).multiplyScalar(0.88).add(kneeLocal);
     }
     this.skeleton = new THREE.Skeleton(this.bones);
     // CCD is selected because the vendored FABRIK implementation applies
@@ -558,7 +552,7 @@ export class CrabArticulationRig {
     // from FABRIK; targets beyond the carpus/propodus/dactylus reach cannot
     // converge and must be brought back into the reachable horizontal disc.
     leg.kneeGroup.getWorldPosition(this._normal);
-    const distalReach = (0.09 + 0.23 + 0.26) * this.root.scale.x * CRAB_LEG_LENGTH_SCALE * 0.80;
+    const distalReach = (0.09 + 0.23 + 0.26) * this.root.scale.x * CRAB_LEG_LENGTH_SCALE * 0.88;
     const vertical = this._world.y - this._normal.y;
     const horizontalReachSq = Math.max(0, distalReach * distalReach - vertical * vertical);
     const dx = this._world.x - this._normal.x;

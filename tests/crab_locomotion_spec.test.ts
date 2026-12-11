@@ -165,7 +165,7 @@ describe('Crab locomotion specification — morphology gates', () => {
       expect(getCrabHingeConstraint('merus', side).axis).toEqual(expectedHorizontal);
       expect(getCrabHingeConstraint('carpus', side).axis).toEqual(expectedVertical);
       expect(getCrabHingeConstraint('propodus', side).axis).toEqual(expectedHorizontal);
-      expect(getCrabHingeConstraint('dactylus', side).axis).toEqual(side > 0 ? [1, 0, 0] : expectedVertical);
+      expect(getCrabHingeConstraint('dactylus', side).axis).toEqual(expectedVertical);
     }
     expect(anatomyAxes.get('TC')).toEqual([0, 0, 1]);
     expect(anatomyAxes.get('CB')).toEqual([-1, 0, 0]);

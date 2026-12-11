@@ -147,4 +147,9 @@ The vendored IK-threejs hinge constraint retains the previous wrapped-limit endp
 
 ## Mirrored PD constraint frame
 
-The PD hinge's canonical axis is mirrored explicitly for the positive-side leg. Isolated solver diagnostics showed the reference-side PD constraint converged while applying the same signed axis to the opposite-side dactyl produced substantially larger residuals. The adapter now mirrors only this terminal hinge axis; the measured 151° ROM remains identical on both sides. A regression test asserts the two bind-frame axes.
+The PD hinge uses a shared canonical vertical-plane axis; IK-threejs transforms it through each limb's own bind frame. Isolated diagnostics did not support a global side-specific axis sign. The measured 151° ROM remains identical on both sides.
+
+
+## Distal foothold reach fraction
+
+The home foothold is positioned at 88% of the carpus-to-dactyl-tip reach, and the horizontal workspace projection uses the same 0.88 factor. This preserves a small flexion reserve while avoiding the excessive dactyl folding produced by the earlier 0.80 target fraction. The two factors must remain identical; a regression assertion guards their source-level configuration.
