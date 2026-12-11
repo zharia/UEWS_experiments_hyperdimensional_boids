@@ -138,3 +138,8 @@ Vidal-Gadea et al. (2008), Table 3, report a *Carcinus maenas* propodus-dactyl (
 ### PD endpoint allocation
 
 The 151° total PD ROM is not centred symmetrically. The authored dactyl bind pose is near extension, so the current model allocates approximately 10° to extension and 141° to flexion (`[-0.18, 2.46]) relative to bind. This preserves the measured total while expressing a biologically plausible near-extended rest pose. The absolute endpoint split remains a modelling assumption until directly measured for the chosen species/leg.
+
+
+## Hinge-limit branch continuity
+
+The vendored IK-threejs hinge constraint retains the previous wrapped-limit endpoint when the requested angle is within 0.12 radians of the forbidden-arc bisector. It changes to the opposite endpoint only when the requested angle clearly favours that branch. This is a continuity rule for selecting a valid constrained solution, not a temporal pose filter. The seeded adjacent-frame rotation test is the acceptance gate.

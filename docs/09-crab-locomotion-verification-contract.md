@@ -75,4 +75,9 @@ The distal IK chain must contain exactly four frames (dactyl tip, dactylus, prop
 
 ### Empirical PD range gate
 
-The propodus-dactyl (PD) hinge's solver-facing interval must span 151° total for the *Carcinus maenas* reference, based on Vidal-Gadea et al. (2008), Table 3 (151 ± 11°). The implementation centres that total range on the authored bind pose because the paper reports total ROM rather than absolute flexion/extension endpoints. The wrapped interval width is asserted in the locomotion specification tests.
+The propodus-dactyl (PD) hinge's solver-facing interval must span 151° total for the *Carcinus maenas* reference, based on Vidal-Gadea et al. (2008), Table 3 (151 ± 11°). The implementation allocates 10° extension and the remaining 141° flexion from the near-extended bind pose because the paper reports total ROM rather than absolute flexion/extension endpoints. The wrapped interval width is asserted in the locomotion specification tests.
+
+
+### Hinge branch continuity
+
+Wrapped hinge limits use a 0.12-radian boundary-selection hysteresis band. If the unconstrained joint angle lies near the bisector between the two allowed endpoints, the solver retains the previous endpoint choice. It changes branches only when the requested angle clearly favours the other endpoint. This prevents full-range flips caused by tiny target perturbations without smoothing or post-editing the solved pose.

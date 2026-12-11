@@ -27,7 +27,7 @@ export const CRAB_HINGE_LIMITS = {
   // Carcinus maenas PD joint total ROM is 151 ± 11° (Vidal-Gadea et al., 2008).
   // Model it as 10° extension and 141° flexion from the near-extended bind pose;
   // the paper reports total ROM, not absolute endpoints, so this split is explicit.
-  dactylus: [-0.18, 2.46],
+  dactylus: [-0.18, 151 * Math.PI / 180 - 0.18],
 } as const;
 
 export type CrabHingeJoint = keyof typeof CRAB_HINGE_LIMITS;
@@ -182,12 +182,12 @@ export const CRAB_WALKING_LEG_ANATOMY: SkeletalAnatomyDefinition = {
   species: 'shore_crab|hermit_crab',
   rootJointId: 'coxa',
   joints: [
-    { id: 'coxa', parentId: null, segmentLength: 0, kind: 'ball_socket', axis: [0, 1, 0], angularLimits: [-0.34, 0.34] },
-    { id: 'basiischium', parentId: 'coxa', segmentLength: 0.14, kind: 'hinge', axis: [1, 0, 0], angularLimits: [-0.12, 0.12] },
+    { id: 'coxa', parentId: null, segmentLength: 0, kind: 'ball_socket', axis: [0, 0, 1], angularLimits: [-0.34, 0.34] },
+    { id: 'basiischium', parentId: 'coxa', segmentLength: 0.14, kind: 'hinge', axis: [-1, 0, 0], angularLimits: [-0.12, 0.12] },
     { id: 'merus', parentId: 'basiischium', segmentLength: 0.11, kind: 'hinge', axis: [0, 1, 0], angularLimits: [-0.20, 0.20] },
-    { id: 'carpus', parentId: 'merus', segmentLength: 0.32, kind: 'hinge', axis: [1, 0, 0], angularLimits: [-0.35, 1.25] },
+    { id: 'carpus', parentId: 'merus', segmentLength: 0.32, kind: 'hinge', axis: [-1, 0, 0], angularLimits: [-0.35, 1.25] },
     { id: 'propodus', parentId: 'carpus', segmentLength: 0.09, kind: 'hinge', axis: [0, 1, 0], angularLimits: [-0.24, 0.82] },
-    { id: 'dactylus', parentId: 'propodus', segmentLength: 0.23, kind: 'hinge', axis: [1, 0, 0], angularLimits: [-0.18, 2.46] },
+    { id: 'dactylus', parentId: 'propodus', segmentLength: 0.23, kind: 'hinge', axis: [-1, 0, 0], angularLimits: [-0.18, 151 * Math.PI / 180 - 0.18] },
     { id: 'foot_tip', parentId: 'dactylus', segmentLength: 0.26, kind: 'fixed' },
   ],
   podomeres: [
@@ -204,7 +204,7 @@ export const CRAB_WALKING_LEG_ANATOMY: SkeletalAnatomyDefinition = {
     { id: 'BM', plane: 'horizontal', degreesOfFreedom: 1, axis: [0, 1, 0], limits: [-0.20, 0.20] },
     { id: 'MC', plane: 'vertical', degreesOfFreedom: 1, axis: [-1, 0, 0], limits: [-0.35, 1.25] },
     { id: 'CP', plane: 'horizontal', degreesOfFreedom: 1, axis: [0, 1, 0], limits: [-0.24, 0.82] },
-    { id: 'PD', plane: 'vertical', degreesOfFreedom: 1, axis: [-1, 0, 0], limits: [-0.18, 2.46] },
+    { id: 'PD', plane: 'vertical', degreesOfFreedom: 1, axis: [-1, 0, 0], limits: [-0.18, 151 * Math.PI / 180 - 0.18] },
   ],
 };
 

@@ -149,6 +149,15 @@ describe('Crab locomotion specification — morphology gates', () => {
     const anatomyAxes = new Map(
       CRAB_WALKING_LEG_ANATOMY.articulations?.map((joint) => [joint.id, joint.axis]) ?? []
     );
+    const jointAxes = new Map(
+      CRAB_WALKING_LEG_ANATOMY.joints.map((joint) => [joint.id, joint.axis])
+    );
+    for (const [jointId, articulationId] of [
+      ['coxa', 'TC'], ['basiischium', 'CB'], ['merus', 'BM'],
+      ['carpus', 'MC'], ['propodus', 'CP'], ['dactylus', 'PD'],
+    ] as const) {
+      expect(jointAxes.get(jointId)).toEqual(anatomyAxes.get(articulationId));
+    }
     for (const side of [-1, 1] as const) {
       const expectedHorizontal: [number, number, number] = [0, 1, 0];
       const expectedVertical: [number, number, number] = [-1, 0, 0];
@@ -166,7 +175,7 @@ describe('Crab locomotion specification — morphology gates', () => {
     expect(anatomyAxes.get('PD')).toEqual([-1, 0, 0]);
     const dactyl = getCrabHingeConstraint('dactylus', 1) as { min: number; max: number };
     const dactylRom = ((dactyl.max - dactyl.min) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
-    expect(dactylRom).toBeCloseTo(151 * Math.PI / 180, 5);
+    expect(dactylRom).toBeCloseTo(151 * Math.PI / 180, 8);
     const vertical = getCrabHingeConstraint('carpus', 1) as { min: number; max: number };
     const horizontal = getCrabHingeConstraint('merus', 1) as { min: number; max: number };
     expect(vertical.min).toBeCloseTo(2 * Math.PI - 0.35);

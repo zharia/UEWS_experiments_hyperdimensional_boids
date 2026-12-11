@@ -885,6 +885,7 @@ class JCHinge extends JointConstraint {
         super( boneDir );
         this._type = FABRIKSolver.JOINTTYPES.HINGE;
         this._limits = null; // [min,max] rads
+        this._lastBoundary = null; // 0=min, 1=max; stabilizes branch choice at wrapped limits
     }
 
     /**
@@ -898,6 +899,7 @@ class JCHinge extends JointConstraint {
      setConstraint( constraint ){
         super.setConstraint( constraint );
         this._limits = null;
+        this._lastBoundary = null;
         if ( !isNaN(constraint.min) && !isNaN(constraint.max) ){ 
             this._limits = [0,Math.PI*2];
             this._limits[0] = constraint.min % (Math.PI*2);
@@ -926,7 +928,28 @@ class JCHinge extends JointConstraint {
         // fix angle range from [0,180] to [0,360]
         if ( this._swingUp.dot( swingPos ) < 0){ angle = -angle + Math.PI*2; }
         
-        angle = _constraintAngle( angle, this._limits[0], this._limits[1] );
+        const requestedAngle = angle;
+        const constrainedAngle = _constraintAngle( requestedAngle, this._limits[0], this._limits[1] );
+        if ( constrainedAngle !== requestedAngle ){
+            const circle = Math.PI * 2;
+            const minDelta = Math.abs(requestedAngle - this._limits[0]);
+            const maxDelta = Math.abs(requestedAngle - this._limits[1]);
+            const minDistance = Math.min(minDelta, circle - minDelta);
+            const maxDistance = Math.min(maxDelta, circle - maxDelta);
+            // If the requested angle sits near the bisector of the forbidden
+            // arc, preserve the previously selected limit instead of toggling
+            // between opposite endpoints on adjacent frames. This is a small
+            // Schmitt-trigger band, not temporal smoothing of the solved pose.
+            const boundaryHysteresis = 0.12;
+            if ( this._lastBoundary !== null && Math.abs(minDistance - maxDistance) < boundaryHysteresis ){
+                angle = this._lastBoundary === 0 ? this._limits[0] : this._limits[1];
+            }else{
+                angle = constrainedAngle;
+                this._lastBoundary = minDistance < maxDistance ? 0 : 1;
+            }
+        }else{
+            angle = constrainedAngle;
+        }
         swingPos.copy( this._swingRight );
         swingPos.applyAxisAngle( this._swingFront, angle );
     }
