@@ -371,8 +371,8 @@ export class CrabArticulationRig {
     }
     this.skeleton = new THREE.Skeleton(this.bones);
     this.solver = createIKSolver(this.skeleton, 'ccd', {
-      iterations: 24,
-      thresholdTargetSq: 0.0016,
+      iterations: 32,
+      thresholdTargetSq: 0.0009,
       thresholdIterSqDist: 0.000001,
       constraintsEnabler: false,
     });
@@ -521,8 +521,9 @@ export class CrabArticulationRig {
         }
         const endX = leg.homeLocal.x + xOffset;
         const endZ = leg.homeLocal.z + stride * 0.5 * leg.strideScale;
-        const targetX = THREE.MathUtils.lerp(leg.swingStartLocal.x, endX, progress);
-        const targetZ = THREE.MathUtils.lerp(leg.swingStartLocal.z, endZ, progress);
+        const easedProgress = progress * progress * (3 - 2 * progress);
+        const targetX = THREE.MathUtils.lerp(leg.swingStartLocal.x, endX, easedProgress);
+        const targetZ = THREE.MathUtils.lerp(leg.swingStartLocal.z, endZ, easedProgress);
         const lift = Math.pow(Math.sin(progress * Math.PI), 0.85) * this.swingHeight * leg.swingScale * this.root.scale.y;
         this.setGroundTarget(leg, targetX, targetZ, lift);
         leg.wasSwing = true;
