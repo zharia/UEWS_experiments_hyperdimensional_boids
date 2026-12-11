@@ -558,7 +558,11 @@ class FABRIKSolver extends BaseSolver {
             if ( dot > this.thresholdCosAngle ){ continue; } // no rotation required
 
             _quat.setFromUnitVectors( oldVec, newVec );
-            _quat.premultiply( bones[ boneIdx ].quaternion );
+            // effectorLocal and targetLocal are expressed in this bone's local frame.
+                    // Compose the local correction on the right of the current local pose;
+                    // premultiplication applies it in the parent frame and fails when the
+                    // joint has a rotated parent or a non-identity local orientation.
+                    _quat.copy( bones[ boneIdx ].quaternion ).multiply( _quat );
             _quat.normalize();
 
             this._applyConstraint( chainInfo, i, _quat );
