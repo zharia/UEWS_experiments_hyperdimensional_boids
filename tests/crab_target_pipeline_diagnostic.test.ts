@@ -4,6 +4,7 @@ import { MicroFaunaSimulation } from '../src/simulation/microFauna';
 import { BoidSimulation4D } from '../src/simulation/boids4D';
 import { MicroFaunaRenderer } from '../src/rendering/microFaunaRender';
 import type { ProceduralFloraSimulation } from '../src/simulation/flora';
+import { captureCrabSolverState } from './helpers/crabSolverState';
 
 type DiagnosticLeg = {
   side: number;
@@ -269,33 +270,15 @@ describe('Crab target pipeline diagnostics', () => {
         ).toFixed(5)),
       }));
 
-      // Snapshot the production constrained state before any counterfactual.
-      const allBones = rig.legs.flatMap((leg) => [
-        leg.merusBone, leg.carpusBone, leg.propodusBone, leg.ankleGroup,
-      ]);
-      const poseSnapshot = allBones.map((bone) => bone.quaternion.clone());
-      const constraintSnapshot = solverInternals.chains?.map((chain) => ({
-        chain,
-        constraints: chain.constraints.slice(),
-        lastAngles: chain.constraints.map((constraint) => constraint?._lastConstrainedAngle ?? null),
-        limits: chain.constraints.map((constraint) => constraint?._limits?.slice() ?? null),
-        twists: chain.constraints.map((constraint) => constraint?._twist?.slice() ?? null),
-      })) ?? [];
-      const restoreConstrainedState = () => {
-        solverInternals.constraintsEnabler = true;
-        allBones.forEach((bone, index) => bone.quaternion.copy(poseSnapshot[index]));
-        for (const snapshot of constraintSnapshot) {
-          snapshot.chain.constraints = snapshot.constraints.slice();
-          snapshot.chain.constraints.forEach((constraint, index) => {
-            if (constraint) {
-            constraint._lastConstrainedAngle = snapshot.lastAngles[index];
-            constraint._limits = snapshot.limits[index]?.slice() ?? null;
-            constraint._twist = snapshot.twists[index]?.slice() ?? null;
-          }
-          });
-        }
-        node.group.updateWorldMatrix(true, true);
-      };
+      // One canonical snapshot/restore path is shared by every paired solver
+      // trial. It includes the complete rig pose, target transforms, hinge
+      // arrays and unwrapped-angle history, plus the solver enable state.
+      const solverStateSnapshot = captureCrabSolverState(
+        node.group,
+        rig.legs.map((leg) => leg.target),
+        solverInternals,
+      );
+      const restoreConstrainedState = () => solverStateSnapshot.restore();
 
       // Diagnostic counterfactual only: retain the same targets, restore the
       // original constrained pose after this pass, and never carry its state
