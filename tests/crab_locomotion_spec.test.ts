@@ -940,11 +940,61 @@ describe('Crab locomotion specification — kinematic integrity', () => {
         const originalApply = traceConstraint?._applyConstraintSwing;
         let activeFrame = -1;
         let activeSolveCall = 0;
-        const solverObject = rig.solver as unknown as { update: () => void };
+        const solverObject = rig.solver as unknown as {
+          update: () => void;
+          _applyConstraint: (
+            chainInfo: { name?: string; chain: number[]; target: THREE.Object3D },
+            chainBoneIndex: number,
+            newQuat: THREE.Quaternion,
+          ) => void;
+        };
         const originalSolverUpdate = solverObject.update;
+        const originalApplyConstraint = solverObject._applyConstraint;
+        const constraintGeometryTrace: Array<Record<string, unknown>> = [];
         solverObject.update = function (): void {
           activeSolveCall++;
           originalSolverUpdate.call(this);
+        };
+        solverObject._applyConstraint = function (chainInfo, chainBoneIndex, newQuat): void {
+          const isTraceJoint = chainInfo.name === traceLeg.chainName && chainBoneIndex === 2;
+          let sample: Record<string, unknown> | null = null;
+          if (isTraceJoint && activeFrame >= 50 && activeFrame <= 53 && constraintGeometryTrace.length < 160) {
+            node.group.updateWorldMatrix(true, true);
+            const jointBone = rig.skeleton.bones[chainInfo.chain[chainBoneIndex]];
+            const effector = rig.skeleton.bones[chainInfo.chain[0]];
+            const parent = jointBone.parent;
+            if (parent) {
+              const jointLocal = parent.worldToLocal(jointBone.getWorldPosition(new THREE.Vector3()));
+              const effectorLocal = parent.worldToLocal(effector.getWorldPosition(new THREE.Vector3()));
+              const targetLocal = parent.worldToLocal(chainInfo.target.getWorldPosition(new THREE.Vector3()));
+              const effectorVector = effectorLocal.sub(jointLocal);
+              const targetVector = targetLocal.sub(jointLocal);
+              const normalizedEffector = effectorVector.clone().normalize();
+              const normalizedTarget = targetVector.clone().normalize();
+              sample = {
+                frame: activeFrame,
+                solveCall: activeSolveCall,
+                chainBoneIndex,
+                jointName: jointBone.name,
+                effectorVector: effectorVector.toArray(),
+                targetVector: targetVector.toArray(),
+                effectorLength: effectorVector.length(),
+                targetLength: targetVector.length(),
+                directionDot: normalizedEffector.dot(normalizedTarget),
+                directionCross: normalizedEffector.clone().cross(normalizedTarget).toArray(),
+                candidateQuaternion: newQuat.toArray(),
+              };
+            }
+          }
+          originalApplyConstraint.call(this, chainInfo, chainBoneIndex, newQuat);
+          if (sample) {
+            const jointBone = rig.skeleton.bones[chainInfo.chain[chainBoneIndex]];
+            constraintGeometryTrace.push({
+              ...sample,
+              postConstraintQuaternion: jointBone.quaternion.toArray(),
+              constrainedAngle: traceConstraint?._lastConstrainedAngle ?? null,
+            });
+          }
         };
         if (traceConstraint && originalApply) {
           traceConstraint._applyConstraintSwing = function (swingPos: THREE.Vector3): void {
@@ -1018,7 +1068,7 @@ describe('Crab locomotion specification — kinematic integrity', () => {
         f.dispose();
       }
     }
-    expect(worst.angle, `maximum adjacent-frame joint rotation: ${JSON.stringify({ ...worst, transitionTrace })}`).toBeLessThan(0.30);
+    expect(worst.angle, `maximum adjacent-frame joint rotation: ${JSON.stringify({ ...worst, transitionTrace, constraintGeometryTrace })}`).toBeLessThan(0.30);
   });});
 
 describe('Crab locomotion specification — contact and trajectory', () => {
