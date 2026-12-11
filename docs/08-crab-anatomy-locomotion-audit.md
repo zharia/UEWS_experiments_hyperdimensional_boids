@@ -126,3 +126,15 @@ The repository's test-only QP ablation compares four solver coordinates (PD/CP/M
 The *Carcinus* L5 is shorter and wider and specialized for swimming. Do not treat all four walking-leg pairs as identical in every context. The current generic four-pair rig remains an approximation until L5 walking/swimming use is represented separately or explicitly excluded from the intended behaviour.
 
 See the [Carcinus kinematic evidence register](../reference/literature/carcinus-kinematics-evidence-register.md) for source methods, numerical ROM, figure-level limits and provenance.
+
+## Radial leg-fan correction (12 December 2026)
+
+The rendered *Carcinus*-like leg array had a sign error in its proximal yaw fan. Across the four walking-leg pairs, the authored socket positions progress along the body longitudinal axis, but the coxa yaw rotated each outward lateral axis **toward** the longitudinal midline. The result was a converging fan rather than a radial/elliptical stance.
+
+The production bind-pose yaw now uses the opposite sign while retaining the existing 0.26-radian per-pair fan increment. Posterior legs therefore splay posteriorly and anterior legs splay anteriorly, while all eight legs continue to extend laterally away from the carapace. This corrects the direction of the fan; it does not arbitrarily enlarge joint ROM or lengthen the limbs.
+
+The correction is constrained by the *Carcinus* stance observations in Vidal-Gadea et al. (2008): the species adopts a broad elliptical stance, its stance width increases with leg length, and its TC joint angles are close to perpendicular to the body longitudinal axis. The reported BM and CP resting angles also contribute to anterior–posterior spread. These observations support a radial/elliptical arrangement, not a perfectly symmetric eight-spoke wheel. See [the source paper](https://doi.org/10.1016/j.asd.2007.06.002), Figures 7–8.
+
+A regression assertion now checks the bind-frame lateral axis for every shore-crab leg: posterior sockets must point toward negative longitudinal Z and anterior sockets toward positive Z. This is a geometry/orientation invariant, not a biological gait oracle. The hermit-crab yaw model is unchanged.
+
+**Implementation:** src/articulation/CrabLegArticulation.ts; regression: tests/crab_behavior.test.ts.
