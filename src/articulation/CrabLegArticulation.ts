@@ -548,6 +548,23 @@ export class CrabArticulationRig {
     this.solver.update();
     this.root.updateWorldMatrix(true, true);
 
+    // Static resting contacts do not have a gait trajectory to absorb solver
+    // residuals. If CCD stopped in a local minimum, give it bounded additional
+    // passes from the current pose rather than silently accepting a detached tip.
+    if (!isMoving) {
+      for (let retry = 0; retry < 2; retry++) {
+        let maxContactError = 0;
+        for (const leg of this.legs) {
+          leg.footTipGroup.getWorldPosition(this._world);
+          leg.target.getWorldPosition(this._local);
+          maxContactError = Math.max(maxContactError, this._world.distanceTo(this._local));
+        }
+        if (maxContactError <= 0.05) break;
+        this.solver.update();
+        this.root.updateWorldMatrix(true, true);
+      }
+    }
+
     // A planted stance anchor is a world-space constraint. Never rewrite it
     // merely because the current pose solver has residual error: doing so
     // converts solver error into visible foot sliding and violates stance.
