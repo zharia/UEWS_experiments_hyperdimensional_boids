@@ -275,3 +275,47 @@ Next:
 5. Keep biological ROM values and locomotion acceptance thresholds unchanged pending evidence.
 
 The #224 Vitest failures remain the seven target-convergence failures, temporal continuity, stance contact and swing-target clearance. Typecheck, build and browser smoke pass; no screenshot was produced. No local test execution is claimed.
+
+
+## 12. Production CCD frame-composition candidate — Simulation CI #235
+
+Simulation CI [#235](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/48806826760), head commit `31e0b0f6a552e0d7107b9d23abc01c5dde8f22a6`, tested a change in the production `CCDIKSolver.update()`: the correction quaternion is now postmultiplied onto the bone quaternion. The FABRIK path was restored to its prior composition. This follows the local-frame derivation: the solver transforms both effector and target vectors by the inverse of the current bone world matrix, so the correction is expressed in the current bone-local basis.
+
+### 12.1 Test and build result
+
+| CI stage | Result |
+|---|---|
+| Typecheck | Pass |
+| Vitest | **Fail: 9 failed, 534 passed (543 total)** |
+| Production build | Pass |
+| Browser runtime smoke test | Fail: Playwright screenshot timed out after 30 seconds while taking the page screenshot; fonts had loaded |
+| Screenshot artifact | Not produced |
+
+The new rotated-parent CCD regression test passed. It uses a rotated parent and rotated joint, defines a target in the joint-local frame, and checks the resulting world-space effector position. This is direct evidence for the isolated frame-composition case. It is not proof that the whole production gait is now correct.
+
+### 12.2 Constrained diagnostic changed sides
+
+| Side | Pair | Constrained residual | Unconstrained residual |
+|---:|---:|---:|---:|
+| -1 | 0 | 0.1614 | 0.0269 |
+| -1 | 1 | 0.1716 | 0.0193 |
+| -1 | 2 | 0.1936 | 0.0273 |
+| -1 | 3 | 0.2920 | 0.0120 |
+| +1 | 0 | 0.0127 | 0.0127 |
+| +1 | 1 | 0.0127 | 0.0127 |
+| +1 | 2 | 0.0173 | 0.0173 |
+| +1 | 3 | 0.0383 | 0.0199 |
+
+Compared with #224, the high-residual side has reversed: side +1 is now close to the unconstrained result, while side -1 has substantial constrained residuals. This reversal is consistent with the composition change materially affecting the solve, but the asymmetry is not resolved. It must not be described as a general locomotion improvement.
+
+### 12.3 Clamp evidence
+
+On side -1, MC/carpus (chain constraint index 3) repeatedly requests approximately 5.63–5.74 rad against a lower endpoint of 5.9332 rad, with up to 0.304 rad clamp delta. The most distal PD/dactylus hinge (index 1) also clamps on pair 3, with a maximum delta of approximately 0.559 rad. On side +1, MC/carpus clamp activity is limited in this diagnostic snapshot: one small lower-endpoint clamp on pair 2 (about 0.030 rad) and seven calls on pair 3 (about 0.092 rad maximum). These are solver-coordinate diagnostics, not biological endpoint measurements.
+
+### 12.4 Remaining failures and interpretation
+
+The nine failures remain in the two crab locomotion test files. They include the legacy behaviour residual (0.202 > 0.08), heading/target residuals (values approximately 0.087–0.269 > 0.08), temporal discontinuity (0.689 rad > 0.30), and stance anchor error (0.319 > 0.08). The exact failing assertions and CI log are linked above. No anatomical ROM or acceptance threshold was changed.
+
+**Current conclusion:** retain the production CCD composition candidate for the next controlled test because the isolated rotated-parent test passes and the diagnostic side reversal shows a substantial, repeatable change in constrained behaviour. However, mark the candidate **unvalidated at gait level**. The next experiment should sweep target positions in matched mirrored fixtures, preserving identical body transforms, joint limits and target coordinates under the declared reflection transform. Record per-joint requested/applied angles and residuals. That will discriminate a remaining mirror-frame/axis convention defect from a genuinely asymmetric joint-limited reachable set.
+
+The browser screenshot timeout is independent and should be investigated separately in `scripts/smoke-browser.mjs`; it must not be conflated with simulation correctness. No local test execution is claimed.
