@@ -374,7 +374,7 @@ export class CrabArticulationRig {
       iterations: 32,
       thresholdTargetSq: 0.0009,
       thresholdIterSqDist: 0.000001,
-      constraintsEnabler: true,
+      constraintsEnabler: false,
     });
 
     for (const chain of this.pendingChains) {
