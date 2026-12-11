@@ -7,6 +7,7 @@ import type { ProceduralFloraSimulation } from '../src/simulation/flora';
 import { captureCrabSolverState } from './helpers/crabSolverState';
 import { createIKSolver } from '../src/articulation/IKSolverFactory';
 import { getCrabHingeConstraint } from '../src/articulation/CrabLegArticulation';
+import { finiteDifferencePositionJacobian, readCrabHingeCoordinate, writeCrabHingeCoordinate } from '../src/articulation/CrabHingeCoordinates';
 
 type DiagnosticLeg = {
   side: number;
@@ -242,6 +243,110 @@ describe('Crab target pipeline diagnostics', () => {
         pd._lastConstrainedAngle = savedLastAngle;
       }
       expect(pdSignedAngleSweep).toHaveLength(rig.legs.length * 6);
+
+      // Validate the generalized coordinates against every real production
+      // hinge. This uses the same bind-relative swing/twist decomposition as
+      // the vendored solver, then computes a central-difference FK Jacobian
+      // from controlled coordinate perturbations on the actual rig.
+      const coordinateSolver = rig.solver as unknown as {
+        skeleton: THREE.Skeleton;
+        _bindQuats: THREE.Quaternion[];
+        _invBindQuats: THREE.Quaternion[];
+        chains: Array<{
+          name?: string;
+          chain: number[];
+          constraints: Array<{
+            _limits?: number[] | null;
+            _lastConstrainedAngle?: number | null;
+            _boneDir?: THREE.Vector3;
+            _swingFront?: THREE.Vector3;
+            _swingRight?: THREE.Vector3;
+            _swingUp?: THREE.Vector3;
+          } | null>;
+        }>;
+      };
+      const productionHingeJacobianAudit: Array<{
+        side: number;
+        pair: number;
+        coordinateRoundTripMaxRad: number;
+        jacobianStepConvergenceMax: number;
+        columnNorms: number[];
+      }> = [];
+      for (const leg of rig.legs) {
+        const chain = coordinateSolver.chains.find((entry) => entry.name === leg.chainName);
+        if (!chain) throw new Error(`Missing production IK chain ${leg.chainName}`);
+        const entries = [1, 2, 3, 4].map((jointIndex) => {
+          const constraint = chain.constraints[jointIndex];
+          if (!constraint?._limits || !constraint._boneDir || !constraint._swingFront ||
+              !constraint._swingRight || !constraint._swingUp) {
+            throw new Error(`Missing hinge coordinate frame at ${leg.chainName} index ${jointIndex}`);
+          }
+          const boneIndex = chain.chain[jointIndex];
+          const bone = coordinateSolver.skeleton.bones[boneIndex];
+          const minimum = constraint._limits[0];
+          let maximum = constraint._limits[1];
+          if (minimum > maximum) maximum += Math.PI * 2;
+          const reference = constraint._lastConstrainedAngle ?? (minimum + maximum) * 0.5;
+          const frame = {
+            boneDirection: constraint._boneDir,
+            swingFront: constraint._swingFront,
+            swingRight: constraint._swingRight,
+            swingUp: constraint._swingUp,
+            bindRotation: coordinateSolver._bindQuats[boneIndex],
+            inverseBindRotation: coordinateSolver._invBindQuats[boneIndex],
+          };
+          const baselineRotation = bone.quaternion.clone();
+          const coordinate = readCrabHingeCoordinate(baselineRotation, frame, reference);
+          const reconstructed = writeCrabHingeCoordinate(baselineRotation, frame, coordinate);
+          return {
+            bone,
+            frame,
+            baselineRotation,
+            coordinate,
+            roundTripError: reconstructed.angleTo(baselineRotation),
+          };
+        });
+        const coordinates = entries.map((entry) => entry.coordinate);
+        const evaluate = (values: number[]) => {
+          entries.forEach((entry, index) => {
+            entry.bone.quaternion.copy(writeCrabHingeCoordinate(
+              entry.baselineRotation, entry.frame, values[index]
+            ));
+          });
+          node.group.updateWorldMatrix(true, true);
+          return leg.footTipGroup.getWorldPosition(new THREE.Vector3());
+        };
+        const coarseJacobian = finiteDifferencePositionJacobian(evaluate, coordinates, 1e-4);
+        const fineJacobian = finiteDifferencePositionJacobian(evaluate, coordinates, 5e-5);
+        let jacobianStepConvergenceMax = 0;
+        const columnNorms = coordinates.map((_, column) => {
+          const delta = new THREE.Vector3(
+            fineJacobian[0][column] - coarseJacobian[0][column],
+            fineJacobian[1][column] - coarseJacobian[1][column],
+            fineJacobian[2][column] - coarseJacobian[2][column],
+          );
+          jacobianStepConvergenceMax = Math.max(jacobianStepConvergenceMax, delta.length());
+          return Math.hypot(
+            fineJacobian[0][column],
+            fineJacobian[1][column],
+            fineJacobian[2][column],
+          );
+        });
+        entries.forEach((entry) => entry.bone.quaternion.copy(entry.baselineRotation));
+        node.group.updateWorldMatrix(true, true);
+        const coordinateRoundTripMaxRad = Math.max(...entries.map((entry) => entry.roundTripError));
+        expect(coordinateRoundTripMaxRad, `hinge coordinate reconstruction error ${leg.chainName}`).toBeLessThan(1e-5);
+        expect(jacobianStepConvergenceMax, `finite-difference Jacobian convergence ${leg.chainName}`).toBeLessThan(1e-3);
+        expect(columnNorms.every(Number.isFinite)).toBe(true);
+        productionHingeJacobianAudit.push({
+          side: leg.side,
+          pair: leg.pairIndex,
+          coordinateRoundTripMaxRad: Number(coordinateRoundTripMaxRad.toFixed(9)),
+          jacobianStepConvergenceMax: Number(jacobianStepConvergenceMax.toFixed(9)),
+          columnNorms: columnNorms.map((value) => Number(value.toFixed(6))),
+        });
+      }
+      expect(productionHingeJacobianAudit).toHaveLength(rig.legs.length);
 
       const jointState = rig.legs.map((leg) => {
         const chain = solverInternals.chains?.find((entry) => entry.name === leg.chainName);
@@ -555,7 +660,7 @@ describe('Crab target pipeline diagnostics', () => {
       });
 
       process.stdout.write('[CRAB_TARGET_PIPELINE_DIAGNOSTIC] ' + JSON.stringify({
-        stages, residuals, baselineReplayResiduals, jointState, unconstrainedResiduals, singleHingeAblations, pdComponentAblations, pdAngleRequests, pdSignedAngleSweep, pairedSolverScreening,
+        stages, residuals, baselineReplayResiduals, jointState, unconstrainedResiduals, singleHingeAblations, pdComponentAblations, pdAngleRequests, pdSignedAngleSweep, productionHingeJacobianAudit, pairedSolverScreening,
       }) + '\\n');
       expect(stages.length).toBeGreaterThan(0);
       expect(residuals.every((entry) => Number.isFinite(entry.residual))).toBe(true);
