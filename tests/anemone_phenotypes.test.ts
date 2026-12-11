@@ -117,6 +117,18 @@ describe('Multi-Phenotype Sea Anemone Ecosystem', () => {
     // The extra cap fan must close the oral centre rather than leaving the
     // lathe's former 0.02-radius opening exposed.
     expect(colGeo.getIndex()!.count).toBeGreaterThan(40 * 26 * 6);
+    const profile = colGeo.attributes.aProfile;
+    const positions = colGeo.attributes.position;
+    const profileCount = 32; // fixed radial-lathe profile ring count
+    const radialSegments = 40;
+    const lastProfileVertex = (profileCount - 1) * (radialSegments + 1);
+    const mouthFanCenter = profile.count - (radialSegments + 2);
+    expect(Math.hypot(
+      positions.getX(lastProfileVertex),
+      positions.getZ(lastProfileVertex)
+    )).toBeCloseTo(0.02, 4);
+    expect(positions.getY(lastProfileVertex)).toBeCloseTo(0.82, 4);
+    expect(positions.getY(mouthFanCenter)).toBeCloseTo(0.80, 4);
 
     const tentGeo = createAnemoneTentacleGeometry();
     tentGeo.computeBoundingBox();
