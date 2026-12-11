@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import {
+  CRAB_LEG_LENGTH_SCALE,
   CRAB_WALKING_LEG_ANATOMY,
   getCrabLegGaitProfile,
 } from '../src/articulation/CrabLegArticulation';
