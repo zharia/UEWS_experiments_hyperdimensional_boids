@@ -179,6 +179,7 @@ export class PlantLifecycleSimulation {
     // Keep stem shadow geometry in lockstep with the visible shader's growth,
     // senescence and current-driven sway deformation.
     plant.stemMesh.customDepthMaterial = createPlantShadowDepthMaterial(plant.stemMaterial);
+    plant.stemMesh.castShadow = true;
     this.plants.push(plant);
   }
 
