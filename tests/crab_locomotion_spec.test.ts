@@ -145,6 +145,9 @@ describe('Crab locomotion specification — morphology gates', () => {
   });
 
   it('maps each anatomical hinge to its alternating bind-local plane and mirrored axis', () => {
+    const anatomyAxes = new Map(
+      CRAB_WALKING_LEG_ANATOMY.articulations?.map((joint) => [joint.id, joint.axis]) ?? []
+    );
     for (const side of [-1, 1] as const) {
       const expectedHorizontal: [number, number, number] = [0, 1, 0];
       const expectedVertical: [number, number, number] = [-1, 0, 0];
@@ -154,6 +157,12 @@ describe('Crab locomotion specification — morphology gates', () => {
       expect(getCrabHingeConstraint('propodus', side).axis).toEqual(expectedHorizontal);
       expect(getCrabHingeConstraint('dactylus', side).axis).toEqual(expectedVertical);
     }
+    expect(anatomyAxes.get('TC')).toEqual([0, 0, 1]);
+    expect(anatomyAxes.get('CB')).toEqual([-1, 0, 0]);
+    expect(anatomyAxes.get('BM')).toEqual([0, 1, 0]);
+    expect(anatomyAxes.get('MC')).toEqual([-1, 0, 0]);
+    expect(anatomyAxes.get('CP')).toEqual([0, 1, 0]);
+    expect(anatomyAxes.get('PD')).toEqual([-1, 0, 0]);
     const vertical = getCrabHingeConstraint('carpus', 1) as { min: number; max: number };
     const horizontal = getCrabHingeConstraint('merus', 1) as { min: number; max: number };
     expect(vertical.min).toBeCloseTo(2 * Math.PI - 0.35);
