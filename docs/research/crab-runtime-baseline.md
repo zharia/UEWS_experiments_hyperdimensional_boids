@@ -476,3 +476,29 @@ No production solver code, ROM values, operational limits, or acceptance thresho
 ### 20.1 Next discriminating experiment
 
 The next test should isolate the CP pivot's instantaneous radial mismatch from the rest of the chain: snapshot the production pose at the first frame-52 CP correction, then run controlled one-variable counterfactuals from that identical pose and target. Compare (1) CP-only rotation, (2) downstream PD-only articulation, (3) upstream MC/CP articulation, and (4) the full active chain, measuring both terminal residual and per-joint change. Restore the exact pose and hinge state between trials. This will reveal which degrees of freedom change the effector's radius about the CP pivot and which merely rotate it. Keep all anatomical ROM and acceptance thresholds fixed; do not promote any counterfactual into production behaviour without an independently justified mechanical interpretation.
+
+
+## 21. CI #48851106624: same-pose constrained-chain counterfactuals
+
+Simulation CI [#48851106624](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/48851106624), commit `0fa86c1f88b382c3b90926b0e16db2612280cce3`, completed. TypeScript typecheck, production build and browser functional smoke passed. Vitest remains **9 failed, 537 passed (546 total)**; the existing descending, rest, five heading, temporal-continuity and stance-realisation failures remain. Screenshot capture timed out after 10 seconds. Pages deployment was stopped at the simulation-test gate.
+
+A test-only counterfactual was run from the same captured frame-52 pre-solve bone pose and hinge-angle state for the worst temporal sample (seed 1, side -1, pair 3). It restored all bone quaternions and per-hinge `_lastConstrainedAngle` values between trials. The trace leg's constraint array was then varied while all other leg chains remained at their normal constraints:
+
+| Trace-leg constraints retained | Terminal residual after one solver update |
+|---|---:|
+| Full chain (PD, CP, MC, BM) | 0.214736 |
+| CP only | 0.013511 |
+| PD only | 0.020434 |
+| MC + CP | 0.010228 |
+
+The 0.08 acceptance tolerance is unchanged. These are counterfactuals, not production results: in the reduced cases, omitted joints are unconstrained, so their success does not validate those poses as anatomically admissible. The result does, however, show that the full set of simultaneous hinge restrictions is materially more difficult for the current CCD update to satisfy than several reduced-constraint configurations from the same captured state. It weakens the hypothesis that one isolated hinge alone explains the failure and strengthens the need to treat the **joint-limited reachable workspace as a coupled chain property**.
+
+The experiment does not yet distinguish between (a) a target outside the coupled joint-limited workspace, (b) a feasible target for which this CCD projection order fails to find a solution, or (c) a target/pose combination that is reachable only through an anatomically inappropriate posture. The full-chain residual after this single counterfactual update is also not directly comparable to the final per-frame residual after the production update's additional retries.
+
+### 21.1 Decision and stop condition
+
+Do not widen ROM, change endpoint allocations, or relax contact/continuity thresholds in response to this result. Do not treat the reduced-constraint counterfactuals as candidate production poses.
+
+The next production-level investigation is now bounded: evaluate a solver with explicit joint-limit handling and a whole-chain objective (a constrained damped-least-squares/Jacobian method is the leading candidate), and compare its feasible-set behaviour against the existing CCD solver on the same fixed targets and anatomy. In parallel, the target generator must stop treating maximum radial reach as a sufficient test of feasibility; the target must be checked against the coupled joint-limited workspace. A production change is justified only if it improves the existing locomotion acceptance suite without changing anatomical limits or contact thresholds.
+
+This completes the present CCD diagnostic branch. Further trace instrumentation of the same CP event is not warranted unless the constrained-workspace comparison exposes a new, specific ambiguity.
