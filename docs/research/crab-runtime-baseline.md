@@ -514,7 +514,7 @@ The revert restores the solver's exact frame-composition behaviour; it does **no
 
 ### 22.1 Process decision
 
-The serial CP-trace diagnostic branch is closed. The next work is now governed by [the CRAB-W systematic resolution process](crab-resolution-process.md): freeze deterministic fixtures; benchmark constrained CCD and FABRIK from identical restored poses/targets/limits; then build a joint-limited workspace feasibility model; then resolve stance/swing continuity; only after stable articulation, implement the evidence-labelled locomotor controller. Each gate has a decision rule and exit criterion. Do not start another solver patch before the paired benchmark establishes its effect.
+The serial CP-trace diagnostic branch is closed. The principal solver-development path is now constrained Jacobian/QP IK, with CCD retained as the control and joint-limited workspace modelling developed in parallel. The production hinge-coordinate map and geometric Jacobian have passed a 32-column finite-difference audit on the deterministic fixture. The next work is multi-pose validation, velocity-bounded QP screening and joint-limited workspace classification; no production solver switch is authorised yet.
 
 
 ## 23. Fixed-budget solver comparison: first harness run
@@ -532,17 +532,35 @@ Simulation CI [#297](https://github.com/zharia/UEWS_experiments_hyperdimensional
 Commits `e8f0f436cb82a1d3451490cc414099a5cb32a5df` and `934a8b4e57652135d7193020af0e53d5e683ec15` add solver iterations and convergence thresholds to `captureCrabSolverState`. Each trial now restores the original solver state, applies the fixed budget after restoration, and restores both solvers before the original production CCD replay. No production algorithm, anatomy, ROM or acceptance gate changed. The corrected harness requires a fresh CI run before its paired measurements are admissible.
 
 
-## 25. First production-pose constrained Jacobian/QP screen
+## 25. Production hinge coordinates and bounded Jacobian/QP screen
 
-Commit `63ea998c192f98816bea3c3a8ac117cbf58a433c` adds a test-only bounded-QP refinement from the same deterministic flat-ground production CCD pose and target snapshot. The generic QP core in `src/articulation/BoundedJacobianQP.ts` solves the strictly convex box-constrained quadratic by enumerating the lower/free/upper active sets; for four hinge coordinates this is at most 81 faces. The tests cover unconstrained analytic solutions, active lower/upper bounds, coupled faces, fixed coordinates, intersected bounds, continuity regularisation, damped near-rank-deficient systems, and malformed input.
+Commits `63ea998c192f98816bea3c3a8ac117cbf58a433c`, `2529b1e77f496ca6c6a44c80512b298a288b7e35` and `7361275beb33411292dc58f38446111a817b5a70` add the project-owned bounded QP core, production hinge-coordinate mapping, production-pose Jacobian audit and analytic geometric Jacobian.
 
-The hinge coordinate mapping in `src/articulation/CrabHingeCoordinates.ts` reproduces the production solver's bind-relative swing/twist decomposition. In CI [#48870271617](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/48870271617), coordinate round-trip error was reported as 0 rad at nine decimal places for all eight legs; central-difference Jacobian step-convergence discrepancy was (10^{-9}) at the same reported precision. The first analytic-axis assumption was falsified: `swingFront` is a coordinate-basis vector, not generally the physical revolute axis. The corrected audit derives the coordinate's instantaneous angular tangent from the actual quaternion reconstruction and checks its Cartesian effect against the finite-difference FK Jacobian. The two estimates agreed to the reported nine-decimal precision on all 32 hinge columns. Treat this as a numerical cross-check of the coordinate map, not as a closed-form biological joint-axis measurement.
+The QP core in `src/articulation/BoundedJacobianQP.ts` solves a strictly convex box-constrained quadratic by enumerating lower/free/upper active sets (at most 81 faces for four hinges). Unit tests cover analytic unconstrained solutions, lower/upper active bounds, coupled variables, fixed coordinates, intersected bounds, continuity regularisation, damped near-rank-deficient systems and malformed inputs.
 
-The translational Jacobian contains one zero column at this sampled pose: side +1, pair 2, BM (the fourth active hinge), with column norms `[0.389298, 0.611676, 0.796920, 0]). This is consistent with an instantaneous geometric singularity for that coordinate's effect on foot-tip position at that pose. It does not establish a persistent singularity or loss of the full chain's orientation controllability; verify it at neighbouring poses and inspect the axis/lever-arm geometry before assigning a biomechanical interpretation.
+The coordinate map in `src/articulation/CrabHingeCoordinates.ts` reproduces the vendored solver's bind-relative swing/twist decomposition. Coordinate-to-pose round trips report 0 rad error at nine decimal places for all 32 active hinge coordinates across the eight production legs. Central finite-difference FK Jacobians converge between two step sizes with a maximum discrepancy of 5.8e-8 in the corrected run.
 
-### 25.1 QP refinement measurements
+### 25.1 Corrected near-neutral coordinate perturbation
 
-Each leg was restored to the same captured CCD pose before its QP trial. The candidate used the finite-difference translational Jacobian, damping 0.04, continuity weight 0.01, a per-iteration trust radius of 0.10 rad, and the configured joint-coordinate bounds. It used a monotone backtracking line search over step scales 1, 0.5, 0.25 and 0.125. No production solver, ROM, operational limit, or acceptance threshold changed.
+The first audit reported a zero BM Jacobian column on side +1 / pair 2. That was an instrumentation defect, not a biological or geometric singularity. The coordinate writer had copied the vendor's 1e-5 squared-cross-product cutoff. At a 1e-4 rad perturbation this treated a valid small rotation as identity, erasing the finite-difference signal.
+
+Commit `2529b1e77f496ca6c6a44c80512b298a288b7e35` lowers the coordinate-writer singularity threshold to 1e-12 and adds sub-milliradian regression tests at both vertical- and horizontal-plane neutral configurations. The BM column is then 1.067254, not zero. The earlier singularity interpretation is withdrawn.
+
+### 25.2 Geometric Jacobian validation
+
+For each active hinge, the candidate world-space Jacobian column is
+
+\[
+J_i = \hat a_i \times (p_{effector}-p_{pivot,i})
+\]
+
+where the world hinge axis is the production constraint's `swingFront` transformed by the joint parent's world orientation. This fixed-axis formulation is checked against central finite differences of the actual rig FK and against the quaternion coordinate tangent.
+
+Across all 32 columns, the maximum fixed-axis versus finite-difference discrepancy is 7.5e-8; the maximum quaternion-tangent discrepancy is 6e-8. The maximum finite-difference step-convergence discrepancy is 5.8e-8. Thus the production bind-frame hinge coordinates and geometric Jacobian agree numerically in this deterministic fixture. This is a kinematic implementation validation, not biological validation; repeat it over the multi-pose corpus before production integration.
+
+### 25.3 Bounded QP refinement measurements
+
+The test-only QP candidate starts from the same captured production CCD pose and targets for each leg. It now uses the validated geometric Jacobian, damping 0.04, continuity weight 0.01, a per-iteration trust radius of 0.10 rad, configured joint-coordinate bounds, and a monotone backtracking line search over scales 1, 0.5, 0.25 and 0.125. No production solver, ROM, operational limit or acceptance threshold changes.
 
 | Side / pair | CCD residual | QP residual | Accepted steps |
 |---|---:|---:|---:|
@@ -552,11 +570,11 @@ Each leg was restored to the same captured CCD pose before its QP trial. The can
 | -1 / 3 | 0.420613 | 0.420241 | 7 |
 | +1 / 0 | 0.027844 | 0.008772 | 1 |
 | +1 / 1 | 0.306636 | 0.285916 | 12 |
-| +1 / 2 | 0.028577 | 0.007722 | 1 |
+| +1 / 2 | 0.028577 | 0.007599 | 1 |
 | +1 / 3 | 0.172543 | 0.172541 | 9 |
 
-Mean residual decreased from 0.253809 to 0.246020 (3.07%). Worst residual remained 0.422891. The four worst left-side legs barely changed; the clearest gains occurred on the right-side legs. All reported joint-bound violations were zero. The accepted-step count is not a convergence metric by itself: some trials accepted tiny improvements or reached the line-search floor, and two of the worst legs remained unchanged to six decimals.
+Mean residual decreased from 0.253809 to 0.246004 (3.08%). Worst residual remained 0.422891. The four difficult left-side legs barely changed; the clearest gains occurred on the right-side legs. All reported joint-bound violations were zero. This remains a local refinement screen, not a production solver replacement or proof of target feasibility.
 
-**Interpretation:** the bounded QP can improve some local foot-tip residuals without crossing configured hinge bounds, but this first pose does not demonstrate resolution of the hard cases. It is a small local refinement, not a production solver replacement. A translational objective also cannot alone preserve foot orientation, contact mechanics, or stance anchors. The next experiment must use multiple captured poses (including the difficult frame-52 state), verify time-step velocity limits, retain the exact-state replay invariant, and compare the QP against CCD with identical targets and work budgets. Gate C must classify coupled joint-limited reachability before any remaining residual is labelled infeasible.
+The simulation job for CI [#48871036619](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/48871036619) reported 9 failed / 553 passed (562 total). The nine failures are the established crab locomotion acceptance failures; the new QP, coordinate and Jacobian diagnostics passed. Typecheck, production build, browser runtime smoke and screenshot preservation passed. The workflow was subsequently marked cancelled, so this is not an all-green CI result.
 
-CI [#48870271617](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/48870271617) passed simulation typecheck and the new QP/Jacobian diagnostic. The full suite reported **9 failed / 550 passed (559 total)**; the nine pre-existing crab locomotion acceptance failures remain, including the stance tip-to-anchor residual 0.318888 against 0.08. No claim is made that the locomotion gate passed.
+**Next controlled work:** extend the exact-state corpus to multiple gait poses, including the difficult frame-52 transition; add time-step velocity bounds; measure QP behaviour and KKT residuals on those states; and build Gate C's joint-limited workspace classifier. The hard residuals must not be labelled infeasible until the coupled workspace model establishes that classification.

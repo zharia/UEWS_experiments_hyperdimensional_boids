@@ -1,7 +1,7 @@
 # CRAB-W Systematic Resolution Process
 
 **Status:** Active; constrained Jacobian/QP IK is the principal solver-development path; CCD remains the control baseline; joint-limited workspace modelling is a required companion; production locomotion acceptance blocked  
-**Last verified source commit:** `6d4d9cbbd709aff3d38a95846f23bce4906b071c`  
+**Last verified source commit:** `7361275beb33411292dc58f38446111a817b5a70`  
 **Canonical implementation issue:** [CRAB-W research and validation #1](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/issues/1)
 
 ## Purpose
@@ -71,10 +71,10 @@ subject to the intersection of:
 This is a small convex box-constrained QP (four variables per leg). A deterministic bounded active-set solver can be implemented without introducing a heavyweight general-purpose optimisation dependency. The Jacobian must be derived from the actual hinge axes and joint origins in a consistent frame; it must not be guessed from bone names or from the vendor solver's display basis. Verify it against finite differences before using it to move production joints.
 
 **Development sequence:**
-1. Derive the four hinge coordinates and world-space hinge axes from the production rig's actual constraint/bind-frame representation. Prove coordinate-to-pose and pose-to-coordinate round trips, including wrapped intervals and mirrored legs.
-2. Implement and unit-test a small SPD box-QP active-set solver. Test unconstrained solutions, lower/upper active bounds, coupled variables, singular/near-singular Jacobians, trust-region saturation and KKT residuals against hand-computable cases.
-3. Build a finite-difference Jacobian oracle for the production chain. Compare every analytic column against central finite differences over multiple poses, both sides and all four leg pairs. Reject the analytic Jacobian if the frame/sign/axis convention does not match.
-4. Run the QP solver as a diagnostic candidate on captured identical poses/targets. Record residual, active bounds, KKT residual, joint increments, segment-length preservation, continuity and cost. CCD remains untouched.
+1. **Completed on the deterministic fixture:** derive the four hinge coordinates and world-space axes from the production bind/constraint representation. Coordinate round trips pass for all 32 active hinges. The near-neutral coordinate-writer cutoff was corrected and sub-milliradian tests added. Multi-pose and wrapped-interval coverage remains outstanding.
+2. **Completed:** implement and unit-test the four-variable SPD box-QP active-set solver, including unconstrained solutions, lower/upper active bounds, coupled variables, fixed coordinates, intersected bounds, continuity regularisation and damped near-rank-deficient systems.
+3. **Completed on the deterministic fixture:** compare the analytic revolute Jacobian against central finite-difference FK for all 32 columns. Maximum discrepancy is 7.5e-8. Repeat over multiple poses, including the frame-52 transition, before treating the Jacobian as generally validated.
+4. **Initial screen completed:** run the QP as a test-only refinement from captured production CCD poses/targets. It now uses the validated geometric Jacobian. Record residual, active bounds, KKT residual, joint increments, segment-length preservation, continuity and cost. CCD remains untouched.
 5. Only after the diagnostic candidate is stable, integrate it behind the existing solver boundary and compare on a frozen multi-pose corpus. No production default switch until the existing acceptance suite passes without changing ROM or thresholds.
 
 **Decision rule:** QP advances only if the Jacobian passes finite-difference validation and the constrained candidate improves worst-case and aggregate residuals without violating anatomical bounds, segment lengths, contact or temporal continuity. A lower residual obtained by violating any invariant is a rejection.
@@ -126,7 +126,7 @@ This is a small convex box-constrained QP (four variables per leg). A determinis
 | Order | Work item | Status | Next concrete deliverable |
 |---|---|---|---|
 | 1 | Gate A | Complete | Shared exact-state snapshot/restore and deterministic CCD replay |
-| 2 | Gate B | In progress | Extend QP screening across multiple captured poses; validate velocity bounds and KKT behaviour under real chain states |
+| 2 | Gate B | In progress | Extend analytic-Jacobian QP screening across multiple captured poses, including frame 52; add time-step velocity bounds and record KKT behaviour |
 | 3 | Gate C | In progress, parallel | Build a conservative coupled joint-limited workspace classifier from forward-kinematic samples |
 | 4 | Gate D | Blocked on solver/workspace evidence | Re-run stance/swing acceptance with the selected constrained solver |
 | 5 | Gate E | Pending | Evidence-backed leg-local CPG and contact feedback |
@@ -136,9 +136,9 @@ This is a small convex box-constrained QP (four variables per leg). A determinis
 
 The generic box-constrained QP core is implemented in `src/articulation/BoundedJacobianQP.ts`. It enumerates lower/free/upper active sets (at most 81 for four hinges), solves each free face, and accepts only KKT-consistent candidates. Unit coverage includes analytic unconstrained solutions, lower/upper saturation, coupled active faces, fixed coordinates, intersected bounds, continuity regularisation, near-rank-deficient Jacobians with damping, and malformed inputs.
 
-The production-rig coordinate map is implemented in `src/articulation/CrabHingeCoordinates.ts`. Coordinate round-trip and central-difference step-convergence checks pass for all eight walking legs. The first QP refinement is test-only and runs from a restored production CCD pose; production CCD remains unchanged.
+The production-rig coordinate map is implemented in `src/articulation/CrabHingeCoordinates.ts`. Coordinate round-trip and central-difference step-convergence checks pass for all eight walking legs. The QP refinement is test-only and runs from a restored production CCD pose; production CCD remains unchanged. The candidate uses the analytic geometric Jacobian \`axisWorld × (effectorWorld - pivotWorld)\`, validated against central finite differences over all 32 active hinge columns. The first coordinate-writer audit falsely reported a zero BM column because its 1e-5 cutoff erased 1e-4-rad perturbations; the cutoff is corrected to 1e-12 and the measured BM column is now 1.067254.
 
-This is a screening result, not a solver selection. The current experiment has one deterministic target/pose fixture, uses a translational finite-difference Jacobian, and has not yet integrated a time-step velocity bound. Extend the corpus and test the Jacobian/QP at multiple poses before comparing solver quality or runtime.
+This remains a screening result, not a solver selection. The current experiment has one deterministic target/pose fixture, has not yet integrated a time-step velocity bound, and only modestly reduces mean residual (0.253809 to 0.246004) while leaving the worst residual at 0.422891. Extend the corpus and test the Jacobian/QP at multiple poses before comparing solver quality or runtime.
 
 ## Stop / escalation rules
 
@@ -204,3 +204,12 @@ CI verified TypeScript typecheck, production build and browser functional smoke.
 The earlier queue incorrectly made completion of a multi-start CCD/FABRIK comparison a prerequisite to developing the constrained Jacobian method. That ordering is withdrawn. The one-start fixed-budget FABRIK result is sufficient to show that FABRIK is not an attractive immediate replacement for CCD; further FABRIK screening may be retained as a bounded reference experiment, but it must not delay the QP path.
 
 The principal research work is now the four-variable constrained Jacobian/QP candidate and joint-limited workspace model. The first implementation milestone is not a production solver swap: it is a mathematically testable QP core plus a production-rig Jacobian whose columns are independently verified by central finite differences. Only after those checks can residual comparisons be interpreted. CCD remains unchanged as the control. The current locomotion failures (9 failed / 537 passed in Simulation CI #302) remain open; typecheck, production build, browser functional smoke and screenshot preservation passed, while Pages deployment was blocked by the simulation gate.
+
+
+## 2026-12-11 update — production coordinate and geometric Jacobian audit
+
+Source commit: `7361275beb33411292dc58f38446111a817b5a70`.
+
+The production hinge-coordinate round trip passed for all 32 active coordinates. The analytic geometric Jacobian `axisWorld × (effectorWorld - pivotWorld)` matched the central finite-difference FK oracle with maximum discrepancy 7.5e-8. The initially reported zero BM column was a test-writer deadband caused by copying the vendor's 1e-5 squared-cross-product cutoff; after lowering the coordinate-writer cutoff to 1e-12 and adding near-neutral tests, that column measured 1.067254. It is not a demonstrated kinematic singularity.
+
+The QP refinement now uses the validated analytic Jacobian. On the one deterministic pose, mean residual improved 3.08% (0.253809 to 0.246004), but worst residual remained 0.422891 and the hardest left-side legs barely changed. The nine existing crab locomotion acceptance failures remain. The next Gate B/Gate C work is multi-pose validation (including frame 52), velocity bounds, KKT reporting and coupled joint-limited workspace classification. No production solver or acceptance threshold changes are authorised.
