@@ -235,7 +235,7 @@ export class CrabArticulationRig {
         coxa.name = `crab.${entity.id}.leg.${side}.${pairIndex}.coxa`;
         coxa.position.set(legX, options.isHermit ? 0.030 : 0.04, legZ);
         coxa.rotation.y = baseYaw;
-        if (options.isHermit) coxa.scale.set(0.56, 0.62, 0.62);
+        if (options.isHermit) coxa.scale.set(0.62, 0.62, 0.62);
 
         const { coxa: coxaAngle, merus: merusAngle, carpus: carpusAngle, dactylus: dactylAngle } = CRAB_REST_ANGLES;
         const offset = (length: number, angle: number) =>
@@ -498,7 +498,8 @@ export class CrabArticulationRig {
       const inSwing = phase < leg.swingFraction;
       if (inSwing) {
         const progress = phase / leg.swingFraction;
-        const zOffset = (progress - 0.5) * stride * leg.strideScale;
+        const easedProgress = progress * progress * (3 - 2 * progress);
+        const zOffset = (easedProgress - 0.5) * stride * leg.strideScale;
         const xOffset = leg.side * (0.035 + crouch * 0.05);
         const lift = Math.pow(Math.sin(progress * Math.PI), 0.85) * this.swingHeight * leg.swingScale * this.root.scale.y;
         this.setGroundTarget(leg, leg.homeLocal.x + xOffset, leg.homeLocal.z + zOffset, lift);
