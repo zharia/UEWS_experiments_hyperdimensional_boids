@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { GenerateGenomeOptions, GenomeLineage, PlantGenome } from '../rendering/plantGenome';
 import { computeWPresence } from '../biome/BiomeField4D';
+import { createPlantShadowDepthMaterial } from '../rendering/plantShaders';
 
 export type PlantLifecycleStage =
   | 'sprout'       // Germinating tender juvenile shoot pushing from holdfast
@@ -175,6 +176,9 @@ export class PlantLifecycleSimulation {
   }
 
   public registerPlant(plant: BotanicalPlant) {
+    // Keep stem shadow geometry in lockstep with the visible shader's growth,
+    // senescence and current-driven sway deformation.
+    plant.stemMesh.customDepthMaterial = createPlantShadowDepthMaterial(plant.stemMaterial);
     this.plants.push(plant);
   }
 
