@@ -19,14 +19,16 @@ import type { MicroFaunaSimulation } from '../simulation/microFauna';
 import { getSandBedHeight } from '../simulation/microFauna';
 import type { TerrainContactIndex } from './TerrainContact';
 
+export const CRAB_TC_ROM_RAD = 123 * Math.PI / 180;
+
 export const CRAB_HINGE_LIMITS = {
-  basiischium: [-0.12, 0.12],
-  merus: [-0.20, 0.20],
-  carpus: [-0.35, 1.25],
-  propodus: [-0.24, 0.82],
-  // Carcinus maenas PD joint total ROM is 151 ± 11° (Vidal-Gadea et al., 2008).
-  // Model it as 10° extension and 141° flexion from the near-extended bind pose;
-  // the paper reports total ROM, not absolute endpoints, so this split is explicit.
+  // Carcinus maenas total joint ROM from Vidal-Gadea et al. (2008), Table 3.
+  // Negative extension allowances retain the authored near-extended bind pose;
+  // positive flexion endpoints are derived so each interval spans the measured total.
+  basiischium: [-0.12, 138 * Math.PI / 180 - 0.12],
+  merus: [-0.20, 26 * Math.PI / 180 - 0.20],
+  carpus: [-0.35, 123 * Math.PI / 180 - 0.35],
+  propodus: [-0.24, 79 * Math.PI / 180 - 0.24],
   dactylus: [-0.18, 151 * Math.PI / 180 - 0.18],
 } as const;
 
@@ -62,14 +64,16 @@ export function getCrabHingeConstraint(joint: CrabHingeJoint, _side: -1 | 1): Re
   };
 }
 
-/** Two-DOF thorax-coxa joint: unrestricted azimuth, bounded polar excursion. */
+/** Two-DOF thorax-coxa joint constrained to its measured horizontal plane. */
 export function getCrabCoxaConstraint(): Record<string, unknown> {
+  const neutralAzimuth = Math.PI * 1.5;
   return {
     type: FABRIKSolver.JOINTTYPES.BALLSOCKET,
-    // +Z is the bind-pose bone direction in IK-threejs' canonical frame.
-    // A narrow polar cone permits limited socket excursion; azimuth remains free.
-    axis: [0, 0, 1],
-    polar: [0, 0.34],
+    // The vertical axis keeps the TC joint in the horizontal plane. The polar
+    // band is centred at 90° to that axis; azimuth spans the measured 123° ROM.
+    axis: [0, 1, 0],
+    polar: [Math.PI / 2 - 0.08, Math.PI / 2 + 0.08],
+    azimuth: [neutralAzimuth - CRAB_TC_ROM_RAD / 2, neutralAzimuth + CRAB_TC_ROM_RAD / 2],
     twist: [-0.04, 0.04],
   };
 }
@@ -182,12 +186,12 @@ export const CRAB_WALKING_LEG_ANATOMY: SkeletalAnatomyDefinition = {
   species: 'shore_crab|hermit_crab',
   rootJointId: 'coxa',
   joints: [
-    { id: 'coxa', parentId: null, segmentLength: 0, kind: 'ball_socket', axis: [0, 0, 1], angularLimits: [-0.34, 0.34] },
-    { id: 'basiischium', parentId: 'coxa', segmentLength: 0.14, kind: 'hinge', axis: [-1, 0, 0], angularLimits: [-0.12, 0.12] },
-    { id: 'merus', parentId: 'basiischium', segmentLength: 0.11, kind: 'hinge', axis: [0, 1, 0], angularLimits: [-0.20, 0.20] },
-    { id: 'carpus', parentId: 'merus', segmentLength: 0.32, kind: 'hinge', axis: [-1, 0, 0], angularLimits: [-0.35, 1.25] },
-    { id: 'propodus', parentId: 'carpus', segmentLength: 0.09, kind: 'hinge', axis: [0, 1, 0], angularLimits: [-0.24, 0.82] },
-    { id: 'dactylus', parentId: 'propodus', segmentLength: 0.23, kind: 'hinge', axis: [-1, 0, 0], angularLimits: [-0.18, 151 * Math.PI / 180 - 0.18] },
+    { id: 'coxa', parentId: null, segmentLength: 0, kind: 'ball_socket', axis: [0, 1, 0], angularLimits: [-CRAB_TC_ROM_RAD / 2, CRAB_TC_ROM_RAD / 2] },
+    { id: 'basiischium', parentId: 'coxa', segmentLength: 0.14, kind: 'hinge', axis: [-1, 0, 0], angularLimits: [...CRAB_HINGE_LIMITS.basiischium] },
+    { id: 'merus', parentId: 'basiischium', segmentLength: 0.11, kind: 'hinge', axis: [0, 1, 0], angularLimits: [...CRAB_HINGE_LIMITS.merus] },
+    { id: 'carpus', parentId: 'merus', segmentLength: 0.32, kind: 'hinge', axis: [-1, 0, 0], angularLimits: [...CRAB_HINGE_LIMITS.carpus] },
+    { id: 'propodus', parentId: 'carpus', segmentLength: 0.09, kind: 'hinge', axis: [0, 1, 0], angularLimits: [...CRAB_HINGE_LIMITS.propodus] },
+    { id: 'dactylus', parentId: 'propodus', segmentLength: 0.23, kind: 'hinge', axis: [-1, 0, 0], angularLimits: [...CRAB_HINGE_LIMITS.dactylus] },
     { id: 'foot_tip', parentId: 'dactylus', segmentLength: 0.26, kind: 'fixed' },
   ],
   podomeres: [
@@ -199,12 +203,12 @@ export const CRAB_WALKING_LEG_ANATOMY: SkeletalAnatomyDefinition = {
     { id: 'dactylus', segmentLength: 0.26 },
   ],
   articulations: [
-    { id: 'TC', plane: 'horizontal', degreesOfFreedom: 2, axis: [0, 0, 1], limits: [-0.34, 0.34] },
-    { id: 'CB', plane: 'vertical', degreesOfFreedom: 1, axis: [-1, 0, 0], limits: [-0.12, 0.12] },
-    { id: 'BM', plane: 'horizontal', degreesOfFreedom: 1, axis: [0, 1, 0], limits: [-0.20, 0.20] },
-    { id: 'MC', plane: 'vertical', degreesOfFreedom: 1, axis: [-1, 0, 0], limits: [-0.35, 1.25] },
-    { id: 'CP', plane: 'horizontal', degreesOfFreedom: 1, axis: [0, 1, 0], limits: [-0.24, 0.82] },
-    { id: 'PD', plane: 'vertical', degreesOfFreedom: 1, axis: [-1, 0, 0], limits: [-0.18, 151 * Math.PI / 180 - 0.18] },
+    { id: 'TC', plane: 'horizontal', degreesOfFreedom: 2, axis: [0, 1, 0], limits: [-CRAB_TC_ROM_RAD / 2, CRAB_TC_ROM_RAD / 2] },
+    { id: 'CB', plane: 'vertical', degreesOfFreedom: 1, axis: [-1, 0, 0], limits: [...CRAB_HINGE_LIMITS.basiischium] },
+    { id: 'BM', plane: 'horizontal', degreesOfFreedom: 1, axis: [0, 1, 0], limits: [...CRAB_HINGE_LIMITS.merus] },
+    { id: 'MC', plane: 'vertical', degreesOfFreedom: 1, axis: [-1, 0, 0], limits: [...CRAB_HINGE_LIMITS.carpus] },
+    { id: 'CP', plane: 'horizontal', degreesOfFreedom: 1, axis: [0, 1, 0], limits: [...CRAB_HINGE_LIMITS.propodus] },
+    { id: 'PD', plane: 'vertical', degreesOfFreedom: 1, axis: [-1, 0, 0], limits: [...CRAB_HINGE_LIMITS.dactylus] },
   ],
 };
 

@@ -81,3 +81,8 @@ The propodus-dactyl (PD) hinge's solver-facing interval must span 151° total fo
 ### Hinge branch continuity
 
 Wrapped hinge limits use a 0.12-radian boundary-selection hysteresis band. If the unconstrained joint angle lies near the bisector between the two allowed endpoints, the solver retains the previous endpoint choice. It changes branches only when the requested angle clearly favours the other endpoint. This prevents full-range flips caused by tiny target perturbations without smoothing or post-editing the solved pose.
+
+
+### Literature ROM acceptance
+
+The solver-facing total hinge widths must match the Carcinus maenas reference values in Table 3 of Vidal-Gadea et al. (2008): CB 138°, BM 26°, MC 123°, CP 79°, PD 151°. TC is constrained to a horizontal-plane azimuth interval of 123° with a narrow polar tolerance about 90°. The authored endpoint split remains a modelling assumption; tests verify total widths and axis/plane compatibility.

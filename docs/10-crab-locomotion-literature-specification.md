@@ -153,3 +153,19 @@ The PD hinge uses a shared canonical vertical-plane axis; IK-threejs transforms 
 ## Distal foothold reach fraction
 
 The home foothold is positioned at 88% of the carpus-to-dactyl-tip reach, and the horizontal workspace projection uses the same 0.88 factor. This preserves a small flexion reserve while avoiding the excessive dactyl folding produced by the earlier 0.80 target fraction. The two factors must remain identical; a regression assertion guards their source-level configuration.
+
+
+## Quantitative Carcinus maenas joint ROM
+
+Vidal-Gadea et al. (2008), Table 3, report the following total ranges of motion for *Carcinus maenas*. The runtime stores the full measured total range, with a near-extended bind-pose allocation. Published total ROM does not specify absolute endpoints; the negative extension allocation below is therefore a model assumption, while the total interval width is the literature-derived quantity.
+
+| Joint | Plane | Published total ROM | Runtime interval |
+|---|---|---:|---:|
+| Thorax-coxa (TC) | Horizontal | 123° ± 24° | 123° azimuth, ±0.08 rad polar tolerance |
+| Coxa-basiischium (CB) | Vertical | 138° ± 15° | 138° total |
+| Basiischium-merus (BM) | Horizontal | 26° ± 6° | 26° total |
+| Merus-carpus (MC) | Vertical | 123° ± 22° | 123° total |
+| Carpus-propodus (CP) | Horizontal | 79° ± 11° | 79° total |
+| Propodus-dactyl (PD) | Vertical | 151° ± 11° | 151° total |
+
+The TC constraint uses a vertical axis, a polar band around 90°, and a 123° azimuth interval. The hinge constraints use the measured total ROMs. The split between extension and flexion around the authored bind pose is an explicit model allocation and must not be misrepresented as an independently measured endpoint.
