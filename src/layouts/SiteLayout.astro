@@ -1,21 +1,94 @@
 ---
 import '../styles/site.css';
-const { title, description = 'Chronos Aquarium — a living 4D artificial aquatic ecology.' } = Astro.props;
+
+const {
+  title,
+  description = 'Chronos Aquarium is a real-time artificial aquatic ecology exploring four-dimensional spacetime, procedural marine life and coupled underwater environments.',
+  image = 'assets/images/chronos-aquarium-2026-12-11T23-35-07.png',
+  imageAlt = 'Chronos Aquarium procedural underwater reef, terrain and marine life simulation',
+  noindex = false,
+  type = 'website',
+} = Astro.props;
+
 const base = import.meta.env.BASE_URL;
 const current = Astro.url.pathname;
+const canonical = new URL(current, Astro.site);
+const imageUrl = new URL(base + image.replace(/^\//, ''), Astro.site);
+const robots = noindex
+  ? 'noindex, nofollow'
+  : 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1';
+
+const structuredData = {
+  '@context': 'https://schema.org',
+  '@type': 'WebPage',
+  name: title,
+  description,
+  url: canonical.href,
+  inLanguage: 'en',
+  isPartOf: {
+    '@type': 'WebSite',
+    name: 'Chronos Aquarium',
+    url: new URL(base, Astro.site).href,
+  },
+  primaryImageOfPage: {
+    '@type': 'ImageObject',
+    url: imageUrl.href,
+    caption: imageAlt,
+  },
+};
 ---
-<!doctype html><html lang="en"><head>
-<meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><meta name="theme-color" content="#06131f"/><meta name="description" content={description}/>
-<title>{title} · Chronos Aquarium</title>
-<link rel="preconnect" href="https://fonts.googleapis.com"/><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/><link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet"/>
-</head><body><header class="site-header">
-<a class="brand" href={base}><span class="brand-mark">◉</span><span>CHRONOS<span class="brand-muted"> / AQUARIUM</span></span></a>
-<nav class="primary-nav" aria-label="Main navigation">
-<a class:list={[{active:current===base},'nav-link']} href={base}>Simulation</a>
-<a class:list={[{active:current.startsWith(base+'research')},'nav-link']} href={base+'research/'}>Research</a>
-<a class:list={[{active:current===base+'architecture/'},'nav-link']} href={base+'architecture/'}>Architecture</a>
-<a class:list={[{active:current===base+'about/'},'nav-link']} href={base+'about/'}>About</a>
-<a class="nav-github" href="https://github.com/zharia/UEWS_experiments_hyperdimensional_boids" target="_blank" rel="noreferrer">GitHub ↗</a>
-</nav></header><main><slot/></main>
-<footer class="site-footer"><span>CHRONOS AQUARIUM</span><span>4D spacetime · artificial ecology · procedural worlds</span><a href="https://github.com/zharia/UEWS_experiments_hyperdimensional_boids">Source repository ↗</a></footer>
-</body></html>
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#06131f" />
+    <meta name="description" content={description} />
+    <meta name="robots" content={robots} />
+    <meta name="googlebot" content={robots} />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
+    <link rel="canonical" href={canonical.href} />
+    <link rel="icon" type="image/svg+xml" href={base + 'favicon.svg'} />
+    <link rel="manifest" href={base + 'site.webmanifest'} />
+
+    <title>{title} | Chronos Aquarium</title>
+
+    <meta property="og:type" content={type} />
+    <meta property="og:site_name" content="Chronos Aquarium" />
+    <meta property="og:title" content={title + ' | Chronos Aquarium'} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical.href} />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:image" content={imageUrl.href} />
+    <meta property="og:image:alt" content={imageAlt} />
+
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title + ' | Chronos Aquarium'} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={imageUrl.href} />
+    <meta name="twitter:image:alt" content={imageAlt} />
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <script type="application/ld+json" set:html={JSON.stringify(structuredData)} />
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="brand" href={base}><span class="brand-mark">◉</span><span>CHRONOS<span class="brand-muted"> / AQUARIUM</span></span></a>
+      <nav class="primary-nav" aria-label="Main navigation">
+        <a class:list={[{active:current===base},'nav-link']} href={base}>Simulation</a>
+        <a class:list={[{active:current.startsWith(base+'research')},'nav-link']} href={base+'research/'}>Research</a>
+        <a class:list={[{active:current===base+'architecture/'},'nav-link']} href={base+'architecture/'}>Architecture</a>
+        <a class:list={[{active:current===base+'about/'},'nav-link']} href={base+'about/'}>About</a>
+        <a class="nav-github" href="https://github.com/zharia/UEWS_experiments_hyperdimensional_boids" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+      </nav>
+    </header>
+    <main><slot /></main>
+    <footer class="site-footer">
+      <span>CHRONOS AQUARIUM</span>
+      <span>4D spacetime · artificial ecology · procedural worlds</span>
+      <a href="https://github.com/zharia/UEWS_experiments_hyperdimensional_boids">Source repository ↗</a>
+    </footer>
+  </body>
+</html>
