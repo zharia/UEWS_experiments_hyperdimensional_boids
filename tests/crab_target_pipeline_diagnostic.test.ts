@@ -180,8 +180,59 @@ describe('Crab target pipeline diagnostics', () => {
         ).toFixed(5)),
       }));
 
+      // One-at-a-time hinge ablation. Restore the exact constrained pose and
+      // each constraint's unwrapped-angle state before every trial, so the
+      // measured delta is attributable to the single disabled hinge.
+      const allBones = rig.legs.flatMap((leg) => [
+        leg.merusBone, leg.carpusBone, leg.propodusBone, leg.ankleGroup,
+      ]);
+      const poseSnapshot = allBones.map((bone) => bone.quaternion.clone());
+      const constraintSnapshot = solverInternals.chains?.map((chain) => ({
+        chain,
+        constraints: chain.constraints.slice(),
+        lastAngles: chain.constraints.map((constraint) => constraint?._lastConstrainedAngle ?? null),
+      })) ?? [];
+      const restoreConstrainedState = () => {
+        allBones.forEach((bone, index) => bone.quaternion.copy(poseSnapshot[index]));
+        for (const snapshot of constraintSnapshot) {
+          snapshot.chain.constraints = snapshot.constraints.slice();
+          snapshot.chain.constraints.forEach((constraint, index) => {
+            if (constraint) constraint._lastConstrainedAngle = snapshot.lastAngles[index];
+          });
+        }
+        node.group.updateWorldMatrix(true, true);
+      };
+      const singleHingeAblations: Array<{ side: number; pair: number; jointIndex: number; baseline: number; ablated: number; improvement: number }> = [];
+      for (const leg of rig.legs) {
+        const chain = solverInternals.chains?.find((entry) => entry.name === leg.chainName);
+        if (!chain) continue;
+        for (let jointIndex = 1; jointIndex < chain.constraints.length; jointIndex++) {
+          const constraint = chain.constraints[jointIndex];
+          if (!constraint) continue;
+          restoreConstrainedState();
+          const baseline = leg.target.getWorldPosition(new THREE.Vector3()).distanceTo(
+            leg.footTipGroup.getWorldPosition(new THREE.Vector3())
+          );
+          chain.constraints[jointIndex] = null;
+          solverOriginal();
+          node.group.updateWorldMatrix(true, true);
+          const ablated = leg.target.getWorldPosition(new THREE.Vector3()).distanceTo(
+            leg.footTipGroup.getWorldPosition(new THREE.Vector3())
+          );
+          singleHingeAblations.push({
+            side: leg.side,
+            pair: leg.pairIndex,
+            jointIndex,
+            baseline: Number(baseline.toFixed(5)),
+            ablated: Number(ablated.toFixed(5)),
+            improvement: Number((baseline - ablated).toFixed(5)),
+          });
+        }
+      }
+      restoreConstrainedState();
+
       console.info('[CRAB_TARGET_PIPELINE_DIAGNOSTIC]', JSON.stringify({
-        stages, residuals, jointState, unconstrainedResiduals,
+        stages, residuals, jointState, unconstrainedResiduals, singleHingeAblations,
       }));
       expect(stages.length).toBeGreaterThan(0);
       expect(residuals.every((entry) => Number.isFinite(entry.residual))).toBe(true);
