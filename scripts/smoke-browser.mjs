@@ -5,6 +5,8 @@ import { chromium } from 'playwright';
 const host = '127.0.0.1';
 const port = 4173;
 const origin = `http://${host}:${port}`;
+const appPath = process.env.VITE_BASE_PATH || '/';
+const appUrl = new URL(appPath, origin).toString();
 const server = spawn(
   process.execPath,
   ['node_modules/vite/bin/vite.js', 'preview', '--outDir', 'dist/simulation', '--host', host, '--port', String(port), '--strictPort'],
@@ -50,7 +52,7 @@ try {
     if (url.startsWith(origin)) failures.push(`Failed application request: ${url} (${request.failure()?.errorText || 'unknown'})`);
   });
 
-  await page.goto(origin, { waitUntil: 'domcontentloaded', timeout: 30_000 });
+  await page.goto(appUrl, { waitUntil: 'domcontentloaded', timeout: 30_000 });
   await page.waitForSelector('#root > *', { timeout: 30_000 });
   await page.waitForFunction(() => document.querySelectorAll('canvas').length > 0, { timeout: 30_000 });
   await page.waitForTimeout(8_000);
