@@ -1,4 +1,11 @@
 ---
 import SiteLayout from '../layouts/SiteLayout.astro';
 ---
-<SiteLayout title="Page not found"><div class="page-wrap"><div class="page-kicker">404 / uncharted slice</div><h1 class="page-title">This region is<br/>not in the model.</h1><p class="page-lede">The requested page could not be found.</p><a class="button" href={import.meta.env.BASE_URL}>Return to simulation</a></div></SiteLayout>
+<SiteLayout title="Page Not Found" description="The requested Chronos Aquarium page could not be found." noindex={true}>
+  <div class="page-wrap">
+    <div class="page-kicker">404 / uncharted slice</div>
+    <h1 class="page-title">This region is<br/>not in the model.</h1>
+    <p class="page-lede">The requested page could not be found.</p>
+    <a class="button" href={import.meta.env.BASE_URL}>Return to simulation</a>
+  </div>
+</SiteLayout>
