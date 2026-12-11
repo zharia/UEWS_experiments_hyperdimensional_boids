@@ -155,22 +155,12 @@ The PD hinge uses a shared canonical vertical-plane axis; IK-threejs transforms 
 The home foothold is positioned at 88% of the carpus-to-dactyl-tip reach, and the horizontal workspace projection uses the same 0.88 factor. This preserves a small flexion reserve while avoiding the excessive dactyl folding produced by the earlier 0.80 target fraction. The two factors must remain identical; a regression assertion guards their source-level configuration.
 
 
-## Quantitative Carcinus maenas joint ROM
-
-Vidal-Gadea et al. (2008), Table 3, report the following total ranges of motion for *Carcinus maenas*. The runtime stores the full measured total range, with a near-extended bind-pose allocation. Published total ROM does not specify absolute endpoints; the negative extension allocation below is therefore a model assumption, while the total interval width is the literature-derived quantity.
-
-| Joint | Plane | Published total ROM | Runtime interval |
-|---|---|---:|---:|
-| Thorax-coxa (TC) | Horizontal | 123° ± 24° | 123° azimuth, ±0.08 rad polar tolerance |
-| Coxa-basiischium (CB) | Vertical | 138° ± 15° | 138° total |
-| Basiischium-merus (BM) | Horizontal | 26° ± 6° | 26° total |
-| Merus-carpus (MC) | Vertical | 123° ± 22° | 123° total |
-| Carpus-propodus (CP) | Horizontal | 79° ± 11° | 79° total |
-| Propodus-dactyl (PD) | Vertical | 151° ± 11° | 151° total |
-
-The TC constraint uses a vertical axis, a polar band around 90°, and a 123° azimuth interval. The hinge constraints use the measured total ROMs. The split between extension and flexion around the authored bind pose is an explicit model allocation and must not be misrepresented as an independently measured endpoint.
 
 
-## Constrained solver convergence budget
+## Anatomical maximum ROM versus active gait envelope
 
-The production distal-chain CCD solve allows 128 iterations. This is an implementation convergence budget, not a biological parameter. The terminal contact and adjacent-frame tests remain the release gates; increasing iterations does not justify relaxing their thresholds.
+Vidal-Gadea et al. (2008), Table 3, report total joint ranges of motion for *Carcinus maenas*: TC 123° ± 24°, CB 138° ± 15°, BM 26° ± 6°, MC 123° ± 22°, CP 79° ± 11°, and PD 151° ± 11°.
+
+These values describe measured anatomical excursion, not the angle traversed during every walking cycle. They must not be copied uncritically into the IK solver as its active gait envelope. In particular, the paper's total ROM values do not establish absolute endpoints relative to this project's bind pose, nor do they establish that every joint should approach its anatomical extreme during ordinary locomotion.
+
+The runtime therefore retains a conservative, bind-pose-relative active envelope for the proximal joints (CB ±0.12 rad, BM ±0.20 rad, MC −0.35..1.25 rad, CP −0.24..0.82 rad), with the PD interval spanning the published 151° total ROM. TC retains its authored bind-frame polar cone (0..0.34 rad); the measured 123° TC maximum remains a reference datum, not a directly supported solver azimuth limit. Extending these active limits requires species- and pose-specific evidence plus measured solver convergence, not merely the existence of a larger anatomical ROM.

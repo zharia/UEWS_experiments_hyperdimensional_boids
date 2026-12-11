@@ -19,17 +19,18 @@ import type { MicroFaunaSimulation } from '../simulation/microFauna';
 import { getSandBedHeight } from '../simulation/microFauna';
 import type { TerrainContactIndex } from './TerrainContact';
 
+/** Published maximum TC ROM; retained as a reference, not imposed as the active gait envelope. */
 export const CRAB_TC_ROM_RAD = 123 * Math.PI / 180;
 export const CRAB_DISTAL_REACH_FRACTION = 0.88;
 
 export const CRAB_HINGE_LIMITS = {
-  // Carcinus maenas total joint ROM from Vidal-Gadea et al. (2008), Table 3.
-  // Negative extension allowances retain the authored near-extended bind pose;
-  // positive flexion endpoints are derived so each interval spans the measured total.
-  basiischium: [-0.12, 138 * Math.PI / 180 - 0.12],
-  merus: [-0.20, 26 * Math.PI / 180 - 0.20],
-  carpus: [-0.35, 123 * Math.PI / 180 - 0.35],
-  propodus: [-0.24, 79 * Math.PI / 180 - 0.24],
+  // Active locomotor envelope around the authored bind pose. These are
+  // deliberately narrower than the published anatomical maximum ROM:
+  // maximum passive/active excursion is not the range traversed every gait cycle.
+  basiischium: [-0.12, 0.12],
+  merus: [-0.20, 0.20],
+  carpus: [-0.35, 1.25],
+  propodus: [-0.24, 0.82],
   dactylus: [-0.18, 151 * Math.PI / 180 - 0.18],
 } as const;
 
@@ -65,16 +66,14 @@ export function getCrabHingeConstraint(joint: CrabHingeJoint, _side: -1 | 1): Re
   };
 }
 
-/** Two-DOF thorax-coxa joint constrained to its measured horizontal plane. */
+/** Two-DOF thorax-coxa joint: bounded polar excursion in the authored bind frame. */
 export function getCrabCoxaConstraint(): Record<string, unknown> {
-  const neutralAzimuth = Math.PI * 1.5;
   return {
     type: FABRIKSolver.JOINTTYPES.BALLSOCKET,
-    // The vertical axis keeps the TC joint in the horizontal plane. The polar
-    // band is centred at 90° to that axis; azimuth spans the measured 123° ROM.
-    axis: [0, 1, 0],
-    polar: [Math.PI / 2 - 0.08, Math.PI / 2 + 0.08],
-    azimuth: [neutralAzimuth - CRAB_TC_ROM_RAD / 2, neutralAzimuth + CRAB_TC_ROM_RAD / 2],
+    // +Z is the bind-pose bone direction in IK-threejs' canonical frame.
+    // A narrow polar cone permits limited socket excursion; azimuth remains free.
+    axis: [0, 0, 1],
+    polar: [0, 0.34],
     twist: [-0.04, 0.04],
   };
 }
@@ -187,7 +186,7 @@ export const CRAB_WALKING_LEG_ANATOMY: SkeletalAnatomyDefinition = {
   species: 'shore_crab|hermit_crab',
   rootJointId: 'coxa',
   joints: [
-    { id: 'coxa', parentId: null, segmentLength: 0, kind: 'ball_socket', axis: [0, 1, 0], angularLimits: [-CRAB_TC_ROM_RAD / 2, CRAB_TC_ROM_RAD / 2] },
+    { id: 'coxa', parentId: null, segmentLength: 0, kind: 'ball_socket', axis: [0, 0, 1], angularLimits: [-0.34, 0.34] },
     { id: 'basiischium', parentId: 'coxa', segmentLength: 0.14, kind: 'hinge', axis: [-1, 0, 0], angularLimits: [...CRAB_HINGE_LIMITS.basiischium] },
     { id: 'merus', parentId: 'basiischium', segmentLength: 0.11, kind: 'hinge', axis: [0, 1, 0], angularLimits: [...CRAB_HINGE_LIMITS.merus] },
     { id: 'carpus', parentId: 'merus', segmentLength: 0.32, kind: 'hinge', axis: [-1, 0, 0], angularLimits: [...CRAB_HINGE_LIMITS.carpus] },
@@ -204,7 +203,7 @@ export const CRAB_WALKING_LEG_ANATOMY: SkeletalAnatomyDefinition = {
     { id: 'dactylus', segmentLength: 0.26 },
   ],
   articulations: [
-    { id: 'TC', plane: 'horizontal', degreesOfFreedom: 2, axis: [0, 1, 0], limits: [-CRAB_TC_ROM_RAD / 2, CRAB_TC_ROM_RAD / 2] },
+    { id: 'TC', plane: 'horizontal', degreesOfFreedom: 2, axis: [0, 0, 1], limits: [-0.34, 0.34] },
     { id: 'CB', plane: 'vertical', degreesOfFreedom: 1, axis: [-1, 0, 0], limits: [...CRAB_HINGE_LIMITS.basiischium] },
     { id: 'BM', plane: 'horizontal', degreesOfFreedom: 1, axis: [0, 1, 0], limits: [...CRAB_HINGE_LIMITS.merus] },
     { id: 'MC', plane: 'vertical', degreesOfFreedom: 1, axis: [-1, 0, 0], limits: [...CRAB_HINGE_LIMITS.carpus] },

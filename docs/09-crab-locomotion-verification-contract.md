@@ -91,3 +91,8 @@ The solver-facing total hinge widths must match the Carcinus maenas reference va
 ### Reach-reserve invariant
 
 The home foothold interpolation and distal horizontal workspace projection must use the same exported `CRAB_DISTAL_REACH_FRACTION` (0.88). A mismatch makes the nominal target and the IK workspace disagree and can create unreachable dactyl targets. The regression suite asserts the shared value.
+
+
+### Anatomical ROM is not the active gait envelope
+
+The literature's total joint ROM values are anatomical excursion limits, not default per-cycle targets or solver operating intervals. Runtime active limits remain bind-pose-relative and conservative. Tests check the active envelope and the measured maximum ROM metadata separately; never widen solver limits to the published total ROM without demonstrating that the IK implementation can reach and smoothly traverse that range.

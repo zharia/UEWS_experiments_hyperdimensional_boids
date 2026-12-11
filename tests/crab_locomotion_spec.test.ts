@@ -169,7 +169,7 @@ describe('Crab locomotion specification — morphology gates', () => {
       expect(getCrabHingeConstraint('propodus', side).axis).toEqual(expectedHorizontal);
       expect(getCrabHingeConstraint('dactylus', side).axis).toEqual(expectedVertical);
     }
-    expect(anatomyAxes.get('TC')).toEqual([0, 1, 0]);
+    expect(anatomyAxes.get('TC')).toEqual([0, 0, 1]);
     expect(anatomyAxes.get('CB')).toEqual([-1, 0, 0]);
     expect(anatomyAxes.get('BM')).toEqual([0, 1, 0]);
     expect(anatomyAxes.get('MC')).toEqual([-1, 0, 0]);
@@ -185,13 +185,14 @@ describe('Crab locomotion specification — morphology gates', () => {
     expect(horizontal.min).toBeCloseTo(1.5 * Math.PI - 0.20);
     expect(horizontal.max).toBeCloseTo(1.5 * Math.PI + (26 * Math.PI / 180 - 0.20));
     expect(CRAB_DISTAL_REACH_FRACTION).toBe(0.88);
-    const expectedRom = {
-      basiischium: 138, merus: 26, carpus: 123, propodus: 79, dactylus: 151,
+    const activeEnvelope = {
+      basiischium: 0.24, merus: 0.40, carpus: 1.60, propodus: 1.06,
+      dactylus: 151 * Math.PI / 180,
     } as const;
-    for (const [joint, degrees] of Object.entries(expectedRom) as [keyof typeof expectedRom, number][]) {
+    for (const [joint, widthExpected] of Object.entries(activeEnvelope) as [keyof typeof activeEnvelope, number][]) {
       const limit = getCrabHingeConstraint(joint, 1) as { min: number; max: number };
       const width = ((limit.max - limit.min) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
-      expect(width).toBeCloseTo(degrees * Math.PI / 180, 8);
+      expect(width).toBeCloseTo(widthExpected, 8);
     }
     expect(CRAB_TC_ROM_RAD).toBeCloseTo(123 * Math.PI / 180, 8);
     const tc = getCrabCoxaConstraint() as { type: number; axis: number[]; polar: number[] };
