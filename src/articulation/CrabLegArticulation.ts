@@ -47,7 +47,7 @@ export function getCrabHingeConstraint(joint: CrabHingeJoint, side: -1 | 1): Rec
 }
 
 /** Two-DOF thorax-coxa joint: unrestricted azimuth, bounded polar excursion. */
-export function getCrabCoxaConstraint(side: -1 | 1 = 1): Record<string, unknown> {
+export function getCrabCoxaConstraint(): Record<string, unknown> {
   return {
     type: FABRIKSolver.JOINTTYPES.BALLSOCKET,
     axis: [0, 1, 0],
@@ -421,7 +421,7 @@ export class CrabArticulationRig {
           getCrabHingeConstraint('carpus', chain.side),
           getCrabHingeConstraint('merus', chain.side),
           getCrabHingeConstraint('basiischium', chain.side),
-          getCrabCoxaConstraint(chain.side),
+          getCrabCoxaConstraint(),
         ],
         this.legs.find((leg) => leg.chainName === chain.name)!.target,
         chain.name
