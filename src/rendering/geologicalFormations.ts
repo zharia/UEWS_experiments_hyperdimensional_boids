@@ -241,8 +241,6 @@ export class GeologicalFormationManager {
 
   // Regional evolving formations
   private travertineGroup!: THREE.Group;
-  /** Material identity for the deliberately walkable stone bodies; rims and mineral pools are excluded. */
-  private travertineWalkableMaterial?: THREE.Material;
   private travertinePoolMat!: THREE.ShaderMaterial;
   private seaStackGroup!: THREE.Group;
   private karstHoodooGroup!: THREE.Group;
@@ -471,7 +469,6 @@ export class GeologicalFormationManager {
     this.consolidateStaticMeshes(this.whiteSmokerGroup);
     this.consolidateStaticMeshes(this.cavernGroup);
     this.consolidateStaticMeshes(this.basaltGroup);
-    this.consolidateStaticMeshes(this.travertineGroup);
     this.consolidateStaticMeshes(this.seaStackGroup);
     this.consolidateStaticMeshes(this.karstHoodooGroup);
     this.consolidateStaticMeshes(this.obsidianGroup);
@@ -1347,7 +1344,6 @@ export class GeologicalFormationManager {
       })
     );
     bindBenthicCausticShader(travertineMat, benthicUniforms, 0.78);
-    this.travertineWalkableMaterial = travertineMat;
 
     const rimMat = this.trackMat(
       new THREE.MeshStandardMaterial({
@@ -1416,6 +1412,9 @@ export class GeologicalFormationManager {
       }
       bodyGeo.computeVertexNormals();
       const bodyMesh = new THREE.Mesh(bodyGeo, travertineMat);
+      // Only the two lowest broad steps are initially admitted to crab support.
+      // Higher steps require separate reachability evidence before registration.
+      bodyMesh.userData.crabWalkableSurface = step.height <= 0.44;
       bodyMesh.position.set(step.dx, step.height - totalH * 0.5, step.dz);
       this.travertineGroup.add(bodyMesh);
 
@@ -1454,10 +1453,9 @@ export class GeologicalFormationManager {
    */
   public getCrabWalkableSurfaces(): THREE.Mesh[] {
     const surfaces: THREE.Mesh[] = [];
-    if (!this.travertineWalkableMaterial) return surfaces;
     this.travertineGroup.traverse((object) => {
       const mesh = object as THREE.Mesh;
-      if (mesh.isMesh && mesh.material === this.travertineWalkableMaterial) {
+      if (mesh.isMesh && mesh.userData.crabWalkableSurface === true) {
         surfaces.push(mesh);
       }
     });
