@@ -30,11 +30,13 @@ try {
   const alternateChoice = page.locator('.specimen-choice').nth(1);
   const alternateName = await alternateChoice.locator('.choice-name').innerText();
   await alternateChoice.click();
-  await specimenFrame.locator('#specimen-stage').waitFor({ state: 'attached', timeout: 30000 });
+  await page.waitForFunction((name) => {
+    const stage = document.querySelector('#specimen-frame')?.contentDocument?.querySelector('#specimen-stage');
+    return stage?.dataset.speciesName === name && stage.dataset.viewerReady === 'true';
+  }, alternateName, { timeout: 30000 });
   const renderedName = await specimenFrame.locator('#specimen-stage').getAttribute('data-species-name');
   assert.equal(renderedName, alternateName, 'Choosing another specimen must load that species in the production renderer');
   assert.equal(await alternateChoice.getAttribute('aria-pressed'), 'true', 'The active specimen choice must be visually and accessibly selected');
-  await specimenFrame.locator('#specimen-stage[data-viewer-ready="true"]').waitFor({ state: 'attached', timeout: 30000 });
   assert.equal(await specimenFrame.locator('.site-header').isVisible(), false, 'Embedded specimen must hide repeated site navigation');
   assert.equal(await specimenFrame.locator('.specimen-layout').isVisible(), false, 'Embedded specimen must hide repeated ontology details');
   const stageBox = await specimenFrame.locator('#specimen-stage').boundingBox();
