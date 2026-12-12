@@ -1245,6 +1245,14 @@ describe('Crab locomotion specification — contact and trajectory', () => {
       const f = fixture();
       try {
         const crab = f.sim.entities.find((entity) => entity.species === 'shore_crab')!;
+        // This invariant isolates body-frame stride covariance. A fixed,
+        // uniform footing plane prevents terrain-height differences at the
+        // rotated sample coordinates from changing the active-chain reach
+        // projection and contaminating the horizontal trajectory comparison.
+        f.sim.crabFootingHeightResolver = () => -6.6;
+        crab.x = 0;
+        crab.y = -6.46;
+        crab.z = 0;
         // Burrowing keeps the authored heading fixed while gait phase advances,
         // isolating body-frame covariance from waypoint steering.
         crab.state = 'burrowing';
