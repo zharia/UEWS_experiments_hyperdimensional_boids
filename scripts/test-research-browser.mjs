@@ -102,7 +102,14 @@ try {
   assert.ok(await page.locator('.article-toc').count(), 'Monograph must expose a generated table of contents');
   assert.ok(await page.locator('.publication-record').count(), 'Monograph must expose its provenance record');
   assert.ok(await page.locator('.monograph-pagination a').count(), 'Monograph must expose forward reading navigation');
-  const structured = await page.locator('script[type="application/ld+json"]').evaluate(node => JSON.parse(node.textContent));
+  const articleLinks = await page.locator('article a[href]').evaluateAll(links => links.map(link => link.href));
+  for (const href of articleLinks) {
+    const url = new URL(href);
+    if (url.origin !== origin || !url.pathname.startsWith(basePath)) continue;
+    const result = await page.request.get(url.href);
+    assert.ok(result.status() >= 200 && result.status() < 400, `Monograph link must resolve: ${url.href} (${result.status()})`);
+  }
+  const structured = await page.locator('article script[type="application/ld+json"]').evaluate(node => JSON.parse(node.textContent));
   assert.equal(structured['@type'], 'TechArticle', 'Monograph must expose TechArticle structured metadata');
   assert.equal(structured.headline, await page.locator('h1.article-title').innerText());
 
