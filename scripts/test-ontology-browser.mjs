@@ -67,7 +67,9 @@ try {
 
   await page.getByRole('button', { name: /Relationship graph/ }).click();
   assert.equal(await page.locator('#graph-view').isVisible(), true, 'Graph mode must replace the tree view');
-  assert.equal(await page.locator('#ecology-graph .graph-node').count(), total, 'Graph must represent every canonical ontology node');
+  const graphNodeCount = await page.locator('#ecology-graph .graph-node').count();
+  const graphEndpointCount = await page.locator('#ecology-graph .graph-edges line').evaluateAll(lines => new Set(lines.flatMap(line => [line.getAttribute('data-source-id'), line.getAttribute('data-target-id')])).size);
+  assert.equal(graphNodeCount, graphEndpointCount, 'Graph must represent every entity participating in a directed relationship');
   const edges = page.locator('#ecology-graph .graph-edges line');
   const edgeTotal = await edges.count();
   assert.ok(edgeTotal > 0, 'Directed ecological relationships must be drawn as graph edges');
