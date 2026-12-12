@@ -1,7 +1,7 @@
 name: Build and Deploy to GitHub Pages
 on:
   push:
-    branches: [main, master]
+    branches: [main, master, 'workstream/research-publication']
   pull_request:
     branches: [main, master]
   workflow_dispatch:
