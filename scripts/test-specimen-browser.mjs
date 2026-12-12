@@ -54,6 +54,7 @@ try {
   const catalogue = await page.goto(new URL(basePath+'taxonomy/',origin).href,{waitUntil:'domcontentloaded'});
   assert.equal(catalogue.status(),200,'Taxonomy catalogue must load');
   for (const [id,name,kind] of specimens) {
+    console.log('Checking specimen renderer:', name, id, kind);
     await page.goto(new URL(basePath+'taxonomy/',origin).href,{waitUntil:'domcontentloaded'});
     const node = page.locator('.tree-select').filter({has:page.getByText(name,{exact:true})}).first();
     assert.ok(await node.count(), name+' must be present in the ontology hierarchy');
@@ -74,7 +75,12 @@ try {
     assert.equal(response.status(),200,name+' specimen page must load');
     assert.equal((await page.locator('h1').innerText()).trim(),name);
     assert.equal(await page.locator('#specimen-stage').getAttribute('data-render-kind'),kind);
-    await page.locator('#specimen-stage canvas').waitFor({state:'attached',timeout:15000});
+    try {
+      await page.locator('#specimen-stage canvas').waitFor({state:'attached',timeout:15000});
+    } catch (error) {
+      const stageText = await page.locator('#specimen-stage').innerText().catch(() => 'stage unavailable');
+      throw new Error(`${name} (${id}, ${kind}) renderer did not attach a canvas. Stage: ${stageText}. Browser errors: ${errors.join(' | ')}`, { cause: error });
+    }
     assert.equal(await page.locator('#stage-error').isVisible(),false,name+' renderer must initialise: '+(await page.locator('#stage-error').innerText())+'; browser errors: '+errors.join(' | '));
     assert.ok(await page.locator('.specimen-facts').count()>0,name+' profile must expose specimen facts');
     assert.ok(await page.locator('.lineage-list li').count()>0,name+' profile must expose its ontology lineage');
