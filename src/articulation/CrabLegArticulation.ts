@@ -337,6 +337,7 @@ export class CrabArticulationRig {
   private readonly _normal = new THREE.Vector3();
   private readonly _quaternion = new THREE.Quaternion();
   private readonly _inverseQuaternion = new THREE.Quaternion();
+  private readonly _originalContact = new THREE.Vector3();
   private readonly _rayOrigin = new THREE.Vector3();
   private _lastGroundQueryX = Number.NaN;
   private _lastGroundQueryZ = Number.NaN;
@@ -675,7 +676,7 @@ export class CrabArticulationRig {
     this._world.y = contactY + 0.025 + lift;
 
     // Keep the requested contact inside the complete coxa-to-dactyl workspace.
-    const originalContact = this._world.clone();
+    this._originalContact.copy(this._world);
     const originalSupport = this._lastGroundQueryObject;
     leg.coxaGroup.getWorldPosition(this._normal);
     const fullLegReach = (0.14 + 0.11 + 0.32 + 0.09 + 0.23 + 0.26) * this.root.scale.x * CRAB_LEG_LENGTH_SCALE * CRAB_DISTAL_REACH_FRACTION;
@@ -693,7 +694,7 @@ export class CrabArticulationRig {
       // contact; the constrained IK residual will then expose the reach limit.
       this._world.y = this.groundHeight(this._world.x, this._world.z, this._world.y) + 0.025 + lift;
       if (this._lastGroundQueryObject !== originalSupport) {
-        this._world.copy(originalContact);
+        this._world.copy(this._originalContact);
       }
     }
     this.constrainTargetToActiveChain(leg, lift);
