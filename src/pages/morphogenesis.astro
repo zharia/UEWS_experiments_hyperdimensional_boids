@@ -102,7 +102,7 @@ const initialBranches = branchPaths(3);
         <label for="branch-depth">Branching depth <output id="branch-depth-value">3</output></label>
         <input id="branch-depth" type="range" min="1" max="5" step="1" value="3"/>
         <p class="control-note">Golden angle θ = 2.39996 rad · length ratio ≈ 1/φ · φ ≈ 1.61803</p>
-        <p class="branch-count" id="branch-count" aria-live="polite">Recursive branch segments: 10</p>
+        <p class="branch-count" id="branch-count" aria-live="polite">Recursive branch segments: 28</p>
       </div>
       <svg viewBox="0 0 720 320" role="img" aria-labelledby="branch-title branch-desc">
         <title id="branch-title">Planar projection of recursive golden-angle branching</title>
@@ -168,7 +168,7 @@ function loadPreset() {
   drawMorphology();
 }
 preset.addEventListener('change', loadPreset);
-[mInput, n1Input, n2Input, n3Input].forEach(input => input.addEventListener('input', () => { preset.value = 'fusiform'; $('#morph-preset-source').textContent = 'Custom parameter set · source equation retained'; drawMorphology(); }));
+[mInput, n1Input, n2Input, n3Input].forEach(input => input.addEventListener('input', () => { preset.value = 'custom'; $('#morph-preset-source').textContent = 'Custom parameter set · source equation retained'; drawMorphology(); }));
 
 const depthInput = document.querySelector<HTMLInputElement>('#branch-depth')!;
 function drawBranches() {
