@@ -1,0 +1,76 @@
+name: Crab Locomotion Laboratory
+on:
+  push:
+    branches: [main, simulation-development]
+    paths:
+      - 'src/articulation/**'
+      - 'src/simulation/crabGait.ts'
+      - 'src/rendering/microFaunaRender.ts'
+      - 'src/simulation/microFauna.ts'
+      - 'src/crab-lab/**'
+      - 'crab-lab.html'
+      - 'tests/crab_*.test.ts'
+      - 'tests/joint_limited_workspace.test.ts'
+      - 'tests/helpers/crabSolverState.ts'
+      - 'tests/helpers/crabQpScreening.ts'
+      - 'package.json'
+      - '.github/workflows/crab-lab.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: crab-locomotion-lab-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  specimen-lab:
+    name: Build and publish single-specimen laboratory
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm install --no-package-lock
+      - name: Run crab-only algorithm suite
+        run: npm run test:crab
+      - name: Configure Pages base path
+        id: pages
+        uses: actions/configure-pages@v5
+      - name: Build standalone specimen laboratory
+        run: npm run build:crab-lab
+        env:
+          VITE_BASE_PATH: ${{ steps.pages.outputs.base_path }}/crab-lab/
+      - name: Verify standalone lab bundle
+        run: |
+          test -s dist/crab-lab/index.html
+          test -s dist/crab-lab/assets
+          grep -R -q 'Crab locomotion laboratory' dist/crab-lab
+      - name: Build site shell
+        run: npm run build:site
+        env:
+          ASTRO_BASE_PATH: ${{ steps.pages.outputs.base_path }}
+      - name: Build main simulation
+        run: npm run build:simulation
+        env:
+          VITE_BASE_PATH: ${{ steps.pages.outputs.base_path }}/simulation/
+      - name: Assemble Pages site and mount lab
+        run: |
+          npm run assemble:pages
+          mkdir -p dist/crab-lab
+          cp -R dist/crab-lab/. site-dist/crab-lab/ 2>/dev/null || true
+          mkdir -p dist/crab-lab
+          cp -R site-dist/crab-lab/. dist/crab-lab/
+          test -s dist/crab-lab/index.html
+          touch dist/.nojekyll
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: ./dist
+      - name: Deploy dedicated specimen laboratory
+        id: deployment
+        uses: actions/deploy-pages@v4

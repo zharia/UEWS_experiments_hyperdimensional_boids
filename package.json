@@ -9,7 +9,7 @@
     "build:simulation": "vite build --outDir dist/simulation",
     "build:site": "astro build",
     "preview": "vite preview",
-    "test": "vitest run",
+    "test": "vitest run --exclude '**/crab_*.test.ts' --exclude '**/joint_limited_workspace.test.ts'",
     "test:browser": "node scripts/smoke-browser.mjs",
     "benchmark": "node --expose-gc --import tsx scripts/benchmark-baseline.ts",
     "clean": "rm -rf dist site-dist server.js",
@@ -20,7 +20,9 @@
     "assemble:pages": "node scripts/assemble-pages.mjs",
     "test:ontology-browser": "node scripts/test-ontology-browser.mjs",
     "test:observatory-browser": "node scripts/test-observatory-browser.mjs",
-    "test:specimen-browser": "node scripts/test-specimen-browser.mjs"
+    "test:specimen-browser": "node scripts/test-specimen-browser.mjs",
+    "test:crab": "vitest run tests/crab_behavior.test.ts tests/crab_hinge_coordinates.test.ts tests/crab_jacobian_qp.test.ts tests/crab_locomotion_spec.test.ts tests/crab_target_pipeline_diagnostic.test.ts tests/joint_limited_workspace.test.ts",
+    "build:crab-lab": "vite build crab-lab.html --outDir dist/crab-lab"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

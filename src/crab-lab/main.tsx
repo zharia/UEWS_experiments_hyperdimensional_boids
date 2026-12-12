@@ -1,0 +1,75 @@
+import React,{useEffect,useRef,useState} from 'react';
+import {createRoot} from 'react-dom/client';
+import * as THREE from 'three';
+import {BoidSimulation4D} from '../simulation/boids4D';
+import {MicroFaunaSimulation} from '../simulation/microFauna';
+import {MicroFaunaRenderer} from '../rendering/microFaunaRender';
+import type {MicroFaunaEntity} from '../types';
+import type {CrabSolverChainTelemetry} from '../articulation/CrabDlsIKSolver';
+import './style.css';
+
+type LabLeg={side:number;pairIndex:number;chainName:string;target:THREE.Object3D;footTipGroup:THREE.Object3D};
+type LabRig={legs:LabLeg[];solver:{lastFrameTelemetry:CrabSolverChainTelemetry[]}};
+type LabNode={group:THREE.Group;crabArticulation?:LabRig};
+type LabRuntime={scene:THREE.Scene;camera:THREE.PerspectiveCamera;webgl:THREE.WebGLRenderer;micro:MicroFaunaRenderer;sim:MicroFaunaSimulation;entity:MicroFaunaEntity;rig:LabRig;nodes:Map<string,LabNode>;targetMark:THREE.Mesh;tipMark:THREE.Mesh;errorLine:THREE.Line;};
+
+function createRuntime(canvas:HTMLCanvasElement):LabRuntime{
+ const originalRandom=Math.random;let seed=41027;
+ Math.random=()=>{seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296;};
+ const boid=new BoidSimulation4D(41027);boid.obstacles=[];boid.extraObstacles=[];boid.boids.length=0;boid.foodPellets.length=0;
+ const flora={width:512,height:256,cleanRadius:()=>undefined} as never;
+ const sim=new MicroFaunaSimulation(boid,flora);
+ sim.setPopulationCounts({crabs:1,snails:0,shrimp:0,medusae:0});
+ Math.random=originalRandom;
+ const entity=sim.entities[0];entity.x=0;entity.z=0;entity.y=-6.46;entity.rotationY=0;entity.vx=0.34;entity.vz=0;entity.state='foraging';entity.stateTimer=3600;entity.crabGaitPhase=0;entity.crabMoveDirSign=1;
+ sim.crabFootingHeightResolver=()=>-6.6;
+ const scene=new THREE.Scene();scene.background=new THREE.Color('#07131d');
+ scene.add(new THREE.HemisphereLight(0xb9e8ff,0x15232b,2.1));
+ const key=new THREE.DirectionalLight(0xffe0b2,3.2);key.position.set(3,6,5);scene.add(key);
+ const fill=new THREE.DirectionalLight(0x3c9fc1,1.4);fill.position.set(-5,2,-4);scene.add(fill);
+ const floor=new THREE.Mesh(new THREE.PlaneGeometry(12,12),new THREE.MeshStandardMaterial({color:0x172b32,roughness:0.92}));floor.rotation.x=-Math.PI/2;floor.position.y=-6.58;scene.add(floor);
+ const grid=new THREE.GridHelper(12,24,0x41606a,0x263d45);grid.position.y=-6.575;scene.add(grid);
+ const micro=new MicroFaunaRenderer(scene,sim);micro.update(1/60);
+ const nodes=(micro as unknown as {nodes:Map<string,LabNode>}).nodes;
+ const node=nodes.get(entity.id);if(!node?.crabArticulation)throw new Error('Production crab renderer did not create a walking-leg rig.');
+ micro.group.position.y=6.46;
+ const rig=node.crabArticulation;
+ const camera=new THREE.PerspectiveCamera(38,1,0.1,100);camera.position.set(3.6,2.7,5.8);camera.lookAt(0,0.2,0);
+ const webgl=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false});webgl.setPixelRatio(Math.min(devicePixelRatio,2));webgl.shadowMap.enabled=true;webgl.outputColorSpace=THREE.SRGBColorSpace;
+ const markerGeo=new THREE.SphereGeometry(0.045,16,12);
+ const targetMark=new THREE.Mesh(markerGeo,new THREE.MeshBasicMaterial({color:0x56e6b0}));scene.add(targetMark);
+ const tipMark=new THREE.Mesh(markerGeo,new THREE.MeshBasicMaterial({color:0xffb45d}));scene.add(tipMark);
+ const errorLine=new THREE.Line(new THREE.BufferGeometry(),new THREE.LineBasicMaterial({color:0xffb45d}));scene.add(errorLine);
+ return {scene,camera,webgl,micro,sim,entity,rig,nodes,targetMark,tipMark,errorLine};
+}
+
+function Lab(){
+ const canvasRef=useRef<HTMLCanvasElement>(null);const runtimeRef=useRef<LabRuntime|null>(null);const [running,setRunning]=useState(true);const [speed,setSpeed]=useState(0.34);const [selected,setSelected]=useState('');const [frame,setFrame]=useState(0);const [snapshot,setSnapshot]=useState<CrabSolverChainTelemetry|null>(null);const [legs,setLegs]=useState<LabLeg[]>([]);
+ useEffect(()=>{const canvas=canvasRef.current;if(!canvas)return;let raf=0;let last=performance.now();let elapsed=0;
+  const rt=createRuntime(canvas);runtimeRef.current=rt;setLegs(rt.rig.legs);setSelected(rt.rig.legs[0]?.chainName??'');
+  const resize=()=>{const w=canvas.clientWidth,h=canvas.clientHeight;rt.webgl.setSize(w,h,false);rt.camera.aspect=w/Math.max(1,h);rt.camera.updateProjectionMatrix();};resize();const observer=new ResizeObserver(resize);observer.observe(canvas);
+  const draw=(now:number)=>{const dt=Math.min(0.033,(now-last)/1000);last=now;if(running){elapsed+=dt;rt.entity.vx=speed;rt.entity.vz=0;rt.entity.crabGaitPhase=(rt.entity.crabGaitPhase??0)+speed*dt*17.5;rt.entity.animCycle+=dt*3.5;rt.micro.update(dt);setFrame(v=>v+1);}
+   rt.scene.updateMatrixWorld(true);const leg=rt.rig.legs.find(x=>x.chainName===selected)??rt.rig.legs[0];if(leg){const target=leg.target.getWorldPosition(new THREE.Vector3());const tip=leg.footTipGroup.getWorldPosition(new THREE.Vector3());rt.targetMark.position.copy(target);rt.tipMark.position.copy(tip);rt.errorLine.geometry.dispose();rt.errorLine.geometry=new THREE.BufferGeometry().setFromPoints([target,tip]);const record=rt.rig.solver.lastFrameTelemetry.find(x=>x.name===leg.chainName);if(record)setSnapshot(record);}
+   rt.webgl.render(rt.scene,rt.camera);raf=requestAnimationFrame(draw);
+  };raf=requestAnimationFrame(draw);
+  return()=>{cancelAnimationFrame(raf);observer.disconnect();rt.webgl.dispose();rt.micro.destroy();runtimeRef.current=null;};
+ },[running,speed,selected]);
+ const currentLeg=legs.find(x=>x.chainName===selected);const current= snapshot;
+ const fmt=(n:number)=>Number.isFinite(n)?n.toFixed(4):'—';
+ return <main className="lab-shell">
+  <header className="topbar"><div className="brand-mark">C<span>·</span>L</div><div><div className="eyebrow">CHRONOS AQUARIUM / MECHANICS DIVISION</div><h1>Crab locomotion laboratory</h1></div><div className="live-state"><i/> LIVE SOLVER TELEMETRY</div></header>
+  <section className="intro"><div><div className="eyebrow">SPECIMEN 001 / BRACHYURAN WALKING APPENDAGE</div><h2>Observe the mechanism.<br/><em>Not merely its verdict.</em></h2><p>This page runs the production crab renderer, gait adapter and bounded DLS/QP solver. The target marker, terminal foot and numerical trace below are read from the same live rig on every frame.</p></div><div className="specimen-card"><span>SPECIMEN</span><strong>Pacific sand shore crab</strong><small>Deterministic seed · 41027 · 8 walking legs</small><small>Production chain · 7 frames / 7 DOF</small></div></section>
+  <section className="workbench">
+   <div className="viewport-panel"><div className="panel-head"><span>01 / LIVE SPECIMEN</span><span>GREEN · TARGET &nbsp; AMBER · ACTUAL TIP</span></div><canvas ref={canvasRef}/><div className="viewport-foot"><span>WORLD SPACE / METRES</span><span>Selected chain: {selected||'initialising'}</span></div></div>
+   <aside className="controls-panel"><div className="panel-head">02 / EXPERIMENT CONTROLS</div><label>Walking leg chain<select value={selected} onChange={e=>setSelected(e.target.value)}>{legs.map(l=><option key={l.chainName} value={l.chainName}>{l.side<0?'LEFT':'RIGHT'} · PAIR {l.pairIndex+1} · {l.chainName}</option>)}</select></label><label>Body speed <output>{speed.toFixed(2)} m/s</output><input type="range" min="0" max="0.9" step="0.01" value={speed} onChange={e=>setSpeed(Number(e.target.value))}/></label><button className="run-button" onClick={()=>setRunning(v=>!v)}>{running?'Ⅱ  PAUSE SPECIMEN':'▶  RESUME SPECIMEN'}</button><div className="control-note">Pausing freezes gait advancement. The last pose and solver trace remain visible.</div><div className="joint-key"><span><i className="target-dot"/>Target position</span><span><i className="tip-dot"/>Solved foot tip</span><span><i className="error-dot"/>Residual vector</span></div></aside>
+  </section>
+  <section className="telemetry-grid">
+   <article className="telemetry-panel"><div className="panel-head">03 / FOOT-PLACEMENT ERROR <span>LIVE</span></div><div className="metric-big">{current?fmt(current.finalResidual):'—'} <small>m</small></div><div className="metric-sub">Euclidean distance from target to actual terminal dactyl tip</div><div className="metric-pair"><div><span>INITIAL</span><strong>{current?fmt(current.initialResidual):'—'} m</strong></div><div><span>FINAL</span><strong>{current?fmt(current.finalResidual):'—'} m</strong></div></div></article>
+   <article className="telemetry-panel"><div className="panel-head">04 / SOLVER CONVERGENCE</div><div className="trace-list">{(current?.iterationResiduals??[]).map((v,i)=><div className="trace-row" key={i}><span>ITER {String(i).padStart(2,'0')}</span><div><i style={{width:`${Math.max(1,Math.min(100,(v/Math.max(0.0001,current?.initialResidual??1))*100))}%`}}/></div><b>{fmt(v)}</b></div>)}</div><div className="metric-sub">Recorded residual after each accepted or rejected DLS iteration</div></article>
+   <article className="telemetry-panel"><div className="panel-head">05 / JOINT COORDINATES <span>RADIANS</span></div><div className="joint-table"><div className="joint-row joint-header"><span>DOF</span><span>VALUE</span><span>LOWER</span><span>UPPER</span></div>{(current?.coordinates??[]).map((v,i)=><div className="joint-row" key={i}><span>{['TC polar','TC azimuth','PD','CP','MC','BM','CB'][i]}</span><span>{fmt(v)}</span><span>{fmt(current?.lowerBounds[i]??0)}</span><span>{fmt(current?.upperBounds[i]??0)}</span></div>)}</div><div className="metric-sub">Bounds are solver step bounds for the most recent iteration, not anatomical angle limits.</div></article>
+  </section>
+  <section className="coordinates-panel"><div className="panel-head">06 / WORLD-SPACE MEASUREMENTS</div><div className="coord-grid">{[['TARGET',current?.target],['INITIAL TIP',current?.initialTip],['FINAL TIP',current?.finalTip]].map(([label,p])=><div key={String(label)}><span>{label}</span><code>{p?(p as number[]).map(fmt).join(' / '):'—'}</code></div>)}</div></section>
+  <footer><span>LIVE PRODUCTION PATH · CrabArticulationRig → CrabDlsIKSolver → BoundedJacobianQP</span><span>Frames observed: {frame}</span></footer>
+ </main>;
+}
+createRoot(document.getElementById('root')!).render(<Lab/>);
