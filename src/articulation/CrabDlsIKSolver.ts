@@ -15,7 +15,7 @@ import {
   writeCrabHingeCoordinate,
   angularVelocityPositionJacobian,
 } from './CrabHingeCoordinates';
-import { buildDampedJacobianQP, solveBoxConstrainedQuadratic } from './BoundedJacobianQP';
+import { buildDampedJacobianQP, solveBoxConstrainedQuadraticIterative } from './BoundedJacobianQP';
 import type { IKChainSolver } from './IKSolverFactory';
 
 type JointConstraint = {
@@ -307,7 +307,7 @@ export class CrabDlsIKSolver implements IKChainSolver {
           lower,
           upper,
         });
-        const solved = solveBoxConstrainedQuadratic(qp);
+        const solved = solveBoxConstrainedQuadraticIterative(qp);
         let accepted = false;
         for (const alpha of [1, 0.5, 0.25, 0.125]) {
           const candidate = coordinates.map((value, index) => value + alpha * solved.solution[index]!);
