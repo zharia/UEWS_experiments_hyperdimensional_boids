@@ -524,11 +524,10 @@ export class CrabArticulationRig {
       leg.homeLocal.sub(coxaLocal).multiplyScalar(CRAB_DISTAL_REACH_FRACTION).add(coxaLocal);
     }
     this.skeleton = new THREE.Skeleton(this.bones);
-    // Use the constrained full-chain CCD solver for production foothold
-    // realisation. DLS remains available through the factory, but its current
-    // distal-only chain cannot reach the crab's commanded seabed contacts.
-    this.solver = createIKSolver(this.skeleton, 'ccd', {
-      iterations: 32,
+    // The production solver now optimises all five hinge coordinates and both
+    // thorax-coxa socket coordinates across the complete anatomical chain.
+    this.solver = createIKSolver(this.skeleton, 'dls', {
+      iterations: 8,
       thresholdTargetSq: 0.0009,
       thresholdIterSqDist: 0.000001,
       constraintsEnabler: true,
