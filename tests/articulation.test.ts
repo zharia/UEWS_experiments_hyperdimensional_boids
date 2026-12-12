@@ -232,6 +232,16 @@ describe('Reusable skeletal articulation architecture', () => {
     ], 0.18);
     expect(overRock).toBeCloseTo(0.42, 6);
     expect(Math.pow(Math.sin(Math.PI * 0.5), 0.85) * overRock).toBeGreaterThanOrEqual(0.42);
+
+    // The swing's eased path parameter locates the foot on the terrain;
+    // gait phase independently determines the vertical sine-arc height.
+    const phase = 0.25;
+    const pathProgress = 0.5;
+    const arc = Math.pow(Math.sin(phase * Math.PI), 0.85);
+    const easedPath = computeObstacleAwareSwingClearance(0, 1, [
+      { progress: phase, pathProgress, surfaceY: 0.6 },
+    ], 0.1);
+    expect(easedPath).toBeCloseTo((0.6 + 0.07 - 0.5) / arc, 6);
   });
 
   it('rejects steep surfaces as foot support', () => {
