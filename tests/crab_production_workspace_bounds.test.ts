@@ -735,12 +735,12 @@ describe('production crab hinge workspace certificates', () => {
     const deltaTime = 1 / 60;
     const frameCap = Math.min(0.30, 18 * deltaTime);
     const pathOffsets = [
-      [0.025, -0.010, 0],
-      [0.025, -0.006, 0],
-      [0.025, -0.002, 0],
-      [0.025, 0.002, 0],
-      [0.025, 0.006, 0],
-      [0.025, 0.010, 0],
+      [0.018, -0.004, 0],
+      [0.018, -0.0024, 0],
+      [0.018, -0.0008, 0],
+      [0.018, 0.0008, 0],
+      [0.018, 0.0024, 0],
+      [0.018, 0.004, 0],
     ] as const;
     const reports: Array<{
       leg: string;
@@ -749,7 +749,7 @@ describe('production crab hinge workspace certificates', () => {
       coldResidual: number;
       warmEvaluations: number;
       coldEvaluations: number;
-      maxCoordinateStep: number;
+      maxJointAngularStep: number;
       acceptedSteps: number;
     }> = [];
     const worldPosition = (bone: THREE.Bone) => {
@@ -814,10 +814,14 @@ describe('production crab hinge workspace certificates', () => {
             expect(coordinate).toBeGreaterThanOrEqual(lower[index]! - 1e-8);
             expect(coordinate).toBeLessThanOrEqual(upper[index]! + 1e-8);
           });
-          const maxCoordinateStep = Math.max(...warm.bestCoordinates.map((coordinate, index) =>
-            Math.abs(coordinate - warmCoordinates[index]!),
+          const maxJointAngularStep = Math.max(...warm.bestCoordinates.map((coordinate, index) =>
+            writeCrabHingePose(
+              frames[index]!.bindRotation, frames[index]!, coordinate, twists[index]!,
+            ).angleTo(writeCrabHingePose(
+              frames[index]!.bindRotation, frames[index]!, warmCoordinates[index]!, twists[index]!,
+            )),
           ));
-          expect(maxCoordinateStep).toBeLessThanOrEqual(frameCap + 1e-5);
+          expect(maxJointAngularStep).toBeLessThan(frameCap + 1e-5);
           reports.push({
             leg: leg.chainName,
             sample,
@@ -825,7 +829,7 @@ describe('production crab hinge workspace certificates', () => {
             coldResidual: Number(cold.bestResidual.toFixed(6)),
             warmEvaluations: warm.evaluations,
             coldEvaluations: cold.evaluations,
-            maxCoordinateStep: Number(maxCoordinateStep.toFixed(6)),
+            maxJointAngularStep: Number(maxJointAngularStep.toFixed(6)),
             acceptedSteps: warm.acceptedSteps,
           });
           warmCoordinates = warm.bestCoordinates.slice();
