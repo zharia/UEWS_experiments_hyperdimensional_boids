@@ -6,8 +6,8 @@ import { SPECIES_CONFIGS } from '../../simulation/species';
 import { SPECIES_BAUPLAN_PRIORS } from '../../morphology/MorphologicalSignature';
 
 const slug = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-const specimens = AquariumOntology.getAllNodes().filter((node) => node.rank === 'species' && node.speciesRegistryId);
 export async function getStaticPaths() {
+  const specimens = AquariumOntology.getAllNodes().filter((node) => node.rank === 'species' && node.speciesRegistryId);
   return specimens.map((node) => ({ params: { id: node.speciesRegistryId }, props: { node } }));
 }
 const { node } = Astro.props;
