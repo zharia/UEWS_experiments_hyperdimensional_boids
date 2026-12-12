@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { AquariumOntology } from '../src/ontology/AquariumOntology';
 import {
   buildOntologyNodeDetail,
   buildOntologyRelationshipDetails,
