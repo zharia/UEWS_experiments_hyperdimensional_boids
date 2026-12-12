@@ -52,6 +52,14 @@ All catalogue entries and native detail disclosures are present in the generated
 
 Production browser coverage is implemented in `scripts/test-ontology-browser.mjs` and wired into Website CI. It verifies search, OR/AND filter composition, empty/reset states, keyboard operation, a 390px mobile viewport and a no-JavaScript baseline.
 
+## W002.3 relationship explorer implementation
+
+The taxonomy page implements the relationship explorer as a progressively enhanced semantic table; a graph is deliberately not required for the first release. Every canonical relation is rendered in the no-JavaScript document as source → typed relation → target, with optional weight and note shown only when present. The node selector scopes rows to incident edges and labels each row as outgoing, incoming, or both when a self-edge exists. Reset restores the complete edge set. Both endpoints link to their catalogue detail anchor or hierarchical classification card, and the page links to the relevant ontology and field-reference monographs.
+
+The production browser suite verifies the complete edge set, source-side outgoing selection, target-side incoming selection, exclusion of unrelated edges, explicit direction labels, reset, narrow-screen containment, and the no-JavaScript relationship baseline. Focused read-model tests verify canonical endpoint resolution, directed type preservation, incident-edge scoping, and unknown-identifier handling.
+
+A graph remains a possible future enhancement only if it adds meaningful navigation beyond the table and preserves equivalent keyboard-operable detail. It is not a release dependency.
+
 ## Accessibility and progressive enhancement
 
 The first relationship presentation will be a semantic list/table that works without a canvas or SVG. A graph may be added alongside it only if it offers keyboard-operable node selection and preserves equivalent edge details. Search and filter controls require explicit labels, a live result count, reset, and a no-results message. Core classification and detail content must remain readable without JavaScript.
@@ -62,4 +70,5 @@ The first relationship presentation will be a semantic list/table that works wit
 - [x] Detail and directed-edge read-model contracts use existing ontology fields only.
 - [x] Search/filter, empty-state and catalogue-scale behaviour specified.
 - [x] Graph/list equivalence and keyboard accessibility specified.
-- [x] Current-head Astro check, focused read-model tests, production build and production browser acceptance pass (Website CI run 48954352004).
+- [x] W002.2 catalogue acceptance: current-head Astro check, focused read-model tests, production build and production browser acceptance pass (Website CI run 48954352004).
+- [x] W002.3 relationship acceptance: canonical directed edges, source/target selection, incoming/outgoing labels, reset, mobile containment and no-JavaScript baseline pass in production browser acceptance; focused read-model tests pass (Website CI run 48954689096).
