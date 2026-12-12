@@ -91,7 +91,7 @@ Milestones describe outcomes; sprints below are the execution sequence. Independ
 - [x] Reuse production fish morphology, microfauna, garden-eel, firefly and procedural-flora simulation/rendering systems for live examples.
 - [x] Include source-derived identity, scientific name, ecological description, parent taxon, lineage, trophic guild, locomotion, habitat, biome and relationship context.
 - [x] Expand browser acceptance from the eleven registered species to all eighteen species ontology nodes.
-- [ ] Pass Astro type-check/build and the production-browser specimen suite for all eighteen renderers; diagnose and resolve the existing Titan Leviathan renderer-initialisation failure before marking acceptance complete.
+- [x] Pass Astro type-check/build and the production-browser specimen suite for all eighteen specimen routes and renderers; resolve the renderer-overlay false positive and correct the browser test's catalogue navigation.
 
 **Acceptance:** all eighteen species nodes have working catalogue and hierarchy links; every dedicated route contains specimen information and a live, non-placeholder rendering advanced by its corresponding production simulation/rendering functions; browser checks verify each route and renderer; website-only CI passes without invoking the simulation build.
 
@@ -224,7 +224,7 @@ Milestones describe outcomes; sprints below are the execution sequence. Independ
 | W002.1 | Complete | Canonical ontology API audited; website read-model contracts, directed-edge resolution and focused tests added. Astro check and focused ontology contract tests pass. |
 | W002.2 | Complete | Source-derived organism catalogue with searchable names/aliases/IDs, composable multi-value filters, expandable lineage/detail cards, no-results/reset states and no-JavaScript baseline. Keyboard and narrow-screen acceptance passed. |
 | W002.3 | Complete | Source-derived directed relationship table with selectable endpoints, incoming/outgoing distinction, optional edge metadata, specimen/catalogue cross-links, reset and no-JavaScript fallback. Focused read-model tests and the ontology browser step passed (Pages run 48956875707); the overall run subsequently failed in the separate specimen-renderer acceptance step. |
-| W002.4 | In progress | Dedicated profiles and production renderer paths are implemented for all 18 species ontology nodes; catalogue, hierarchy and relationship links are being extended to unregistered species. Browser acceptance now covers all 18, but renderer initialisation and the full Pages CI gate remain unresolved. |
+| W002.4 | Complete | All 18 species nodes have dedicated profiles and links from the catalogue, hierarchy and relationship explorer. Production renderers cover fish, crustacean/mollusc microfauna, medusae, garden eels, ostracods and biofilm. Website CI [48957818070](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/48957818070) passed Astro check, focused tests, production build, generated-site assertions and browser acceptance for all 18 specimen pages/renderers. |
 | W003–W005 | Not started | Execute in dependency order after W002 acceptance. |
 
 ## Decisions
@@ -262,10 +262,10 @@ The public research collection is intentionally scoped to the eleven numbered, t
 Effective 2026-12-12, implementation is developed on `workstream/research-publication`. **No pull requests.** Routine changes and intermediate sprint commits remain on the workstream branch. Promote only significant, coherent developments that materially advance a milestone or deliver a complete user-facing capability. A promotion candidate must pass both required GitHub Actions workflows on the exact same SHA; `main` must be an ancestor of that SHA. Promotion is a fast-forward-only ref update (no force push). If `main` advances independently, integrate its new head into the workstream and rerun validation. Do not repeatedly reconcile branches or promote minor changes; batch them until the next meaningful release point.
 
 Required gates on the exact candidate SHA:
-1. **Build and Deploy to GitHub Pages** must complete successfully, including type-check, simulation tests, Astro production build, generated-site assertions, production browser smoke test and artifact upload.
-2. **Simulation CI** must complete successfully, including its applicable type-check, regression tests, production build and browser runtime checks.
-3. Pending, cancelled, skipped, partially completed, or failed runs are not passes. Any new commit invalidates prior check results for promotion.
-4. Only when the change is significant and both checks pass, fast-forward `main` to the exact validated branch commit. Deployment then occurs from `main` only.
+1. **Website-only changes:** the Build and Deploy to GitHub Pages workflow must pass Astro checking, focused website contract tests, the Astro production build, generated-site assertions, all applicable production browser suites and Pages artifact upload. The latest successful simulation artifact is reused; Simulation CI is not rerun for website-only work.
+2. **Simulation-affecting changes:** both Website CI and Simulation CI must pass on the exact candidate SHA. Simulation CI includes its applicable type-check, regression tests, production build, browser runtime checks and reusable artifact upload.
+3. Pending, cancelled, skipped, partially completed, or failed required runs are not passes. Any new commit invalidates prior check results for promotion.
+4. Only when the change is significant and all applicable checks pass, fast-forward `main` to the exact validated branch commit. Deployment then occurs from `main` only.
 
 **Scope clarification:** earlier workstream commits already present on `main` are not rewritten or force-pushed.
 
@@ -323,3 +323,13 @@ Required gates on the exact candidate SHA:
 - Rendering dispatch: six fish use the species-conditioned `MorphologicalGrammar`/posture pipeline; five crustacean/mollusc specimens and four medusae use `MicroFaunaSimulation` plus `MicroFaunaRenderer`; the garden eel uses `BenthicAndPelagicNoveltiesManager`; ostracods use `BoidSimulation4D` plus `createFireflyMesh`; biofilm uses `ProceduralFloraSimulation` and its generated canvas texture.
 - Browser acceptance inventory expanded to all eighteen species. The prior Pages run [48956875707](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/48956875707) passed the other website checks but failed at the first specimen renderer (Titan Leviathan). Diagnostic output has been added to the stage and assertion to expose the underlying exception. The new eighteen-specimen browser suite has not yet passed; this sprint remains in progress.
 - No simulation source or simulation test was changed. This is website presentation work that calls existing production simulation/rendering APIs; website CI is the required gate.
+
+
+### W002.4 specimen atlas acceptance evidence
+
+- Validated workstream commit: `37df0a91127a452134e72edb8c27f0f551890ba8`.
+- Website workflow [48957818070](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/48957818070) passed on that exact SHA. It passed Astro checking, focused website contract tests, Astro production build, simulation-artifact assembly, generated-site assertions, research-publication browser checks, ontology browser checks, 4D Observatory browser checks, and the specimen browser suite.
+- Specimen browser output: “Specimen atlas browser checks passed for all 18 ontology species”; the suite checked catalogue links, dedicated profile content, route responses, lineage/facts, live renderer initialisation and browser errors across fish, benthic, planktonic, medusa and microbial specimens.
+- The first renderer assertion defect was caused by CSS overriding the native `hidden` attribute on the error overlay. The subsequent test also exposed a test-harness navigation defect: after opening one specimen route, the next catalogue lookup was attempted without returning to the taxonomy page. Both were corrected, and the complete eighteen-specimen browser suite passed.
+- The Pages workflow now checks out the exact triggering commit (`github.sha` for push events, `workflow_run.head_sha` for simulation-artifact events), preventing validation against a moving branch head.
+- This milestone changes website pages, tests and workflow configuration only. The simulation source, runtime and simulation tests were not modified; Simulation CI was therefore not required under the website/simulation separation policy.
