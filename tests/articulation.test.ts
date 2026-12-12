@@ -306,4 +306,36 @@ describe('Reusable skeletal articulation architecture', () => {
 
     renderer.destroy();
   });
+
+  it('reuses terrain hit storage and honours ray distance and surface-normal bounds', () => {
+    const geometry = new THREE.PlaneGeometry(8, 8);
+    geometry.rotateX(-Math.PI / 2);
+    const material = new THREE.MeshBasicMaterial();
+    const floor = new THREE.Mesh(geometry, material);
+    floor.position.y = -2.5;
+    floor.updateMatrixWorld(true);
+
+    const index = new TerrainContactIndex();
+    index.register(floor);
+
+    const first = index.raycastDown(0.25, 0, -0.4, 5);
+    expect(first).not.toBeNull();
+    const hitRecord = first!;
+    const hitPoint = first!.point;
+    const hitNormal = first!.normal;
+
+    const second = index.raycastDown(0.75, 0, 0.4, 5);
+    expect(second).toBe(hitRecord);
+    expect(second!.point).toBe(hitPoint);
+    expect(second!.normal).toBe(hitNormal);
+    expect(second!.point.x).toBeCloseTo(0.75, 4);
+    expect(second!.point.z).toBeCloseTo(0.4, 4);
+
+    expect(index.raycastDown(0.25, 0, -0.4, 1)).toBeNull();
+    expect(index.raycastDown(0.25, 0, -0.4, 5, 1.01)).toBeNull();
+
+    index.dispose();
+    geometry.dispose();
+    material.dispose();
+  });
 });
