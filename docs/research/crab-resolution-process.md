@@ -303,3 +303,15 @@ This is a production-rig geometric audit, not yet a workspace infeasibility cert
 A source review of the vendored `JCHinge` basis construction also confirms that the existing predicate's orthonormality checks and bone-direction/swing-front perpendicularity are sufficient to establish that the bone direction lies in the swingRight/swingUp plane. No predicate change is warranted on the evidence reviewed.
 
 **Execution status:** test authored and committed, but not executed. The simulation CI workflow previously listened only to pushes on `main` and `master`, so workstream commits did not trigger it. The workflow is now configured to run on `simulation-development` as well. The Pages deployment workflow remains restricted to its existing branches. The next acceptance step is to inspect the CI run for the exact workstream head, including typecheck and the full simulation suite; no certificate or Gate C completion is claimed before that run.
+
+### Expanded production hinge-coordinate audit — CI #595
+
+Workflow run [#595](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/48953314576), exact candidate `4c86094437beee838c8fad0021405b5b2760bfc6`:
+- TypeScript typecheck, regression suite, production build and production-browser functional smoke all passed.
+- Vitest: **593 passed, 10 skipped (603 total)** across 80 test files.
+- The production browser smoke confirmed the expected document title, populated application root, one canvas and one WebGL canvas.
+- The screenshot step timed out while waiting for the page element to become stable; no render artifact was uploaded. Treat this as a visual-evidence capture limitation, not a runtime-smoke failure.
+- The production distal hinge-coordinate derivative audit now samples three swing baselines, three twist baselines and three parent-world orientations, with nine coordinate samples per combination (excluding the antipodal singularity neighbourhood). The audit remains a coordinate-map derivative check, not a full-leg workspace certificate.
+- The production active IK chain begins at BM. Anatomical CB and TC motion remain outside that active chain. Consequently, current workspace classification is scoped to the distal chain at fixed proximal pose. It cannot certify global full-leg infeasibility across CB/TC motion.
+- The next Gate C experiment must first validate forward-kinematic transforms for representative CB/TC configurations against the production rig. Existing distal classification may then be evaluated at those proximal poses as a sampled feasibility screen. Unless proximal motion coverage and conservative bounds are established, a negative sampled result remains **indeterminate**, not infeasible.
+- The production build continues to emit a large-chunk warning (approximately 2.56 MB minified JavaScript); it did not fail CI and is not part of the current crab-locomotion gate.
