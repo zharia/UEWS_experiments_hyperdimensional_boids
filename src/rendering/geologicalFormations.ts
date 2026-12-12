@@ -241,6 +241,8 @@ export class GeologicalFormationManager {
 
   // Regional evolving formations
   private travertineGroup!: THREE.Group;
+  /** Material identity for the deliberately walkable stone bodies; rims and mineral pools are excluded. */
+  private travertineWalkableMaterial?: THREE.Material;
   private travertinePoolMat!: THREE.ShaderMaterial;
   private seaStackGroup!: THREE.Group;
   private karstHoodooGroup!: THREE.Group;
@@ -1345,6 +1347,7 @@ export class GeologicalFormationManager {
       })
     );
     bindBenthicCausticShader(travertineMat, benthicUniforms, 0.78);
+    this.travertineWalkableMaterial = travertineMat;
 
     const rimMat = this.trackMat(
       new THREE.MeshStandardMaterial({
@@ -1439,6 +1442,26 @@ export class GeologicalFormationManager {
       this.travertineWorldPos.z
     );
     this.group.add(this.travertineGroup);
+  }
+
+  /**
+   * Return only the broad stone bodies of the low travertine steps as crab
+   * support candidates. The raised calcite rims and animated mineral pools
+   * are intentionally excluded; other geological formations remain
+   * non-walkable until their geometry and reachability are reviewed.
+   *
+   * The returned meshes retain the formation group's live world transform.
+   */
+  public getCrabWalkableSurfaces(): THREE.Mesh[] {
+    const surfaces: THREE.Mesh[] = [];
+    if (!this.travertineWalkableMaterial) return surfaces;
+    this.travertineGroup.traverse((object) => {
+      const mesh = object as THREE.Mesh;
+      if (mesh.isMesh && mesh.material === this.travertineWalkableMaterial) {
+        surfaces.push(mesh);
+      }
+    });
+    return surfaces;
   }
 
   private buildSeaStack(
