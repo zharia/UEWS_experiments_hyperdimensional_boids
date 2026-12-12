@@ -163,6 +163,16 @@ The production-rig coordinate map is implemented in `src/articulation/CrabHingeC
 
 This remains a screening result, not a solver selection. Four sampled gait poses (frames 0, 26, 52 and 78) cover 32 leg trials and reduce aggregate mean residual 6.99%, while the worst residual remains 0.377368. A separate frame-51-to-52 test starts from the prior-frame joint pose and caps cumulative joint-coordinate change at 0.30 rad; its mean residual is 4.47% below the production frame-52 CCD pose, and the trace leg trades 0.001806 residual for avoiding the 0.689493 rad CP jump. The cap comes from the existing acceptance threshold, not biological velocity data. Repeat across a full gait cycle, multiple speeds and frame-time partitions before solver selection or production integration.
 
+## 2026-12-12 execution alignment — temporal sweep and contact probe
+
+The Gate B temporal-sweep fixture is implemented in `tests/crab_qp_temporal_sweep.test.ts`. It exercises three locomotion regimes (foraging, seeking food and retreating), three time-step partitions (1/30, 1/60 and 1/120 s), four gait-phase samples and four representative walking legs: 144 paired previous-pose/QP trials. Each trial checks joint-bound and cumulative-step limits, KKT residual, finite-difference Jacobian agreement, and that refinement does not worsen the previous-pose residual. The 0.30-rad cap is further reduced to 18 rad/s times the selected time step; this is a software continuity guard, not a measured biological velocity limit.
+
+**Execution status at `b592613890e4fe1a3adbfe880e6c6808240f795d`: not CI-verified.** No Actions run is associated with that exact candidate. The fixture's existence is not evidence that its assertions pass. The next Gate B action remains executing this test on the exact branch head, inspecting its per-regime/per-step summary, and correcting any fixture or solver defect without weakening bounds. Do not select or promote the QP solver on the basis of the test being present.
+
+The elevated registered-platform stance fixture added in `tests/crab_locomotion_spec.test.ts` is an exploratory Gate D probe. It checks an actual dactyl tip against a registered elevated stance anchor during body translation, but it does not yet execute a complete swing-and-touchdown boundary-value trajectory, quantify penetration/slip independently, or establish obstacle traversal. It does not change Gate D's **blocked** status and does not count as CRAB-4.1 acceptance.
+
+Gate C remains parallel and unresolved: the current distal-chain classifier is deliberately limited to a fixed proximal pose. Its production swing-coordinate speed bounds are not certified across singular configurations, so production classification must remain `indeterminate` rather than claim infeasibility. The next Gate C deliverable is a verified interval bound or a nonsingular coordinate parameterisation, then proximal-joint inclusion and multi-pose workspace sampling.
+
 ## Stop / escalation rules
 
 - If candidate FABRIK violates hinge constraints, reject it and retain the measurements; do not spend cycles tuning it with relaxed limits.
