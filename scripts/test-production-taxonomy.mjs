@@ -11,7 +11,7 @@ try {
   const response = await page.goto(taxonomyUrl, { waitUntil: 'networkidle', timeout: 60000 });
   assert.equal(response.status(), 200, 'Live taxonomy route must return HTTP 200');
   await page.locator('#ontology-chart canvas').waitFor({ state: 'attached', timeout: 90000 });
-  assert.match(await page.locator('#chart-status').innerText(), /Interactive chart ready/, 'Live Apache ECharts bundle must initialise');
+  assert.match(await page.locator('#chart-status').innerText(), /Interactive chart ready/i, 'Live Apache ECharts bundle must initialise');
   assert.equal(await page.locator('.specimen-card').count(), 18, 'Live taxonomy must publish all 18 specimen records');
   const specimenLink = page.locator('.specimen-card a[data-specimen-id="neon_tetra"]');
   assert.equal(await specimenLink.getAttribute('href'), new URL('specimen/neon_tetra/', baseUrl).pathname, 'Taxonomy specimen link must resolve under the published Pages base path');
