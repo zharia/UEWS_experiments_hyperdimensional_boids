@@ -341,6 +341,7 @@ export class CrabArticulationRig {
   private _lastGroundQueryX = Number.NaN;
   private _lastGroundQueryZ = Number.NaN;
   private _lastGroundQueryHeight = Number.NaN;
+  private _lastGroundQueryObject: THREE.Mesh | null = null;
   private _lastGroundQueryIsWalkableSupport = false;
   private readonly _rayHit?: THREE.Vector3;
 
@@ -567,6 +568,7 @@ export class CrabArticulationRig {
     this._lastGroundQueryX = x;
     this._lastGroundQueryZ = z;
     this._lastGroundQueryHeight = resolvedY;
+    this._lastGroundQueryObject = hit?.object ?? null;
     this._lastGroundQueryIsWalkableSupport = !!hit &&
       hit.object?.userData.crabWalkableSurface === true &&
       Math.abs(hit.point.y - resolvedY) <= 0.06;
@@ -626,6 +628,18 @@ export class CrabArticulationRig {
       this.root.scale.x *
       CRAB_LEG_LENGTH_SCALE;
     const maximumReach = activeChainLength * CRAB_DISTAL_REACH_FRACTION;
+    // A registered elevated support is an explicit landing surface. Do not
+    // silently project its contact elsewhere merely to satisfy the active
+    // distal-chain envelope; an unreachable target must remain diagnosable.
+    const queryMatchesTarget =
+      Math.abs(this._lastGroundQueryX - this._world.x) <= 1e-6 &&
+      Math.abs(this._lastGroundQueryZ - this._world.z) <= 1e-6 &&
+      Math.abs(this._lastGroundQueryHeight - (this._world.y - 0.025 - lift)) <= 0.06;
+    if (queryMatchesTarget && this._lastGroundQueryIsWalkableSupport) return;
+    const originalX = this._world.x;
+    const originalY = this._world.y;
+    const originalZ = this._world.z;
+    const originalSupport = queryMatchesTarget ? this._lastGroundQueryObject : null;
     const vertical = this._world.y - this._normal.y;
     const horizontalReachSq = Math.max(0, maximumReach * maximumReach - vertical * vertical);
     const dx = this._world.x - this._normal.x;
@@ -636,6 +650,12 @@ export class CrabArticulationRig {
       this._world.x = this._normal.x + dx * ratio;
       this._world.z = this._normal.z + dz * ratio;
       this._world.y = this.groundHeight(this._world.x, this._world.z, this._world.y) + 0.025 + lift;
+      // Reach projection is allowed only when it preserves the exact support
+      // mesh. A neighbouring rock, sand patch or empty ray is not an
+      // interchangeable foothold.
+      if (this._lastGroundQueryObject !== originalSupport) {
+        this._world.set(originalX, originalY, originalZ);
+      }
     }
   }
 
@@ -655,6 +675,8 @@ export class CrabArticulationRig {
     this._world.y = contactY + 0.025 + lift;
 
     // Keep the requested contact inside the complete coxa-to-dactyl workspace.
+    const originalContact = this._world.clone();
+    const originalSupport = this._lastGroundQueryObject;
     leg.coxaGroup.getWorldPosition(this._normal);
     const fullLegReach = (0.14 + 0.11 + 0.32 + 0.09 + 0.23 + 0.26) * this.root.scale.x * CRAB_LEG_LENGTH_SCALE * CRAB_DISTAL_REACH_FRACTION;
     const vertical = this._world.y - this._normal.y;
@@ -666,8 +688,13 @@ export class CrabArticulationRig {
       const ratio = Math.sqrt(horizontalReachSq / horizontalSq);
       this._world.x = this._normal.x + dx * ratio;
       this._world.z = this._normal.z + dz * ratio;
-      // Projection may move the foothold onto a different terrain sample.
+      // Projection is a reach correction, not permission to change support.
+      // If the projected point does not hit the same mesh, retain the original
+      // contact; the constrained IK residual will then expose the reach limit.
       this._world.y = this.groundHeight(this._world.x, this._world.z, this._world.y) + 0.025 + lift;
+      if (this._lastGroundQueryObject !== originalSupport) {
+        this._world.copy(originalContact);
+      }
     }
     this.constrainTargetToActiveChain(leg, lift);
     leg.scratchWorld.copy(this._world);
