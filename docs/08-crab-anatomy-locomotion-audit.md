@@ -1,3 +1,17 @@
+---
+title: "Crab Walking-Leg Anatomy and Locomotion Audit"
+abstract: "This audit compares the current crab walking-leg implementation with published brachyuran morphology and locomotion, documenting anatomical gaps and distinguishing current findings from historical implementation notes."
+domain: biomechanics
+tags: ["crab anatomy", "brachyuran locomotion", "audit", "morphology"]
+authors: []
+authorshipStatus: unknown
+implementationStatus: not-assessed
+evidenceClass: not-assessed
+lastReviewed: null
+relatedEntries: []
+references: []
+---
+
 # Crab Walking-Leg Anatomy and Locomotion Audit
 
 **Audit status: NOT ANATOMICALLY COMPLETE.** This audit compares the current implementation with published brachyuran morphology and locomotion. It records verified defects rather than treating a passing unit test as evidence of biological fidelity.
