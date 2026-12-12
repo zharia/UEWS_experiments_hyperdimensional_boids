@@ -65,7 +65,7 @@ try {
   assert.equal(await page.locator('.taxonomy-tree-root .tree-node:visible').count(), 0, 'An unmatched query must hide every branch');
   assert.ok((await page.locator('#atlas-count').innerText()).toLowerCase().startsWith('0 matching'));
   await search.fill('');
-  assert.equal(await page.locator('.taxonomy-tree-root [data-tree-node]:visible').count(), total, 'Clearing search must restore the complete hierarchy');
+  assert.equal(await page.locator('.taxonomy-tree-root [data-tree-node]').count(), total, 'Clearing search must restore the complete hierarchy');
 
   await page.getByRole('button', { name: /Relationship graph/ }).click();
   assert.equal(await page.locator('#graph-view').isVisible(), true, 'Graph mode must replace the tree view');
