@@ -5,10 +5,11 @@ import TaxonomyTreeNode from './TaxonomyTreeNode.astro';
 interface Props {
   node: OntologyNode;
   children: Array<{ node: OntologyNode; children: Array<any> }>;
-  specimenHref: string;
+  base: string;
   lineage: string;
 }
-const { node, children, specimenHref, lineage } = Astro.props;
+const { node, children, base, lineage } = Astro.props;
+const specimenHref = base + 'specimen/' + (node.speciesRegistryId ?? node.id.slice('species:'.length)) + '/';
 const hasChildren = children.length > 0;
 ---
 <li class="tree-node" data-tree-node data-node-id={node.id} style={`--node-accent:${node.colorHex}`}>
@@ -27,7 +28,7 @@ const hasChildren = children.length > 0;
         </button>
       </summary>
       <ul class="taxonomy-tree" role="group">
-        {children.map((child) => <TaxonomyTreeNode {...child} specimenHref={specimenHref} lineage={lineage ? lineage + ' / ' + node.commonName : node.commonName} />)}
+        {children.map((child) => <TaxonomyTreeNode {...child} base={base} lineage={lineage ? lineage + ' / ' + node.commonName : node.commonName} />)}
       </ul>
     </details>
   ) : (
