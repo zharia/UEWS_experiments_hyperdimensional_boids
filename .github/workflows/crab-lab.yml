@@ -74,6 +74,8 @@ jobs:
           git add public/crab-lab
           if ! git diff --cached --quiet; then
             git commit -m "Publish crab specimen laboratory bundle"
+            git fetch origin main
+            git rebase origin/main
             git push origin HEAD:main
           fi
 

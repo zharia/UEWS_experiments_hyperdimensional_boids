@@ -8,6 +8,7 @@ const root = dirname(fileURLToPath(import.meta.url));
 export default defineConfig({
   root,
   base: process.env.VITE_BASE_PATH || '/',
+  publicDir: false,
   plugins: [react()],
   resolve: {
     alias: { '@': root },
