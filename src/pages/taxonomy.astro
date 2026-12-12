@@ -6,7 +6,6 @@ const base = import.meta.env.BASE_URL;
 const nodes = AquariumOntology.getAllNodes();
 const relations = AquariumOntology.getAllRelations();
 const species = nodes.filter((node) => node.rank === 'species');
-const humanize = (value: string) => value.replaceAll('_', ' ').replace(/\\b\\w/g, (letter) => letter.toUpperCase());
 const slug = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 const specimenHref = (node: (typeof species)[number]) => base + 'specimen/' + (node.speciesRegistryId ?? node.id.slice('species:'.length)) + '/';
 const ancestors = (id: string) => AquariumOntology.getAncestors(id);
@@ -35,12 +34,12 @@ const relationEntries = relations.map((relation) => {
   return { id: relation.sourceId + '|' + relation.type + '|' + relation.targetId, sourceId: relation.sourceId, targetId: relation.targetId, type: relation.type, label: AquariumOntology.getRelationLabel(relation.type), weight: relation.weight ?? 0.5, note: relation.note ?? '', sourceName: source.commonName, targetName: target.commonName };
 });
 const relationTypes = [...new Set(relations.map((relation) => relation.type))].sort();
-const connectedIds = new Set(relations.flatMap((relation) => [relation.sourceId, relation.targetId]));
 const graphNodes = nodes.map((node) => ({
   id: node.id, name: node.commonName, rank: node.rank, scientificName: node.scientificName,
   description: node.description, color: node.colorHex, aliases: node.aliases ?? [],
   guild: node.trophicGuild, locomotion: node.locomotion, habitats: node.habitats.join(' · '),
   biomes: node.nativeBiomes.join(' · '), domains: node.landscapeDomains.join(' · '),
+  specimenId: node.speciesRegistryId ?? (node.rank === 'species' ? node.id.slice('species:'.length) : ''),
   symbolSize: node.rank === 'root' ? 24 : node.rank === 'species' ? 15 : node.rank === 'biome' ? 18 : 11,
 }));
 const speciesCards = species.map((node) => ({
@@ -160,7 +159,7 @@ const description = 'Explore the Chronos Aquarium ontology through an interactiv
 <script>
   import * as echarts from 'echarts';
 
-  type AtlasNode = { id: string; name: string; rank: string; scientificName: string; description: string; color: string; aliases?: string[]; guild?: string; locomotion?: string; habitats?: string; biomes?: string; domains?: string; symbolSize?: number; children?: AtlasNode[] };
+  type AtlasNode = { id: string; name: string; rank: string; scientificName: string; description: string; color: string; aliases?: string[]; guild?: string; locomotion?: string; habitats?: string; biomes?: string; domains?: string; specimenId?: string; symbolSize?: number; children?: AtlasNode[] };
   type AtlasEdge = { id: string; sourceId: string; targetId: string; type: string; label: string; weight: number; note: string; sourceName: string; targetName: string };
   const dataElement = document.querySelector<HTMLScriptElement>('#ontology-data');
   const chartElement = document.querySelector<HTMLElement>('#ontology-chart');
@@ -176,7 +175,6 @@ const description = 'Explore the Chronos Aquarium ontology through an interactiv
   const relations = payload?.relations ?? [];
   const chart = chartElement ? echarts.init(chartElement, undefined, { renderer: 'canvas', useDirtyRect: true }) : null;
   let activeView = 'hierarchy';
-  let selectedId = '';
   let filteredRelations = relations;
 
   const byId = new Map(nodes.map((node) => [node.id, node]));
@@ -248,7 +246,6 @@ const description = 'Explore the Chronos Aquarium ontology through an interactiv
   const selectNode = (id: string) => {
     const node = getNode(id);
     if (!node) return;
-    selectedId = id;
     const empty = document.getElementById('inspector-empty');
     const content = document.getElementById('inspector-content');
     if (empty) empty.hidden = true;
@@ -260,7 +257,6 @@ const description = 'Explore the Chronos Aquarium ontology through an interactiv
     setText('selected-description', node.description);
     const lineage = payload?.tree ? (() => {
       const chain: string[] = [];
-      let current: AtlasNode | undefined = payload.tree;
       const walk = (candidate: AtlasNode): boolean => {
         if (candidate.id === id) { chain.push(candidate.name); return true; }
         for (const child of candidate.children ?? []) {
@@ -279,7 +275,7 @@ const description = 'Explore the Chronos Aquarium ontology through an interactiv
     setText('selected-domains', node.domains || '');
     const speciesLink = document.getElementById('selected-specimen') as HTMLAnchorElement | null;
     if (speciesLink) {
-      const link = document.querySelector<HTMLAnchorElement>('[data-specimen-id="' + CSS.escape(id.replace('species:', '')) + '"]');
+      const link = node.specimenId ? document.querySelector<HTMLAnchorElement>('[data-specimen-id="' + CSS.escape(node.specimenId) + '"]') : null;
       const href = link?.getAttribute('href');
       speciesLink.hidden = !href;
       speciesLink.href = href || '';
