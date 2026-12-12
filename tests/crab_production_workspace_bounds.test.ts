@@ -141,7 +141,6 @@ function generateDlsWorkspaceCandidates(
   let bestResidual = Number.POSITIVE_INFINITY;
   for (const seed of seeds) {
     const residual = residualAt(seed);
-    candidates.push(seed.slice());
     if (residual < bestResidual) {
       bestResidual = residual;
       current = seed.slice();
@@ -484,7 +483,8 @@ describe('production crab hinge workspace certificates', () => {
           evaluate: evaluateCoordinates,
         });
         expect(result.scope).toBe('distal-active-chain-at-fixed-proximal-pose');
-        expect(result.status).not.toBe('certified-infeasible');
+        expect(result.status).toBe('sample-feasible');
+        expect(result.bestSampleResidual).toBeLessThanOrEqual(0.015);
         expect(Number.isFinite(result.bestSampleResidual)).toBe(true);
         reports.push({ pose: pose.name, status: result.status, residual: Number(result.bestSampleResidual.toFixed(6)), evaluations: result.forwardEvaluations, boxes: result.boxesVisited, dlsResidual: Number(dls.bestResidual.toFixed(6)), dlsEvaluations: dls.evaluations, dlsAcceptedSteps: dls.acceptedSteps });
         distalBones.forEach((bone, index) => bone.quaternion.copy(originalDistal[index]!));
