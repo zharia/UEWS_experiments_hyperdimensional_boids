@@ -185,3 +185,8 @@ Foothold reach correction is not allowed to silently substitute a different terr
 Registered elevated supports are not horizontally projected by the active distal-chain reach clamp. This deliberately favours an honest unreachable-contact result over a visually plausible but physically unrelated contact. It does **not** make the limb capable of reaching the support; bounded same-surface foothold candidate search remains a separate future step.
 
 The identity comparison is geometric implementation evidence only. It does not establish friction, load-bearing capacity, stability margins, or biological climbing competence.
+
+ 
+### Bounded same-support landing selection
+
+At swing commitment, an out-of-reach target on an explicitly registered walkable mesh may trigger a deterministic search over a small fixed neighbourhood on that exact mesh. A candidate must lie within the active merus-to-dactyl reach sphere; the nearest valid candidate is selected. The search is not run during stance or intermediate swing frames. If no candidate qualifies, the original target and resulting IK residual are retained. The adjacent-surface rejection tests establish mesh identity, not successful climbing: actual dactyl-tip contact, support-group availability, body clearance, and multi-frame recovery still require integration and browser verification.
