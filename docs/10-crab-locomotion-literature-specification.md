@@ -1,3 +1,17 @@
+---
+title: "Crab locomotion: literature-derived specification"
+abstract: "This specification organises literature-derived requirements for sideways-walking brachyurans, prioritising direct shore-crab evidence and explicitly separating comparative taxa from direct measurements."
+domain: biomechanics
+tags: ["crab locomotion", "literature review", "brachyura", "gait"]
+authors: []
+authorshipStatus: unknown
+implementationStatus: not-assessed
+evidenceClass: not-assessed
+lastReviewed: null
+relatedEntries: []
+references: []
+---
+
 # Crab locomotion: literature-derived specification
 
 **Reference taxon:** sideways-walking brachyuran, primarily *Carcinus maenas*.
