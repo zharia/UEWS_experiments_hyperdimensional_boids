@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { validateSkeletalAnatomy } from '../src/articulation/Anatomy';
-import { CRAB_HINGE_LIMITS, CRAB_REST_ANGLES, CRAB_WALKING_LEG_ANATOMY, getCrabHingeConstraint, getCrabLegGaitProfile } from '../src/articulation/CrabLegArticulation';
+import { CRAB_HINGE_LIMITS, CRAB_REST_ANGLES, CRAB_WALKING_LEG_ANATOMY, computeObstacleAwareSwingClearance, getCrabHingeConstraint, getCrabLegGaitProfile } from '../src/articulation/CrabLegArticulation';
 import { applyShrimpPereiopodPose, SHRIMP_PEREIOPOD_ANATOMY } from '../src/articulation/ShrimpArticulation';
 import { createIKSolver } from '../src/articulation/IKSolverFactory';
 import { TerrainContactIndex } from '../src/articulation/TerrainContact';
@@ -182,6 +182,56 @@ describe('Reusable skeletal articulation architecture', () => {
     index.dispose();
     geometry.dispose();
     material.dispose();
+  });
+
+  it('selects the highest explicitly registered support while ignoring decorative geometry', () => {
+    const scene = new THREE.Scene();
+    const makeFloor = (size: number, y: number, x = 0, z = 0) => {
+      const geometry = new THREE.PlaneGeometry(size, size);
+      geometry.rotateX(-Math.PI / 2);
+      const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial());
+      mesh.position.set(x, y, z);
+      scene.add(mesh);
+      return mesh;
+    };
+    const sand = makeFloor(8, -1);
+    const walkableRock = makeFloor(1.4, -0.58);
+    const decorativeLedge = makeFloor(1.2, -0.2, 2.2, 2.2);
+    const index = new TerrainContactIndex();
+    index.register(sand);
+    index.register(walkableRock);
+
+    const rockHit = index.raycastDown(0.1, 1, 0.1, 3);
+    expect(rockHit).not.toBeNull();
+    expect(rockHit!.object).toBe(walkableRock);
+    expect(rockHit!.point.y).toBeCloseTo(-0.58, 4);
+
+    // The higher decorative ledge is deliberately absent from the registry.
+    const decorativeHit = index.raycastDown(2.2, 1, 2.2, 3);
+    expect(decorativeHit).not.toBeNull();
+    expect(decorativeHit!.object).toBe(sand);
+    expect(decorativeHit!.point.y).toBeCloseTo(-1, 4);
+
+    index.dispose();
+    for (const mesh of [sand, walkableRock, decorativeLedge]) {
+      mesh.geometry.dispose();
+      (mesh.material as THREE.Material).dispose();
+    }
+  });
+
+  it('raises only the swing arc needed to clear sampled rock height', () => {
+    const flat = computeObstacleAwareSwingClearance(0, 0, [
+      { progress: 0.25, surfaceY: 0 },
+      { progress: 0.5, surfaceY: 0 },
+      { progress: 0.75, surfaceY: 0 },
+    ], 0.18);
+    expect(flat).toBeCloseTo(0.18, 6);
+
+    const overRock = computeObstacleAwareSwingClearance(0, 0, [
+      { progress: 0.5, surfaceY: 0.35 },
+    ], 0.18);
+    expect(overRock).toBeCloseTo(0.42, 6);
+    expect(Math.pow(Math.sin(Math.PI * 0.5), 0.85) * overRock).toBeGreaterThanOrEqual(0.42);
   });
 
   it('rejects steep surfaces as foot support', () => {
