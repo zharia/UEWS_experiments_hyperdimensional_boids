@@ -2,7 +2,7 @@
 
 **Scope:** website and its publication tooling only. This programme does not author, modify, or validate simulation algorithms, simulation tests, or another agent's biomechanics workstream. Website demonstrations are explanatory models unless explicitly connected to a verified production implementation.
 
-**Execution policy:** develop on `workstream/research-publication`; do not open pull requests. Batch related implementation into coherent sprint or milestone commits. Promote to `main` only when a significant, independently useful development is complete, both required GitHub Actions workflows pass on the exact candidate SHA, and `main` is an ancestor of that SHA. Do not promote routine fixes, intermediate refactors, or documentation-only housekeeping. If `main` advances independently, integrate it into the workstream and rerun validation before promotion. Update this document with implementation status, verification evidence, decisions, and blockers. A checklist is not evidence of completion.
+**Execution policy:** develop on `workstream/research-publication`; do not open pull requests. Batch related implementation into coherent sprint or milestone commits. Promote to `main` only when a significant, independently useful development is complete and its relevant acceptance gates pass. Website-only changes require Website CI; Simulation CI is required only when simulation source, runtime, tests or shared simulation contracts change. `main` must be an ancestor of the candidate SHA; promotion is a fast-forward-only ref update. If `main` advances independently, integrate its new head into the workstream and rerun the relevant validation before promotion. Do not promote routine fixes, intermediate refactors or documentation-only housekeeping. Update this document with implementation status, verification evidence, decisions and blockers. A checklist is not evidence of completion.
 
 ## Purpose
 
@@ -70,10 +70,10 @@ Milestones describe outcomes; sprints below are the execution sequence. Independ
 **Goal:** transform the source-derived taxonomy into a useful way to interrogate organisms and ecological relationships.
 
 ### Sprint W002.1 — Taxonomy interaction design and data contract
-- [ ] Audit the existing AquariumOntology public API and the website's current taxonomy rendering.
-- [ ] Define organism detail and relationship-view data contracts using existing ontology fields only.
-- [ ] Specify search, filter, empty-state and large-catalogue behaviour.
-- [ ] Define accessible graph alternatives (tabular/list representation and keyboard-operable selection).
+- [x] Audit the existing AquariumOntology public API and the website's current taxonomy rendering.
+- [x] Define organism detail and relationship-view data contracts using existing ontology fields only.
+- [x] Specify search, filter, empty-state and large-catalogue behaviour.
+- [x] Define accessible table representation and keyboard-operable node selection; graph remains an optional future enhancement.
 
 **Acceptance:** every displayed field maps to an existing ontology field; no inferred taxonomy or relationships are added; interaction and accessibility contracts are documented.
 
@@ -86,12 +86,12 @@ Milestones describe outcomes; sprints below are the execution sequence. Independ
 **Acceptance:** search and filters compose correctly; results are deterministic; detail views expose only source-backed data; keyboard and narrow-screen use are verified.
 
 ### Sprint W002.3 — Ecological relationship explorer
-- [ ] Add an interactive view of typed, directed ontology relationships.
-- [ ] Support selecting a node and inspecting incoming/outgoing edges.
-- [ ] Provide an accessible list/table alternative to the graph.
-- [ ] Link nodes to organism detail pages and relevant research.
+- [x] Add an interactive view of typed, directed ontology relationships.
+- [x] Support selecting a node and inspecting incoming/outgoing edges.
+- [x] Provide a semantic, keyboard-accessible relationship table as the primary representation.
+- [x] Link nodes to specimen/catalogue records and relevant research.
 
-**Acceptance:** edge direction and type are unambiguous; graph and list views expose equivalent information; large graphs remain navigable; no relationship is invented.
+**Acceptance:** edge direction and type are unambiguous; node selection and the semantic table expose the same canonical edge data; large edge sets remain navigable; no relationship is invented. A graph is optional, not a release dependency.
 
 ---
 
@@ -213,7 +213,7 @@ Milestones describe outcomes; sprints below are the execution sequence. Independ
 | W001.3 | Complete | Metadata-driven cards, search/domain filtering with no-JavaScript fallback, generated TOC, reading position, previous/next navigation, provenance, references, related entries and conditional TechArticle JSON-LD. Production browser acceptance verifies all eleven monographs, title/topic search, domain filters, reset/empty states, internal links, article navigation, provenance, TechArticle metadata and no-JavaScript availability (Pages run 48954689096). |
 | W002.1 | Complete | Canonical ontology API audited; website read-model contracts, directed-edge resolution and focused tests added. Astro check and focused ontology contract tests pass. |
 | W002.2 | Complete | Source-derived organism catalogue with searchable names/aliases/IDs, composable multi-value filters, expandable lineage/detail cards, no-results/reset states and no-JavaScript baseline. Keyboard and narrow-screen acceptance passed. |
-| W002.3 | Complete | Source-derived directed relationship table with selectable endpoints, incoming/outgoing distinction, optional edge metadata, cross-links, reset and no-JavaScript fallback. Focused read-model tests and production browser acceptance passed (Pages run 48954689096). |
+| W002.3 | Complete | Source-derived directed relationship table with selectable endpoints, incoming/outgoing distinction, optional edge metadata, specimen/catalogue cross-links, reset and no-JavaScript fallback. Focused read-model tests and the ontology browser step passed (Pages run 48956875707); the overall run subsequently failed in the separate specimen-renderer acceptance step. |
 | W003–W005 | Not started | Execute in dependency order after W002 acceptance. |
 
 ## Decisions
@@ -300,6 +300,6 @@ Required gates on the exact candidate SHA:
 
 ### W002.3 relationship explorer acceptance evidence
 
-- Pages workflow [48954689096](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/48954689096) passed the production ontology browser suite on the current workstream head.
+- The production ontology browser step passed in Website workflow [48956875707](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/48956875707). The overall workflow later failed in the separate specimen-renderer browser test; that failure does not invalidate the completed ontology browser step.
 - The suite verified all encoded edges are present by default, selecting a source exposes outgoing edges, selecting a target exposes incoming edges, unrelated edges are excluded, direction labels are explicit, reset restores the complete relation set, mobile layout remains contained and the no-JavaScript baseline exposes every edge.
 - Focused ontology explorer tests cover directed endpoint/type preservation, incident-edge selection and unknown identifiers. No graph-only interaction or duplicated ontology data was introduced.

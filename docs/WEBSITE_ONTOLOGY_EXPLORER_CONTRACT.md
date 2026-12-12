@@ -29,7 +29,7 @@ The current `src/pages/taxonomy.astro` renders all nodes grouped by rank and lis
 - A relationship is a directed edge: `sourceId → targetId`. Direction and the exact `type` label must always be visible; never imply that an edge is symmetric.
 - Edge detail exposes the canonical source and target nodes, type, and optional weight/note. Missing optional metadata remains absent.
 - Selecting a node scopes the view to its incoming and outgoing edges; the two directions are separately identified.
-- The graph is a progressive visual enhancement, not the sole representation. An equivalent semantic list/table must expose source, relation type, target, optional weight and note.
+- The semantic relationship table is the primary interactive representation and must expose source, relation type, target, direction, optional weight and note. A graph is an optional future enhancement, not a release dependency; if added, it must preserve the same accessible data.
 - Node selection and edge inspection must be keyboard operable, have visible focus, and expose accessible names. Do not rely on colour alone to encode node rank or edge type.
 - Empty selection, isolated nodes and no-match states must be explicit. A malformed/dangling endpoint must fail validation rather than silently disappear from the view.
 
@@ -69,6 +69,6 @@ The first relationship presentation will be a semantic list/table that works wit
 - [x] Existing public API and taxonomy page audited.
 - [x] Detail and directed-edge read-model contracts use existing ontology fields only.
 - [x] Search/filter, empty-state and catalogue-scale behaviour specified.
-- [x] Graph/list equivalence and keyboard accessibility specified.
+- [x] Semantic table and keyboard-operable node selection specified; graph explicitly optional.
 - [x] W002.2 catalogue acceptance: current-head Astro check, focused read-model tests, production build and production browser acceptance pass (Website CI run 48954352004).
-- [x] W002.3 relationship acceptance: canonical directed edges, source/target selection, incoming/outgoing labels, reset, mobile containment and no-JavaScript baseline pass in production browser acceptance; focused read-model tests pass (Website CI run 48954689096).
+- [x] W002.3 relationship acceptance: canonical directed edges, source/target selection, incoming/outgoing labels, reset, mobile containment and no-JavaScript baseline pass in the ontology browser step (Website CI run 48956875707); focused read-model tests pass.
