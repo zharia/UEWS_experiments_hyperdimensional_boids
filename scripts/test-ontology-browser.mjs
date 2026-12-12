@@ -96,10 +96,11 @@ try {
   const habitatValues = (await firstVisible.getAttribute('data-habitat')).split(/\s+/).filter(Boolean);
   assert.ok(habitatValues.length > 0, 'The selected organism must expose source habitat data');
   const habitatValue = habitatValues[0];
-  await page.locator('[data-catalogue-filter="habitat"]').filter({ has: page.locator('input') }).locator('input').evaluateAll((inputs, value) => {
+  await page.locator('[data-catalogue-filter="habitat"]').evaluateAll((inputs, value) => {
     const target = inputs.find(input => input.value === value);
     if (!target) throw new Error('No checkbox for source habitat ' + value);
-    target.click();
+    target.checked = true;
+    target.dispatchEvent(new Event('change', { bubbles: true }));
   }, habitatValue);
   visible = page.locator('#organism-results .organism-card:visible');
   assert.ok(await visible.count() > 0, 'Cross-dimensional AND filtering must retain matching entries');
