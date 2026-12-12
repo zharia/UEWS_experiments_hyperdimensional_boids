@@ -22,6 +22,14 @@ The repository uses long-lived, purpose-specific workstream branches for substan
 
 Each workstream owns its implementation and keeps its branch current through normal commits. Run focused tests during development; run the full required CI suite against the exact candidate commit before promotion. Promote a passing candidate directly to `main` without opening a pull request. Never promote a failing or unverified candidate.
 
+**Simulation CI cadence:** `.github/workflows/simulation-ci.yml` runs automatically when `main` or `master` changes. Workstream pushes do not trigger the expensive full browser/test pipeline. During development, run focused checks locally; when a significant milestone is ready, manually dispatch **Simulation CI** from the Actions tab and select the workstream branch. The candidate branch is checked out by the workflow, so verify the run's exact commit SHA before promotion. From the CLI:
+
+```bash
+gh workflow run simulation-ci.yml --ref simulation-development -f purpose="CRAB milestone candidate"
+```
+
+Use the actual workstream branch and milestone label. A successful run validates that exact candidate revision; if the branch changes afterwards, dispatch a new run before promoting the newer revision.
+
 Do **not** routinely merge or rebase `main` into every workstream branch, nor reconcile branches after each small update. Reconcile only when a significant promotion is being prepared and the intervening `main` changes are relevant, conflicting, or required by the candidate. If branches have diverged, perform one deliberate reconciliation at that integration point, rerun the required CI against the reconciled commit, then promote only if the result is a safe fast-forward. Never force-update `main` or overwrite another workstream's changes.
 
 Avoid unnecessary branch churn and repeated merge testing. Preserve the owning workstream branch after promotion when further work remains; close or delete it only when the workstream is genuinely complete and no longer needed. Pull requests are not part of this workflow unless the user explicitly asks for them.
