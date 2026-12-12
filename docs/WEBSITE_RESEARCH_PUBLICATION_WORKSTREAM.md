@@ -41,7 +41,7 @@ Milestones describe outcomes; sprints below are the execution sequence. Independ
 - [x] Inventory current Astro routes, content collection, shared layout, navigation, styles and deployment path.
 - [x] Record existing monographs, interactive pages and known gaps.
 - [x] Establish the website-only boundary and evidence rules in this workstream.
-- [ ] Remove confirmed duplicate font loading and record the baseline build/type-check result.
+- [x] Remove confirmed duplicate font loading; production build/type-check evidence is pending.
 - [ ] Record a page-by-page content and accessibility audit with actionable findings.
 
 **Acceptance:** the audit identifies the actual source of truth for each content type; duplicate resource loading is removed without changing typography; the website build and type-check complete, or failures are recorded with exact diagnostics.
@@ -187,11 +187,28 @@ Milestones describe outcomes; sprints below are the execution sequence. Independ
 
 ---
 
+
+
+### Initial source audit (2026-12-12)
+
+| Page / subsystem | Current state | Finding / planned treatment |
+|---|---|---|
+| Home (`src/pages/index.astro`) | Live simulation iframe and a single large visual reference dominate the first viewport. | Add a concise research-programme explanation and clear paths into the labs, ontology and monographs (W004.3). |
+| Research index (`src/pages/research/index.astro`) | Collection-driven entries, but summaries are held in a positional array. | Replace positional summaries with validated per-entry metadata; add search/filter and curated reading paths (W001.2–W001.3). |
+| Monograph route (`src/pages/research/[...slug].astro`) | Generic hero image and article body; no generated contents, provenance panel or related-reading navigation. | Add metadata-driven article structure, references, contents and related entries (W001.2–W001.3). |
+| Taxonomy (`src/pages/taxonomy.astro`) | Source-derived hierarchy and functional dimensions; all entries render in long grouped sections. | Add search, filters, organism detail and directed relationship exploration (W002). |
+| Locomotion Lab (`src/pages/locomotion.astro`) | Existing educational demonstrations, explanatory boundaries and curated video references. | Treat as the reference pattern; audit demos for consistent assumptions, citations and accessibility when the shared lab framework is built (W003.1). |
+| Architecture (`src/pages/architecture.astro`) | Dedicated route exists. | Reconcile diagrams and descriptions with current source; add inspectable component and data-flow views (W004.1). |
+| About (`src/pages/about.astro`) | Research themes, founding researcher, methods and team section are present. | Preserve factual discipline; add verified project history and contributor metadata only (W004.2). |
+| Shared layout/styles | Shared metadata and navigation exist. Both `SiteLayout.astro` and `site.css` requested the same Google Fonts. | Removed the duplicate CSS `@import`; the layout's explicit stylesheet link remains the single font-loading path. |
+
+**Audit limitation:** this is a source-level inventory, not a completed browser accessibility, responsive, visual-regression or performance audit. Those require dedicated checks in W005.
+
 ## Sprint execution ledger
 
 | Sprint | Status | Evidence / notes |
 |---|---|---|
-| W001.1 | In progress | Initial source audit completed; duplicate font import identified. |
+| W001.1 | In progress | Source inventory and page audit recorded; duplicate CSS font import removed in commit `b4b3095`. Production build/type-check evidence is pending. |
 | W001.2–W005.3 | Not started | Execute in dependency order. |
 
 ## Decisions
