@@ -39,10 +39,7 @@ export const CRAB_IK_OPERATIONAL_LIMITS = {
   // Full anatomical ROM remains in CRAB_HINGE_LIMITS. The ordinary gait
   // envelope keeps the elevated support thigh from collapsing while leaving
   // the distal chain enough excursion to reach uneven footholds.
-  // The former +0.12 rad cap repeatedly saturated in constrained IK while
-  // unconstrained FK reached the same footholds. Permit a modest 0.55 rad
-  // operating excursion, still well inside the 138-degree anatomical ROM.
-  basiischium: [-0.12, 0.55],
+  basiischium: [-0.12, 0.12],
   merus: [-0.20, 0.20],
   carpus: [...CRAB_HINGE_LIMITS.carpus],
   propodus: [...CRAB_HINGE_LIMITS.propodus],
