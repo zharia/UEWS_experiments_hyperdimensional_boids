@@ -27,17 +27,20 @@ function createRuntime(canvas:HTMLCanvasElement):LabRuntime{
  entity.state='foraging';entity.stateTimer=30;entity.vx=0.35;entity.vz=-0.16;
  const scene=new THREE.Scene();scene.background=new THREE.Color('#07131d');
  scene.add(new THREE.HemisphereLight(0xb9e8ff,0x15232b,2.1));
- const key=new THREE.DirectionalLight(0xffe0b2,3.2);key.position.set(3,6,5);scene.add(key);
- const fill=new THREE.DirectionalLight(0x3c9fc1,1.4);fill.position.set(-5,2,-4);scene.add(fill);
+ const key=new THREE.DirectionalLight(0xffe0b2,3.2);key.position.set(3,-0.46,5);key.target.position.set(0,-6.46,0);scene.add(key,key.target);
+ const fill=new THREE.DirectionalLight(0x3c9fc1,1.4);fill.position.set(-5,-4.46,-4);fill.target.position.set(0,-6.46,0);scene.add(fill,fill.target);
  const floor=new THREE.Mesh(new THREE.PlaneGeometry(12,12),new THREE.MeshStandardMaterial({color:0x172b32,roughness:0.92}));floor.rotation.x=-Math.PI/2;floor.position.y=-6.58;scene.add(floor);
  const grid=new THREE.GridHelper(12,24,0x41606a,0x263d45);grid.position.y=-6.575;scene.add(grid);
  const micro=new MicroFaunaRenderer(scene,sim);micro.update(1/60);
  const nodes=(micro as unknown as {nodes:Map<string,LabNode>}).nodes;
  for(const other of sim.entities){if(other.id!==entity.id){const otherNode=nodes.get(other.id);if(otherNode)otherNode.group.visible=false;}}
  const node=nodes.get(entity.id);if(!node?.crabArticulation)throw new Error('Production crab renderer did not create a walking-leg rig.');
- micro.group.position.y=6.46;
+ // Keep the renderer in the simulation's authoritative world frame. The
+ // terrain sampler returns simulation-space metres; translating this parent
+ // without translating terrain queries displaced every requested foothold by
+ // exactly 6.46 m while the articulated legs followed the translated body.
  const rig=node.crabArticulation;
- const camera=new THREE.PerspectiveCamera(38,1,0.1,100);camera.position.set(3.6,2.7,5.8);camera.lookAt(0,0.2,0);
+ const camera=new THREE.PerspectiveCamera(38,1,0.1,100);camera.position.set(3.6,-3.76,5.8);camera.lookAt(0,-6.26,0);
  const webgl=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false});webgl.setPixelRatio(Math.min(devicePixelRatio,2));webgl.shadowMap.enabled=true;webgl.outputColorSpace=THREE.SRGBColorSpace;
  const markerGeo=new THREE.SphereGeometry(0.045,16,12);
  const targetMark=new THREE.Mesh(markerGeo,new THREE.MeshBasicMaterial({color:0x56e6b0}));scene.add(targetMark);
