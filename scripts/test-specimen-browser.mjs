@@ -57,6 +57,15 @@ try {
     await page.goto(new URL(basePath+'taxonomy/',origin).href,{waitUntil:'domcontentloaded'});
     const node = page.locator('.tree-select').filter({has:page.getByText(name,{exact:true})}).first();
     assert.ok(await node.count(), name+' must be present in the ontology hierarchy');
+    // Species leaves may be nested beneath several collapsed <details> branches.
+    // Expand their ancestors before clicking, matching the user's tree-navigation model.
+    await node.evaluate((element) => {
+      let ancestor = element.parentElement;
+      while (ancestor) {
+        if (ancestor instanceof HTMLDetailsElement) ancestor.open = true;
+        ancestor = ancestor.parentElement;
+      }
+    });
     await node.click();
     const link = page.locator('#inspector-specimen');
     await link.waitFor({state:'visible'});
