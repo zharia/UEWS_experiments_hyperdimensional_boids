@@ -248,7 +248,8 @@ const description = 'Explore the Chronos Aquarium ontology through an interactiv
     }
     document.querySelectorAll<HTMLButtonElement>('[data-index-node]').forEach((button) => button.classList.toggle('is-selected', button.dataset.indexNode === id));
     if (chart && activeView === 'network') {
-      const nodeIndex = nodes.filter((candidate) => incident.some((edge) => edge.sourceId === candidate.id || edge.targetId === candidate.id)).findIndex((candidate) => candidate.id === id);
+      const visibleIds = new Set(filteredRelations.flatMap((edge) => [edge.sourceId, edge.targetId]));
+      const nodeIndex = nodes.filter((candidate) => visibleIds.has(candidate.id)).findIndex((candidate) => candidate.id === id);
       if (nodeIndex >= 0) chart.dispatchAction({ type: 'highlight', seriesIndex: 0, dataIndex: nodeIndex });
     }
   };
