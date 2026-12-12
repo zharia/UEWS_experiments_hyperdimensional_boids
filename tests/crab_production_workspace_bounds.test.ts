@@ -38,7 +38,7 @@ afterEach(() => {
   disposeFixture = undefined;
 });
 
-function makeProductionRig(): { solver: ProductionSolver } {
+function makeProductionRig(): { solver: ProductionSolver; legs: Array<{ coxaGroup: THREE.Bone; basiischiumBone: THREE.Bone; merusBone: THREE.Bone; kneeGroup: THREE.Bone; propodusBone: THREE.Bone; ankleGroup: THREE.Bone; footTipGroup: THREE.Bone }> } {
   const originalRandom = Math.random;
   let randomState = 41027;
   Math.random = () => {
@@ -68,12 +68,12 @@ function makeProductionRig(): { solver: ProductionSolver } {
     Math.random = originalRandom;
     throw new Error('Production shore-crab articulation rig was not constructed');
   }
-  const solver = node.crabArticulation.solver as ProductionSolver;
+  const articulation = node.crabArticulation as unknown as { solver: ProductionSolver; legs: Array<{ coxaGroup: THREE.Bone; basiischiumBone: THREE.Bone; merusBone: THREE.Bone; kneeGroup: THREE.Bone; propodusBone: THREE.Bone; ankleGroup: THREE.Bone; footTipGroup: THREE.Bone }> };\n  const solver = articulation.solver;
   disposeFixture = () => {
     renderer.destroy();
     Math.random = originalRandom;
   };
-  return { solver };
+  return { solver, legs: articulation.legs };
 }
 
 function intervalFor(limits: [number, number]): [number, number] {
@@ -192,4 +192,58 @@ describe('production crab hinge workspace certificates', () => {
     expect(reports.some((entry) => entry.certified)).toBe(true);
     process.stdout.write('[CRAB_PRODUCTION_SWING_BOUNDS] ' + JSON.stringify(reports) + '\n');
   });
+
+  it('samples proximal TC/CB forward-kinematic influence without treating it as a workspace certificate', () => {
+    const { legs } = makeProductionRig();
+    const leg = legs.find((candidate) => candidate.coxaGroup.name.includes('.leg.-1.1.'))!;
+    expect(leg).toBeDefined();
+
+    const worldPosition = (bone: THREE.Bone) => {
+      bone.updateWorldMatrix(true, true);
+      return bone.getWorldPosition(new THREE.Vector3());
+    };
+    const segmentLengths = () => {
+      const joints = [
+        leg.coxaGroup,
+        leg.basiischiumBone,
+        leg.merusBone,
+        leg.kneeGroup,
+        leg.propodusBone,
+        leg.ankleGroup,
+        leg.footTipGroup,
+      ];
+      return joints.slice(0, -1).map((joint, index) =>
+        worldPosition(joint).distanceTo(worldPosition(joints[index + 1]!))
+      );
+    };
+
+    const originalCoxa = leg.coxaGroup.quaternion.clone();
+    const originalCb = leg.basiischiumBone.quaternion.clone();
+    const baselineLengths = segmentLengths();
+    const baselineTip = worldPosition(leg.footTipGroup);
+
+    // TC: a 0.10 rad polar tilt about the bind-local X axis, inside the
+    // authored 0.34 rad polar cone. This is a kinematic perturbation, not a
+    // claim that the production gait controller currently actuates TC.
+    leg.coxaGroup.quaternion.copy(originalCoxa)
+      .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), 0.10));
+    const tcTip = worldPosition(leg.footTipGroup);
+    expect(tcTip.distanceTo(baselineTip)).toBeGreaterThan(1e-4);
+    expect(segmentLengths()).toEqual(expect.arrayContaining(baselineLengths.map((length) => expect.closeTo(length, 5))));
+
+    // Restore TC, then sample CB about its authored -X hinge axis. The
+    // operational CB interval is [-0.12, 0.12] rad; use +0.10 rad.
+    leg.coxaGroup.quaternion.copy(originalCoxa);
+    leg.basiischiumBone.quaternion.copy(originalCb)
+      .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(-1, 0, 0), 0.10));
+    const cbTip = worldPosition(leg.footTipGroup);
+    expect(cbTip.distanceTo(baselineTip)).toBeGreaterThan(1e-4);
+    const cbLengths = segmentLengths();
+    cbLengths.forEach((length, index) => expect(length).toBeCloseTo(baselineLengths[index]!, 5));
+
+    // This verifies production hierarchy/FK sensitivity and rigid segment
+    // preservation only. It does not establish joint-limit coverage,
+    // target reachability, solver actuation, or global infeasibility.
+  });
+
 });
