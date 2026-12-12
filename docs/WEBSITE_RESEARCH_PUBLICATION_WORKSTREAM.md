@@ -208,8 +208,10 @@ Milestones describe outcomes; sprints below are the execution sequence. Independ
 
 | Sprint | Status | Evidence / notes |
 |---|---|---|
-| W001.1 | In progress | Source inventory and page audit recorded; duplicate CSS font import removed in commit `b4b3095`. Production build/type-check evidence is pending. |
-| W001.2–W005.3 | Not started | Execute in dependency order. |
+| W001.1 | Complete | Source inventory and page audit recorded. Pages run `48947182065` passed type-check, tests, Astro build, generated-site assertions, browser smoke test, artifact upload and deployment. |
+| W001.2 | Complete | Typed collection schema and controlled vocabularies applied to eleven public monographs; unknown values remain explicit. Validated by successful Pages runs `48947730841` and `48948856842`. |
+| W001.3 | Implemented; acceptance pending | Metadata-driven cards, search/domain filtering with no-JavaScript fallback, generated TOC, reading position, previous/next navigation, provenance, references, related entries and conditional TechArticle JSON-LD. Awaiting current-head CI and link/accessibility review. |
+| W002–W005 | Not started | Execute in dependency order after W001 acceptance. |
 
 ## Decisions
 
@@ -220,10 +222,8 @@ Milestones describe outcomes; sprints below are the execution sequence. Independ
 
 ## Blockers and limitations
 
-- Existing markdown documents do not yet expose a validated publication metadata schema.
-- The current research index uses positional summary arrays; content additions can silently misalign summaries.
-- The global stylesheet and shared layout both request the same Google Fonts, creating duplicate font loading.
-- The current taxonomy page is a source-derived catalogue but does not yet provide a search/filter/individual detail experience.
+- Cross-entry validation for related monograph identifiers is not yet enforced at collection-build time.
+- Formal keyboard, screen-reader and narrow-screen review remains part of W005.1.
 - Existing educational demonstrations must be audited before any claim that they reproduce production simulation behaviour.
 
 ## Verification record
