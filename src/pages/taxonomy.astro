@@ -31,6 +31,7 @@ const biomes = [...new Set(nodes.flatMap((node) => node.nativeBiomes))].sort();
 const landscapeDomains = [...new Set(nodes.flatMap((node) => node.landscapeDomains))].sort();
 const relationTypes = [...new Set(relations.map((relation) => relation.type))].sort();
 const slug = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+const specimenHref = (node: (typeof nodes)[number]) => `${base}specimen/${node.speciesRegistryId ?? node.id.slice('species:'.length)}/`;
 const organismEntries = nodes
   .filter((node) => node.rank === 'species' || node.rank === 'lineage')
   .map((node) => ({
@@ -53,9 +54,9 @@ const relationshipEntries = relations.map((relation) => {
   if (!source || !target) {
     throw new Error(`Ontology relationship has unresolved endpoint: ${relation.sourceId} -[${relation.type}]-> ${relation.targetId}`);
   }
-  const href = (node: typeof source) => node.rank === 'species' && node.speciesRegistryId
-    ? `${base}specimen/${node.speciesRegistryId}/`
-    : node.rank === 'species' || node.rank === 'lineage'
+  const href = (node: typeof source) => node.rank === 'species'
+    ? specimenHref(node)
+    : node.rank === 'lineage'
       ? `#organism-${slug(node.id)}`
       : `#taxon-${slug(node.id)}`;
   return { relation, source, target, sourceHref: href(source), targetHref: href(target) };
@@ -136,7 +137,7 @@ const description = 'A source-derived guide to the Chronos Aquarium simulation o
               </summary>
               <div class="organism-detail">
                 <p class="organism-description">{node.description}</p>
-                {node.rank === 'species' && node.speciesRegistryId && <a class="specimen-link" href={base+'specimen/'+node.speciesRegistryId+'/'}>Open dedicated specimen record <span aria-hidden="true">↗</span></a>}
+                {node.rank === 'species' && <a class="specimen-link" href={specimenHref(node)}>Open dedicated specimen record <span aria-hidden="true">↗</span></a>}
                 <div class="organism-facts">
                   <div><span>Parent</span><strong>{parent?.commonName ?? 'No parent recorded'}</strong></div>
                   <div><span>Trophic guild</span><strong>{AquariumOntology.getTrophicGuildLabel(node.trophicGuild)}</strong></div>
@@ -174,7 +175,7 @@ const description = 'A source-derived guide to the Chronos Aquarium simulation o
                   <h4>{node.commonName}</h4>
                   <p class="scientific-name">{node.scientificName}</p>
                   <p>{node.description}</p>
-                  {node.rank === 'species' && node.speciesRegistryId && <a class="specimen-link" href={base+'specimen/'+node.speciesRegistryId+'/'}>View specimen profile ↗</a>}
+                  {node.rank === 'species' && <a class="specimen-link" href={specimenHref(node)}>View specimen profile ↗</a>}
                   {parent && <div class="parent-line">Parent <strong>{parent.commonName}</strong></div>}
                 </article>
               );
