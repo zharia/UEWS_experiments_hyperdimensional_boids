@@ -580,8 +580,7 @@ export class CrabArticulationRig {
     // legitimate foothold, not a collision to repel horizontally around.
     // Keep ordinary seabed contacts subject to the existing obstacle hulls.
     const support = this.terrainContact?.raycastDown(x, y + 0.08, z, 0.16, 0.58);
-    const isElevatedSupport = !!support &&
-      support.point.y > getSandBedHeight(x, z) + 0.08 &&
+    const isElevatedSupport = support?.object?.userData.crabWalkableSurface === true &&
       Math.abs(support.point.y - y) <= 0.06;
     if (isElevatedSupport) return;
     this.pushOutsideObstacles(this.sim.boidSim.obstacles, side);
