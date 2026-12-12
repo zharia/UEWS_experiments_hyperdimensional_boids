@@ -1,452 +1,240 @@
 ---
 import SiteLayout from '../layouts/SiteLayout.astro';
+import TaxonomyTreeNode from '../components/TaxonomyTreeNode.astro';
 import { AquariumOntology } from '../ontology/AquariumOntology';
 
 const base = import.meta.env.BASE_URL;
 const nodes = AquariumOntology.getAllNodes();
 const relations = AquariumOntology.getAllRelations();
-const rankOrder = ['root', 'domain', 'abiotic_domain', 'kingdom', 'phylum', 'class', 'order', 'family', 'genus', 'species', 'lineage', 'morphology', 'biome'];
-const rankLabels: Record<string, string> = {
-  root: 'Biosphere root',
-  domain: 'Biological domains',
-  abiotic_domain: 'Abiotic domain',
-  kingdom: 'Kingdoms',
-  phylum: 'Phyla',
-  class: 'Classes',
-  order: 'Orders',
-  family: 'Families',
-  genus: 'Genera',
-  species: 'Species and organism entries',
-  lineage: 'Procedural lineages',
-  morphology: 'Morphological forms',
-  biome: '4D biomes',
-};
-const populatedRanks = rankOrder
-  .map((rank) => ({ rank, label: rankLabels[rank], entries: nodes.filter((node) => node.rank === rank) }))
-  .filter((group) => group.entries.length > 0);
-const guilds = [...new Set(nodes.map((node) => node.trophicGuild))].sort();
-const locomotions = [...new Set(nodes.map((node) => node.locomotion))].sort();
-const habitats = [...new Set(nodes.flatMap((node) => node.habitats))].sort();
-const biomes = [...new Set(nodes.flatMap((node) => node.nativeBiomes))].sort();
-const landscapeDomains = [...new Set(nodes.flatMap((node) => node.landscapeDomains))].sort();
-const relationTypes = [...new Set(relations.map((relation) => relation.type))].sort();
 const slug = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-const specimenHref = (node: (typeof nodes)[number]) => `${base}specimen/${node.speciesRegistryId ?? node.id.slice('species:'.length)}/`;
-const organismEntries = nodes
-  .filter((node) => node.rank === 'species' || node.rank === 'lineage')
-  .map((node) => ({
-    node,
-    parent: node.parentId ? AquariumOntology.getNode(node.parentId) : undefined,
-    lineage: AquariumOntology.getAncestors(node.id),
-    search: [node.id, node.commonName, node.scientificName, ...(node.aliases ?? [])].join(' ').toLocaleLowerCase(),
-    anchor: `organism-${slug(node.id)}`,
-  }))
-  .sort((a, b) => a.node.commonName.localeCompare(b.node.commonName) || a.node.id.localeCompare(b.node.id));
-const organismGuilds = [...new Set(organismEntries.map(({ node }) => node.trophicGuild))].sort();
-const organismLocomotions = [...new Set(organismEntries.map(({ node }) => node.locomotion))].sort();
-const organismHabitats = [...new Set(organismEntries.flatMap(({ node }) => node.habitats))].sort();
-const organismBiomes = [...new Set(organismEntries.flatMap(({ node }) => node.nativeBiomes))].sort();
-const organismDomains = [...new Set(organismEntries.flatMap(({ node }) => node.landscapeDomains))].sort();
-const relationshipNodes = [...nodes].sort((a, b) => a.commonName.localeCompare(b.commonName) || a.id.localeCompare(b.id));
-const relationshipEntries = relations.map((relation) => {
+const specimenHref = (node: (typeof nodes)[number]) => base + 'specimen/' + (node.speciesRegistryId ?? node.id.slice('species:'.length)) + '/';
+const humanize = (value: string) => value.replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
+const buildTree = (id: string): { node: (typeof nodes)[number]; children: ReturnType<typeof buildTree>[] } => ({
+  node: AquariumOntology.getNode(id)!,
+  children: AquariumOntology.getChildren(id).map((child) => buildTree(child.id)),
+});
+const roots = nodes.filter((node) => node.parentId === null).map((node) => buildTree(node.id));
+const relationEntries = relations.map((relation) => {
   const source = AquariumOntology.getNode(relation.sourceId);
   const target = AquariumOntology.getNode(relation.targetId);
-  if (!source || !target) {
-    throw new Error(`Ontology relationship has unresolved endpoint: ${relation.sourceId} -[${relation.type}]-> ${relation.targetId}`);
-  }
-  const href = (node: typeof source) => node.rank === 'species'
-    ? specimenHref(node)
-    : node.rank === 'lineage'
-      ? `#organism-${slug(node.id)}`
-      : `#taxon-${slug(node.id)}`;
-  return { relation, source, target, sourceHref: href(source), targetHref: href(target) };
+  if (!source || !target) throw new Error('Unresolved ontology relationship endpoint: ' + relation.sourceId + ' → ' + relation.targetId);
+  return { relation, source, target };
 });
-
-const humanize = (value: string) => value.replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
-const description = 'A source-derived guide to the Chronos Aquarium simulation ontology: biological and abiotic classification, trophic guilds, locomotion regimes, habitats, 4D biomes and ecological relationships.';
+const graphNodes = nodes.map((node, index) => {
+  const angle = (index / nodes.length) * Math.PI * 2 - Math.PI / 2;
+  const radius = node.rank === 'root' ? 0 : 285;
+  return { node, x: 500 + Math.cos(angle) * radius, y: 370 + Math.sin(angle) * radius };
+});
+const graphPositions = new Map(graphNodes.map(({ node, x, y }) => [node.id, { x, y }]));
+const description = 'Explore the Chronos Aquarium ontology as a living hierarchy and directed ecological network.';
 ---
-<SiteLayout title="Simulation Taxonomy & Ontology" description={description}>
+<SiteLayout title="The Living Taxonomy — Chronos Aquarium" description={description}>
   <article class="page-wrap taxonomy-page">
-    <div class="page-kicker">Simulation reference / domain ontology</div>
-    <h1 class="page-title">The taxonomy of<br/>a living world.</h1>
-    <p class="page-lede">A navigable account of the entities and relationships that constitute Chronos Aquarium: organisms, microbial systems, procedural lineages, habitats, four-dimensional biomes and the abiotic geosphere.</p>
-    <figure class="page-reference">
-      <img src={base+'assets/images/chronos-aquarium-2026-12-11T23-35-07.png'} alt="Chronos Aquarium's diverse marine organisms and reef habitats" loading="lazy" width="1600" height="900" />
-      <figcaption>The ontology describes the simulated world behind the rendered ecosystem.</figcaption>
-    </figure>
+    <header class="atlas-hero">
+      <div class="page-kicker"><span class="hero-pulse"></span> CHRONOS AQUARIUM / DOMAIN ATLAS</div>
+      <p class="hero-index">ONTOLOGY EXPLORER <span>—</span> {nodes.length.toString().padStart(2, '0')} ENTITIES / {relations.length.toString().padStart(2, '0')} EDGES</p>
+      <h1>The living<br/><em>taxonomy.</em></h1>
+      <p class="hero-lede">A map of the entities, lineages and ecological forces that compose a world in four dimensions. Follow the branches. Trace the connections. Inspect the life within.</p>
+      <div class="hero-rule"><span>01 / CLASSIFICATION</span><span>02 / ECOLOGY</span><span>03 / SPECIMENS</span></div>
+    </header>
 
-    <div class="taxonomy-stats" aria-label="Ontology inventory">
-      <div><strong>{nodes.length}</strong><span>ontology nodes</span></div>
-      <div><strong>{relations.length}</strong><span>typed relationships</span></div>
-      <div><strong>{populatedRanks.length}</strong><span>populated ranks</span></div>
-      <div><strong>{guilds.length}</strong><span>trophic guilds</span></div>
-    </div>
-
-    <div class="prose taxonomy-intro">
-      <h2>How to read this classification</h2>
-      <p>The ontology has a hierarchical backbone, but the ecology is not a single tree. An organism has a taxonomic position and also participates in several cross-cutting classifications: what it consumes, how it moves, where it lives, which 4D biomes it occupies and which environmental domains it couples to.</p>
-      <p>The hierarchy records <code>parentId</code> relationships. Ecological interactions are represented separately as typed, directed edges. This separation matters: a predator is not a taxonomic rank, a habitat is not a lineage, and a biome is not a biological kingdom.</p>
-      <p><strong>Scope note:</strong> this is the simulation's operational ontology, not a claim that every procedural organism, synthetic lineage or project-specific scientific name is an accepted real-world taxon. Conventional biological ranks are used where appropriate; explicitly constructed entries remain part of the model's vocabulary.</p>
-    </div>
-
-    <section class="taxonomy-section organism-catalogue" aria-labelledby="organism-catalogue-title">
-      <div class="section-kicker">01 / Searchable organism catalogue</div>
-      <h2 id="organism-catalogue-title" class="section-title">Find an organism in the model.</h2>
-      <p class="section-copy">The catalogue includes ontology entries classified as species or procedural lineage. Search covers names, aliases and stable identifiers. Filters are drawn from the same node fields as the hierarchy; selections across dimensions combine, while selections within a dimension are alternatives.</p>
-      <div class="catalogue-search">
-        <label for="organism-search">Search by common name, scientific name, alias or ontology ID</label>
-        <input id="organism-search" type="search" placeholder="e.g. crab, Hippocampus, species:neon_tetra" autocomplete="off" />
-        <button id="organism-reset" type="button">Clear search and filters</button>
+    <section class="atlas-workspace" aria-label="Interactive ontology explorer">
+      <div class="atlas-toolbar">
+        <div class="mode-switch" role="group" aria-label="Ontology view">
+          <button type="button" class="mode-button is-active" data-mode="tree" aria-pressed="true">01 <span>Explore tree</span></button>
+          <button type="button" class="mode-button" data-mode="graph" aria-pressed="false">02 <span>Relationship graph</span></button>
+        </div>
+        <label class="atlas-search"><span>FIND AN ENTITY</span><input id="atlas-search" type="search" placeholder="Name, lineage or ontology ID…" autocomplete="off"/></label>
+        <p class="atlas-count" id="atlas-count" role="status" aria-live="polite">{nodes.length} entities mapped</p>
       </div>
-      <div class="catalogue-filters" aria-label="Organism filters">
-        <fieldset>
-          <legend>Trophic guild</legend>
-          {organismGuilds.map((value) => <label><input type="checkbox" data-catalogue-filter="guild" value={value} /><span>{AquariumOntology.getTrophicGuildLabel(value)}</span></label>)}
-        </fieldset>
-        <fieldset>
-          <legend>Locomotion regime</legend>
-          {organismLocomotions.map((value) => <label><input type="checkbox" data-catalogue-filter="locomotion" value={value} /><span>{humanize(value)}</span></label>)}
-        </fieldset>
-        <fieldset>
-          <legend>Habitat</legend>
-          {organismHabitats.map((value) => <label><input type="checkbox" data-catalogue-filter="habitat" value={value} /><span>{humanize(value)}</span></label>)}
-        </fieldset>
-        <fieldset>
-          <legend>Native biome</legend>
-          {organismBiomes.map((value) => <label><input type="checkbox" data-catalogue-filter="biome" value={value} /><span>{humanize(value)}</span></label>)}
-        </fieldset>
-        <fieldset>
-          <legend>Landscape domain</legend>
-          {organismDomains.map((value) => <label><input type="checkbox" data-catalogue-filter="domain" value={value} /><span>{humanize(value)}</span></label>)}
-        </fieldset>
-      </div>
-      <p id="organism-result-count" class="catalogue-count" role="status" aria-live="polite">{organismEntries.length} organism entries in the source ontology.</p>
-      <p id="organism-no-results" class="catalogue-empty" hidden>No organism entries match this search and filter combination. Clear one or more filters, or reset the catalogue.</p>
-      <div id="organism-results" class="organism-grid">
-        {organismEntries.map(({ node, parent, lineage, search, anchor }) => (
-          <article class="organism-card" id={anchor} data-search={search}
-            data-guild={node.trophicGuild} data-locomotion={node.locomotion}
-            data-habitat={node.habitats.join(' ')} data-biome={node.nativeBiomes.join(' ')}
-            data-domain={node.landscapeDomains.join(' ')}>
-            <details>
-              <summary>
-                <span class="organism-rank">{humanize(node.rank)}</span>
-                <strong>{node.commonName}</strong>
-                <em>{node.scientificName}</em>
-                <code>{node.id}</code>
-              </summary>
-              <div class="organism-detail">
-                <p class="organism-description">{node.description}</p>
-                {node.rank === 'species' && <a class="specimen-link" href={specimenHref(node)}>Open dedicated specimen record <span aria-hidden="true">↗</span></a>}
-                <div class="organism-facts">
-                  <div><span>Parent</span><strong>{parent?.commonName ?? 'No parent recorded'}</strong></div>
-                  <div><span>Trophic guild</span><strong>{AquariumOntology.getTrophicGuildLabel(node.trophicGuild)}</strong></div>
-                  <div><span>Locomotion</span><strong>{humanize(node.locomotion)}</strong></div>
-                  <div><span>Habitat</span><strong>{node.habitats.map(humanize).join(', ') || 'Not recorded'}</strong></div>
-                  <div><span>Native biomes</span><strong>{node.nativeBiomes.map(humanize).join(', ') || 'Not recorded'}</strong></div>
-                  <div><span>Landscape domains</span><strong>{node.landscapeDomains.map(humanize).join(', ') || 'Not recorded'}</strong></div>
-                  {node.preferredW !== undefined && <div><span>Preferred w coordinate</span><strong>{node.preferredW}</strong></div>}
-                  {node.speciesRegistryId && <div><span>Species registry ID</span><strong><code>{node.speciesRegistryId}</code></strong></div>}
-                </div>
-                <div class="organism-lineage">
-                  <span>Taxonomic lineage</span>
-                  <ol>{lineage.map((ancestor) => <li><a href={`#taxon-${slug(ancestor.id)}`}>{ancestor.commonName}</a></li>)}<li aria-current="location">{node.commonName}</li></ol>
-                </div>
-              </div>
-            </details>
-          </article>
-        ))}
-      </div>
-    </section>
 
-    <section class="taxonomy-section" aria-labelledby="hierarchy-title">
-      <div class="section-kicker">02 / Hierarchical classification</div>
-      <h2 id="hierarchy-title" class="section-title">The taxonomic backbone</h2>
-      <p class="section-copy">Entries below are read from the ontology at build time. Parent labels show the immediate hierarchical relationship; they are not inferred from common-name similarity.</p>
-      {populatedRanks.map((group) => (
-        <section class="rank-group">
-          <div class="rank-heading"><h3>{group.label}</h3><span>{group.entries.length.toString().padStart(2, '0')} entries</span></div>
-          <div class="taxon-grid">
-            {group.entries.map((node) => {
-              const parent = node.parentId ? AquariumOntology.getNode(node.parentId) : undefined;
-              return (
-                <article class="taxon-card" id={`taxon-${slug(node.id)}`}>
-                  <div class="taxon-meta"><span>{node.rank.replaceAll('_', ' ')}</span><code>{node.id}</code></div>
-                  <h4>{node.commonName}</h4>
-                  <p class="scientific-name">{node.scientificName}</p>
-                  <p>{node.description}</p>
-                  {node.rank === 'species' && <a class="specimen-link" href={specimenHref(node)}>View specimen profile ↗</a>}
-                  {parent && <div class="parent-line">Parent <strong>{parent.commonName}</strong></div>}
-                </article>
-              );
-            })}
+      <div class="atlas-body">
+        <section class="atlas-navigation" id="tree-view" aria-label="Hierarchical ontology tree">
+          <div class="panel-heading"><span>THE HIERARCHY</span><span>SELECT A NODE ↘</span></div>
+          <div class="tree-scroll">
+            <ul class="taxonomy-tree taxonomy-tree-root" role="tree" aria-label="Chronos Aquarium ontology">
+              {roots.map((root) => <TaxonomyTreeNode {...root} specimenHref={specimenHref(root.node)} lineage="" />)}
+            </ul>
+          </div>
+          <p class="tree-legend"><span class="legend-dot bio"></span> Biological <span class="legend-dot geo"></span> Abiotic <span class="legend-dot other"></span> Procedural / environmental</p>
+        </section>
+
+        <section class="atlas-graph" id="graph-view" aria-label="Directed ecological relationship graph" hidden>
+          <div class="panel-heading"><span>THE ECOLOGICAL NETWORK</span><span>{relations.length} DIRECTED EDGES</span></div>
+          <div class="graph-scroll">
+            <svg id="ecology-graph" viewBox="0 0 1000 740" role="img" aria-labelledby="graph-title graph-desc">
+              <title id="graph-title">Chronos Aquarium ecological relationship network</title>
+              <desc id="graph-desc">Nodes represent ontology entities. Arrows represent source-defined directed ecological relationships. Select a node to inspect it.</desc>
+              <defs><marker id="edge-arrow" markerWidth="7" markerHeight="7" refX="5" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6" fill="none" stroke="#6bc9d0" stroke-width="1"/></marker></defs>
+              <g class="graph-edges">
+                {relationEntries.map(({ relation }) => {
+                  const from = graphPositions.get(relation.sourceId)!;
+                  const to = graphPositions.get(relation.targetId)!;
+                  return <line x1={from.x} y1={from.y} x2={to.x} y2={to.y} data-source-id={relation.sourceId} data-target-id={relation.targetId} marker-end="url(#edge-arrow)" />;
+                })}
+              </g>
+              <g class="graph-nodes">
+                {graphNodes.map(({ node, x, y }) => (
+                  <g class="graph-node" transform={`translate(${x} ${y})`} data-node-id={node.id} tabindex="0" role="button" aria-label={node.commonName + ', ' + humanize(node.rank)}>
+                    <circle r={node.rank === 'root' ? 12 : node.rank === 'species' ? 7 : 5} fill={node.colorHex}/>
+                    <text x="12" y="4">{node.commonName}</text>
+                  </g>
+                ))}
+              </g>
+            </svg>
+          </div>
+          <div class="graph-caption"><span>ARROWHEAD = SOURCE → TARGET</span><span>SELECT A NODE TO INSPECT ITS INCIDENT EDGES</span></div>
+          <div class="graph-edge-list" aria-label="Accessible directed relationship list">
+            {relationEntries.map(({ relation, source, target }) => <div class="graph-edge" data-relation-row data-source-id={source.id} data-target-id={target.id}><button type="button" data-edge-node={source.id}>{source.commonName}</button><span>{AquariumOntology.getRelationLabel(relation.type)} →</span><button type="button" data-edge-node={target.id}>{target.commonName}</button></div>)}
           </div>
         </section>
-      ))}
-    </section>
 
-    <section class="taxonomy-section" aria-labelledby="functional-title">
-      <div class="section-kicker">03 / Cross-cutting ecological dimensions</div>
-      <h2 id="functional-title" class="section-title">Functional classification</h2>
-      <p class="section-copy">These dimensions describe ecological role and physical behaviour. They apply across taxonomic branches rather than replacing the biological hierarchy.</p>
-      <div class="dimension-grid">
-        <article class="dimension-card">
-          <h3>Trophic guilds</h3>
-          <p>Feeding strategy and energetic role represented by the ontology's <code>trophicGuild</code> field.</p>
-          <ul>{guilds.map((guild) => <li>{AquariumOntology.getTrophicGuildLabel(guild)}</li>)}</ul>
-        </article>
-        <article class="dimension-card">
-          <h3>Locomotion regimes</h3>
-          <p>Movement or attachment mode represented by <code>locomotion</code>; this is a functional descriptor, not a taxonomic rank.</p>
-          <ul>{locomotions.map((mode) => <li>{humanize(mode)}</li>)}</ul>
-        </article>
-        <article class="dimension-card">
-          <h3>Habitat zones</h3>
-          <p>Spatial habitat associations represented by <code>habitats</code>.</p>
-          <ul>{habitats.map((habitat) => <li>{humanize(habitat)}</li>)}</ul>
-        </article>
-        <article class="dimension-card">
-          <h3>Four-dimensional biomes</h3>
-          <p>Biome membership varies across the periodic fourth coordinate, <code>w</code>.</p>
-          <ul>{biomes.map((biome) => <li>{humanize(biome)}</li>)}</ul>
-        </article>
-        <article class="dimension-card">
-          <h3>Landscape domains</h3>
-          <p>Geometric and environmental domains with which an entity is associated.</p>
-          <ul>{landscapeDomains.map((domain) => <li>{humanize(domain)}</li>)}</ul>
-        </article>
+        <aside class="entity-inspector" aria-labelledby="inspector-title">
+          <div class="panel-heading"><span>ENTITY INSPECTOR</span><span id="inspector-rank">AWAITING SELECTION</span></div>
+          <div class="inspector-empty" id="inspector-empty"><span class="inspector-orbit">◎</span><h2>Choose a branch.</h2><p>Select any node in the hierarchy or network to reveal its identity, lineage and ecological function.</p></div>
+          <div id="inspector-content" hidden>
+            <p class="inspector-id" id="inspector-id"></p>
+            <h2 id="inspector-title">Entity</h2>
+            <p class="inspector-scientific" id="inspector-scientific"></p>
+            <p class="inspector-description" id="inspector-description"></p>
+            <div class="inspector-lineage"><span>LINEAGE</span><p id="inspector-lineage"></p></div>
+            <div class="inspector-facts">
+              <div><span>TROPHIC GUILD</span><strong id="inspector-guild"></strong></div>
+              <div><span>LOCOMOTION</span><strong id="inspector-locomotion"></strong></div>
+              <div><span>HABITATS</span><strong id="inspector-habitats"></strong></div>
+              <div><span>NATIVE BIOMES</span><strong id="inspector-biomes"></strong></div>
+              <div class="fact-wide"><span>LANDSCAPE DOMAINS</span><strong id="inspector-domains"></strong></div>
+            </div>
+            <a class="specimen-cta" id="inspector-specimen" href="" hidden>OPEN LIVE SPECIMEN RECORD <span>↗</span></a>
+            <div class="inspector-relations"><span>DIRECTED RELATIONSHIPS</span><p id="inspector-relation-count">Select a node to inspect its connections.</p></div>
+          </div>
+        </aside>
       </div>
     </section>
 
-    <section class="taxonomy-section relationship-explorer" aria-labelledby="relations-title">
-      <div class="section-kicker">04 / Directed ecological edges</div>
-      <h2 id="relations-title" class="section-title">Trace the relationships.</h2>
-      <p class="section-copy">Every row represents one source-defined directed edge: source → relation → target. Select an entity to isolate its outgoing and incoming relationships. Direction, type and optional edge metadata remain explicit; the table is the canonical accessible representation rather than a graph-only view.</p>
-
-      <div class="relationship-controls">
-        <label for="relationship-node">Inspect relationships for an ontology entity</label>
-        <select id="relationship-node">
-          <option value="">All encoded relationships</option>
-          {relationshipNodes.map((node) => <option value={node.id}>{node.commonName} — {humanize(node.rank)} ({node.id})</option>)}
-        </select>
-        <button id="relationship-reset" type="button">Show all relationships</button>
-      </div>
-      <p id="relationship-count" class="catalogue-count" role="status" aria-live="polite">{relationshipEntries.length} directed relationships encoded.</p>
-      <p id="relationship-empty" class="catalogue-empty" hidden>This entity has no encoded incoming or outgoing relationships.</p>
-
-      <div class="relationship-table-wrap">
-        <table class="relationship-table" id="relationship-table">
-          <thead>
-            <tr><th scope="col">Direction</th><th scope="col">Source</th><th scope="col">Relation</th><th scope="col">Target</th><th scope="col">Weight</th><th scope="col">Note</th></tr>
-          </thead>
-          <tbody>
-            {relationshipEntries.map(({ relation, source, target, sourceHref, targetHref }) => (
-              <tr data-relation-row data-source-id={source.id} data-target-id={target.id}>
-                <td class="relationship-direction" data-direction>Directed edge</td>
-                <td><a href={sourceHref}>{source.commonName}</a><small>{source.id}</small></td>
-                <td><strong>{AquariumOntology.getRelationLabel(relation.type)}</strong><small>{relation.type}</small></td>
-                <td><a href={targetHref}>{target.commonName}</a><small>{target.id}</small></td>
-                <td>{relation.weight !== undefined ? relation.weight : '—'}</td>
-                <td>{relation.note ?? '—'}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <div class="prose relationship-references">
-        <p>For the conceptual framework and implementation context, see the <a href={base + 'research/05-cognitive-ecology-ontology-and-audio/'}>Cognitive Ecology & Ontology monograph</a> and the <a href={base + 'research/06-simulation-field-reference/'}>Simulation Field Reference</a>. The edge set itself is read directly from <code>src/ontology/AquariumOntology.ts</code>.</p>
-      </div>
-    </section>
-
-    <section class="taxonomy-section" aria-labelledby="implementation-title">
-      <div class="section-kicker">05 / Implementation and inspection</div>
-      <h2 id="implementation-title" class="section-title">One ontology, several views</h2>
+    <section class="atlas-notes">
+      <div><span>READING THE ATLAS</span><h2>A hierarchy is not<br/>an ecosystem.</h2></div>
       <div class="prose">
-        <p><code>src/ontology/AquariumOntology.ts</code> is the canonical source for this page. It defines node and relation types, resolves names and aliases, exposes parent/ancestor traversal, supports biome and trophic-guild queries, and validates dangling references and cycles in the hierarchical backbone.</p>
-        <p>In the running simulation, the same domain model is exposed through the <strong>Ecosystem Inspector → Domain Ontology</strong> tab and organism dossiers. This page is a readable reference to that model; it is not a second ontology or a hand-maintained duplicate.</p>
-        <p>For the implementation and its validation rules, inspect the <a href="https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/blob/main/src/ontology/AquariumOntology.ts">ontology source</a> and the <a href={base+'research/'}>technical research library</a>.</p>
+        <p>The tree records explicit <code>parentId</code> relationships from the canonical ontology. Its branches include biological, procedural, environmental and abiotic entities; they are not all conventional biological taxa.</p>
+        <p>The network records a different kind of truth: directed ecological edges such as predation, grazing, symbiosis, sheltering and environmental coupling. An organism has a place in the hierarchy and a web of interactions that crosses it.</p>
+        <p><strong>Scope:</strong> this is the simulation's operational ontology, not a claim that every procedural organism or project-specific scientific name is an accepted real-world taxon. Missing optional metadata is left unspecified rather than inferred.</p>
+        <p>Source: <a href="https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/blob/main/src/ontology/AquariumOntology.ts">AquariumOntology.ts</a>. For the conceptual framework, see the <a href={base + 'research/05-cognitive-ecology-ontology-and-audio/'}>Cognitive Ecology & Ontology monograph</a> and the <a href={base + 'research/06-simulation-field-reference/'}>Simulation Field Reference</a>.</p>
       </div>
     </section>
   </article>
 <script>
-  const search = document.querySelector<HTMLInputElement>('#organism-search');
-  const reset = document.querySelector<HTMLButtonElement>('#organism-reset');
-  const cards = [...document.querySelectorAll<HTMLElement>('.organism-card')];
-  const filters = [...document.querySelectorAll<HTMLInputElement>('[data-catalogue-filter]')];
-  const count = document.querySelector<HTMLElement>('#organism-result-count');
-  const empty = document.querySelector<HTMLElement>('#organism-no-results');
+  const tree = document.querySelector<HTMLElement>('#tree-view');
+  const graph = document.querySelector<HTMLElement>('#graph-view');
+  const modeButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-mode]')];
+  const search = document.querySelector<HTMLInputElement>('#atlas-search');
+  const count = document.querySelector<HTMLElement>('#atlas-count');
+  const nodeButtons = [...document.querySelectorAll<HTMLButtonElement>('.tree-select')];
+  const treeItems = [...document.querySelectorAll<HTMLElement>('[data-tree-node]')];
+  const graphNodes = [...document.querySelectorAll<SVGGElement>('.graph-node')];
+  const relationRows = [...document.querySelectorAll<HTMLElement>('[data-relation-row]')];
+  const normalise = (value: string) => value.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase().trim();
+  const field = (id: string) => document.querySelector<HTMLElement>('#' + id);
+  const setText = (id: string, value: string) => { const target = field(id); if (target) target.textContent = value || 'Not recorded'; };
+  let selectedId = '';
 
-  const normalise = (value: string) => value
-    .normalize('NFKD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .trim()
-    .toLocaleLowerCase()
-    .replace(/\s+/g, ' ');
-
-  const updateCatalogue = () => {
-    const query = normalise(search?.value ?? '');
-    const selected = new Map<string, string[]>();
-    for (const filter of filters) {
-      if (!filter.checked) continue;
-      const group = filter.dataset.catalogueFilter ?? '';
-      selected.set(group, [...(selected.get(group) ?? []), filter.value]);
-    }
-    let visible = 0;
-    for (const card of cards) {
-      const matchesQuery = !query || normalise(card.dataset.search ?? '').includes(query);
-      const matchesDimensions = [...selected].every(([group, values]) => {
-        const tokens = (card.dataset[group] ?? '').split(/\s+/);
-        return values.some((value) => tokens.includes(value));
-      });
-      const show = matchesQuery && matchesDimensions;
-      card.hidden = !show;
-      if (show) visible += 1;
-    }
-    if (count) count.textContent = `${visible} of ${cards.length} organism entries shown.`;
-    if (empty) empty.hidden = visible !== 0;
+  const selectNode = (id: string) => {
+    const button = nodeButtons.find((item) => item.dataset.nodeId === id);
+    if (!button) return;
+    selectedId = id;
+    nodeButtons.forEach((item) => {
+      const active = item.dataset.nodeId === id;
+      item.classList.toggle('is-selected', active);
+      item.setAttribute('aria-pressed', String(active));
+    });
+    graphNodes.forEach((item) => item.classList.toggle('is-selected', item.dataset.nodeId === id));
+    const data = button.dataset;
+    const empty = field('inspector-empty');
+    const content = field('inspector-content');
+    if (empty) empty.hidden = true;
+    if (content) content.hidden = false;
+    setText('inspector-rank', (data.rank || '').replaceAll('_', ' ').toUpperCase());
+    setText('inspector-id', data.nodeId || '');
+    setText('inspector-title', data.name || '');
+    setText('inspector-scientific', data.scientific || '');
+    setText('inspector-description', data.description || '');
+    setText('inspector-lineage', data.lineage || data.name || '');
+    setText('inspector-guild', (data.guild || '').replaceAll('_', ' '));
+    setText('inspector-locomotion', (data.locomotion || '').replaceAll('_', ' '));
+    setText('inspector-habitats', data.habitats || '');
+    setText('inspector-biomes', data.biomes || '');
+    setText('inspector-domains', data.domains || '');
+    const specimen = field('inspector-specimen') as HTMLAnchorElement | null;
+    if (specimen) { specimen.hidden = !data.specimen; specimen.href = data.specimen || ''; }
+    let incoming = 0, outgoing = 0;
+    relationRows.forEach((row) => {
+      const out = row.dataset.sourceId === id;
+      const into = row.dataset.targetId === id;
+      row.hidden = !(out || into);
+      if (out) outgoing++;
+      if (into) incoming++;
+    });
+    setText('inspector-relation-count', incoming + ' incoming · ' + outgoing + ' outgoing directed relationships. Switch to graph view to inspect the connections.');
   };
 
-  search?.addEventListener('input', updateCatalogue);
-  filters.forEach((filter) => filter.addEventListener('change', updateCatalogue));
-  reset?.addEventListener('click', () => {
-    if (search) search.value = '';
-    filters.forEach((filter) => { filter.checked = false; });
-    updateCatalogue();
-    search?.focus();
+  nodeButtons.forEach((button) => button.addEventListener('click', () => selectNode(button.dataset.nodeId || '')));
+  graphNodes.forEach((node) => {
+    const activate = () => selectNode(node.dataset.nodeId || '');
+    node.addEventListener('click', activate);
+    node.addEventListener('keydown', (event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); activate(); } });
   });
-</script>
-<script>
-  const relationshipNode = document.querySelector<HTMLSelectElement>('#relationship-node');
-  const relationshipReset = document.querySelector<HTMLButtonElement>('#relationship-reset');
-  const relationshipRows = [...document.querySelectorAll<HTMLTableRowElement>('[data-relation-row]')];
-  const relationshipCount = document.querySelector<HTMLElement>('#relationship-count');
-  const relationshipEmpty = document.querySelector<HTMLElement>('#relationship-empty');
+  document.querySelectorAll<HTMLButtonElement>('[data-edge-node]').forEach((button) => button.addEventListener('click', () => {
+    selectNode(button.dataset.edgeNode || '');
+    modeButtons.find((item) => item.dataset.mode === 'tree')?.click();
+  }));
 
-  const filterRelationships = () => {
-    const selectedId = relationshipNode?.value ?? '';
-    let incoming = 0;
-    let outgoing = 0;
-    let visible = 0;
-    for (const row of relationshipRows) {
-      const sourceId = row.dataset.sourceId ?? '';
-      const targetId = row.dataset.targetId ?? '';
-      const direction = row.querySelector<HTMLElement>('[data-direction]');
-      const isOutgoing = Boolean(selectedId) && sourceId === selectedId;
-      const isIncoming = Boolean(selectedId) && targetId === selectedId;
-      const show = !selectedId || isOutgoing || isIncoming;
-      row.hidden = !show;
-      if (!show) continue;
-      visible += 1;
-      if (selectedId && direction) {
-        if (isOutgoing && isIncoming) direction.textContent = 'Incoming + outgoing';
-        else if (isOutgoing) direction.textContent = 'Outgoing';
-        else direction.textContent = 'Incoming';
-      } else if (direction) {
-        direction.textContent = 'Directed edge';
-      }
-      if (isOutgoing) outgoing += 1;
-      if (isIncoming) incoming += 1;
-    }
-    if (relationshipCount) {
-      relationshipCount.textContent = selectedId
-        ? outgoing + ' outgoing and ' + incoming + ' incoming relationships shown.'
-        : visible + ' directed relationships shown.';
-    }
-    if (relationshipEmpty) relationshipEmpty.hidden = visible !== 0;
-  };
+  modeButtons.forEach((button) => button.addEventListener('click', () => {
+    const graphMode = button.dataset.mode === 'graph';
+    if (tree) tree.hidden = graphMode;
+    if (graph) graph.hidden = !graphMode;
+    modeButtons.forEach((item) => { const active = item === button; item.classList.toggle('is-active', active); item.setAttribute('aria-pressed', String(active)); });
+  }));
 
-  relationshipNode?.addEventListener('change', filterRelationships);
-  relationshipReset?.addEventListener('click', () => {
-    if (relationshipNode) relationshipNode.value = '';
-    filterRelationships();
-    relationshipNode?.focus();
+  search?.addEventListener('input', () => {
+    const query = normalise(search.value);
+    let matches = 0;
+    treeItems.forEach((item) => {
+      const button = item.querySelector<HTMLButtonElement>(':scope > details > summary > .tree-select, :scope > .tree-select');
+      const ownMatch = !query || normalise(button?.textContent + ' ' + button?.dataset.nodeId).includes(query);
+      const childMatch = Boolean(item.querySelector('.tree-node.is-search-match'));
+      const show = ownMatch || childMatch;
+      item.hidden = !show;
+      item.classList.toggle('is-search-match', ownMatch);
+      if (ownMatch) matches++;
+      if (show) item.querySelector(':scope > details')?.setAttribute('open', '');
+    });
+    setText('atlas-count', query ? matches + ' matching entities' : nodeButtons.length + ' entities mapped');
   });
+
+  count && (count.textContent = nodeButtons.length + ' entities mapped');
 </script>
 </SiteLayout>
 
 <style>
-  .catalogue-search{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:9px 12px;align-items:end;margin:26px 0 18px}
-  .catalogue-search label{grid-column:1/-1;color:#c6dce5;font-size:12px}
-  .catalogue-search input[type=search]{min-width:0;width:100%;padding:12px 14px;border:1px solid var(--line);border-radius:2px;background:#071724;color:var(--text);font:13px 'DM Mono',monospace}
-  .catalogue-search input:focus-visible,.catalogue-search button:focus-visible,.catalogue-filters input:focus-visible,.organism-card summary:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
-  .catalogue-search button{padding:11px 14px;border:1px solid var(--line);background:#102c40;color:#d9eaf0;font-size:11px;cursor:pointer}
-  .catalogue-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-  .catalogue-filters fieldset{min-width:0;margin:0;padding:12px;border:1px solid var(--line);background:#081b2a}
-  .catalogue-filters legend{padding:0 6px;color:var(--cyan);font:10px 'DM Mono',monospace;text-transform:uppercase;letter-spacing:.06em}
-  .catalogue-filters fieldset label{display:inline-flex;align-items:flex-start;gap:7px;margin:4px 12px 4px 0;color:#c1d4de;font-size:11px;line-height:1.45;cursor:pointer}
-  .catalogue-filters input{flex:0 0 auto;margin:2px 0 0;accent-color:var(--cyan)}
-  .catalogue-count{margin:18px 0 12px;color:var(--cyan);font:11px 'DM Mono',monospace}
-  .catalogue-empty{padding:18px;border:1px solid #8b633d;background:#2a1b10;color:#f4d4b2;font-size:13px}
-  .organism-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-  .organism-card{min-width:0;border:1px solid var(--line);background:linear-gradient(145deg,#0e273b99,#06131f99)}
-  .organism-card[hidden]{display:none}
-  .organism-card details{height:100%}
-  .organism-card summary{display:grid;grid-template-columns:1fr auto;gap:5px 12px;padding:16px;cursor:pointer;list-style:none}
-  .organism-card summary::-webkit-details-marker{display:none}
-  .organism-rank{color:var(--cyan);font:9px 'DM Mono',monospace;text-transform:uppercase}
-  .organism-card summary strong{grid-column:1/-1;font-size:16px}
-  .organism-card summary em{color:#9bb5c2;font:italic 12px Georgia,serif}
-  .organism-card summary code{overflow-wrap:anywhere;color:#688797;font-size:9px;text-align:right}
-  .organism-detail{padding:0 16px 16px;border-top:1px solid var(--line)}
-  .organism-description{color:var(--muted);font-size:12px;line-height:1.7}
-  .specimen-link{display:inline-flex;gap:8px;margin:4px 0 12px;padding:9px 11px;border:1px solid #3d7585;color:var(--cyan);font:10px 'DM Mono',monospace;text-decoration:none}.specimen-link:hover,.specimen-link:focus-visible{background:#123449;outline:2px solid var(--cyan);outline-offset:2px}
-  .organism-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-  .organism-facts div{min-width:0}
-  .organism-facts span,.organism-lineage>span{display:block;margin-bottom:3px;color:#7290a2;font:9px 'DM Mono',monospace;text-transform:uppercase}
-  .organism-facts strong{display:block;color:#c8dce5;font-size:11px;font-weight:500;line-height:1.5;overflow-wrap:anywhere}
-  .organism-facts code{color:var(--cyan);font-size:10px}
-  .organism-lineage{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
-  .organism-lineage ol{display:flex;flex-wrap:wrap;gap:5px;padding:0;margin:0;list-style:none}
-  .organism-lineage li{color:#c8dce5;font-size:10px}
-  .organism-lineage li:not(:last-child)::after{content:'›';margin-left:5px;color:#698597}
-  .organism-lineage a{color:var(--cyan);text-decoration:none}
-  .organism-lineage a:hover{text-decoration:underline}
-  .taxonomy-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:34px 0 46px}
-  .taxonomy-stats div{padding:18px;border:1px solid var(--line);background:#0b2233}
-  .taxonomy-stats strong{display:block;color:var(--cyan);font:500 30px 'DM Mono',monospace}
-  .taxonomy-stats span{display:block;margin-top:5px;color:var(--muted);font-size:11px}
-  .taxonomy-intro{margin-bottom:60px}
-  .taxonomy-section{margin:68px 0}
-  .section-kicker{color:var(--cyan);font:11px 'DM Mono',monospace;letter-spacing:.12em;text-transform:uppercase}
-  .section-title{margin:12px 0;font-size:clamp(27px,4vw,40px);letter-spacing:-.045em}
-  .section-copy{max-width:780px;color:var(--muted);font-size:14px;line-height:1.8}
-  .rank-group{margin:38px 0}
-  .rank-heading{display:flex;justify-content:space-between;align-items:baseline;gap:14px;border-bottom:1px solid var(--line);padding-bottom:10px;margin-bottom:14px}
-  .rank-heading h3{margin:0;font-size:20px}
-  .rank-heading span{color:var(--muted);font:10px 'DM Mono',monospace}
-  .taxon-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-  .taxon-card,.dimension-card{min-width:0;padding:18px;border:1px solid var(--line);background:linear-gradient(145deg,#0e273b99,#06131f99)}
-  .taxon-meta{display:flex;justify-content:space-between;gap:10px;color:var(--cyan);font:9px 'DM Mono',monospace;text-transform:uppercase}
-  .taxon-meta code{color:#688797;overflow-wrap:anywhere;text-align:right}
-  .taxon-card h4{margin:12px 0 2px;font-size:16px}
-  .scientific-name{margin:0 0 10px!important;color:#9bb5c2!important;font-family:Georgia,serif;font-style:italic}
-  .taxon-card>p:not(.scientific-name){margin:0;color:var(--muted);font-size:12px;line-height:1.7}
-  .parent-line{margin-top:12px;padding-top:9px;border-top:1px solid var(--line);color:#7893a4;font-size:10px}
-  .parent-line strong{color:#c6dce5}
-  .dimension-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:24px}
-  .dimension-card h3{margin:0 0 8px;font-size:18px}
-  .dimension-card p{color:var(--muted);font-size:12px;line-height:1.7}
-  .dimension-card ul{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px 18px;padding-left:18px;color:#c5d9e2;font-size:12px;line-height:1.5}
-  .dimension-card code,.taxonomy-intro code{color:var(--cyan);font: .9em 'DM Mono',monospace}
-  .relationship-controls{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:9px 12px;align-items:end;margin:26px 0 14px}
-  .relationship-controls label{grid-column:1/-1;color:#c6dce5;font-size:12px}
-  .relationship-controls select{min-width:0;width:100%;padding:12px 14px;border:1px solid var(--line);background:#071724;color:var(--text);font:12px 'DM Mono',monospace}
-  .relationship-controls button{padding:11px 14px;border:1px solid var(--line);background:#102c40;color:#d9eaf0;font-size:11px;cursor:pointer}
-  .relationship-controls select:focus-visible,.relationship-controls button:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
-  .relationship-table-wrap{max-width:100%;overflow-x:auto;border:1px solid var(--line)}
-  .relationship-table{width:100%;min-width:850px;border-collapse:collapse;font-size:11px}
-  .relationship-table th{padding:11px 10px;background:#102c40;color:var(--cyan);font:9px 'DM Mono',monospace;text-align:left;text-transform:uppercase;letter-spacing:.05em}
-  .relationship-table td{max-width:260px;padding:11px 10px;border-top:1px solid var(--line);color:#c5d9e2;vertical-align:top;line-height:1.55;overflow-wrap:anywhere}
-  .relationship-table tr[hidden]{display:none}
-  .relationship-table a{color:#b9eaf0;text-decoration:none}
-  .relationship-table a:hover{text-decoration:underline}
-  .relationship-table small{display:block;margin-top:3px;color:#718da0;font:9px 'DM Mono',monospace;overflow-wrap:anywhere}
-  .relationship-table td strong{color:#f0d6a5;font-weight:600}
-  .relationship-direction{color:var(--cyan)!important;font:9px 'DM Mono',monospace;text-transform:uppercase}
-  .relationship-references{margin-top:18px}
-  .relation-list{max-width:780px;margin-top:24px;border-top:1px solid var(--line)}
-  .relation-row{display:flex;justify-content:space-between;gap:16px;padding:13px 4px;border-bottom:1px solid var(--line);font-size:13px}
-  .relation-row strong{font-weight:700}
-  .relation-row span{color:var(--muted);font:10px 'DM Mono',monospace;white-space:nowrap}
-  @media(max-width:760px){.taxonomy-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.taxon-grid,.dimension-grid,.organism-grid,.catalogue-filters{grid-template-columns:1fr}.catalogue-search{grid-template-columns:1fr}.catalogue-search button,.relationship-controls button{justify-self:start}.relationship-controls{grid-template-columns:1fr}.dimension-card ul{grid-template-columns:1fr}.taxon-meta{flex-wrap:wrap}.relation-row{align-items:flex-start;flex-direction:column;gap:5px}}
+  .taxonomy-page{max-width:1440px}
+  .atlas-hero{position:relative;overflow:hidden;min-height:440px;margin:0 calc((min(100vw,1440px) - 100%)/-2) 56px;padding:clamp(38px,7vw,92px) max(24px,calc((100vw - min(1240px,100vw - 48px))/2));background:radial-gradient(ellipse at 78% 48%,#0b52604d 0,transparent 42%),linear-gradient(115deg,#04121d,#071d2b 58%,#06131e);border-bottom:1px solid #245063}
+  .page-kicker,.hero-index,.hero-rule,.panel-heading,.atlas-search>span,.atlas-count,.tree-legend,.graph-caption,.inspector-id,.inspector-lineage>span,.inspector-facts span,.inspector-relations>span,.atlas-notes>div:first-child>span{font:10px 'DM Mono',monospace;letter-spacing:.12em;text-transform:uppercase}
+  .page-kicker{color:#71d9d6}.hero-pulse{display:inline-block;width:7px;height:7px;margin-right:9px;border-radius:50%;background:#65e5d5;box-shadow:0 0 14px #65e5d5}
+  .hero-index{margin:42px 0 16px;color:#7799a9}.hero-index span{color:#3d8792;margin:0 7px}
+  .atlas-hero h1{max-width:900px;margin:0;color:#e9f4f2;font-size:clamp(64px,10vw,136px);line-height:.82;letter-spacing:-.085em;font-weight:650}.atlas-hero h1 em{color:#6de0d2;font-family:Georgia,serif;font-weight:400;letter-spacing:-.09em}
+  .hero-lede{max-width:570px;margin:30px 0 38px;color:#a7c2c9;font-size:16px;line-height:1.8}
+  .hero-rule{display:flex;gap:30px;color:#5d8797}.hero-rule span+span:before{content:'✳';margin-right:30px;color:#4fc8c1}
+  .atlas-workspace{border:1px solid #234657;background:#061622;box-shadow:0 30px 100px #0005}
+  .atlas-toolbar{display:grid;grid-template-columns:auto minmax(220px,1fr) auto;align-items:center;gap:22px;padding:16px 20px;border-bottom:1px solid #234657;background:#091d2b}
+  .mode-switch{display:flex;gap:5px}.mode-button{padding:11px 13px;border:1px solid transparent;background:transparent;color:#7294a4;font:10px 'DM Mono',monospace;cursor:pointer}.mode-button span{margin-left:7px;color:#b6cbd0}.mode-button.is-active{border-color:#327e83;background:#10323d;color:#75e0d5}.mode-button:focus-visible,.tree-select:focus-visible,.graph-node:focus-visible,.atlas-search input:focus-visible{outline:2px solid #75e0d5;outline-offset:3px}
+  .atlas-search{display:flex;align-items:center;gap:14px;min-width:0}.atlas-search>span{flex:0 0 auto;color:#7196a4}.atlas-search input{width:100%;min-width:0;padding:12px 14px;border:1px solid #294a5a;background:#04131e;color:#e4f1f1;font:12px 'DM Mono',monospace}.atlas-count{margin:0;color:#72d6d0;white-space:nowrap}
+  .atlas-body{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(300px,.8fr);min-height:690px}
+  .atlas-navigation,.atlas-graph{min-width:0;border-right:1px solid #234657}.panel-heading{display:flex;justify-content:space-between;gap:12px;padding:17px 20px;border-bottom:1px solid #1c3a49;color:#73c9c8}.panel-heading span+span{color:#668b9b;font-size:9px}
+  .tree-scroll{max-height:690px;overflow:auto;padding:20px 16px 24px}.taxonomy-tree{margin:0;padding:0 0 0 22px;list-style:none}.taxonomy-tree-root{padding-left:0}.tree-node{position:relative;margin:3px 0}.tree-node[hidden]{display:none}.tree-node details>summary{list-style:none}.tree-node details>summary::-webkit-details-marker{display:none}.tree-node details>summary:before{content:'＋';position:absolute;left:3px;top:13px;color:#6d9aa7;font:11px 'DM Mono',monospace}.tree-node details[open]>summary:before{content:'−'}.tree-node details>summary>.tree-select{padding-left:25px}
+  .tree-select{display:flex;align-items:center;gap:11px;width:100%;min-width:0;padding:9px 10px;border:1px solid transparent;background:transparent;color:#c5d9dd;text-align:left;cursor:pointer}.tree-select:hover{border-color:#245261;background:#0b2734}.tree-select.is-selected{border-color:#3b9c98;background:linear-gradient(90deg,#16434a,#0a2733);box-shadow:inset 3px 0 #70e0d1}.tree-node-mark{flex:0 0 8px;width:8px;height:8px;border-radius:50%;background:var(--node-accent);box-shadow:0 0 10px color-mix(in srgb,var(--node-accent),transparent 40%)}.tree-node-copy{display:flex;flex:1;min-width:0;flex-direction:column;gap:3px}.tree-node-copy strong{font-size:12px;font-weight:600}.tree-node-copy small{color:#7293a0;font:9px 'DM Mono',monospace;text-transform:uppercase}.tree-select code{max-width:42%;overflow:hidden;color:#527584;font:9px 'DM Mono',monospace;text-overflow:ellipsis;white-space:nowrap}.tree-legend{display:flex;align-items:center;gap:8px;padding:14px 20px;border-top:1px solid #1c3a49;color:#7795a0;font-size:9px}.legend-dot{width:7px;height:7px;border-radius:50%;margin-left:12px}.legend-dot.bio{background:#42c9d2}.legend-dot.geo{background:#e9aa55}.legend-dot.other{background:#a68be7}
+  .entity-inspector{min-width:0;background:radial-gradient(ellipse at 100% 0,#0c35404d,transparent 50%),#071925}.inspector-empty{display:flex;min-height:580px;flex-direction:column;justify-content:center;padding:clamp(25px,4vw,52px)}.inspector-orbit{color:#65d8d0;font-size:58px}.inspector-empty h2{margin:24px 0 8px;color:#e4f0ee;font-size:32px;letter-spacing:-.05em}.inspector-empty p{max-width:330px;color:#8eabb4;font-size:13px;line-height:1.8}
+  #inspector-content{padding:28px clamp(20px,3vw,38px) 38px}#inspector-content[hidden],.atlas-graph[hidden],.atlas-navigation[hidden],#inspector-specimen[hidden]{display:none}.inspector-id{color:#5e98a4;font-size:9px;overflow-wrap:anywhere}.entity-inspector h2{margin:14px 0 5px;color:#e9f4f1;font-size:clamp(28px,3vw,42px);line-height:1.05;letter-spacing:-.06em}.inspector-scientific{margin:0;color:#7dd9d2;font:italic 16px Georgia,serif}.inspector-description{margin:23px 0;color:#a8c0c5;font-size:13px;line-height:1.8}.inspector-lineage{padding:15px 0;border-top:1px solid #244553;border-bottom:1px solid #244553}.inspector-lineage>span,.inspector-facts span,.inspector-relations>span{color:#66929e;font-size:9px}.inspector-lineage p{margin:7px 0 0;color:#d2e2e1;font-size:11px;line-height:1.7}.inspector-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:17px;margin:23px 0}.inspector-facts>div{min-width:0}.inspector-facts .fact-wide{grid-column:1/-1}.inspector-facts strong{display:block;margin-top:6px;color:#c2d7d9;font-size:11px;font-weight:500;line-height:1.6;overflow-wrap:anywhere}.specimen-cta{display:flex;justify-content:space-between;gap:12px;margin:22px 0;padding:15px;border:1px solid #398e8b;background:#10343c;color:#8ce9dc;font:10px 'DM Mono',monospace;text-decoration:none}.specimen-cta:hover{background:#17464c}.inspector-relations{margin-top:28px;padding-top:18px;border-top:1px solid #244553}.inspector-relations p{color:#a7c2c9;font-size:12px;line-height:1.7}
+  .atlas-graph{grid-column:1/-1;border-right:0}.graph-scroll{overflow:auto;background:radial-gradient(ellipse at center,#0c3440 0,#061622 65%)}#ecology-graph{display:block;width:100%;min-width:720px;height:auto;max-height:740px}.graph-edges line{stroke:#4e9aa1;stroke-width:1;opacity:.35}.graph-nodes .graph-node{cursor:pointer;outline:none}.graph-node circle{stroke:#d4f4eb;stroke-width:1.3;filter:drop-shadow(0 0 5px currentColor)}.graph-node text{fill:#b5ced1;font:10px 'DM Mono',monospace;paint-order:stroke;stroke:#061622;stroke-width:3px;stroke-linejoin:round}.graph-node.is-selected circle{stroke:#fff;stroke-width:3;filter:drop-shadow(0 0 12px #74e6d7)}.graph-caption{display:flex;justify-content:space-between;gap:15px;padding:13px 20px;border-top:1px solid #1d3b49;color:#7295a0;font-size:9px}.graph-edge-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 20px;padding:10px 20px 22px;border-top:1px solid #1d3b49}.graph-edge{display:flex;align-items:center;gap:8px;min-width:0;padding:8px 0;border-bottom:1px solid #163543;color:#87b9b9;font-size:10px}.graph-edge[hidden]{display:none}.graph-edge button{padding:0;border:0;background:none;color:#d2e4e1;font-size:10px;text-align:left;cursor:pointer}.graph-edge button:hover{color:#75e0d5}.graph-edge span{color:#67959d;font:9px 'DM Mono',monospace}
+  .atlas-notes{display:grid;grid-template-columns:.7fr 1.3fr;gap:8vw;margin:80px 0 90px;padding-top:28px;border-top:1px solid #294959}.atlas-notes>div:first-child>span{color:#71d4ce}.atlas-notes h2{margin:16px 0;color:#e5f1ee;font-size:clamp(34px,5vw,58px);line-height:.98;letter-spacing:-.065em}.atlas-notes .prose{max-width:720px;color:#a5bdc3;font-size:13px;line-height:1.9}.atlas-notes .prose a{color:#78dcd3}
+  @media(max-width:900px){.atlas-toolbar{grid-template-columns:1fr auto}.atlas-search{grid-column:1/-1;grid-row:2}.atlas-body{grid-template-columns:minmax(0,1fr)}.atlas-navigation,.atlas-graph{border-right:0}.entity-inspector{border-top:1px solid #234657}.inspector-empty{min-height:300px}.tree-scroll{max-height:540px}.atlas-notes{grid-template-columns:1fr;gap:18px}}
+  @media(max-width:560px){.atlas-hero{min-height:390px;padding-top:48px}.atlas-hero h1{font-size:68px}.hero-index{margin-top:32px}.hero-rule{flex-wrap:wrap;gap:10px;font-size:8px}.hero-rule span+span:before{margin-right:10px}.atlas-toolbar{grid-template-columns:1fr;padding:12px}.mode-switch{flex-wrap:wrap}.atlas-count{justify-self:start}.atlas-search{grid-column:auto;grid-row:auto;align-items:flex-start;flex-direction:column;gap:7px}.atlas-search input{box-sizing:border-box}.tree-scroll{padding:12px 8px}.tree-select code{display:none}.graph-caption{flex-direction:column}.graph-edge-list{grid-template-columns:1fr}.inspector-facts{grid-template-columns:1fr 1fr}}
 </style>
