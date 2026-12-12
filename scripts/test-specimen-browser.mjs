@@ -51,43 +51,38 @@ try {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
-  const catalogue = await page.goto(new URL(basePath+'taxonomy/',origin).href,{waitUntil:'domcontentloaded'});
+  const catalogue = await page.goto(new URL(basePath+'taxonomy/',origin).href,{waitUntil:'networkidle'});
   assert.equal(catalogue.status(),200,'Taxonomy catalogue must load');
+  assert.equal(await page.locator('.specimen-card').count(),specimens.length,'Every specimen must be discoverable from the redesigned atlas');
   for (const [id,name,kind] of specimens) {
-    console.log('Checking specimen renderer:', name, id, kind);
-    await page.goto(new URL(basePath+'taxonomy/',origin).href,{waitUntil:'domcontentloaded'});
-    const node = page.locator('.tree-select').filter({has:page.getByText(name,{exact:true})}).first();
-    assert.ok(await node.count(), name+' must be present in the ontology hierarchy');
-    // Species leaves may be nested beneath several collapsed <details> branches.
-    // Expand their ancestors before clicking, matching the user's tree-navigation model.
-    await node.evaluate((element) => {
-      let ancestor = element.parentElement;
-      while (ancestor) {
-        if (ancestor instanceof HTMLDetailsElement) ancestor.open = true;
-        ancestor = ancestor.parentElement;
-      }
-    });
-    await node.click();
-    const link = page.locator('#inspector-specimen');
-    await link.waitFor({state:'visible'});
-    assert.equal(await link.getAttribute('href'),basePath+'specimen/'+id+'/',name+' must link to its live specimen record from the entity inspector');
-    const response = await page.goto(new URL(basePath+'specimen/'+id+'/',origin).href,{waitUntil:'domcontentloaded'});
+    console.log('Checking specimen route and renderer:', name, id, kind);
+    const card = page.locator('.specimen-card').filter({hasText:name}).first();
+    assert.ok(await card.count(),name+' must have a specimen registry card');
+    const href = await card.locator('a[data-specimen-id]').getAttribute('href');
+    assert.equal(href,basePath+'specimen/'+id+'/',name+' registry card must use the exact generated static route');
+    const response = await page.goto(new URL(href,origin).href,{waitUntil:'domcontentloaded'});
     assert.equal(response.status(),200,name+' specimen page must load');
     assert.equal((await page.locator('h1').innerText()).trim(),name);
     assert.equal(await page.locator('#specimen-stage').getAttribute('data-render-kind'),kind);
     try {
-      await page.locator('#specimen-stage canvas').waitFor({state:'attached',timeout:15000});
+      await page.locator('#specimen-stage canvas').waitFor({state:'attached',timeout:20000});
+      await page.waitForFunction(() => {
+        const canvas = document.querySelector<HTMLCanvasElement>('#specimen-stage canvas');
+        const loading = document.querySelector('#stage-loading');
+        const error = document.querySelector<HTMLElement>('#stage-error');
+        return Boolean(canvas && canvas.width > 0 && canvas.height > 0 && !loading && error?.hidden);
+      },{timeout:10000});
     } catch (error) {
       const stageText = await page.locator('#specimen-stage').innerText().catch(() => 'stage unavailable');
-      throw new Error(`${name} (${id}, ${kind}) renderer did not attach a canvas. Stage: ${stageText}. Browser errors: ${errors.join(' | ')}`, { cause: error });
+      throw new Error(`${name} (${id}, ${kind}) did not finish rendering. Stage: ${stageText}. Browser errors: ${errors.join(' | ')}`, { cause: error });
     }
     assert.equal(await page.locator('#stage-error').isVisible(),false,name+' renderer must initialise: '+(await page.locator('#stage-error').innerText())+'; browser errors: '+errors.join(' | '));
     assert.ok(await page.locator('.specimen-facts').count()>0,name+' profile must expose specimen facts');
     assert.ok(await page.locator('.lineage-list li').count()>0,name+' profile must expose its ontology lineage');
-    await page.waitForTimeout(250);
+    await page.waitForTimeout(180);
   }
-  assert.deepEqual(errors,[],'Specimen routes must not emit browser errors');
-  console.log('Specimen atlas browser checks passed for all 18 ontology species: catalogue links, profile content, and fish, benthic, planktonic, medusa and microbial renderers.');
+  assert.deepEqual(errors,[],'Specimen routes must not emit browser runtime errors');
+  console.log('Specimen browser checks passed for all 18 records: atlas navigation, generated routes, renderer canvas initialisation and completed loading state.');
 } finally {
   if(browser) await browser.close();
   await new Promise(resolveClose=>server.close(resolveClose));
