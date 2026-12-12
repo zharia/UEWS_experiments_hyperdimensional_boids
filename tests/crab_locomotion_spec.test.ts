@@ -895,7 +895,7 @@ describe('Crab locomotion specification — kinematic integrity', () => {
       crab.vx = 0.35;
       crab.vz = -0.16;
       let maximumFootResidual = 0;
-      let worstFootResidual: { frame: number; side: number; pairIndex: number; target: number[]; tip: number[] } | null = null;
+      let worstFootResidual: { frame: number; side: number; pairIndex: number; root: number[]; socket: number[]; target: number[]; tip: number[]; targetFromSocket: number; tipFromSocket: number } | null = null;
       for (let frame = 0; frame <= 120; frame++) {
         crab.crabGaitPhase = frame * Math.PI * 2 / 120;
         f.renderer.update(1 / 60);
@@ -912,12 +912,18 @@ describe('Crab locomotion specification — kinematic integrity', () => {
           const residual = tip.distanceTo(target);
           if (residual > maximumFootResidual) {
             maximumFootResidual = residual;
+            const rootPosition = world(node.group);
+            const socketPosition = world(leg.coxaGroup);
             worstFootResidual = {
               frame,
               side: leg.side,
               pairIndex: leg.pairIndex,
+              root: rootPosition.toArray(),
+              socket: socketPosition.toArray(),
               target: target.toArray(),
               tip: tip.toArray(),
+              targetFromSocket: target.distanceTo(socketPosition),
+              tipFromSocket: tip.distanceTo(socketPosition),
             };
           }
         }
