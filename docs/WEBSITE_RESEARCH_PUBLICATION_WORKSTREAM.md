@@ -456,7 +456,7 @@ The site should express the character of Chronos Aquarium without becoming a sec
 
 
 **Implementation update — W003.3.2 Unified Taxonomy & Specimen Atlas — 2026-12-12**
-- Consolidated taxonomy exploration and specimen inspection into one page. Selecting a species from the hierarchy, ecological network, search results or textual index now reveals its live procedural renderer directly beneath the ontology explorer; users no longer navigate to a separate specimen page to inspect the organism.
+- Consolidated taxonomy exploration and specimen inspection into one page. Selecting a species from the hierarchy, ecological network, search results or textual index reveals its live procedural renderer within the selected entity inspector, alongside its identity, taxonomy and ecological details; users no longer navigate to a separate specimen page to inspect the organism.
 - Removed the eighteen repeated specimen cards. The canonical ontology inspector remains the single presentation of identity, scientific name, description, classification lineage, trophic guild, locomotion, habitat, biome, landscape domain and connected ecological relationships.
 - Reused each existing specimen route as a minimal embedded renderer (`?embed=1`). Embedded mode suppresses the repeated site navigation, specimen heading, field-note/profile sections and sidebar, retaining only the Three.js stage and its camera controls. This avoids duplicating renderer implementations or initialising eighteen expensive WebGL scenes at once.
 - Retained the generated specimen paths as compatibility entry points: ordinary visits redirect to the unified taxonomy atlas with the requested species selected, while the internal `?embed=1` form supplies only the renderer inside the atlas. No second public specimen-detail experience remains in the navigation.
@@ -469,3 +469,11 @@ The site should express the character of Chronos Aquarium without becoming a sec
 - Updated the chart key to explain the actual visual encoding: colour groups major lineages, while outward rings represent descendants. Tuned the chart well and tooltip typography to match the site's abyss/plankton visual system.
 - Added a browser contract that checks the generated hierarchy uses a multi-tone curated palette rather than the raw ontology rainbow. Full chart interaction, network mode, selection and mobile-resize coverage remain in place.
 - Automated acceptance for the exact candidate SHA is required before promotion. Manual visual review at desktop/mobile sizes remains outstanding under W005.
+
+
+**Implementation update — W003.3.4 Co-located Species Inspector & Specimen — 2026-12-12**
+- Moved the live specimen viewport into the selected entity inspector. Species identity, scientific name, description, classification path, trophic guild, locomotion, habitats, native biomes, landscape domains and connected ecological relationships now remain with the corresponding live renderer in one panel.
+- Selecting another species from the search results or expanded textual ontology index updates both the inspector details and embedded renderer in place. The hierarchy and ecological-network chart continue to use the same canonical selection handler.
+- Renamed the primary navigation entry to **Taxonomy & Specimens** and updated the embedded renderer dimensions for the narrower inspector layout, including mobile sizing.
+- Extended the eighteen-specimen browser suite to assert that the selected species details and renderer share the same inspector, that changing species updates both, and that the textual index is opened before interaction. The production taxonomy smoke test now asserts the renderer is nested in the entity inspector.
+- Exact candidate `0af2f8d5307f0e8474c5dbc9ad55058455d27cb0` passed Website CI run [49001432149](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/49001432149): Astro validation, focused contracts, production build, artifact assembly, research publication, taxonomy, 4D Observatory and all eighteen specimen renderer checks. Pages artifact upload succeeded; deployment was skipped on the workstream branch.
