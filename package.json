@@ -19,7 +19,8 @@
     "test:site": "vitest run tests/website-ontology-explorer.test.ts",
     "assemble:pages": "node scripts/assemble-pages.mjs",
     "test:ontology-browser": "node scripts/test-ontology-browser.mjs",
-    "test:observatory-browser": "node scripts/test-observatory-browser.mjs"
+    "test:observatory-browser": "node scripts/test-observatory-browser.mjs",
+    "test:specimen-browser": "node scripts/test-specimen-browser.mjs"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
