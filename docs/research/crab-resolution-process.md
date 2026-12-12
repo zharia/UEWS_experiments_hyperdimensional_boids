@@ -315,3 +315,20 @@ Workflow run [#595](https://github.com/zharia/UEWS_experiments_hyperdimensional_
 - The production active IK chain begins at BM. Anatomical CB and TC motion remain outside that active chain. Consequently, current workspace classification is scoped to the distal chain at fixed proximal pose. It cannot certify global full-leg infeasibility across CB/TC motion.
 - The next Gate C experiment must first validate forward-kinematic transforms for representative CB/TC configurations against the production rig. Existing distal classification may then be evaluated at those proximal poses as a sampled feasibility screen. Unless proximal motion coverage and conservative bounds are established, a negative sampled result remains **indeterminate**, not infeasible.
 - The production build continues to emit a large-chunk warning (approximately 2.56 MB minified JavaScript); it did not fail CI and is not part of the current crab-locomotion gate.
+
+
+## 2026-12-12 update — proximal TC/CB FK sensitivity probe (CI #598)
+
+Source candidate: `7c4e089d7c7e41c48e8aeddb7f797c4ad87440b0`; Simulation CI [#598](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/48954306956).
+
+The production-rig test now perturbs the authored proximal TC socket and CB hinge independently in both positive and negative directions, then checks terminal-effector displacement and preservation of the six intervening segment lengths. It passes on the renderer-owned shore-crab rig. This establishes that the tested hierarchy responds to these proximal quaternion perturbations while preserving rigid segment lengths. It does not establish that the production gait controller actuates those joints, that the sampled poses span their admissible configuration space, or that any target is reachable/unreachable.
+
+CI #598 completed successfully on the exact candidate:
+- TypeScript typecheck passed.
+- Vitest: **594 passed, 10 skipped (604 total)** across 80 test files.
+- Production simulation build passed.
+- Production-browser functional smoke passed; the application root was populated and one canvas/WebGL canvas was detected.
+- Playwright screenshot capture timed out while waiting for the element to stabilise. No visual artifact was uploaded; this does not invalidate the functional smoke result.
+- The minified JavaScript bundle remains approximately 2.56 MB and emits Vite's >500 kB chunk warning; build remains successful.
+
+**Gate C interpretation:** the proximal perturbation test is a hierarchy/FK sensitivity check only. The next experiment must use actual production transforms and explicitly restore the full proximal/distal pose between samples. It should measure terminal position over representative TC/CB samples and evaluate the existing eight-coordinate distal classifier at each sampled proximal pose. A sampled feasible target is positive evidence of reachability at that pose. Failure to find a feasible sample is not a global infeasibility proof: without certified proximal coverage and conservative omitted-motion bounds, the result remains **indeterminate**. No production solver or anatomical limits changed.
