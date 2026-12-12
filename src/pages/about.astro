@@ -31,7 +31,7 @@ const researchPrinciples = [
       <div class="page-kicker">01 / Research leadership</div>
       <h2 class="section-heading" id="researcher-heading">The founding researcher</h2>
       <div class="researcher-profile">
-        <div class="researcher-monogram" aria-hidden="true">CP</div>
+        <img class="researcher-avatar" src="https://github.com/zharia.png?size=256" alt="GitHub profile photograph for Craig Peacock" width="112" height="112" loading="lazy" />
         <div>
           <div class="card-index">FOUNDING RESEARCHER · PROJECT DIRECTION</div>
           <h3 class="profile-title">Craig Peacock</h3>
@@ -99,7 +99,7 @@ const researchPrinciples = [
   </article>
   <style>
     .researcher-profile{display:grid;grid-template-columns:112px minmax(0,1fr);gap:28px;padding:clamp(22px,4vw,38px);margin-top:26px;border:1px solid var(--line);background:linear-gradient(145deg,#102c40dd,#06131f99)}
-    .researcher-monogram{width:88px;height:88px;display:grid;place-items:center;border:1px solid #70e3e566;color:var(--cyan);font:500 25px 'DM Mono',monospace;background:#70e3e50c}
+    .researcher-avatar{width:112px;height:112px;display:block;object-fit:cover;object-position:center;border:1px solid #70e3e566;border-radius:50%;background:#70e3e50c}
     .profile-title{font-size:25px;letter-spacing:-.04em;margin:10px 0 14px}
     .profile-copy{color:#b6cbd5;font-size:14px;line-height:1.9;margin:0 0 13px}
     .principle-list{max-width:820px;padding-left:22px;color:#b6cbd5;font-size:14px;line-height:1.9}
@@ -108,6 +108,6 @@ const researchPrinciples = [
     .team-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:26px}
     .team-card{padding:24px;border:1px solid #70e3e544;background:linear-gradient(145deg,#0e273bcc,#06131f88)}
     .team-note{max-width:820px;color:var(--muted);font-size:12px;line-height:1.8;margin-top:18px}
-    @media(max-width:640px){.researcher-profile{grid-template-columns:1fr}.researcher-monogram{width:64px;height:64px}.team-grid{grid-template-columns:1fr}}
+    @media(max-width:640px){.researcher-profile{grid-template-columns:1fr}.researcher-avatar{width:88px;height:88px}.team-grid{grid-template-columns:1fr}}
   </style>
 </SiteLayout>
