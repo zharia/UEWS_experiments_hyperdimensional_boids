@@ -53,9 +53,11 @@ const relationshipEntries = relations.map((relation) => {
   if (!source || !target) {
     throw new Error(`Ontology relationship has unresolved endpoint: ${relation.sourceId} -[${relation.type}]-> ${relation.targetId}`);
   }
-  const href = (node: typeof source) => node.rank === 'species' || node.rank === 'lineage'
-    ? `#organism-${slug(node.id)}`
-    : `#taxon-${slug(node.id)}`;
+  const href = (node: typeof source) => node.rank === 'species' && node.speciesRegistryId
+    ? `${base}specimen/${node.speciesRegistryId}/`
+    : node.rank === 'species' || node.rank === 'lineage'
+      ? `#organism-${slug(node.id)}`
+      : `#taxon-${slug(node.id)}`;
   return { relation, source, target, sourceHref: href(source), targetHref: href(target) };
 });
 
