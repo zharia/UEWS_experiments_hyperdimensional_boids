@@ -245,14 +245,14 @@ The public research collection is intentionally scoped to the eleven numbered, t
 
 ## Git and release promotion policy
 
-Effective 2026-12-12, all further work in this website workstream is developed on `workstream/research-publication`, branched from the then-current `main` head `c13b99edf653c5b0b37fa49be5ba09db016cb370`. Do not commit website implementation changes directly to `main`.
+Effective 2026-12-12, all further work in this website workstream is developed on `workstream/research-publication`, branched from the then-current `main` head `c13b99edf653c5b0b37fa49be5ba09db016cb370`. Do not commit website implementation changes directly to `main` while work is in progress.
 
-Promotion to `main` is gated by GitHub Actions on the exact branch head proposed for integration:
+**No pull requests.** Work is committed to the working branch. After the exact branch head has passed both required GitHub Actions workflows, promote that verified commit to `main` by a fast-forward-only ref update (no force push). Before promotion, confirm that `main` is still an ancestor of the working-branch head and record the exact tested SHA. If `main` has advanced independently, rebase/merge its new head into the working branch, rerun both workflows, and promote only the newly validated head.
 
-1. Commit focused changes to `workstream/research-publication` only.
-2. Require the **Build and Deploy to GitHub Pages** workflow to complete successfully, including type-check, simulation tests, Astro production build, generated-site assertions, production browser smoke test and artifact upload. A pending, cancelled, skipped, or partially completed run is not a pass.
-3. Require **Simulation CI** to complete successfully as well, including its applicable type-check, regression tests, production build and browser runtime checks. A failed or cancelled run is not a pass. If a workflow is intentionally not applicable, document the explicit reason and obtain confirmation before promotion; do not silently waive it.
-4. Open or update a pull request from this branch to `main`; inspect the diff and ensure both required checks are green for the exact PR head SHA.
-5. Merge only after those conditions are met. Never push or merge an unverified commit to `main`. If a new commit lands on the branch, previous green checks no longer authorise promotion; wait for checks on the new head.
+Required gates on the exact working-branch SHA:
+1. **Build and Deploy to GitHub Pages** must complete successfully, including type-check, simulation tests, Astro production build, generated-site assertions, production browser smoke test and artifact upload.
+2. **Simulation CI** must complete successfully, including its applicable type-check, regression tests, production build and browser runtime checks.
+3. Pending, cancelled, skipped, partially completed, or failed runs are not passes. Any new commit invalidates prior check results for promotion.
+4. Only after both checks pass, fast-forward `main` to the exact validated branch commit. Deployment then occurs from `main` only.
 
-**Scope clarification:** this policy takes effect from the branch point onward. Earlier workstream commits already present on `main` are not rewritten or force-pushed. The initial branch includes the current repository head and therefore preserves parallel work already integrated into `main`.
+**Scope clarification:** this policy takes effect from the branch point onward. Earlier workstream commits already present on `main` are not rewritten or force-pushed. The initial branch includes the then-current repository head and preserves parallel work already integrated into `main`.
