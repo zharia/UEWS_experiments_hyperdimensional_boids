@@ -16,6 +16,10 @@ type SolverState = {
   thresholdTargetSq?: number;
   thresholdCosAngle?: number;
   thresholdIterSqDist?: number;
+  /** Vendored FABRIK runtime state; intentionally optional at the project interface boundary. */
+  chains?: Array<{
+    constraints: Array<HingeState | null>;
+  }>;
 };
 
 type TransformState = {
