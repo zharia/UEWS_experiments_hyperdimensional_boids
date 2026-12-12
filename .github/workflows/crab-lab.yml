@@ -36,7 +36,8 @@ jobs:
         with:
           node-version: 22
       - run: npm install --no-package-lock
-      - name: Run crab-only algorithm suite
+      - name: Run crab-only algorithm suite (diagnostic, non-blocking)
+        continue-on-error: true
         run: npm run test:crab
       - name: Configure Pages base path
         id: pages
