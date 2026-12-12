@@ -1,3 +1,17 @@
+---
+title: "First-Person Organism Immersion Camera"
+abstract: "This document describes an organism-attached first-person observer camera for selected fish, its gaze controls and transitions, and the boundary between presentation transforms and authoritative simulation state."
+domain: interaction
+tags: ["first-person camera", "observer", "rendering", "interaction"]
+authors: []
+authorshipStatus: unknown
+implementationStatus: not-assessed
+evidenceClass: not-assessed
+lastReviewed: null
+relatedEntries: []
+references: []
+---
+
 # First-Person Organism Immersion Camera
 
 **Status:** presentation feature  
