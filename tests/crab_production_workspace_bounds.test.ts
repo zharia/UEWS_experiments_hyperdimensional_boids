@@ -295,6 +295,43 @@ describe('production crab hinge workspace certificates', () => {
       twists.push(readCrabHingeTwistCoordinate(bone.quaternion, frame, 0));
       leverArms.push(worldPosition(leg.footTipGroup).distanceTo(worldPosition(bone)));
     }
+    // Reuse the captured bind-pose coordinates as the centre of a small,
+    // deterministic local seed bank. The classifier's subdivision budget is
+    // not a substitute for good initial samples: proximal perturbations move
+    // the endpoint while the old single seed remains unchanged. These are
+    // valid in-bound FK samples, not solver-produced or certified solutions.
+    const seedCandidates: number[][] = [seed.slice()];
+    const seedKeys = new Set<string>([seed.map((value) => value.toFixed(6)).join(',')]);
+    const addSeed = (offsets: number[]) => {
+      const candidate = seed.map((value, index) =>
+        THREE.MathUtils.clamp(value + offsets[index]!, lower[index]!, upper[index]!));
+      const key = candidate.map((value) => value.toFixed(6)).join(',');
+      if (!seedKeys.has(key)) {
+        seedKeys.add(key);
+        seedCandidates.push(candidate);
+      }
+    };
+    const localOffset = 0.08;
+    for (let first = 0; first < seed.length; first++) {
+      for (const sign of [-1, 1]) {
+        const offsets = new Array<number>(seed.length).fill(0);
+        offsets[first] = sign * localOffset;
+        addSeed(offsets);
+      }
+    }
+    for (let first = 0; first < seed.length; first++) {
+      for (let second = first + 1; second < seed.length; second++) {
+        for (const firstSign of [-1, 1]) {
+          for (const secondSign of [-1, 1]) {
+            const offsets = new Array<number>(seed.length).fill(0);
+            offsets[first] = firstSign * localOffset;
+            offsets[second] = secondSign * localOffset;
+            addSeed(offsets);
+          }
+        }
+      }
+    }
+
     const proximalSamples = [
       { name: 'bind', axis: null as THREE.Vector3 | null, tc: 0, cb: 0 },
       { name: 'TC+x', axis: new THREE.Vector3(1, 0, 0), tc: 0.10, cb: 0 },
@@ -315,7 +352,7 @@ describe('production crab hinge workspace certificates', () => {
         const result = classifyJointLimitedWorkspaceTarget({
           target: [target.x, target.y, target.z], lower, upper, leverArms,
           coordinateSpeedBounds: [1, 1, 1, 1], certificationBoundsVerified: false,
-          omittedMotionBound: 0, tolerance: 0.015, maxBoxes: 256, seedCoordinates: [seed],
+          omittedMotionBound: 0, tolerance: 0.015, maxBoxes: 256, seedCoordinates: seedCandidates,
           evaluate: (coordinates) => {
             for (let i = 0; i < distalBones.length; i++) distalBones[i]!.quaternion.copy(writeCrabHingePose(frames[i]!.bindRotation, frames[i]!, coordinates[i]!, twists[i]!));
             leg.coxaGroup.updateWorldMatrix(true, true);
