@@ -401,7 +401,7 @@ The site should express the character of Chronos Aquarium without becoming a sec
 
 - Recompose the homepage as an editorial entry point: a cinematic reef introduction, concise project framing, a labelled live simulation exhibit and three deliberate paths into research, the ontology atlas and laboratories.
 - Establish a shared site-wide pelagic palette, typography treatment, surface language, navigation treatment and low-amplitude ambient background.
-- Bring the taxonomy atlas into the same visual language without changing its canonical data, tree/graph interactions or semantic relationship index.
+- Rebuild the taxonomy atlas as a scientific ontology explorer with explicit hierarchy and ecological-network views, a specimen registry and a complete accessible data index, while preserving canonical ontology semantics and specimen routes.
 - Preserve existing routes, content schemas, research metadata, specimen records, simulation runtime and website/simulation build separation.
 
 ### Acceptance criteria
@@ -419,7 +419,7 @@ The site should express the character of Chronos Aquarium without becoming a sec
 
 - Added the shared pelagic visual system to `src/styles/site.css`: abyssal gradients, restrained plankton-like texture, bioluminescent accent hierarchy, organic surface geometry and reduced-motion handling.
 - Rebuilt `src/pages/index.astro` around a research-led hero, concise ecological framing, a lazy-loaded live exhibit and three navigation pathways.
-- Added focused taxonomy styling in `src/pages/taxonomy.astro`; the ontology, graph data and interaction logic are unchanged.
+- Replaced the former taxonomy tree and hand-positioned SVG with an Apache ECharts hierarchy and directed ecological network, driven directly by `AquariumOntology`.
 - Extended the Pages workflow to run on all `workstream/*` branches, added generated-homepage assertions, and made website-only push builds reuse the latest successful `main` simulation artifact. A `workflow_run` triggered by Simulation CI still consumes the artifact from that simulation workstream.
 - Automated validation passed on candidate SHA `c71a324f2e58f47cfd41e9ae4f821c6cea42299e` in Website workflow [48965781353](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/48965781353): Astro checks, focused website contracts, Astro-only build, generated homepage assertions, research publication browser checks, ontology atlas browser checks, 4D Observatory checks, all eighteen specimen renderer checks, and Pages artifact upload. The workflow was triggered from the temporary branch name, but the intended `workstream/research-publication` ref was verified at the identical SHA. Deployment was skipped because the run was on a workstream branch; no Pages deployment is claimed.
 - Manual visual review across desktop/mobile breakpoints and assistive-technology checks remain part of W005 and are not inferred from the passing browser suite.
@@ -431,3 +431,17 @@ The site should express the character of Chronos Aquarium without becoming a sec
 - Linked the explanatory page to `InternalWaveField.ts`, its regression tests, and the cited Garwood, Musgrave & Lucas (2020) paper.
 - Extended the production browser acceptance script to check route availability, educational-model disclosure, mode-dependent plot changes, amplitude response, narrow-screen layout and no-JavaScript explanatory content.
 - Website CI passed on exact candidate `35ea7a2eb93d868a00e2fc3cc3289e8d435a0679` in run [48970055975](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/48970055975). Astro checking, focused website contract tests, Astro-only production build, simulation-artifact assembly, generated-site assertions, research browser checks, ontology atlas browser checks, 4D Observatory and Hydrodynamics browser checks, all eighteen specimen renderer checks, and Pages artifact upload passed. The Deploy to GitHub Pages job was skipped as expected for a workstream branch; no production deployment is claimed. W003.2 automated acceptance is complete. Manual visual review remains outstanding as part of W005.
+
+
+**Implementation update — W003.3 Taxonomy Atlas Overhaul — 2026-12-12**
+- Rebuilt `src/pages/taxonomy.astro` as a complete ontology explorer. The hierarchy is rendered with ECharts Tree; the separate ecological relationship model is rendered with ECharts Graph using a force layout and directed arrows. Relationship types can be filtered without altering the canonical graph.
+- Added a searchable entity inspector with classification path, scientific name, description, trophic guild, locomotion, habitat, biome, landscape-domain and incoming/outgoing relationship details. Search includes common names, scientific names, IDs and aliases.
+- Added a dedicated registry of all eighteen species with stable links to their generated specimen routes. The inspector's specimen action resolves from the same species registry identifier.
+- Added a textual entity and relationship index for keyboard and no-JavaScript access. The page documents the distinction between taxonomic parent–child hierarchy and directed ecological relationships, and distinguishes the operational simulation ontology from accepted real-world taxonomy.
+- Added Apache ECharts as a website dependency and imported only TreeChart, GraphChart, TooltipComponent, AriaComponent and CanvasRenderer. The generated taxonomy chart bundle is 467.33 kB (156.62 kB gzip), rather than shipping the full ECharts package.
+- Reworked `scripts/test-ontology-browser.mjs` to verify chart initialisation, both views, relationship filtering, search, inspector metadata, all eighteen specimen links, the full entity/edge index, no-JavaScript fallback and mobile chart resizing.
+- Strengthened `scripts/test-specimen-browser.mjs`: it now starts from the redesigned specimen registry, validates each generated route, and checks that each renderer finishes initialisation with a non-zero canvas and no lingering loading/error state.
+- Added `scripts/test-production-taxonomy.mjs` to the Pages deployment workflow. After a future main-branch deployment it will inspect the live published taxonomy and confirm that the Neon Tetra specimen page and WebGL renderer actually initialise. This closes the gap between local build-browser tests and the reported live-site failure.
+- Exact workstream candidate `8cdf3f97f80d123e5ec8f78dd9ee104e8e32a1c9` passed Website CI run [48974722197](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/48974722197): Astro checks, focused contracts, Astro-only build, simulation-artifact assembly, generated-site assertions, research publication browser checks, the ECharts taxonomy browser suite, 4D Observatory checks, all eighteen specimen renderer checks, and Pages artifact upload. The deployment job was skipped because this candidate remains on `workstream/research-publication`; the live production smoke test will execute only after promotion to `main`.
+- W003.3 automated acceptance is complete. Independent manual visual review at desktop/mobile sizes and assistive-technology review remain outstanding under W005.
+
