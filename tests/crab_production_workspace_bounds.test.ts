@@ -41,7 +41,7 @@ afterEach(() => {
   disposeFixture = undefined;
 });
 
-function makeProductionRig(): { solver: ProductionSolver; skeleton: THREE.Skeleton; legs: Array<{ coxaGroup: THREE.Bone; basiischiumBone: THREE.Bone; merusBone: THREE.Bone; kneeGroup: THREE.Bone; propodusBone: THREE.Bone; ankleGroup: THREE.Bone; footTipGroup: THREE.Bone }> } {
+function makeProductionRig(): { solver: ProductionSolver; skeleton: THREE.Skeleton; legs: Array<{ coxaGroup: THREE.Bone; basiischiumBone: THREE.Bone; merusBone: THREE.Bone; kneeGroup: THREE.Bone; propodusBone: THREE.Bone; ankleGroup: THREE.Bone; footTipGroup: THREE.Bone; chainName: string }> } {
   const originalRandom = Math.random;
   let randomState = 41027;
   Math.random = () => {
@@ -71,7 +71,7 @@ function makeProductionRig(): { solver: ProductionSolver; skeleton: THREE.Skelet
     Math.random = originalRandom;
     throw new Error('Production shore-crab articulation rig was not constructed');
   }
-  const articulation = node.crabArticulation as unknown as { solver: ProductionSolver; skeleton: THREE.Skeleton; legs: Array<{ coxaGroup: THREE.Bone; basiischiumBone: THREE.Bone; merusBone: THREE.Bone; kneeGroup: THREE.Bone; propodusBone: THREE.Bone; ankleGroup: THREE.Bone; footTipGroup: THREE.Bone }> };
+  const articulation = node.crabArticulation as unknown as { solver: ProductionSolver; skeleton: THREE.Skeleton; legs: Array<{ coxaGroup: THREE.Bone; basiischiumBone: THREE.Bone; merusBone: THREE.Bone; kneeGroup: THREE.Bone; propodusBone: THREE.Bone; ankleGroup: THREE.Bone; footTipGroup: THREE.Bone; chainName: string }> };
   const solver = articulation.solver;
   disposeFixture = () => {
     renderer.destroy();
