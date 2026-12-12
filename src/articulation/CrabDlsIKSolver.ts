@@ -2,24 +2,27 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  *
- * Production constrained DLS solver for the crab's four-coordinate distal
- * chains. IK-threejs supplies canonical bind-frame hinge construction only;
- * target refinement is performed in bounded hinge coordinates.
+ * Bounded DLS/QP solver for the complete seven-frame crab leg chain.
+ * Five anatomical hinges and the two-DOF thorax-coxa socket are represented
+ * in their canonical bind frames; all derivatives are measured from the
+ * actual forward-kinematics map rather than assumed revolute axes.
  */
 import * as THREE from 'three';
-// @ts-ignore Vendored JavaScript supplies canonical hinge-frame construction.
+// @ts-ignore Vendored JavaScript supplies canonical bind-frame construction.
 import { CCDIKSolver } from '../../vendor/ikthree/js/IKSolver.js';
 import {
-  angularVelocityPositionJacobian,
-  hingeCoordinateAngularVelocityWorld,
   readCrabHingeCoordinate,
   writeCrabHingeCoordinate,
+  finiteDifferencePositionJacobian,
+  unwrapCrabHingeAngle,
 } from './CrabHingeCoordinates';
 import { buildDampedJacobianQP, solveBoxConstrainedQuadratic } from './BoundedJacobianQP';
 import type { IKChainSolver } from './IKSolverFactory';
 
-type HingeConstraint = {
+type JointConstraint = {
   _limits: [number, number] | null;
+  _polar?: [number, number] | null;
+  _azimuth?: [number, number] | null;
   _lastConstrainedAngle: number | null;
   _boneDir: THREE.Vector3;
   _swingFront: THREE.Vector3;
@@ -29,7 +32,7 @@ type HingeConstraint = {
 type Chain = {
   name: string;
   chain: number[];
-  constraints: Array<HingeConstraint | null>;
+  constraints: Array<JointConstraint | null>;
   target: THREE.Object3D;
   enabler: boolean;
 };
@@ -40,25 +43,69 @@ type FrameBuilder = {
   createChain(chain: number[], constraints: Array<Record<string, unknown> | null> | null, target: THREE.Object3D, name?: string): void;
   removeAllChains(): void;
 };
+type JointFrame = {
+  bone: THREE.Bone;
+  constraint: JointConstraint;
+  bindRotation: THREE.Quaternion;
+  inverseBindRotation: THREE.Quaternion;
+  baselineRotation: THREE.Quaternion;
+  kind: 'hinge' | 'socket';
+  offset: number;
+  lower: number[];
+  upper: number[];
+};
+
+const TWO_PI = Math.PI * 2;
+
+function extractTwist(rotation: THREE.Quaternion, axis: THREE.Vector3): THREE.Quaternion {
+  const projected = new THREE.Vector3(rotation.x, rotation.y, rotation.z).projectOnVector(axis);
+  return new THREE.Quaternion(projected.x, projected.y, projected.z, rotation.w).normalize();
+}
+
+function readSocketCoordinates(rotation: THREE.Quaternion, frame: JointFrame): [number, number] {
+  const c = frame.constraint;
+  const relative = rotation.clone().multiply(frame.inverseBindRotation);
+  const twist = extractTwist(relative, c._boneDir);
+  const swing = relative.multiply(twist.invert()).normalize();
+  const direction = c._boneDir.clone().applyQuaternion(swing).normalize();
+  const polar = Math.acos(THREE.MathUtils.clamp(c._swingFront.dot(direction), -1, 1));
+  const projected = direction.clone().addScaledVector(c._swingFront, -c._swingFront.dot(direction));
+  let azimuth = 0;
+  if (projected.lengthSq() > 1e-12) {
+    projected.normalize();
+    azimuth = Math.atan2(c._swingUp.dot(projected), c._swingRight.dot(projected));
+    if (azimuth < 0) azimuth += TWO_PI;
+  }
+  return [polar, azimuth];
+}
+
+function writeSocketCoordinates(frame: JointFrame, polar: number, azimuth: number): THREE.Quaternion {
+  const c = frame.constraint;
+  const radial = c._swingRight.clone().multiplyScalar(Math.cos(azimuth))
+    .addScaledVector(c._swingUp, Math.sin(azimuth));
+  const direction = c._swingFront.clone().multiplyScalar(Math.cos(polar))
+    .addScaledVector(radial, Math.sin(polar)).normalize();
+  const relative = frame.baselineRotation.clone().multiply(frame.inverseBindRotation);
+  const twist = extractTwist(relative, c._boneDir);
+  const swing = new THREE.Quaternion().setFromUnitVectors(c._boneDir, direction);
+  return swing.multiply(twist).multiply(frame.bindRotation).normalize();
+}
 
 export class CrabDlsIKSolver implements IKChainSolver {
   private readonly frames: FrameBuilder;
   public readonly skeleton: THREE.Skeleton;
   public constraintsEnabler = true;
-
   public get chains(): Chain[] { return this.frames.chains; }
-  public get _bindQuats(): THREE.Quaternion[] { return (this.frames as FrameBuilder & { _bindQuats: THREE.Quaternion[] })._bindQuats; }
-  public get _invBindQuats(): THREE.Quaternion[] { return (this.frames as FrameBuilder & { _invBindQuats: THREE.Quaternion[] })._invBindQuats; }
-  private iterations = 12;
+  public get _bindQuats(): THREE.Quaternion[] { return this.frames._bindQuats; }
+  public get _invBindQuats(): THREE.Quaternion[] { return this.frames._invBindQuats; }
+  private iterations = 16;
   private damping = 0.04;
   private continuityWeight = 0.01;
   private trustRadius = 0.10;
-  private residualTolerance = 0.035;
+  private residualTolerance = 0.03;
 
   constructor(skeleton: THREE.Skeleton) {
     this.skeleton = skeleton;
-    // BaseSolver owns the canonical bind frames and hinge constraints. Its
-    // CCD update is never invoked; this object is a frame/chain factory only.
     this.frames = new CCDIKSolver(skeleton) as unknown as FrameBuilder;
   }
 
@@ -80,22 +127,14 @@ export class CrabDlsIKSolver implements IKChainSolver {
   createChain(chain: number[], constraints: Array<Record<string, unknown> | null> | null, target: THREE.Object3D, name = ''): void {
     this.frames.createChain(chain, constraints, target, name);
   }
-
-  removeAllChains(): void {
-    this.frames.removeAllChains();
-  }
-
-  getChain(name: string): Chain | null {
-    return this.frames.chains.find((chain) => chain.name === name) ?? null;
-  }
-
+  removeAllChains(): void { this.frames.removeAllChains(); }
+  getChain(name: string): Chain | null { return this.frames.chains.find((chain) => chain.name === name) ?? null; }
   setChainEnabler(name: string, enabled: boolean): boolean {
     const chain = this.getChain(name);
     if (!chain) return false;
     chain.enabler = !!enabled;
     return true;
   }
-
   setChainEnablerAll(enabled: boolean): void {
     for (const chain of this.frames.chains) chain.enabler = !!enabled;
   }
@@ -105,92 +144,110 @@ export class CrabDlsIKSolver implements IKChainSolver {
     const temporalLimit = Math.min(0.30, 18 * dt);
 
     for (const chain of this.frames.chains) {
-      if (!chain.enabler || chain.chain.length !== 5) continue;
-      const entries: Array<{
-        bone: THREE.Bone;
-        constraint: HingeConstraint;
-        frame: {
-          boneDirection: THREE.Vector3;
-          swingFront: THREE.Vector3;
-          swingRight: THREE.Vector3;
-          swingUp: THREE.Vector3;
-          bindRotation: THREE.Quaternion;
-          inverseBindRotation: THREE.Quaternion;
-        };
-        baselineRotation: THREE.Quaternion;
-        coordinate: number;
-        lower: number;
-        upper: number;
-      }> = [];
+      if (!chain.enabler || chain.chain.length !== 7) continue;
+      const entries: JointFrame[] = [];
+      let offset = 0;
+      let valid = true;
 
       for (let index = 1; index < chain.chain.length; index++) {
         const constraint = chain.constraints[index];
-        if (!constraint?._limits) break;
         const boneIndex = chain.chain[index]!;
         const bone = this.skeleton.bones[boneIndex]!;
-        let lower = constraint._limits[0];
-        let upper = constraint._limits[1];
-        if (lower > upper) upper += Math.PI * 2;
-        const reference = constraint._lastConstrainedAngle ?? (lower + upper) * 0.5;
-        const frame = {
-          boneDirection: constraint._boneDir,
-          swingFront: constraint._swingFront,
-          swingRight: constraint._swingRight,
-          swingUp: constraint._swingUp,
+        if (!constraint) { valid = false; break; }
+        const frame: JointFrame = {
+          bone, constraint,
           bindRotation: this.frames._bindQuats[boneIndex]!,
           inverseBindRotation: this.frames._invBindQuats[boneIndex]!,
+          baselineRotation: bone.quaternion.clone(),
+          kind: constraint._limits ? 'hinge' : 'socket',
+          offset,
+          lower: [],
+          upper: [],
         };
-        const baselineRotation = bone.quaternion.clone();
-        entries.push({
-          bone, constraint, frame, baselineRotation,
-          coordinate: readCrabHingeCoordinate(baselineRotation, frame, reference),
-          lower, upper,
-        });
+        if (frame.kind === 'hinge') {
+          let lower = constraint._limits![0];
+          let upper = constraint._limits![1];
+          if (lower > upper) upper += TWO_PI;
+          const reference = constraint._lastConstrainedAngle ?? (lower + upper) * 0.5;
+          const coordinate = readCrabHingeCoordinate(frame.baselineRotation, {
+            boneDirection: constraint._boneDir,
+            swingFront: constraint._swingFront,
+            swingRight: constraint._swingRight,
+            swingUp: constraint._swingUp,
+            bindRotation: frame.bindRotation,
+            inverseBindRotation: frame.inverseBindRotation,
+          }, reference);
+          frame.lower = [lower];
+          frame.upper = [upper];
+          (frame as JointFrame & { initial?: number[] }).initial = [coordinate];
+          offset++;
+        } else if (constraint._polar) {
+          const [polar, azimuth] = readSocketCoordinates(frame.baselineRotation, frame);
+          frame.lower = [constraint._polar[0], azimuth - Math.PI];
+          frame.upper = [constraint._polar[1], azimuth + Math.PI];
+          (frame as JointFrame & { initial?: number[] }).initial = [polar, azimuth];
+          offset += 2;
+        } else {
+          valid = false;
+          break;
+        }
+        entries.push(frame);
       }
-      if (entries.length !== 4) continue;
+      if (!valid || entries.length !== 6 || offset !== 7) continue;
 
-      const initial = entries.map((entry) =>
-        THREE.MathUtils.clamp(entry.coordinate, entry.lower, entry.upper)
-      );
-      let coordinates = initial.slice();
-      const target = chain.target.getWorldPosition(new THREE.Vector3());
+      const initial = entries.flatMap((entry) => (entry as JointFrame & { initial: number[] }).initial);
+      const coordinates = initial.slice();
       const effector = this.skeleton.bones[chain.chain[0]!]!;
-      const evaluate = (values: number[]): THREE.Vector3 => {
-        entries.forEach((entry, index) => {
-          entry.bone.quaternion.copy(
-            writeCrabHingeCoordinate(entry.baselineRotation, entry.frame, values[index]!)
-          );
-        });
+      const apply = (values: number[]) => {
+        for (const entry of entries) {
+          if (entry.kind === 'hinge') {
+            entry.bone.quaternion.copy(writeCrabHingeCoordinate(
+              entry.baselineRotation,
+              {
+                boneDirection: entry.constraint._boneDir,
+                swingFront: entry.constraint._swingFront,
+                swingRight: entry.constraint._swingRight,
+                swingUp: entry.constraint._swingUp,
+                bindRotation: entry.bindRotation,
+                inverseBindRotation: entry.inverseBindRotation,
+              },
+              values[entry.offset]!,
+            ));
+          } else {
+            entry.bone.quaternion.copy(writeSocketCoordinates(
+              entry, values[entry.offset]!, values[entry.offset + 1]!,
+            ));
+          }
+        }
         effector.updateWorldMatrix(true, false);
         return effector.getWorldPosition(new THREE.Vector3());
       };
-
-      let tip = evaluate(coordinates);
-      let residual = tip.distanceTo(target);
-      let previousStep = [0, 0, 0, 0];
+      const target = chain.target.getWorldPosition(new THREE.Vector3());
+      const evaluate = (values: number[]) => apply(values);
+      let residual = evaluate(coordinates).distanceTo(target);
+      let previousStep = new Array<number>(offset).fill(0);
 
       for (let iteration = 0; iteration < this.iterations && residual > this.residualTolerance; iteration++) {
-        tip = evaluate(coordinates);
+        const tip = evaluate(coordinates);
         const error = target.clone().sub(tip);
-        const pivots = entries.map((entry) => entry.bone.getWorldPosition(new THREE.Vector3()));
-        const angularVelocities = entries.map((entry, index) => {
-          const parentRotation = new THREE.Quaternion();
-          entry.bone.parent!.getWorldQuaternion(parentRotation);
-          return hingeCoordinateAngularVelocityWorld(
-            entry.baselineRotation, entry.frame, coordinates[index]!, parentRotation
-          );
-        });
-        const jacobian = angularVelocityPositionJacobian(tip, pivots, angularVelocities);
-        const lower = entries.map((entry, index) => this.constraintsEnabler ? Math.max(
-          entry.lower - coordinates[index]!,
-          -this.trustRadius,
-          initial[index]! - temporalLimit - coordinates[index]!,
-        ) : Math.max(-this.trustRadius, initial[index]! - temporalLimit - coordinates[index]!));
-        const upper = entries.map((entry, index) => this.constraintsEnabler ? Math.min(
-          entry.upper - coordinates[index]!,
-          this.trustRadius,
-          initial[index]! + temporalLimit - coordinates[index]!,
-        ) : Math.min(this.trustRadius, initial[index]! + temporalLimit - coordinates[index]!));
+        const jacobian = finiteDifferencePositionJacobian(evaluate, coordinates, 1e-4);
+        const lower = new Array<number>(offset);
+        const upper = new Array<number>(offset);
+        for (const entry of entries) {
+          for (let local = 0; local < entry.lower.length; local++) {
+            const i = entry.offset + local;
+            lower[i] = Math.max(
+              this.constraintsEnabler ? entry.lower[local]! - coordinates[i]! : -Math.PI,
+              -this.trustRadius,
+              initial[i]! - temporalLimit - coordinates[i]!,
+            );
+            upper[i] = Math.min(
+              this.constraintsEnabler ? entry.upper[local]! - coordinates[i]! : Math.PI,
+              this.trustRadius,
+              initial[i]! + temporalLimit - coordinates[i]!,
+            );
+          }
+        }
         const qp = buildDampedJacobianQP({
           jacobian,
           error: error.toArray(),
@@ -203,13 +260,11 @@ export class CrabDlsIKSolver implements IKChainSolver {
         const solved = solveBoxConstrainedQuadratic(qp);
         let accepted = false;
         for (const alpha of [1, 0.5, 0.25, 0.125]) {
-          const candidate = coordinates.map((value, index) =>
-            value + alpha * solved.solution[index]!
-          );
+          const candidate = coordinates.map((value, index) => value + alpha * solved.solution[index]!);
           const candidateResidual = evaluate(candidate).distanceTo(target);
           if (candidateResidual < residual - 1e-8) {
             previousStep = solved.solution.map((value) => value * alpha);
-            coordinates = candidate;
+            for (let i = 0; i < offset; i++) coordinates[i] = candidate[i]!;
             residual = candidateResidual;
             accepted = true;
             break;
@@ -217,12 +272,13 @@ export class CrabDlsIKSolver implements IKChainSolver {
         }
         if (!accepted) break;
       }
-
       evaluate(coordinates);
       if (this.constraintsEnabler) {
-        entries.forEach((entry, index) => {
-          entry.constraint._lastConstrainedAngle = coordinates[index]!;
-        });
+        for (const entry of entries) {
+          if (entry.kind === 'hinge') {
+            entry.constraint._lastConstrainedAngle = coordinates[entry.offset]!;
+          }
+        }
       }
     }
   }
