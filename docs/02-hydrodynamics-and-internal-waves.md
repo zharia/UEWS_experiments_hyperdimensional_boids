@@ -1,3 +1,17 @@
+---
+title: "Mode-1 Internal Waves, Volumetric Biogeochemistry & Underwater Weather"
+abstract: "This monograph describes ocean stratification, Mode-1 internal-wave transport, particle and plankton guilds, three-dimensional reaction-diffusion biogeochemistry, and underwater weather regimes."
+domain: hydrodynamics
+tags: ["internal waves", "stratification", "biogeochemistry", "underwater weather"]
+authors: []
+authorshipStatus: unknown
+implementationStatus: not-assessed
+evidenceClass: not-assessed
+lastReviewed: null
+relatedEntries: []
+references: []
+---
+
 # Mode-1 Internal Waves, Volumetric Biogeochemistry & Underwater Weather
 
 This document covers the physical fluid-ecology engines driving ocean stratification, internal wave transport, particle/plankton guild segregation, 3D reaction-diffusion biogeochemistry, and underwater weather regimes.
