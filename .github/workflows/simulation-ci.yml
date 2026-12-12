@@ -35,6 +35,7 @@ on:
       - 'tsconfig.json'
       - 'package.json'
       - 'scripts/smoke-browser.mjs'
+      - 'scripts/test-ontology-browser.mjs'
       - '.github/workflows/simulation-ci.yml'
   workflow_dispatch:
 
