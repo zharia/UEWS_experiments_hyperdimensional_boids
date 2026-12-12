@@ -42,7 +42,7 @@ try {
 
   const speciesNodes = page.locator('.tree-select[data-node-id^="species:"]');
   assert.ok(await speciesNodes.count() > 0, 'Species nodes must be present in the tree');
-  assert.equal(await speciesNodes.evaluateAll(items => items.every(item => /^\\/specimen\\/[a-z0-9_-]+\\/$/.test(item.getAttribute('data-specimen') || ''))), true, 'Every species node must link to its dedicated specimen route');
+  assert.equal(await speciesNodes.evaluateAll(items => items.every(item => /^\/specimen\/[a-z0-9_-]+\/$/.test(item.getAttribute('data-specimen') || ''))), true, 'Every species node must link to its dedicated specimen route');
   const species = speciesNodes.first();
   const speciesId = await species.getAttribute('data-node-id');
   await species.evaluate(element => {
