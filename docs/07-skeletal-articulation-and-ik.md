@@ -107,7 +107,7 @@ The crab rig now uses a committed foothold model:
 - The foot follows a smooth lifted arc.
 - The target is projected away from ordinary ellipsoidal obstacle bounds, except where it is already on an explicitly registered elevated support surface.
 - Contact height is sampled at the target rather than copied from the crab body.
-- At swing initiation, five interior samples along the committed path determine the minimum sine-arc amplitude needed to clear registered terrain, while preserving exact lift-off and touchdown anchors.
+- At swing initiation, nine interior samples along the committed path determine the minimum sine-arc amplitude needed to clear registered terrain, while preserving exact lift-off and touchdown anchors. Sampling follows the same eased horizontal path parameter as the rendered swing; vertical lift remains parameterized by gait phase.
 
 For brachyuran sideways walking, phase offsets form two alternating tetrapod support groups: left P2/P4 with right P3/P5, alternating against left P3/P5 with right P2/P4. Footholds are committed at the swing-to-stance transition rather than randomly resampled each frame, reducing foot sliding and target chatter. Newly generated targets are constrained to the reachable workspace of the distal chain.
 
