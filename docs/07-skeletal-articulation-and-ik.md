@@ -105,8 +105,9 @@ The crab rig now uses a committed foothold model:
 **Swing**
 - A phase-offset target advances along the body-relative stride.
 - The foot follows a smooth lifted arc.
-- The target is projected away from the existing ellipsoidal obstacle bounds.
+- The target is projected away from ordinary ellipsoidal obstacle bounds, except where it is already on an explicitly registered elevated support surface.
 - Contact height is sampled at the target rather than copied from the crab body.
+- At swing initiation, five interior samples along the committed path determine the minimum sine-arc amplitude needed to clear registered terrain, while preserving exact lift-off and touchdown anchors.
 
 For brachyuran sideways walking, phase offsets form two alternating tetrapod support groups: left P2/P4 with right P3/P5, alternating against left P3/P5 with right P2/P4. Footholds are committed at the swing-to-stance transition rather than randomly resampled each frame, reducing foot sliding and target chatter. Newly generated targets are constrained to the reachable workspace of the distal chain.
 
@@ -139,15 +140,23 @@ terminal contact and joint limits.
 
 ### 4.3 Contact policy
 
-The crab rig first uses the existing seabed profile and optional `crabFootingHeightResolver`. This preserves the established distinction between sand-dwelling crab grounding and elevated decorative geological formations.
+The crab rig first uses the BVH terrain index and then the analytical sand profile as fallback. The optional `crabFootingHeightResolver` remains an additional project-owned adjustment, not a substitute for registered 3D contact geometry.
 
-Obstacle clearance uses both the existing base obstacle list and dynamic extra obstacle list. A foot target that falls inside an obstacle's expanded horizontal ellipse is moved to its nearest deterministic outward boundary.
+Obstacle clearance uses both the existing base obstacle list and dynamic extra obstacle list. A target inside an expanded horizontal obstacle ellipse is moved to its deterministic outward boundary unless the target coincides with an elevated, explicitly registered support surface. This exception is deliberately narrow: an elevated sand profile or arbitrary visual mesh is not implicitly made climbable.
 
-### 4.4 Current limitation
+### 4.4 Curated rock contact: first vertical slice
 
-The BVH terrain index is exposed through `MicroFaunaRenderer.registerWalkableSurface(mesh)` and `unregisterWalkableSurface(mesh)`. Only explicitly registered meshes are queried; this prevents decorative grass, anemones or coral from accidentally becoming support surfaces.
+The aquarium now registers the two lowest, broad travertine stone steps as candidate crab support surfaces. The stone bodies remain separate meshes so the registry can distinguish them individually. Their raised calcite rims and animated mineral-pool lenses are excluded. Higher travertine steps, basalt columns, chimneys, arches, overhangs, monuments and decorative reef structures remain non-walkable pending their own geometry, slope and reachability review.
 
-The aquarium scene registers its authoritative sand mesh when the micro-fauna renderer is created. After each live landscape projection, the scene refits that mesh's BVH before crab updates. The analytical sand/footing resolver remains the fallback when the mesh is unavailable or no valid ray hit is found.
+The existing `TerrainContactIndex` BVH raycast selects the nearest valid upward-facing intersection among registered meshes. It therefore supplies a real world-space contact point and surface normal for the selected foothold; it does not infer a top surface from an obstacle ellipsoid. The travertine formation's animated parent transform is resolved by the normal world-matrix update during queries; its static geometry does not require per-frame BVH refitting.
+
+At swing initiation, five interior points on the committed start-to-end path are sampled against the registered terrain. The required sine-arc amplitude is increased only enough to clear the highest sampled surface plus a small heuristic margin. The base gait duty factor, limb phase relationships, stride, anatomical limits and stance anchors are unchanged.
+
+The aquarium still registers the authoritative sand mesh and refits its BVH after live landscape projection. The new rock contacts are additional curated registrations. This is a kinematic foothold and clearance implementation, not a force-resolved model of grip, friction, load transfer, body stability or substrate failure.
+
+### 4.5 Remaining traversal limitations
+
+The current first slice does not yet implement explicit foothold search over a continuous candidate patch, multi-leg support-polygon/centre-of-mass stability, contact-force estimation, dactyl adhesion, or recovery from a failed climb. The two registered steps are a controlled demonstrator, not evidence that every rock or every crab species can climb arbitrary terrain. Hermit-crab acceptance remains separate from the *Carcinus maenas*-like brachyuran reference.
 
 ## 5. BVH terrain contact
 
