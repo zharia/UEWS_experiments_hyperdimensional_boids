@@ -108,17 +108,20 @@ function runGaitSweep(mode: 'foraging' | 'seeking_food' | 'retreating', expected
         const chain = solver.chains.find((entry) => entry.name === leg.chainName)!;
         for (const jointIndex of [1, 2, 3, 4]) {
           const constraint = chain.constraints[jointIndex];
-          expect(constraint?._limits).toBeTruthy();
+          if (!constraint?._limits || !constraint._boneDir || !constraint._swingFront ||
+              !constraint._swingRight || !constraint._swingUp) {
+            throw new Error(`Missing production hinge frame: ${leg.chainName}[${jointIndex}]`);
+          }
           const boneIndex = chain.chain[jointIndex];
           const bone = rig.skeleton.bones[boneIndex];
           const previousReference = previousPose.constraintAngles[
             solver.chains.indexOf(chain)
           ]?.[jointIndex] ?? 0;
           const frame = {
-            boneDirection: constraint!._boneDir,
-            swingFront: constraint!._swingFront,
-            swingRight: constraint!._swingRight,
-            swingUp: constraint!._swingUp,
+            boneDirection: constraint._boneDir,
+            swingFront: constraint._swingFront,
+            swingRight: constraint._swingRight,
+            swingUp: constraint._swingUp,
             bindRotation: solver._bindQuats[boneIndex],
             inverseBindRotation: solver._invBindQuats[boneIndex],
           };
@@ -128,8 +131,8 @@ function runGaitSweep(mode: 'foraging' | 'seeking_food' | 'retreating', expected
           const currentCoordinate = readCrabHingeCoordinate(
             bone.quaternion, frame, previousCoordinate
           );
-          let lower = constraint!._limits![0];
-          let upper = constraint!._limits![1];
+          let lower = constraint._limits[0];
+          let upper = constraint._limits[1];
           if (lower > upper) upper += Math.PI * 2;
           expect(currentCoordinate).toBeGreaterThanOrEqual(lower - 1e-5);
           expect(currentCoordinate).toBeLessThanOrEqual(upper + 1e-5);
