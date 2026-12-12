@@ -527,7 +527,7 @@ export class CrabArticulationRig {
     // Production crab chains use bounded DLS in explicit hinge coordinates.
     // CCD/FABRIK remain available through the solver factory for comparisons.
     this.solver = createIKSolver(this.skeleton, 'dls', {
-      iterations: 192,
+      iterations: 4,
       thresholdTargetSq: 0.0009,
       thresholdIterSqDist: 0.000001,
       constraintsEnabler: true,
