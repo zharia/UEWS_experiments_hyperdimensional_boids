@@ -1,0 +1,55 @@
+# Website ontology explorer contract
+
+**Status:** W002.1 design and read-model implementation. The canonical source remains `src/ontology/AquariumOntology.ts`; this document and `src/lib/ontologyExplorer.ts` define presentation contracts only. No simulation ontology fields, nodes, relations or classifications are added here.
+
+## Source audit
+
+The existing `AquariumOntologyService` exposes:
+- `getAllNodes()`, `getNode(id)` and `resolveNode(key)` for canonical node retrieval and alias resolution.
+- `getChildren(id)`, `getAncestors(id)` and `getLineageSummary(key)` for hierarchical navigation.
+- `getAllRelations()`, `getIncomingRelations(id, type?)` and `getOutgoingRelations(id, type?)` for directed ecological edges.
+- `getTaxaByBiome`, `getTaxaByTrophicGuild` and `getTaxaByLandscapeDomain` for source-defined dimensions.
+- `validate()` for dangling parent/edge references and cycles in the taxonomic backbone.
+
+Each node already supplies a stable `id`, `rank`, `parentId`, common/scientific names, trophic guild, locomotion regime, native biomes, habitat zones, landscape domains, optional preferred `w`, aliases, colour, description and optional species-registry identifier. Each relation supplies `sourceId`, `targetId`, a controlled relation `type`, and optional `weight` and `note`.
+
+The current `src/pages/taxonomy.astro` renders all nodes grouped by rank and lists functional dimensions and relation-type counts. It does not yet provide search, composable filters, per-organism detail inspection, or edge-level inspection. The running application also has organism dossiers and an ontology inspector; the website must consume the canonical service rather than duplicate their data.
+
+## W002.2 catalogue contract
+
+- **Catalogue scope:** entries with rank `species` and `lineage`. Taxonomic ancestors, morphology descriptors, biome nodes and the abiotic root/domain are context, not organism cards. The catalogue may identify synthetic/procedural entries as such using their existing rank and description; it must not relabel them as accepted real-world taxa.
+- **Search fields:** stable `id`, `commonName`, `scientificName`, and `aliases`; matching is case-insensitive and whitespace-normalised. Search must not invent synonyms.
+- **Composable filters:** `trophicGuild`, `locomotion`, `habitats`, `nativeBiomes`, and `landscapeDomains`, all sourced directly from node fields. Multiple selected filters combine with AND; multiple values within one dimension combine with OR.
+- **Detail fields:** canonical node identity/rank/names/description/aliases, parent and ancestor chain, trophic guild, locomotion, habitats, native biomes, landscape domains, optional preferred `w`, optional `speciesRegistryId`, and incoming/outgoing relations. Omit optional values when absent; do not invent defaults.
+- **State and empty cases:** preserve query and filters in visible controls; show total and matched counts; provide an explicit reset; distinguish an empty source catalogue from zero matches; show a useful no-results message and a clear route back to the full catalogue.
+- **Scale:** derive the index once from the canonical node collection at page build time. Filter locally without a network request or per-keystroke ontology reconstruction. Keep DOM output bounded by rendering only current results if the catalogue grows substantially; retain deterministic ordering by common name then stable id. No arbitrary hard-coded maximum may silently hide entries.
+
+## W002.3 relationship-view contract
+
+- A relationship is a directed edge: `sourceId → targetId`. Direction and the exact `type` label must always be visible; never imply that an edge is symmetric.
+- Edge detail exposes the canonical source and target nodes, type, and optional weight/note. Missing optional metadata remains absent.
+- Selecting a node scopes the view to its incoming and outgoing edges; the two directions are separately identified.
+- The graph is a progressive visual enhancement, not the sole representation. An equivalent semantic list/table must expose source, relation type, target, optional weight and note.
+- Node selection and edge inspection must be keyboard operable, have visible focus, and expose accessible names. Do not rely on colour alone to encode node rank or edge type.
+- Empty selection, isolated nodes and no-match states must be explicit. A malformed/dangling endpoint must fail validation rather than silently disappear from the view.
+
+## Implemented website read models
+
+`src/lib/ontologyExplorer.ts` provides:
+- `OntologyNodeDetail`: canonical node, root-to-parent lineage, incoming edges and outgoing edges.
+- `OntologyRelationshipDetail`: stable presentation key plus resolved source, target and original directed relation.
+- `OrganismCatalogueFilters` and `OrganismCatalogueResult`: the typed query/result contract for W002.2.
+
+The read models contain no copied organism facts. They resolve identifiers through `AquariumOntology` and throw if a relationship endpoint cannot be resolved. Focused Vitest coverage lives in `tests/website-ontology-explorer.test.ts`.
+
+## Accessibility and progressive enhancement
+
+The first relationship presentation will be a semantic list/table that works without a canvas or SVG. A graph may be added alongside it only if it offers keyboard-operable node selection and preserves equivalent edge details. Search and filter controls require explicit labels, a live result count, reset, and a no-results message. Core classification and detail content must remain readable without JavaScript.
+
+## Acceptance evidence
+
+- [x] Existing public API and taxonomy page audited.
+- [x] Detail and directed-edge read-model contracts use existing ontology fields only.
+- [x] Search/filter, empty-state and catalogue-scale behaviour specified.
+- [x] Graph/list equivalence and keyboard accessibility specified.
+- [ ] Current-head type-check, focused tests and production build pass.
