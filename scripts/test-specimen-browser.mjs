@@ -1,0 +1,68 @@
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { readFile, stat } from 'node:fs/promises';
+import { extname, resolve, sep } from 'node:path';
+import { chromium } from 'playwright';
+
+const host = '127.0.0.1';
+const port = 4177;
+const origin = 'http://' + host + ':' + port;
+const basePath = (process.env.ASTRO_BASE_PATH || '/').replace(/\/$/, '') + '/';
+const root = resolve('dist');
+const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.woff2': 'font/woff2' };
+const server = createServer(async (req, res) => {
+  try {
+    const pathname = decodeURIComponent(new URL(req.url || '/', origin).pathname);
+    const relative = pathname.startsWith(basePath) ? pathname.slice(basePath.length) : pathname.slice(1);
+    const candidate = resolve(root, relative || 'index.html');
+    if (candidate !== root && !candidate.startsWith(root + sep)) return res.writeHead(400).end('Bad path');
+    let file = candidate;
+    try { if ((await stat(file)).isDirectory()) file = resolve(file, 'index.html'); }
+    catch { return res.writeHead(404).end('Not found'); }
+    res.writeHead(200, { 'Content-Type': mime[extname(file)] || 'application/octet-stream' });
+    res.end(await readFile(file));
+  } catch (error) { res.writeHead(500).end(error instanceof Error ? error.message : 'Server error'); }
+});
+const specimens = [
+  ['titan_discus','Titan Leviathan','fish'],
+  ['azure_discus','Azure Discus','fish'],
+  ['celestial_ray','Celestial Ray','fish'],
+  ['neon_tetra','Neon Tetra','fish'],
+  ['golden_guppy','Golden Guppy','fish'],
+  ['bioluminescent_tang','Bioluminescent Tang','fish'],
+  ['hermit_crab','Banded Hermit Crab','microfauna'],
+  ['shore_crab','Pacific Sand Shore Crab','microfauna'],
+  ['ghost_shrimp','Ghost Shrimp','microfauna'],
+  ['nerite_snail','Zebra Nerite Snail','microfauna'],
+  ['mystery_snail','Golden Mystery Snail','microfauna'],
+];
+let browser;
+try {
+  await new Promise((resolveListen,reject)=>{server.once('error',reject);server.listen(port,host,resolveListen);});
+  browser = await chromium.launch({headless:true,args:['--enable-webgl','--use-gl=angle','--use-angle=swiftshader']});
+  const page = await browser.newPage({viewport:{width:1280,height:900}});
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
+  const catalogue = await page.goto(new URL(basePath+'taxonomy/',origin).href,{waitUntil:'domcontentloaded'});
+  assert.equal(catalogue.status(),200,'Taxonomy catalogue must load');
+  for (const [id,name,kind] of specimens) {
+    const link = page.locator('#organism-results .organism-card').filter({has:page.locator('summary strong', {hasText:name})}).locator('.specimen-link').first();
+    assert.ok(await link.count(), name+' must link from the organism catalogue');
+    assert.equal(await link.getAttribute('href'),basePath+'specimen/'+id+'/');
+    const response = await page.goto(new URL(basePath+'specimen/'+id+'/',origin).href,{waitUntil:'domcontentloaded'});
+    assert.equal(response.status(),200,name+' specimen page must load');
+    assert.equal((await page.locator('h1').innerText()).trim(),name);
+    assert.equal(await page.locator('#specimen-stage').getAttribute('data-render-kind'),kind);
+    await page.locator('#specimen-stage canvas').waitFor({state:'attached',timeout:15000});
+    assert.equal(await page.locator('#stage-error').isVisible(),false,name+' renderer must initialise');
+    assert.ok(await page.locator('.specimen-facts').count()>0,name+' profile must expose specimen facts');
+    assert.ok(await page.locator('.lineage-list li').count()>0,name+' profile must expose its ontology lineage');
+    await page.waitForTimeout(250);
+  }
+  assert.deepEqual(errors,[],'Specimen routes must not emit browser errors');
+  console.log('Specimen atlas browser checks passed for all 11 registered species: catalogue links, profile content, live fish morphology and microfauna renderers.');
+} finally {
+  if(browser) await browser.close();
+  await new Promise(resolveClose=>server.close(resolveClose));
+}
