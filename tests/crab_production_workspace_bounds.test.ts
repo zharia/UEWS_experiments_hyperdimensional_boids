@@ -856,4 +856,109 @@ describe('production crab hinge workspace certificates', () => {
     }) + '\\n');
   });
 
+
+  it('tracks a curved direction-changing target path with bounded warm-start DLS', () => {
+    const { solver, skeleton, legs } = makeProductionRig();
+    expect(legs).toHaveLength(8);
+    const deltaTime = 1 / 60;
+    const frameCap = Math.min(0.30, 18 * deltaTime);
+    // A modest three-dimensional arc with changing direction and a return
+    // segment. This probes continuation beyond the prior one-axis sweep.
+    const pathOffsets = [
+      [0.016, -0.004, -0.002],
+      [0.018, -0.003,  0.001],
+      [0.020, -0.001,  0.003],
+      [0.019,  0.001,  0.002],
+      [0.017,  0.003, -0.001],
+      [0.015,  0.004, -0.003],
+      [0.016,  0.001, -0.002],
+      [0.018, -0.002,  0.000],
+    ] as const;
+    const reports: Array<{
+      leg: string; sample: number; warmResidual: number; coldResidual: number;
+      warmEvaluations: number; coldEvaluations: number; maxJointAngularStep: number;
+    }> = [];
+    const worldPosition = (bone: THREE.Bone) => {
+      bone.updateWorldMatrix(true, true);
+      return bone.getWorldPosition(new THREE.Vector3());
+    };
+
+    for (const leg of legs) {
+      const chain = solver.chains.find((candidate) => candidate.name === leg.chainName)!;
+      expect(chain.chain).toHaveLength(5);
+      const distalBones = chain.chain.slice(1).map((index) => skeleton.bones[index]!);
+      const originalDistal = distalBones.map((bone) => bone.quaternion.clone());
+      const frames: CrabHingeCoordinateFrame[] = [];
+      const lower: number[] = [], upper: number[] = [], seed: number[] = [], twists: number[] = [];
+      for (let index = 1; index < chain.chain.length; index++) {
+        const constraint = chain.constraints[index];
+        if (!constraint?._limits) throw new Error(chain.name + ' coordinate ' + index + ' lacks hinge limits');
+        const boneIndex = chain.chain[index]!;
+        const frame: CrabHingeCoordinateFrame = {
+          boneDirection: constraint._boneDir.clone(), swingFront: constraint._swingFront.clone(),
+          swingRight: constraint._swingRight.clone(), swingUp: constraint._swingUp.clone(),
+          bindRotation: solver._bindQuats[boneIndex]!.clone(),
+          inverseBindRotation: solver._invBindQuats[boneIndex]!.clone(),
+        };
+        const [lo, hi] = intervalFor(constraint._limits);
+        const bone = skeleton.bones[boneIndex]!;
+        frames.push(frame); lower.push(lo); upper.push(hi);
+        seed.push(readCrabHingeCoordinate(bone.quaternion, frame, (lo + hi) * 0.5));
+        twists.push(readCrabHingeTwistCoordinate(bone.quaternion, frame, 0));
+      }
+      const evaluateCoordinates = (coordinates: number[]): WorkspacePoint => {
+        for (let index = 0; index < distalBones.length; index++) {
+          distalBones[index]!.quaternion.copy(writeCrabHingePose(
+            frames[index]!.bindRotation, frames[index]!, coordinates[index]!, twists[index]!,
+          ));
+        }
+        leg.coxaGroup.updateWorldMatrix(true, true);
+        const point = worldPosition(leg.footTipGroup);
+        return [point.x, point.y, point.z];
+      };
+      const baseline = worldPosition(leg.footTipGroup);
+      let warmCoordinates = seed.slice();
+      try {
+        for (let sample = 0; sample < pathOffsets.length; sample++) {
+          const offset = pathOffsets[sample]!;
+          const target: WorkspacePoint = [
+            baseline.x + offset[0], baseline.y + offset[1], baseline.z + offset[2],
+          ];
+          const cold = generateDlsWorkspaceCandidates([seed], lower, upper, target, evaluateCoordinates, 48, 5e-4);
+          const warm = generateDlsWorkspaceCandidates([warmCoordinates], lower, upper, target, evaluateCoordinates, 48, 5e-4);
+          expect(warm.bestResidual).toBeLessThanOrEqual(0.015);
+          expect(cold.bestResidual).toBeLessThanOrEqual(0.015);
+          expect(warm.evaluations).toBeLessThanOrEqual(48);
+          expect(cold.evaluations).toBeLessThanOrEqual(48);
+          warm.bestCoordinates.forEach((coordinate, index) => {
+            expect(coordinate).toBeGreaterThanOrEqual(lower[index]! - 1e-8);
+            expect(coordinate).toBeLessThanOrEqual(upper[index]! + 1e-8);
+          });
+          const maxJointAngularStep = Math.max(...warm.bestCoordinates.map((coordinate, index) =>
+            writeCrabHingePose(frames[index]!.bindRotation, frames[index]!, coordinate, twists[index]!)
+              .angleTo(writeCrabHingePose(
+                frames[index]!.bindRotation, frames[index]!, warmCoordinates[index]!, twists[index]!,
+              )),
+          ));
+          expect(maxJointAngularStep).toBeLessThan(frameCap + 1e-5);
+          reports.push({
+            leg: leg.chainName, sample,
+            warmResidual: Number(warm.bestResidual.toFixed(6)),
+            coldResidual: Number(cold.bestResidual.toFixed(6)),
+            warmEvaluations: warm.evaluations, coldEvaluations: cold.evaluations,
+            maxJointAngularStep: Number(maxJointAngularStep.toFixed(6)),
+          });
+          warmCoordinates = warm.bestCoordinates.slice();
+        }
+      } finally {
+        distalBones.forEach((bone, index) => bone.quaternion.copy(originalDistal[index]!));
+        leg.coxaGroup.updateWorldMatrix(true, true);
+      }
+    }
+    expect(reports).toHaveLength(legs.length * pathOffsets.length);
+    process.stdout.write('[CRAB_DLS_CURVED_WARM_START_TRAJECTORY] ' + JSON.stringify({
+      deltaTime, frameCap, reports,
+    }) + '\\n');
+  });
+
 });
