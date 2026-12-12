@@ -910,6 +910,12 @@ export class AquariumSceneManager {
     if (this.coralObjects.sandMesh) {
       this.microFaunaRenderer.registerWalkableSurface(this.coralObjects.sandMesh);
     }
+    // Only curated, low travertine stone bodies are eligible rock footholds.
+    // Decorative geological meshes, rims and animated mineral pools remain
+    // excluded; their visual presence is not evidence of load-bearing support.
+    for (const surface of this.geologicalFormations.getCrabWalkableSurfaces()) {
+      this.microFaunaRenderer.registerWalkableSurface(surface);
+    }
     this.noveltiesManager = new BenthicAndPelagicNoveltiesManager(this.scene, this.landscapeProjection);
     this.boidSim.onBubbleRingPlay = (x, y, z, idx) => {
       this.noveltiesManager?.triggerRingPlayImpulse(idx);
