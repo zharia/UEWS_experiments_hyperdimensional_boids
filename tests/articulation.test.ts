@@ -205,6 +205,20 @@ describe('Reusable skeletal articulation architecture', () => {
     expect(rockHit).not.toBeNull();
     expect(rockHit!.object).toBe(walkableRock);
     expect(rockHit!.point.y).toBeCloseTo(-0.58, 4);
+    const originalSupport = rockHit!.object;
+
+    // A reach correction that samples the adjacent sand plane must be
+    // recognised as a different support, not accepted as the same foothold.
+    const adjacentSurfaceHit = index.raycastDown(2.0, 1, 0.1, 3);
+    expect(adjacentSurfaceHit).not.toBeNull();
+    expect(adjacentSurfaceHit!.object).toBe(sand);
+    expect(adjacentSurfaceHit!.object).not.toBe(originalSupport);
+
+    // Returning to the rock retains the exact mesh identity required by the
+    // articulation layer's support-preserving reach correction.
+    const sameSupportHit = index.raycastDown(0.2, 1, 0.2, 3);
+    expect(sameSupportHit).not.toBeNull();
+    expect(sameSupportHit!.object).toBe(originalSupport);
 
     // The higher decorative ledge is deliberately absent from the registry.
     const decorativeHit = index.raycastDown(2.2, 1, 2.2, 3);
