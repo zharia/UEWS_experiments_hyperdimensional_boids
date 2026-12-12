@@ -138,7 +138,38 @@ try {
   assert.ok((await morphNoJs.locator('#morph-shape-path').getAttribute('d')).startsWith('M'), 'Static cross-section must be present without JavaScript');
   await morphNoJs.close();
 
-  console.log('Scientific laboratory browser checks passed: 4D Observatory, Hydrodynamics and Morphogenesis routes, parameter response, mobile layout and no-JavaScript content.');
+  const renderUrl = new URL(basePath + 'rendering/', origin).href;
+  const renderResponse = await page.goto(renderUrl, { waitUntil: 'domcontentloaded' });
+  assert.equal(renderResponse.status(), 200, 'Rendering laboratory route must load');
+  assert.ok(await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Rendering' }).count(), 'Rendering laboratory must be discoverable from primary navigation');
+  assert.match(await page.locator('.lab-objective').innerText(), /underwater light transmission.*procedural material structure/i);
+  assert.match(await page.locator('.lab-model').innerText(), /independent of the live renderer/i);
+  const transmission = page.locator('#render-transmission');
+  const initialTransmission = await transmission.innerText();
+  await setRange('#render-depth', 0.3);
+  const shallowTransmission = await transmission.innerText();
+  assert.notEqual(shallowTransmission, initialTransmission, 'Optical depth must change calculated transmission');
+  await setRange('#render-extinction', 0.6);
+  const highExtinctionTransmission = await transmission.innerText();
+  assert.notEqual(highExtinctionTransmission, shallowTransmission, 'Extinction must change calculated transmission');
+  const initialShadowBlur = await page.locator('#shadow-blur').getAttribute('stdDeviation');
+  await setRange('#shadow-radius', 4.2);
+  assert.notEqual(await page.locator('#shadow-blur').getAttribute('stdDeviation'), initialShadowBlur, 'Shadow filter radius must update the conceptual penumbra');
+  const initialTerrain = await page.locator('#terrain-profile').getAttribute('d');
+  await setRange('#terrain-frequency', 3.1);
+  assert.notEqual(await page.locator('#terrain-profile').getAttribute('d'), initialTerrain, 'Terrain frequency must update the explanatory profile');
+  await page.setViewportSize({ width: 390, height: 844 });
+  const renderDimensions = await page.locator('.scientific-lab').evaluate(node => ({ width: node.clientWidth, scrollWidth: node.scrollWidth }));
+  assert.ok(renderDimensions.scrollWidth <= renderDimensions.width + 1, 'Rendering laboratory must fit a narrow viewport');
+  const renderNoJs = await browser.newPage({ javaScriptEnabled: false });
+  const renderNoJsResponse = await renderNoJs.goto(renderUrl, { waitUntil: 'domcontentloaded' });
+  assert.equal(renderNoJsResponse.status(), 200);
+  assert.ok(await renderNoJs.getByRole('heading', { name: 'Light loses its argument with depth.' }).count(), 'Optical explanation must remain readable without JavaScript');
+  assert.ok(await renderNoJs.getByRole('heading', { name: 'A surface is a field of scales.' }).count(), 'Terrain explanation must remain readable without JavaScript');
+  assert.ok((await renderNoJs.locator('#terrain-profile').getAttribute('d')).startsWith('M'), 'Static terrain profile must be present without JavaScript');
+  await renderNoJs.close();
+
+  console.log('Scientific laboratory browser checks passed: 4D Observatory, Hydrodynamics, Morphogenesis and Rendering routes; source-mapped parameter response, mobile layout and no-JavaScript content.');
   await noJs.close();
 } finally {
   if (browser) await browser.close();
