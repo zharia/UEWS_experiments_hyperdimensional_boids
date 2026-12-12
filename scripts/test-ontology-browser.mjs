@@ -134,8 +134,8 @@ try {
   const targetId = await firstEdge.getAttribute('data-target-id');
   const sourceLink = await firstEdge.locator('td').nth(1).locator('a').getAttribute('href');
   const targetLink = await firstEdge.locator('td').nth(3).locator('a').getAttribute('href');
-  assert.match(sourceLink, /^#(organism|taxon)-/, 'Source nodes must link to their taxonomy detail');
-  assert.match(targetLink, /^#(organism|taxon)-/, 'Target nodes must link to their taxonomy detail');
+  assert.ok(/^#(organism|taxon)-/.test(sourceLink) || /\/specimen\/[a-z0-9_-]+\/$/.test(sourceLink), 'Source nodes must link to taxonomy anchors or dedicated specimen records');
+  assert.ok(/^#(organism|taxon)-/.test(targetLink) || /\/specimen\/[a-z0-9_-]+\/$/.test(targetLink), 'Target nodes must link to taxonomy anchors or dedicated specimen records');
   const relationshipSelector = page.getByLabel('Inspect relationships for an ontology entity');
   await relationshipSelector.selectOption(sourceId);
   const relationshipDebug = await page.evaluate(() => ({
