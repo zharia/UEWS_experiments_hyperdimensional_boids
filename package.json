@@ -14,7 +14,10 @@
     "benchmark": "node --expose-gc --import tsx scripts/benchmark-baseline.ts",
     "clean": "rm -rf dist site-dist server.js",
     "lint": "astro sync && tsc --noEmit",
-    "test:research-browser": "node scripts/test-research-browser.mjs"
+    "test:research-browser": "node scripts/test-research-browser.mjs",
+    "check:site": "astro check",
+    "test:site": "vitest run tests/website-ontology-explorer.test.ts",
+    "assemble:pages": "node scripts/assemble-pages.mjs"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
@@ -40,6 +43,7 @@
     "tsx": "^4.21.0",
     "typescript": "~5.8.2",
     "vitest": "^5.0.1",
-    "astro": "^5.13.5"
+    "astro": "^5.13.5",
+    "@astrojs/check": "^0.9.4"
   }
 }

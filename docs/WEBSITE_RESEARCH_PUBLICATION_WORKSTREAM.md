@@ -211,7 +211,7 @@ Milestones describe outcomes; sprints below are the execution sequence. Independ
 | W001.1 | Complete | Source inventory and page audit recorded. Pages run `48947182065` passed type-check, tests, Astro build, generated-site assertions, browser smoke test, artifact upload and deployment. |
 | W001.2 | Complete | Typed collection schema and controlled vocabularies applied to eleven public monographs; unknown values remain explicit. Validated by successful Pages runs `48947730841` and `48948856842`. |
 | W001.3 | Implemented; acceptance pending | Metadata-driven cards, search/domain filtering with no-JavaScript fallback, generated TOC, reading position, previous/next navigation, provenance, references, related entries and conditional TechArticle JSON-LD. Awaiting current-head CI and link/accessibility review. |
-| W002–W005 | Not started | Execute in dependency order after W001 acceptance. |
+| W002.1 | Implemented; acceptance pending | Canonical ontology API audited; website read-model contracts and focused tests added. See `docs/WEBSITE_ONTOLOGY_EXPLORER_CONTRACT.md`. |\n| W002.2–W005 | Not started | Execute in dependency order after W001 acceptance. |
 
 ## Decisions
 
@@ -254,3 +254,11 @@ Required gates on the exact candidate SHA:
 4. Only when the change is significant and both checks pass, fast-forward `main` to the exact validated branch commit. Deployment then occurs from `main` only.
 
 **Scope clarification:** earlier workstream commits already present on `main` are not rewritten or force-pushed.
+
+
+### CI separation decision — 2026-12-12
+
+- **WD-005 — Independent build pipelines:** Astro publication builds no longer invoke the Vite simulation build, simulation regression suite or simulation browser smoke test. The simulation pipeline produces a versioned GitHub Actions artifact named `simulation-dist`; Pages assembly downloads the latest successful main-branch artifact and combines it with the independently built Astro output.
+- Simulation source changes continue to receive the full simulation test/build/runtime gate. A successful simulation run on `main` triggers a Pages publication to deploy the new simulation artifact.
+- Website-only changes receive Astro checks, focused website tests and the research-publication browser acceptance suite. The workstream does not promote every passing commit: only significant milestone/capability developments are candidates for `main`.
+- This separation retains a shared dependency installation because the repository is currently a single npm workspace/manifest; it removes the costly simulation execution from routine website updates.
