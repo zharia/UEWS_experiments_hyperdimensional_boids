@@ -2,13 +2,41 @@ name: Simulation CI
 
 on:
   push:
-    branches: [main, master, simulation-development]
+    branches: [main, master, simulation-development, 'workstream/research-publication']
+    paths:
+      - 'src/agents/**'
+      - 'src/antics/**'
+      - 'src/articulation/**'
+      - 'src/audio/**'
+      - 'src/benchmarks/**'
+      - 'src/biome/**'
+      - 'src/core/**'
+      - 'src/ecology/**'
+      - 'src/history/**'
+      - 'src/inspection/**'
+      - 'src/landscape/**'
+      - 'src/morphology/**'
+      - 'src/observer/**'
+      - 'src/ontology/**'
+      - 'src/phases/**'
+      - 'src/population/**'
+      - 'src/rendering/**'
+      - 'src/simulation/**'
+      - 'src/space/**'
+      - 'src/species/**'
+      - 'src/utils/**'
+      - 'src/App.tsx'
+      - 'src/main.tsx'
+      - 'src/types.ts'
+      - 'tests/**'
+      - 'index.html'
+      - 'vite.config.ts'
+      - 'vitest.config.ts'
+      - 'tsconfig.json'
+      - 'package.json'
+      - 'scripts/smoke-browser.mjs'
+      - '.github/workflows/simulation-ci.yml'
   workflow_dispatch:
-    inputs:
-      purpose:
-        description: "Milestone or candidate being verified"
-        required: false
-        type: string
 
 permissions:
   contents: read
@@ -46,14 +74,30 @@ jobs:
       - name: Run simulation and regression tests
         run: npm test
 
+      - name: Configure GitHub Pages base path
+        id: pages
+        uses: actions/configure-pages@v5
+
       - name: Build production simulation
         id: production-build
-        if: always()
         run: npm run build:simulation
+        env:
+          VITE_BASE_PATH: ${{ steps.pages.outputs.base_path }}/simulation/
 
       - name: Smoke-test production browser runtime
         if: success() && steps.production-build.outcome == 'success'
         run: npm run test:browser
+        env:
+          VITE_BASE_PATH: ${{ steps.pages.outputs.base_path }}/simulation/
+
+      - name: Upload reusable simulation build
+        if: success() && steps.production-build.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: simulation-dist
+          path: dist/simulation
+          if-no-files-found: error
+          retention-days: 30
 
       - name: Preserve browser render for visual inspection
         if: always()

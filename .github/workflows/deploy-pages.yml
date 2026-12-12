@@ -1,45 +1,110 @@
 name: Build and Deploy to GitHub Pages
+
 on:
   push:
-    branches: [main, master, simulation-development]
+    branches: [main, master, simulation-development, 'workstream/*']
+    paths:
+      - 'src/pages/**'
+      - 'src/rendering/fishShaders.ts'
+      - 'src/rendering/proceduralMorphology.ts'
+      - 'src/rendering/microFaunaRender.ts'
+      - 'src/rendering/benthicNovelties.ts'
+      - 'src/rendering/fireflyShaders.ts'
+      - 'src/simulation/species.ts'
+      - 'src/simulation/microFauna.ts'
+      - 'src/simulation/flora.ts'
+      - 'src/simulation/boids4D.ts'
+      - 'src/morphology/**'
+      - 'src/types.ts'
+      - 'src/layouts/**'
+      - 'src/components/ScientificLabPage.astro'
+      - 'src/styles/**'
+      - 'src/lib/**'
+      - 'src/content.config.ts'
+      - 'src/ontology/**'
+      - 'src/biome/BiomeField4D.ts'
+      - 'src/landscape/taxonomy.ts'
+      - 'docs/**'
+      - 'public/**'
+      - 'astro.config.mjs'
+      - 'package.json'
+      - 'tsconfig.json'
+      - 'scripts/test-research-browser.mjs'
+      - 'scripts/test-ontology-browser.mjs'
+      - 'scripts/test-observatory-browser.mjs'
+      - 'scripts/test-specimen-browser.mjs'
+      - 'scripts/test-production-taxonomy.mjs'
+      - 'tests/website-ontology-explorer.test.ts'
+      - 'scripts/assemble-pages.mjs'
+      - '.github/workflows/deploy-pages.yml'
+  workflow_run:
+    workflows: ['Simulation CI']
+    types: [completed]
+    branches: [main, master, 'workstream/research-publication']
   workflow_dispatch:
+
 permissions:
   contents: read
-  pages: write
-  id-token: write
+  actions: read
+
 concurrency:
-  group: pages
-  cancel-in-progress: false
+  group: pages-${{ github.event.workflow_run.head_branch || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
-    name: Build, Test & Generate Site
+    name: Build and Verify Website
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out website source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Install dependencies
+
+      - name: Install website dependencies
         run: npm install --no-package-lock
+
       - name: Install browser smoke-test runner
         run: npm install --no-save --no-package-lock playwright
+
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
-      - name: Typecheck simulation
-        run: npm run lint
-      - name: Run simulation tests (non-blocking for deployment)
-        run: npm test
-        continue-on-error: true
+
       - name: Configure GitHub Pages
         id: pages
         uses: actions/configure-pages@v5
-      - name: Build simulation and Astro site
-        run: npm run build
+
+      - name: Check Astro pages and components
+        run: npm run check:site
+
+      - name: Run focused website contract tests
+        run: npm run test:site
+
+      - name: Build Astro website only
+        run: npm run build:site
         env:
-          VITE_BASE_PATH: ${{ steps.pages.outputs.base_path }}/simulation/
           ASTRO_BASE_PATH: ${{ steps.pages.outputs.base_path }}
-      - name: Verify generated site and simulation
+
+      - name: Download latest successful simulation build
+        uses: dawidd6/action-download-artifact@v6
+        with:
+          workflow: simulation-ci.yml
+          workflow_conclusion: success
+          branch: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_branch || 'main' }}
+          name: simulation-dist
+          path: dist/simulation
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Assemble Pages output
+        run: npm run assemble:pages
+
+      - name: Verify generated website and simulation artifact
         run: |
           test -s dist/index.html
           test -s dist/simulation/index.html
@@ -51,19 +116,49 @@ jobs:
           test -s dist/site.webmanifest
           grep -q 'rel="canonical"' dist/index.html
           grep -q 'og:image' dist/index.html
+          grep -q 'A world that' dist/index.html
+          grep -q 'home-pathway' dist/index.html
+          grep -q 'home-simulation-frame' dist/index.html
           touch dist/.nojekyll
-      - name: Verify production browser runtime
-        run: npm run test:browser
+
+      - name: Verify research publication in production browser
+        run: npm run test:research-browser
         env:
-          VITE_BASE_PATH: ${{ steps.pages.outputs.base_path }}/simulation/
+          ASTRO_BASE_PATH: ${{ steps.pages.outputs.base_path }}
+
+      - name: Verify ontology catalogue in production browser
+        run: npm run test:ontology-browser
+        env:
+          ASTRO_BASE_PATH: ${{ steps.pages.outputs.base_path }}
+
+      - name: Verify 4D Observatory in production browser
+        run: npm run test:observatory-browser
+        env:
+          ASTRO_BASE_PATH: ${{ steps.pages.outputs.base_path }}
+
+      - name: Verify specimen atlas and live renderers in production browser
+        run: npm run test:specimen-browser
+        env:
+          ASTRO_BASE_PATH: ${{ steps.pages.outputs.base_path }}
+
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
           path: ./dist
+
   deploy:
     name: Deploy to GitHub Pages
+    if: >-
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_run' &&
+       github.event.workflow_run.head_branch == 'main' &&
+       github.event.workflow_run.conclusion == 'success')
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -71,3 +166,22 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+
+      - name: Check out production smoke-test script
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js for production smoke test
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install browser smoke-test runner
+        run: npm install --no-save --no-package-lock playwright
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Verify live taxonomy and specimen renderer
+        run: node scripts/test-production-taxonomy.mjs
+        env:
+          PRODUCTION_BASE_URL: ${{ steps.deployment.outputs.page_url }}

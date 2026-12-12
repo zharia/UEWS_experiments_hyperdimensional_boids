@@ -2,7 +2,7 @@
 
 **Scope:** website and its publication tooling only. This programme does not author, modify, or validate simulation algorithms, simulation tests, or another agent's biomechanics workstream. Website demonstrations are explanatory models unless explicitly connected to a verified production implementation.
 
-**Execution policy:** work directly on the repository's established default branch, currently `main`. Do not create feature branches, pull requests, or GitHub Issues for routine work. Execute one bounded sprint at a time. Update this document with implementation status, verification evidence, decisions, and blockers. A checklist is not evidence of completion.
+**Execution policy:** develop on `workstream/research-publication`; do not open pull requests. Batch related implementation into coherent sprint or milestone commits. Promote to `main` only when a significant, independently useful development is complete and its relevant acceptance gates pass. Website-only changes require Website CI; Simulation CI is required only when simulation source, runtime, tests or shared simulation contracts change. `main` must be an ancestor of the candidate SHA; promotion is a fast-forward-only ref update. If `main` advances independently, integrate its new head into the workstream and rerun the relevant validation before promotion. Do not promote routine fixes, intermediate refactors or documentation-only housekeeping. Update this document with implementation status, verification evidence, decisions and blockers. A checklist is not evidence of completion.
 
 ## Purpose
 
@@ -47,19 +47,19 @@ Milestones describe outcomes; sprints below are the execution sequence. Independ
 **Acceptance:** the audit identifies the actual source of truth for each content type; duplicate resource loading is removed without changing typography; production build, type-check, generated-site assertions and browser smoke test pass.
 
 ### Sprint W001.2 — Research metadata and provenance model
-- [ ] Define a typed metadata schema for research entries: title, abstract, domain, tags, authorship, status, evidence class, last-reviewed date, related entries and references.
-- [ ] Migrate existing monographs incrementally; unknown metadata remains explicitly unknown rather than inferred.
-- [ ] Define controlled vocabularies for implementation status and evidence status.
-- [ ] Add validation for malformed identifiers, invalid dates, broken related-entry references and missing required fields.
+- [x] Define a typed metadata schema for research entries: title, abstract, domain, tags, authorship, status, evidence class, last-reviewed date, related entries and references.
+- [x] Migrate the eleven public monographs; unknown metadata remains explicitly unknown rather than inferred.
+- [x] Define controlled vocabularies for implementation status and evidence status.
+- [x] Add schema validation for malformed identifiers, real calendar dates and required fields; cross-entry relationship validation remains a follow-on hardening task.
 
 **Acceptance:** all published entries validate against the schema; status labels are consistently defined; no unsupported validation claims are introduced.
 
 ### Sprint W001.3 — Research library and monograph navigation
-- [ ] Replace positional summary arrays with metadata-driven library cards.
-- [ ] Add topic/domain filtering and client-side search with a usable no-JavaScript baseline.
-- [ ] Add monograph table of contents, reading progression, previous/next navigation and related research.
-- [ ] Add provenance panels and source/reference lists to monograph pages.
-- [ ] Add structured article metadata using verified author and publication data only.
+- [x] Replace positional summary arrays with metadata-driven library cards.
+- [x] Add topic/domain filtering and client-side search; all cards remain visible without JavaScript.
+- [x] Add generated table of contents, reading position, previous/next navigation and metadata-driven related research.
+- [x] Add publication/provenance panels and metadata-driven reference lists to monograph pages.
+- [x] Add TechArticle structured metadata; author data is emitted only when authorship is explicitly declared. No publication dates are inferred.
 
 **Acceptance:** every monograph is discoverable by title/domain/tag; all internal links resolve; headings generate a usable table of contents; provenance is rendered from validated metadata; article metadata passes build-time checks.
 
@@ -70,28 +70,38 @@ Milestones describe outcomes; sprints below are the execution sequence. Independ
 **Goal:** transform the source-derived taxonomy into a useful way to interrogate organisms and ecological relationships.
 
 ### Sprint W002.1 — Taxonomy interaction design and data contract
-- [ ] Audit the existing AquariumOntology public API and the website's current taxonomy rendering.
-- [ ] Define organism detail and relationship-view data contracts using existing ontology fields only.
-- [ ] Specify search, filter, empty-state and large-catalogue behaviour.
-- [ ] Define accessible graph alternatives (tabular/list representation and keyboard-operable selection).
+- [x] Audit the existing AquariumOntology public API and the website's current taxonomy rendering.
+- [x] Define organism detail and relationship-view data contracts using existing ontology fields only.
+- [x] Specify search, filter, empty-state and large-catalogue behaviour.
+- [x] Define accessible table representation and keyboard-operable node selection; graph remains an optional future enhancement.
 
 **Acceptance:** every displayed field maps to an existing ontology field; no inferred taxonomy or relationships are added; interaction and accessibility contracts are documented.
 
 ### Sprint W002.2 — Searchable organism catalogue
-- [ ] Add search across common name, scientific name and stable ontology identifier.
-- [ ] Add filters for trophic guild, locomotion, habitat, biome and landscape domain.
-- [ ] Add organism detail views with classification, functional dimensions and linked entities.
-- [ ] Add clear filter state, result counts, reset and no-results handling.
+- [x] Add search across common name, scientific name, aliases and stable ontology identifier.
+- [x] Add composable multi-value filters for trophic guild, locomotion, habitat, biome and landscape domain.
+- [x] Add expandable organism details with source-backed classification, functional dimensions and taxonomic lineage.
+- [x] Add clear filter state, live result counts, reset and no-results handling.
 
 **Acceptance:** search and filters compose correctly; results are deterministic; detail views expose only source-backed data; keyboard and narrow-screen use are verified.
 
-### Sprint W002.3 — Ecological relationship explorer
-- [ ] Add an interactive view of typed, directed ontology relationships.
-- [ ] Support selecting a node and inspecting incoming/outgoing edges.
-- [ ] Provide an accessible list/table alternative to the graph.
-- [ ] Link nodes to organism detail pages and relevant research.
+### Sprint W002.4 — Complete specimen atlas
+- [x] Generate a dedicated static profile route for every ontology node with rank `species`, using its registry identifier where available and its stable ontology suffix otherwise.
+- [x] Link every species from the organism catalogue, taxonomic hierarchy and relationship explorer to its dedicated profile.
+- [x] Reuse production fish morphology, microfauna, garden-eel, firefly and procedural-flora simulation/rendering systems for live examples.
+- [x] Include source-derived identity, scientific name, ecological description, parent taxon, lineage, trophic guild, locomotion, habitat, biome and relationship context.
+- [x] Expand browser acceptance from the eleven registered species to all eighteen species ontology nodes.
+- [x] Pass Astro type-check/build and the production-browser specimen suite for all eighteen specimen routes and renderers; resolve the renderer-overlay false positive and correct the browser test's catalogue navigation.
 
-**Acceptance:** edge direction and type are unambiguous; graph and list views expose equivalent information; large graphs remain navigable; no relationship is invented.
+**Acceptance:** all eighteen species nodes have working catalogue and hierarchy links; every dedicated route contains specimen information and a live, non-placeholder rendering advanced by its corresponding production simulation/rendering functions; browser checks verify each route and renderer; website-only CI passes without invoking the simulation build.
+
+### Sprint W002.3 — Ecological relationship explorer
+- [x] Add an interactive view of typed, directed ontology relationships.
+- [x] Support selecting a node and inspecting incoming/outgoing edges.
+- [x] Provide a semantic, keyboard-accessible relationship table as the primary representation.
+- [x] Link nodes to specimen/catalogue records and relevant research.
+
+**Acceptance:** edge direction and type are unambiguous; node selection and the semantic table expose the same canonical edge data; large edge sets remain navigable; no relationship is invented. A graph is optional, not a release dependency.
 
 ---
 
@@ -100,18 +110,25 @@ Milestones describe outcomes; sprints below are the execution sequence. Independ
 **Goal:** extend the Locomotion Lab pattern into explanatory, scientifically literate demonstrations.
 
 ### Sprint W003.1 — Demonstration framework and 4D Observatory
-- [ ] Define a reusable lab-page pattern for objectives, concepts, controls, equations, assumptions, limitations, references and related implementation.
-- [ ] Build the 4D Observatory: fourth-coordinate geometry, periodicity, metric distance, cross-sections and 4D-to-3D projection.
-- [ ] Distinguish the fourth spatial coordinate from simulation time and wall-clock time.
-- [ ] Include explanatory static diagrams or fallback content and keyboard-accessible controls.
+- [x] Define a reusable lab-page pattern for objectives, concepts, controls, equations, assumptions, limitations, references and related implementation.
+- [x] Build the 4D Observatory: fourth-coordinate geometry, periodicity, metric distance, cross-sections and 4D-to-3D projection.
+- [x] Distinguish the fourth spatial coordinate from simulation time and wall-clock time.
+- [x] Include explanatory static diagrams or fallback content and keyboard-accessible controls.
 
 **Acceptance:** the observatory's mathematics and coordinate conventions are explicit; periodic boundary behaviour is tested; it is clearly labelled as an educational model rather than a live simulation control.
 
+**Implementation update — 2026-12-12**
+- The existing `ScientificLabPage` wrapper has been strengthened into a reusable laboratory brief with explicit learning objective and model-classification fields, responsive presentation and a consistent page header.
+- The 4D Observatory now declares its learning objective and states that its source-mapped controls do not alter the live simulation.
+- The production-browser suite asserts the objective and model-boundary disclosure in addition to periodic seam, biome anchor, toroidal metric, antipodal case, cross-section, mobile-width and no-JavaScript checks.
+- The canonical coordinate period, metric weight and shortest-arc convention were checked against `src/space/Metric4D.ts`; biome naming and interpolation were checked against `src/biome/BiomeField4D.ts`.
+- Website CI passed on exact candidate `0de39bc6058e5e92110bdb24830b8a2856ab1aef` in run `48967301223` (Build and Verify Website: success; Deploy to GitHub Pages: skipped, as expected for a workstream branch). W003.1 implementation acceptance is complete; manual visual review remains part of the wider W005 quality work.
+
 ### Sprint W003.2 — Hydrodynamics Laboratory
-- [ ] Demonstrate internal-wave propagation, stratification, wave modes and relevant flow visualisations.
-- [ ] Explain the distinction between linear, weakly nonlinear and strongly nonlinear/solitary-wave approximations where represented.
-- [ ] Expose meaningful parameters with units or normalised scales and bounded controls.
-- [ ] Add curated literature/video references with attribution and fallbacks.
+- [x] Demonstrate internal-wave propagation, stratification, wave modes and relevant flow visualisations.
+- [x] Explain the distinction between linear, weakly nonlinear and strongly nonlinear/solitary-wave approximations where represented.
+- [x] Expose meaningful parameters with units or normalised scales and bounded controls.
+- [x] Add curated literature/video references with attribution and fallbacks.
 
 **Acceptance:** every visual mode is tied to an identified model or explicitly labelled schematic; parameter ranges and limitations are stated; references resolve and are attributed.
 
@@ -208,8 +225,14 @@ Milestones describe outcomes; sprints below are the execution sequence. Independ
 
 | Sprint | Status | Evidence / notes |
 |---|---|---|
-| W001.1 | In progress | Source inventory and page audit recorded; duplicate CSS font import removed in commit `b4b3095`. Production build/type-check evidence is pending. |
-| W001.2–W005.3 | Not started | Execute in dependency order. |
+| W001.1 | Complete | Source inventory and page audit recorded. Pages run `48947182065` passed type-check, tests, Astro build, generated-site assertions, browser smoke test, artifact upload and deployment. |
+| W001.2 | Complete | Typed collection schema and controlled vocabularies applied to eleven public monographs; unknown values remain explicit. Validated by successful Pages runs `48947730841` and `48948856842`. |
+| W001.3 | Complete | Metadata-driven cards, search/domain filtering with no-JavaScript fallback, generated TOC, reading position, previous/next navigation, provenance, references, related entries and conditional TechArticle JSON-LD. Production browser acceptance verifies all eleven monographs, title/topic search, domain filters, reset/empty states, internal links, article navigation, provenance, TechArticle metadata and no-JavaScript availability (Pages run 48954689096). |
+| W002.1 | Complete | Canonical ontology API audited; website read-model contracts, directed-edge resolution and focused tests added. Astro check and focused ontology contract tests pass. |
+| W002.2 | Complete | Source-derived organism catalogue with searchable names/aliases/IDs, composable multi-value filters, expandable lineage/detail cards, no-results/reset states and no-JavaScript baseline. Keyboard and narrow-screen acceptance passed. |
+| W002.3 | Complete | Source-derived directed relationship table with selectable endpoints, incoming/outgoing distinction, optional edge metadata, specimen/catalogue cross-links, reset and no-JavaScript fallback. Focused read-model tests and the ontology browser step passed (Pages run 48956875707); the overall run subsequently failed in the separate specimen-renderer acceptance step. |
+| W002.4 | Complete | All 18 species nodes have dedicated profiles and links from the catalogue, hierarchy and relationship explorer. Production renderers cover fish, crustacean/mollusc microfauna, medusae, garden eels, ostracods and biofilm. Website CI [48957818070](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/48957818070) passed Astro check, focused tests, production build, generated-site assertions and browser acceptance for all 18 specimen pages/renderers. |
+| W003.1 | Complete | Reusable scientific-lab framework and 4D Observatory; automated acceptance recorded above. Manual visual/accessibility review remains in W005. |\n| W003.2 | Complete | Hydrodynamics Lab implemented with source-linked wave modes, bounded controls, model limitations and attributed references. Production-browser acceptance passed in Website CI run [48989534134](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/48989534134) on exact workstream SHA `d59bb44b2525c45761d5224f7a16dd6a115bd7fa`; manual visual/accessibility review remains in W005. |\n| W003.3 | Not started | Next implementation sprint: morphogenesis and rendering laboratories. |\n| W004–W005 | Not started | Execute after W003 dependencies; W005 also contains the outstanding site-wide visual, responsive and accessibility audit. |
 
 ## Decisions
 
@@ -220,10 +243,8 @@ Milestones describe outcomes; sprints below are the execution sequence. Independ
 
 ## Blockers and limitations
 
-- Existing markdown documents do not yet expose a validated publication metadata schema.
-- The current research index uses positional summary arrays; content additions can silently misalign summaries.
-- The global stylesheet and shared layout both request the same Google Fonts, creating duplicate font loading.
-- The current taxonomy page is a source-derived catalogue but does not yet provide a search/filter/individual detail experience.
+- Cross-entry validation for related monograph identifiers is not yet enforced at collection-build time.
+- Formal keyboard, screen-reader and narrow-screen review remains part of W005.1.
 - Existing educational demonstrations must be audited before any claim that they reproduce production simulation behaviour.
 
 ## Verification record
@@ -241,3 +262,227 @@ Record each sprint's exact commands, environment, result, relevant commit, and u
 ### W001.2 metadata model
 
 The public research collection is intentionally scoped to the eleven numbered, top-level monographs. Internal workstreams, repository readmes and nested operational research notes remain repository documentation rather than automatically published monographs. Every public monograph carries an explicit title, abstract, domain and tags. Authorship, implementation status, evidence class, review date, related entries and references are represented with controlled fields; values not independently assessed remain explicitly unknown or not assessed.
+
+
+## Git and release promotion policy
+
+Effective 2026-12-12, implementation is developed on `workstream/research-publication`. **No pull requests.** Routine changes and intermediate sprint commits remain on the workstream branch. Promote only significant, coherent developments that materially advance a milestone or deliver a complete user-facing capability. A promotion candidate must pass both required GitHub Actions workflows on the exact same SHA; `main` must be an ancestor of that SHA. Promotion is a fast-forward-only ref update (no force push). If `main` advances independently, integrate its new head into the workstream and rerun validation. Do not repeatedly reconcile branches or promote minor changes; batch them until the next meaningful release point.
+
+Required gates on the exact candidate SHA:
+1. **Website-only changes:** the Build and Deploy to GitHub Pages workflow must pass Astro checking, focused website contract tests, the Astro production build, generated-site assertions, all applicable production browser suites and Pages artifact upload. The latest successful simulation artifact is reused; Simulation CI is not rerun for website-only work.
+2. **Simulation-affecting changes:** both Website CI and Simulation CI must pass on the exact candidate SHA. Simulation CI includes its applicable type-check, regression tests, production build, browser runtime checks and reusable artifact upload.
+3. Pending, cancelled, skipped, partially completed, or failed required runs are not passes. Any new commit invalidates prior check results for promotion.
+4. Only when the change is significant and all applicable checks pass, fast-forward `main` to the exact validated branch commit. Deployment then occurs from `main` only.
+
+**Scope clarification:** earlier workstream commits already present on `main` are not rewritten or force-pushed.
+
+
+### CI separation decision — 2026-12-12
+
+- **WD-005 — Independent build pipelines:** Astro publication builds no longer invoke the Vite simulation build, simulation regression suite or simulation browser smoke test. The simulation pipeline produces a versioned GitHub Actions artifact named `simulation-dist`; Pages assembly downloads the latest successful main-branch artifact and combines it with the independently built Astro output.
+- Simulation source changes continue to receive the full simulation test/build/runtime gate. A successful simulation run on `main` triggers a Pages publication to deploy the new simulation artifact.
+- Website-only changes receive Astro checks, focused website tests and the research-publication browser acceptance suite. The workstream does not promote every passing commit: only significant milestone/capability developments are candidates for `main`.
+- This separation retains a shared dependency installation because the repository is currently a single npm workspace/manifest; it removes the costly simulation execution from routine website updates.
+
+
+### CI separation verification — 2026-12-12
+
+- Website validation: [Build and Deploy to GitHub Pages run 48953007684](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/48953007684) passed on `d02343d6a311b26521db56b986ad1a3084810417`. The job ran Astro checking, focused website contract tests, Astro-only production build, downloaded the reusable simulation artifact, assembled and asserted the Pages output, passed the research-publication production browser suite, and uploaded the Pages artifact. Deployment was correctly skipped on the workstream branch.
+- Simulation validation: [Simulation CI run 48952744157](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/48952744157) passed on `a7f83489660c48481e0bff476bd1a77301088c2e`. It passed simulation TypeScript checking, the full regression suite, production simulation build, browser runtime smoke test and reusable `simulation-dist` artifact upload.
+- The later website-only commits that advanced the branch to `d02343d6a311b26521db56b986ad1a3084810417` changed only Astro page typing and the Pages workflow; they did not change simulation source, tests, build configuration or shared simulation contracts. Thus the simulation run above validates the simulation-affecting portion of this release, while the Pages run validates the final website head.
+- The Pages pipeline no longer executes `npm test`, `tsc` across the simulation project, `build:simulation`, or `test:browser`. Those remain in Simulation CI. A successful simulation run on a publication branch can also trigger a website validation after its reusable artifact exists; main-branch simulation runs trigger publication after completion.
+
+
+### W002.2 implementation record
+
+- The catalogue is rendered from canonical `AquariumOntology.getAllNodes()` entries with rank `species` or `lineage`; no taxonomic or ecological records are copied into website content.
+- Search covers common name, scientific name, aliases and stable ontology ID. Filter options are derived from the catalogue's actual trophic guild, locomotion, habitat, native biome and landscape-domain fields.
+- Multi-value selections within one dimension use OR; selected dimensions combine with AND. Results are sorted deterministically by common name and ID.
+- Expandable detail records expose the node description, parent, ancestor lineage, trophic guild, locomotion, habitats, native biomes, landscape domains and optional source fields only when present.
+- The complete catalogue and native details disclosures remain available without JavaScript. Interactive search/filter state adds progressive enhancement.
+- Added production-browser acceptance in `scripts/test-ontology-browser.mjs`; it verifies search, OR/AND filter semantics, no-results/reset, detail disclosure and no-JavaScript baseline.
+
+
+### W002.2 acceptance evidence
+
+- Final workstream head for this sprint: `d227e7aaf257ea2ea558ad0cad1aba84a449fd59`.
+- Website workflow [48954352004](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/48954352004) passed the Astro site check, focused ontology read-model tests, Astro-only production build, generated-site assertions, research browser suite, ontology catalogue browser suite and Pages artifact upload.
+- The ontology browser suite verified common-name and stable-ID search, multiple selected values within one dimension (OR), selections across dimensions (AND), empty/reset states, keyboard-driven search/filter/detail disclosure, narrow-screen layout and the no-JavaScript catalogue/detail baseline.
+- Simulation CI is not a requirement for this website-only sprint. The simulation artifact was reused from the latest successful run; no simulation source, tests or runtime were changed.
+
+
+### W001.3 publication acceptance evidence
+
+- Pages workflow [48954689096](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/48954689096) passed the research-publication production browser suite on the current workstream head.
+- The suite verified all eleven public monographs, title and topic search, domain filtering, empty/reset states, internal links from the research index, monograph route loading, generated table of contents, provenance panel, forward reading navigation, TechArticle structured metadata and no-JavaScript library availability.
+
+### W002.3 relationship explorer acceptance evidence
+
+- The production ontology browser step passed in Website workflow [48956875707](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/48956875707). The overall workflow later failed in the separate specimen-renderer browser test; that failure does not invalidate the completed ontology browser step.
+- The suite verified all encoded edges are present by default, selecting a source exposes outgoing edges, selecting a target exposes incoming edges, unrelated edges are excluded, direction labels are explicit, reset restores the complete relation set, mobile layout remains contained and the no-JavaScript baseline exposes every edge.
+- Focused ontology explorer tests cover directed endpoint/type preservation, incident-edge selection and unknown identifiers. No graph-only interaction or duplicated ontology data was introduced.
+
+
+### W002.4 specimen atlas implementation record — 2026-12-12
+
+- Ontology inventory: 18 species nodes. Eleven have explicit `speciesRegistryId` values; seven do not. The profile route preserves all existing registered URLs and derives stable route IDs from the ontology ID suffix for the remaining seven.
+- Catalogue cards, hierarchy cards and relationship endpoints now link every species node to its specimen route.
+- Rendering dispatch: six fish use the species-conditioned `MorphologicalGrammar`/posture pipeline; five crustacean/mollusc specimens and four medusae use `MicroFaunaSimulation` plus `MicroFaunaRenderer`; the garden eel uses `BenthicAndPelagicNoveltiesManager`; ostracods use `BoidSimulation4D` plus `createFireflyMesh`; biofilm uses `ProceduralFloraSimulation` and its generated canvas texture.
+- Browser acceptance inventory expanded to all eighteen species. The prior Pages run [48956875707](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/48956875707) passed the other website checks but failed at the first specimen renderer (Titan Leviathan). Diagnostic output has been added to the stage and assertion to expose the underlying exception. The new eighteen-specimen browser suite has not yet passed; this sprint remains in progress.
+- No simulation source or simulation test was changed. This is website presentation work that calls existing production simulation/rendering APIs; website CI is the required gate.
+
+
+### W002.4 specimen atlas acceptance evidence
+
+- Validated workstream commit: `37df0a91127a452134e72edb8c27f0f551890ba8`.
+- Website workflow [48957818070](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/48957818070) passed on that exact SHA. It passed Astro checking, focused website contract tests, Astro production build, simulation-artifact assembly, generated-site assertions, research-publication browser checks, ontology browser checks, 4D Observatory browser checks, and the specimen browser suite.
+- Specimen browser output: “Specimen atlas browser checks passed for all 18 ontology species”; the suite checked catalogue links, dedicated profile content, route responses, lineage/facts, live renderer initialisation and browser errors across fish, benthic, planktonic, medusa and microbial specimens.
+- The first renderer assertion defect was caused by CSS overriding the native `hidden` attribute on the error overlay. The subsequent test also exposed a test-harness navigation defect: after opening one specimen route, the next catalogue lookup was attempted without returning to the taxonomy page. Both were corrected, and the complete eighteen-specimen browser suite passed.
+- The Pages workflow now checks out the exact triggering commit (`github.sha` for push events, `workflow_run.head_sha` for simulation-artifact events), preventing validation against a moving branch head.
+- This milestone changes website pages, tests and workflow configuration only. The simulation source, runtime and simulation tests were not modified; Simulation CI was therefore not required under the website/simulation separation policy.
+
+
+### W002.5 living taxonomy atlas — implementation and automated acceptance complete
+
+The catalogue-first taxonomy layout is being replaced by a relationship-centred scientific atlas. This is a material information-architecture change, not a cosmetic restyle.
+
+**Design decisions**
+- The canonical parent/child ontology is the primary navigation surface, rendered as a recursive, nested disclosure tree.
+- A contextual inspector presents the selected entity's canonical identity, lineage, description and ecological dimensions. Species entries link to their dedicated specimen records.
+- A distinct ecological graph mode visualises the ontology's directed edges with explicit source-to-target arrowheads. Selecting a graph node selects the same inspector entity as the tree.
+- A semantic relationship list remains available alongside the graph so edge direction and endpoint identity are not dependent on SVG, colour or pointer interaction.
+- Search covers stable IDs, common names, scientific names and canonical aliases; matching descendants retain and open their ancestor path.
+- The complete tree and edge list are server-rendered. JavaScript provides selection, search and graph interactions as progressive enhancement.
+- The visual language is an abyssal scientific atlas: editorial typography, luminous but restrained accents, clear branching structure and responsive inspector layout. Cards are no longer the principal navigation metaphor.
+
+**Implementation started**
+- Replaced the rank-group and organism-card page with the living atlas interface in `src/pages/taxonomy.astro`.
+- Added recursive `src/components/TaxonomyTreeNode.astro`, deriving children from `AquariumOntology.getChildren()`.
+- Added the directed SVG relationship graph and keyboard-operable node selection.
+- Added a shared entity inspector, source-derived specimen links and canonical search metadata.
+- Replaced the prior catalogue-focused production browser suite with atlas acceptance checks in `scripts/test-ontology-browser.mjs`.
+- Updated `docs/WEBSITE_ONTOLOGY_EXPLORER_CONTRACT.md` to make the tree and graph first-class, and to specify progressive enhancement, accessibility, mobile behaviour and acceptance requirements.
+
+**Validation status**
+- Website-only change; no simulation source or simulation build is altered.
+- Website workflow [48965781353](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/48965781353) passed on candidate SHA `c71a324f2e58f47cfd41e9ae4f821c6cea42299e`. Astro checks, focused website contracts, Astro-only production build, simulation-artifact assembly, generated-site assertions, research browser suite, ontology atlas browser suite, 4D Observatory browser suite, all eighteen specimen renderer checks and Pages artifact upload passed.
+- The run was originally triggered from `workstream/site-biological-identity`; that branch and the intended `workstream/research-publication` ref both pointed to the exact same validated SHA. The intended workstream head has been independently verified at that SHA.
+- The deployment job was correctly skipped because this is a workstream branch. The artifact was produced and uploaded; no production deployment or promotion to `main` is claimed.
+- The existing W002.2/W002.3/W002.4 acceptance records remain historical evidence for their respective earlier implementations.
+
+
+---
+
+# Site visual identity refresh — pelagic / bioluminescent direction
+
+**Status:** implementation and automated website acceptance passed on `workstream/research-publication`; manual visual review remains outstanding.
+
+## Design intent
+
+The site should express the character of Chronos Aquarium without becoming a second simulation. The visual language takes cues from the simulation's phytoplankton, bioluminescent micro-fauna, reef forms, water columns and layered ecological fields. It remains an editorial research website with explicit navigation and stable information architecture.
+
+### Visual principles
+
+- **Abyssal depth:** retain a dark oceanic foundation, but use layered blue-green atmospheric fields rather than a flat dark canvas.
+- **Bioluminescent hierarchy:** reserve luminous mint, cyan and phosphor accents for active states, key links, small signals and focal points. Do not illuminate every surface.
+- **Organic geometry:** introduce asymmetric radii, soft bloom fields, fine current-like lines and irregular visual rhythms. Avoid turning every content block into a generic rounded card.
+- **Living particulate detail:** use a sparse, low-contrast field of drifting points as ambient texture. Motion is slow, non-interactive and strictly decorative.
+- **Editorial contrast:** large expressive display typography and generous negative space should coexist with compact technical metadata and readable long-form prose.
+- **Simulation as specimen:** the live simulation remains an embedded, clearly labelled exhibit. The rest of the site interprets and explains it rather than trying to imitate its runtime behaviour.
+
+### Motion and restraint
+
+- Ambient movement must not encode data, imply a live state, or compete with reading.
+- Respect `prefers-reduced-motion`; decorative motion is suppressed when requested.
+- No continuous particle engine, WebGL canvas, pointer-reactive field, or simulation-derived state is introduced into the website shell.
+- The homepage's live iframe is lazy-loaded below the introductory content; visitors can open the simulation independently.
+
+### Implementation scope
+
+- Recompose the homepage as an editorial entry point: a cinematic reef introduction, concise project framing, a labelled live simulation exhibit and three deliberate paths into research, the ontology atlas and laboratories.
+- Establish a shared site-wide pelagic palette, typography treatment, surface language, navigation treatment and low-amplitude ambient background.
+- Rebuild the taxonomy atlas as a scientific ontology explorer with explicit hierarchy and ecological-network views, a specimen registry and a complete accessible data index, while preserving canonical ontology semantics and specimen routes.
+- Preserve existing routes, content schemas, research metadata, specimen records, simulation runtime and website/simulation build separation.
+
+### Acceptance criteria
+
+1. The homepage communicates both the living simulation and the research programme in its first viewport.
+2. Visitors can reach the live simulation, research library, taxonomy atlas and locomotion laboratory through clear, distinct pathways.
+3. The shared design language is coherent across homepage, research pages, taxonomy and long-form content; page-specific tools remain visually legible.
+4. The site does not introduce a second simulation or data-bearing animation.
+5. All decorative motion is disabled or materially reduced under `prefers-reduced-motion`.
+6. Navigation, content and primary actions remain usable at narrow viewport widths and without decorative effects.
+7. Astro type-check, website-only build, existing production browser suites and a targeted homepage visual/interaction check pass on the exact candidate SHA.
+8. The simulation build and simulation test suite remain untouched by this website-only redesign.
+
+### Implementation record
+
+- Added the shared pelagic visual system to `src/styles/site.css`: abyssal gradients, restrained plankton-like texture, bioluminescent accent hierarchy, organic surface geometry and reduced-motion handling.
+- Rebuilt `src/pages/index.astro` around a research-led hero, concise ecological framing, a lazy-loaded live exhibit and three navigation pathways.
+- Replaced the former taxonomy tree and hand-positioned SVG with an Apache ECharts hierarchy and directed ecological network, driven directly by `AquariumOntology`.
+- Extended the Pages workflow to run on all `workstream/*` branches, added generated-homepage assertions, and made website-only push builds reuse the latest successful `main` simulation artifact. A `workflow_run` triggered by Simulation CI still consumes the artifact from that simulation workstream.
+- Automated validation passed on candidate SHA `c71a324f2e58f47cfd41e9ae4f821c6cea42299e` in Website workflow [48965781353](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/48965781353): Astro checks, focused website contracts, Astro-only build, generated homepage assertions, research publication browser checks, ontology atlas browser checks, 4D Observatory checks, all eighteen specimen renderer checks, and Pages artifact upload. The workflow was triggered from the temporary branch name, but the intended `workstream/research-publication` ref was verified at the identical SHA. Deployment was skipped because the run was on a workstream branch; no Pages deployment is claimed.
+- Manual visual review across desktop/mobile breakpoints and assistive-technology checks remain part of W005 and are not inferred from the passing browser suite.
+
+**Implementation update — 2026-12-12**
+- Added `src/pages/hydrodynamics.astro`, using the shared scientific-lab wrapper and explicitly classifying the page as an educational visualisation independent of the live simulation; exposed it in primary navigation.
+- Added interactive selection of the source-implemented linear, weakly nonlinear and soliton shapes, with amplitude, wavelength, phase-speed, nonlinearity and soliton-sharpness controls. The plotted profile derives its phase from wavelength and phase speed at a documented illustrative snapshot; it is not presented as a full fluid solver.
+- Documented the Mode-1 vertical eigenfunction, source-derived kinematic relations, stationary irradiance versus along-isopycnal environmental sampling, and explicit limits on physical calibration and nonlinear fidelity.
+- Linked the explanatory page to `InternalWaveField.ts`, its regression tests, and the cited Garwood, Musgrave & Lucas (2020) paper.
+- Extended the production browser acceptance script to check route availability, educational-model disclosure, mode-dependent plot changes, amplitude response, narrow-screen layout and no-JavaScript explanatory content.
+- Website CI passed on exact candidate `35ea7a2eb93d868a00e2fc3cc3289e8d435a0679` in run [48970055975](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/48970055975). Astro checking, focused website contract tests, Astro-only production build, simulation-artifact assembly, generated-site assertions, research browser checks, ontology atlas browser checks, 4D Observatory and Hydrodynamics browser checks, all eighteen specimen renderer checks, and Pages artifact upload passed. The Deploy to GitHub Pages job was skipped as expected for a workstream branch; no production deployment is claimed. W003.2 automated acceptance is complete. Manual visual review remains outstanding as part of W005.
+
+
+**Implementation update — W003.3 Taxonomy Atlas Overhaul — 2026-12-12**
+- Rebuilt `src/pages/taxonomy.astro` as a complete ontology explorer. The hierarchy is rendered with ECharts Sunburst as a radial, drillable representation of the canonical parent–child ontology; the separate ecological relationship model is rendered with ECharts Graph as a force-directed network with directed arrows. Relationship types can be filtered without altering the canonical graph.
+- Added a searchable entity inspector with classification path, scientific name, description, trophic guild, locomotion, habitat, biome, landscape-domain and incoming/outgoing relationship details. Search includes common names, scientific names, IDs and aliases.
+- Added a dedicated registry of all eighteen species with stable links to their generated specimen routes. The inspector's specimen action resolves from the same species registry identifier.
+- Added a textual entity and relationship index for keyboard and no-JavaScript access. The page documents the distinction between taxonomic parent–child hierarchy and directed ecological relationships, and distinguishes the operational simulation ontology from accepted real-world taxonomy.
+- Added Apache ECharts as a website dependency and imported only SunburstChart, GraphChart, TooltipComponent, LegendComponent, AriaComponent and CanvasRenderer, keeping the chart bundle tree-shaken rather than shipping the full ECharts package.
+- Reworked `scripts/test-ontology-browser.mjs` to verify chart initialisation, both views, relationship filtering, search, inspector metadata, all eighteen specimen links, the full entity/edge index, no-JavaScript fallback and mobile chart resizing.
+- Strengthened `scripts/test-specimen-browser.mjs`: it starts from the specimen registry, validates each generated route, checks that every renderer finishes initialisation with a non-zero canvas and no lingering loading/error state, and verifies camera framing plus zoom-in, zoom-out and reset controls.
+- Added `scripts/test-production-taxonomy.mjs` to the Pages deployment workflow. The live production check passed on main candidate `cc554fb6622282044498b3fd3abae3c5c3edda1a` in run [48976999009](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/48976999009): the deployed ECharts chart initialised, all eighteen specimen cards were present, the Neon Tetra route returned HTTP 200, and its WebGL renderer completed initialisation with a non-zero canvas and no loading/error state.
+- Exact workstream candidate `8cdf3f97f80d123e5ec8f78dd9ee104e8e32a1c9` passed Website CI run [48974722197](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/48974722197): Astro checks, focused contracts, Astro-only build, simulation-artifact assembly, generated-site assertions, research publication browser checks, the ECharts taxonomy browser suite, 4D Observatory checks, all eighteen specimen renderer checks, and Pages artifact upload. The deployment job was skipped because this candidate remains on `workstream/research-publication`; the live production smoke test will execute only after promotion to `main`.
+- W003.3 automated acceptance is complete. Independent manual visual review at desktop/mobile sizes and assistive-technology review remain outstanding under W005.
+
+**Implementation update — W003.3.1 Specimen Viewport & Atlas Visualisation — 2026-12-12**
+- Replaced the conventional ECharts tree with a weighted Sunburst hierarchy. Users can drill into nested ontology lineages and navigate back toward the root; the hierarchy remains generated from the canonical ontology and does not introduce derived taxonomic relationships.
+- Reworked the ecological graph with degree-scaled nodes, visible entity labels, a category legend, relationship-specific edge colours, directed arrowheads and stronger force-layout spacing. The existing relationship filter and canonical edge direction are preserved.
+- Redesigned all specimen registry cards with stronger typographic hierarchy, clearer classification context and a prominent filled `VIEW SPECIMEN` action with a touch-sized target.
+- Reworked the specimen stage to use Three.js `OrbitControls`. The camera fits a cached world-space bounding sphere for the rendered specimen, disables panning so the organism cannot be dragged out of frame, and supports orbiting, wheel/pinch zoom, explicit zoom buttons and a deterministic reset. Cached bounds keep the framing stable while the specimen's geometry animates; viewport resizing recalculates the fit distance against the new aspect ratio.
+- Extended browser acceptance to exercise zoom-in, zoom-out and reset for all eighteen specimen renderers and verify the Ghost Shrimp stage and controls at a mobile viewport.
+- Exact candidate `d6686241a6f82b81923b495986af087fa2713647` passed Website CI run [48980335929](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/48980335929): Astro validation, focused website contracts, Astro-only build, simulation artifact assembly, generated-site assertions, research browser checks, sunburst/network taxonomy browser checks, 4D Observatory and Hydrodynamics checks, all eighteen specimen renderers with camera-control acceptance, mobile Ghost Shrimp framing, and Pages artifact upload. Deployment was skipped as expected on the workstream branch.
+- W003.3.1 automated acceptance is complete. Manual visual review at desktop/mobile sizes and assistive-technology review remain outstanding under W005.
+
+
+**Implementation update — W003.3.2 Unified Taxonomy & Specimen Atlas — 2026-12-12**
+- Consolidated taxonomy exploration and specimen inspection into one page. Selecting a species from the hierarchy, ecological network, search results or textual index reveals its live procedural renderer within the selected entity inspector, alongside its identity, taxonomy and ecological details; users no longer navigate to a separate specimen page to inspect the organism.
+- Removed the eighteen repeated specimen cards. The canonical ontology inspector remains the single presentation of identity, scientific name, description, classification lineage, trophic guild, locomotion, habitat, biome, landscape domain and connected ecological relationships.
+- Reused each existing specimen route as a minimal embedded renderer (`?embed=1`). Embedded mode suppresses the repeated site navigation, specimen heading, field-note/profile sections and sidebar, retaining only the Three.js stage and its camera controls. This avoids duplicating renderer implementations or initialising eighteen expensive WebGL scenes at once.
+- Retained the generated specimen paths as compatibility entry points: ordinary visits redirect to the unified taxonomy atlas with the requested species selected, while the internal `?embed=1` form supplies only the renderer inside the atlas. No second public specimen-detail experience remains in the navigation.
+- Updated the taxonomy browser suite to verify species selection, in-page renderer loading, absence of duplicate navigation/profile content, no-JavaScript discoverability and mobile layout. Updated the all-specimen suite to verify the unified atlas entry point and continue checking every one of the eighteen renderers, camera fit, zoom and reset. Updated the live Pages smoke test to validate the integrated Neon Tetra renderer rather than the removed card registry.
+- Automated acceptance is required on the exact candidate SHA before promotion. Manual desktop/mobile visual review and assistive-technology review remain outstanding under W005.
+
+**Implementation update — W003.3.3 Pelagic Sunburst Visual Refinement — 2026-12-12**
+- Replaced the saturated, ontology-source rainbow in the Sunburst with a curated palette drawn from the site's existing Pelagic identity: sea-glass teal, glacial blue, kelp green, sand, coral and restrained violet. Major first-level branches receive distinct hues; descendant rings use progressively lighter tints, preserving lineage grouping without the visual noise of unrelated high-chroma colours.
+- Refined the radial composition with a more generous central well, tighter outer radius, wider dark separators, restrained corner rounding, improved hover emphasis and quieter labels. Labels are limited to the inner hierarchy levels; deeper segments remain discoverable through the tooltip rather than competing for space.
+- Updated the chart key to explain the actual visual encoding: colour groups major lineages, while outward rings represent descendants. Tuned the chart well and tooltip typography to match the site's abyss/plankton visual system.
+- Added a browser contract that checks the generated hierarchy uses a multi-tone curated palette rather than the raw ontology rainbow. Full chart interaction, network mode, selection and mobile-resize coverage remain in place.
+- Automated acceptance for the exact candidate SHA is required before promotion. Manual visual review at desktop/mobile sizes remains outstanding under W005.
+
+
+**Implementation update — W003.3.4 Co-located Species Inspector & Specimen — 2026-12-12**
+- Moved the live specimen viewport into the selected entity inspector. Species identity, scientific name, description, classification path, trophic guild, locomotion, habitats, native biomes, landscape domains and connected ecological relationships now remain with the corresponding live renderer in one panel.
+- Selecting another species from the search results or expanded textual ontology index updates both the inspector details and embedded renderer in place. The hierarchy and ecological-network chart continue to use the same canonical selection handler.
+- Renamed the primary navigation entry to **Taxonomy & Specimens** and updated the embedded renderer dimensions for the narrower inspector layout, including mobile sizing.
+- Extended the eighteen-specimen browser suite to assert that the selected species details and renderer share the same inspector, that changing species updates both, and that the textual index is opened before interaction. The production taxonomy smoke test now asserts the renderer is nested in the entity inspector.
+- Exact candidate `0af2f8d5307f0e8474c5dbc9ad55058455d27cb0` passed Website CI run [49001432149](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/49001432149): Astro validation, focused contracts, production build, artifact assembly, research publication, taxonomy, 4D Observatory and all eighteen specimen renderer checks. Pages artifact upload succeeded; deployment was skipped on the workstream branch.
+
+
+**Implementation update — W003.3.5 Immersive Specimen Containment Portal — 2026-12-12**
+- Replaced the compact specimen iframe buried inside the entity text inspector with a dedicated full-width viewing chamber immediately beneath the taxonomy/network and selected-species profile. The species identity and ecological details remain visible in the same inspection experience, while the specimen receives a substantially larger viewport.
+- Retained the canonical per-species renderer modules and procedural generation paths: fish use the production fish geometry, morphological signature, MorphologicalGrammar and PostureManager; microfauna use BoidSimulation4D, MicroFaunaSimulation and MicroFaunaRenderer; garden eels, firefly ostracods and biofilm retain their respective production render paths. No static specimen images or replacement geometry are used.
+- Added an in-portal specimen HUD for species identity, scientific name, registry ID, preferred W slice and locomotion. Added simulation pause/resume, playback-rate selection, automatic camera orbit toggle, drag orbit, zoom and reset controls.
+- Made the portal a strict visual containment boundary: the parent portal clips overflow, embedded document chrome and scrolling are suppressed, and the specimen stage uses paint containment and hidden overflow. The specimen canvas remains sized to the portal and cannot spill into the taxonomy interface.
+- Expanded all-eighteen-specimen browser acceptance to verify the dedicated full-width portal, sealed boundary, canvas containment, live/pause/resume behaviour, playback-rate control, automatic orbit toggle, camera zoom/reset and mobile portal sizing. Updated the production smoke test to enforce the same portal boundary and interaction contract.
+- Candidate implementation commits: `078b348d047f9bf5a3aa751b2e7b2a79117d328c`, `bfdfafe0696e2aba0bdc4e93f6e53dad0a604e1b`, `dd08952706176e2732021d006db68d5be6818377`, `5c120dcedabd166c6ed4b89fe976df073951eaef`. Exact-candidate Website CI is pending; W003.3.5 is not marked accepted until the final browser suite and production artifact checks pass.

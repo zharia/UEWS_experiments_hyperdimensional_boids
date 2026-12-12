@@ -13,7 +13,14 @@
     "test:browser": "node scripts/smoke-browser.mjs",
     "benchmark": "node --expose-gc --import tsx scripts/benchmark-baseline.ts",
     "clean": "rm -rf dist site-dist server.js",
-    "lint": "astro sync && tsc --noEmit"
+    "lint": "astro sync && tsc --noEmit",
+    "test:research-browser": "node scripts/test-research-browser.mjs",
+    "check:site": "astro check --tsconfig tsconfig.site.json",
+    "test:site": "vitest run tests/website-ontology-explorer.test.ts",
+    "assemble:pages": "node scripts/assemble-pages.mjs",
+    "test:ontology-browser": "node scripts/test-ontology-browser.mjs",
+    "test:observatory-browser": "node scripts/test-observatory-browser.mjs",
+    "test:specimen-browser": "node scripts/test-specimen-browser.mjs"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
@@ -21,6 +28,7 @@
     "@types/three": "^0.186.0",
     "@vitejs/plugin-react": "^5.0.4",
     "dotenv": "^17.2.3",
+    "echarts": "^5.6.0",
     "express": "^4.21.2",
     "lucide-react": "^0.546.0",
     "motion": "^12.23.24",
@@ -39,6 +47,7 @@
     "tsx": "^4.21.0",
     "typescript": "~5.8.2",
     "vitest": "^5.0.1",
-    "astro": "^5.13.5"
+    "astro": "^5.13.5",
+    "@astrojs/check": "^0.9.4"
   }
 }

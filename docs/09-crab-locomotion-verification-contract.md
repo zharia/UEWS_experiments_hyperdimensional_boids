@@ -14,7 +14,7 @@ references: []
 
 # Crab Locomotion Verification Contract
 
-**Purpose:** make anatomical and locomotor acceptance executable. This document defines the gates exercised by `tests/crab_locomotion_spec.test.ts`. A passing articulation unit test or a visually plausible bind pose is not sufficient evidence of a functioning crab. The current source/CI snapshot and unresolved failures are recorded in [CRAB-0.1 runtime baseline](research/crab-runtime-baseline.md).
+**Purpose:** make anatomical and locomotor acceptance executable. This document defines the gates exercised by `tests/crab_locomotion_spec.test.ts`. A passing articulation unit test or a visually plausible bind pose is not sufficient evidence of a functioning crab. The current source/CI snapshot and unresolved failures are recorded in [CRAB-0.1 runtime baseline](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/blob/main/docs/research/crab-runtime-baseline.md).
 
 ## Reference taxon and scope
 
@@ -144,12 +144,12 @@ The per-leg stride scale is constrained to 0.94–1.06. With a 0.42 base swing f
 
 The acceptance model distinguishes four independent quantities: anatomical neutral/bind reference, anatomical ROM, operational solver envelope and context-dependent preferred operating posture. Neutral is not assumed to equal the interval midpoint. Total ROM widths do not establish directional endpoints; endpoint allocation must be source-supported or labelled heuristic/unknown. The current runtime's CRAB_REST_ANGLES are rig geometry parameters, not empirical preferred joint angles, and no dynamic preferred-posture objective is currently implemented.
 
-Tests must exercise signed excursions from the actual mirrored bind frames, verify both endpoint clamps and wrapped-interval continuity, and keep hard limits independent from any future soft posture objective. A posture preference must not displace authoritative stance contact. See [Crab Joint-Angle Calibration](research/crab-joint-angle-calibration.md) for the parameter contract and calibration sequence.
+Tests must exercise signed excursions from the actual mirrored bind frames, verify both endpoint clamps and wrapped-interval continuity, and keep hard limits independent from any future soft posture objective. A posture preference must not displace authoritative stance contact. See [Crab Joint-Angle Calibration](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/blob/main/docs/research/crab-joint-angle-calibration.md) for the parameter contract and calibration sequence.
 
 
 ## Test-oracle validity and biological evidence boundary
 
-The current 0.08-unit contact and 0.30-radian-per-frame continuity limits are provisional software tolerances, not published biological bounds. The home foothold and stance anchors are generated procedurally from the rig's authored bind pose, stride parameters and terrain projection; they are not independent observed foot-contact data. Target-convergence and anchor-following tests remain useful implementation invariants, but cannot certify biological foot placement or gait. The legacy descending-leg test also applies one contact criterion to both shore and hermit crabs; this is an invalid cross-taxon validation claim and must be split. See [Crab Locomotion Test-Oracle Audit](research/crab-test-oracle-audit.md) for the failure-by-failure classification, anchor provenance and required independent reference corpus.
+The current 0.08-unit contact and 0.30-radian-per-frame continuity limits are provisional software tolerances, not published biological bounds. The home foothold and stance anchors are generated procedurally from the rig's authored bind pose, stride parameters and terrain projection; they are not independent observed foot-contact data. Target-convergence and anchor-following tests remain useful implementation invariants, but cannot certify biological foot placement or gait. The legacy descending-leg test also applies one contact criterion to both shore and hermit crabs; this is an invalid cross-taxon validation claim and must be split. See [Crab Locomotion Test-Oracle Audit](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/blob/main/docs/research/crab-test-oracle-audit.md) for the failure-by-failure classification, anchor provenance and required independent reference corpus.
 
 ## Oracle validity and evidence boundaries (December 2026)
 
@@ -186,7 +186,6 @@ Registered elevated supports are not horizontally projected by the active distal
 
 The identity comparison is geometric implementation evidence only. It does not establish friction, load-bearing capacity, stability margins, or biological climbing competence.
 
- 
 ### Bounded same-support landing selection
 
 At swing commitment, an out-of-reach target on an explicitly registered walkable mesh may trigger a deterministic search over a small fixed neighbourhood on that exact mesh. A candidate must lie within the active merus-to-dactyl reach sphere; the nearest valid candidate is selected. The search is not run during stance or intermediate swing frames. If no candidate qualifies, the original target and resulting IK residual are retained. The adjacent-surface rejection tests establish mesh identity, not successful climbing: actual dactyl-tip contact, support-group availability, body clearance, and multi-frame recovery still require integration and browser verification.

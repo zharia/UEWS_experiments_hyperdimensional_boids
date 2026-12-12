@@ -16,7 +16,7 @@ references: []
 
 **Reference taxon:** sideways-walking brachyuran, primarily *Carcinus maenas*.
 **Non-goal:** claim that this specification validates the separate hermit-crab approximation.
-**Primary source index:** [reference/literature/README.md](../reference/literature/README.md). Machine-readable bibliography: [crab-locomotion.bib](../reference/literature/crab-locomotion.bib).
+**Primary source index:** [reference/literature/README.md](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/blob/main/reference/literature/README.md). Machine-readable bibliography: [crab-locomotion.bib](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/blob/main/reference/literature/crab-locomotion.bib).
 
 ## Evidence hierarchy
 
@@ -98,7 +98,7 @@ A code change is not compliant merely because the specification has been written
 - exact-commit CI pass;
 - browser visual inspection of the rendered gait.
 
-The sources and their limits are listed in [reference/literature/README.md](../reference/literature/README.md).
+The sources and their limits are listed in [reference/literature/README.md](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/blob/main/reference/literature/README.md).
 
 
 ## IK solver implementation note

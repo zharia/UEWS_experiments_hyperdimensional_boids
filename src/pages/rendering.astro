@@ -1,0 +1,248 @@
+---
+import ScientificLabPage from '../components/ScientificLabPage.astro';
+
+const description = 'An interactive, source-linked rendering laboratory exploring underwater light attenuation, volumetric sunbeams, soft shadows and procedural geological materials.';
+const initial = { depth: 0.85, extinction: 0.08, turbidity: 0.08, sun: 0.85, caustics: 0.8, shadow: 2.5, frequency: 2.0 };
+function transmission(depth: number, extinction: number) {
+  return Math.exp(-(depth * 2.2) * (0.8 + extinction * 2.5));
+}
+function terrainPath(frequency: number) {
+  const points: string[] = ['M0 250'];
+  for (let x = 0; x <= 720; x += 4) {
+    const u = x / 720;
+    const y = 244 - Math.sin(u * Math.PI * 3.1 * frequency) * (7 + 2 * frequency)
+      - Math.sin(u * Math.PI * 8.7 * frequency + 0.8) * (3 + frequency)
+      - Math.sin(u * Math.PI * 19.3 * frequency + 1.7) * 1.6;
+    points.push('L' + x + ' ' + y.toFixed(2));
+  }
+  points.push('L720 360 L0 360 Z');
+  return points.join(' ');
+}
+const initialTerrain = terrainPath(initial.frequency);
+const initialTransmission = transmission(initial.depth, initial.extinction);
+---
+<ScientificLabPage title="Rendering Laboratory — Light, Water & Material" description={description} kicker="Scientific demonstration laboratory / rendering & procedural materials" heading="The scene is an optical argument." lede="Inspect how the aquarium renderer combines depth-dependent attenuation, volumetric light curtains, shadow filtering and procedural surface structure. The controls are reduced explanatory models of source parameters; they do not modify the running simulation." objective="Relate underwater light transmission to optical path length and extinction, then distinguish volumetric illumination, shadow filtering and procedural material structure." modelLabel="Source-mapped rendering concepts · independent of the live renderer">
+  <nav class="lab-index" aria-label="Rendering laboratory sections">
+    <a href="#water-column">01 / Water column & light</a>
+    <a href="#shadows">02 / Shadow filtering</a>
+    <a href="#materials">03 / Terrain & materials</a>
+    <a href="#boundaries">04 / Model boundaries</a>
+  </nav>
+
+  <section class="lab-section" id="water-column">
+    <div class="section-kicker">01 / Optical attenuation & volumetric illumination</div>
+    <h2 class="section-title">Light loses its argument with depth.</h2>
+    <p class="section-copy">The water-volume shader computes exponential transmission from a normalised depth coordinate and an extinction coefficient. The controls below expose that relationship. The sunbeam curtains are a separate transparent shader effect, not the attenuation equation itself.</p>
+    <div class="render-panel">
+      <div class="render-controls">
+        <label for="render-depth">Normalised optical depth <output id="render-depth-value">0.85</output></label>
+        <input id="render-depth" type="range" min="0.05" max="1" step="0.01" value={initial.depth}/>
+        <label for="render-extinction">Extinction parameter <output id="render-extinction-value">0.08</output></label>
+        <input id="render-extinction" type="range" min="0" max="0.8" step="0.01" value={initial.extinction}/>
+        <label for="render-turbidity">Turbidity <output id="render-turbidity-value">0.08</output></label>
+        <input id="render-turbidity" type="range" min="0" max="1" step="0.01" value={initial.turbidity}/>
+        <label for="render-sun">Downwelling light <output id="render-sun-value">0.85</output></label>
+        <input id="render-sun" type="range" min="0" max="1.5" step="0.01" value={initial.sun}/>
+        <label for="render-caustics">Caustic modulation <output id="render-caustics-value">0.80</output></label>
+        <input id="render-caustics" type="range" min="0" max="1" step="0.01" value={initial.caustics}/>
+        <div class="transmission-readout">
+          <span>Calculated transmission</span>
+          <strong id="render-transmission">{(initialTransmission * 100).toFixed(1)}%</strong>
+          <span id="render-transmission-note">At the selected optical depth</span>
+        </div>
+      </div>
+      <div class="render-stage">
+        <svg viewBox="0 0 720 360" role="img" aria-labelledby="water-render-title water-render-desc">
+          <title id="water-render-title">Illustrative underwater light attenuation and volumetric beams</title>
+          <desc id="water-render-desc">A water column darkens with depth while broad light curtains descend from the surface and caustic bands illuminate the substrate.</desc>
+          <defs>
+            <linearGradient id="water-gradient" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#4c9db1"/>
+              <stop offset="48%" stop-color="#15516b"/>
+              <stop offset="100%" stop-color="#061624"/>
+            </linearGradient>
+            <linearGradient id="beam-gradient" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#e8f5cf" stop-opacity=".72"/>
+              <stop offset="100%" stop-color="#79d5d0" stop-opacity="0"/>
+            </linearGradient>
+            <filter id="caustic-blur"><feGaussianBlur stdDeviation="3"/></filter>
+          </defs>
+          <rect width="720" height="360" fill="url(#water-gradient)"/>
+          <rect id="water-haze" width="720" height="360" fill="#8fb9b0" opacity={initial.turbidity * 0.34}/>
+          <g id="render-beams" opacity={initialTransmission * initial.sun}>
+            <path d="M95 0 L210 0 L315 310 L230 310 Z" fill="url(#beam-gradient)"/>
+            <path d="M275 0 L365 0 L455 310 L365 310 Z" fill="url(#beam-gradient)"/>
+            <path d="M505 0 L615 0 L555 310 L470 310 Z" fill="url(#beam-gradient)"/>
+          </g>
+          <g id="render-caustics" opacity={initial.caustics * initialTransmission} filter="url(#caustic-blur)" fill="none" stroke="#b8e8cf" stroke-width="5">
+            <path d="M0 286 Q45 264 90 286 T180 286 T270 286 T360 286 T450 286 T540 286 T630 286 T720 286"/>
+            <path d="M0 308 Q55 292 110 308 T220 308 T330 308 T440 308 T550 308 T660 308 T720 308"/>
+          </g>
+          <path d="M0 320 Q90 304 180 316 T360 318 T540 310 T720 320 L720 360 L0 360 Z" fill="#091923" opacity=".88"/>
+          <path d="M0 320 Q90 304 180 316 T360 318 T540 310 T720 320" fill="none" stroke="#8b9b79" stroke-width="2"/>
+          <text x="18" y="28" fill="#e1f2e9" font-size="12">SURFACE / HIGHER IRRADIANCE</text>
+          <text x="18" y="344" fill="#9ab3b6" font-size="12">BENTHIC / ATTENUATED</text>
+        </svg>
+        <div class="plot-caption"><span>Illustrative cross-section; beam curtains and attenuation are distinct rendering effects.</span><span id="render-light-caption">Transmission × downwelling light</span></div>
+      </div>
+    </div>
+    <div class="equation-card">
+      <div class="formula">T = e⁻ᵏᴸ &nbsp; · &nbsp; L = 2.2d &nbsp; · &nbsp; k = 0.8 + 2.5σ</div>
+      <p>The expression follows <code>waterVolumeAtmosphere.ts</code>: <code>depthOpticalLength = (1 − yNorm) × 2.2</code> and <code>spectralTransmission = exp(−depthOpticalLength × (0.8 + uExtinction × 2.5))</code>. Here <em>d</em> is the selected normalised depth and <em>σ</em> is the shader's extinction parameter, not a measured water-quality coefficient.</p>
+    </div>
+  </section>
+
+  <section class="lab-section" id="shadows">
+    <div class="section-kicker">02 / Real-time shadow filtering</div>
+    <h2 class="section-title">A shadow is sampled, not simply painted.</h2>
+    <p class="section-copy">The aquarium configures one directional key-light shadow pass with a 2048 × 2048 depth map and Three.js PCF soft-shadow filtering. Adjust the radius in this diagram to see the visual consequence of a wider filter footprint; the diagram does not reconfigure the live renderer.</p>
+    <div class="shadow-panel">
+      <div class="shadow-controls">
+        <label for="shadow-radius">Shadow filter radius <output id="shadow-radius-value">2.5</output></label>
+        <input id="shadow-radius" type="range" min="0" max="5" step="0.1" value={initial.shadow}/>
+        <p class="control-note">Production settings: PCFSoftShadowMap · 2048² map · bias −0.00008 · normal bias 0.025.</p>
+        <p class="control-note">Larger filter footprints soften penumbra edges but can reduce fine contact detail.</p>
+      </div>
+      <svg viewBox="0 0 720 240" role="img" aria-labelledby="shadow-title shadow-desc">
+        <title id="shadow-title">Conceptual soft-shadow filter footprint</title>
+        <desc id="shadow-desc">A directional light illuminates a simple object and casts a ground shadow whose edge softness responds to the filter-radius control.</desc>
+        <defs><filter id="shadow-soft"><feGaussianBlur id="shadow-blur" stdDeviation="2.5"/></filter></defs>
+        <rect width="720" height="240" fill="#0a1d2b"/>
+        <path d="M0 188 H720" stroke="#617b80" stroke-width="2"/>
+        <path d="M125 20 L300 20 L390 186 L245 186 Z" fill="#c2e8ce" opacity=".10"/>
+        <path d="M275 82 L340 82 L360 186 L255 186 Z" fill="#87b8a9"/>
+        <ellipse id="shadow-shape" cx="455" cy="188" rx="112" ry="13" fill="#02090f" filter="url(#shadow-soft)" opacity=".9"/>
+        <path d="M255 186 L360 186" stroke="#e4d5a2" stroke-width="3"/>
+        <path d="M125 25 L145 60 M125 25 L165 42" stroke="#e4d5a2" stroke-width="2"/>
+        <text x="24" y="32" fill="#dcefe7" font-size="12">DIRECTIONAL KEY LIGHT</text>
+        <text x="24" y="220" fill="#9ab3b6" font-size="12">CONCEPTUAL FILTER FOOTPRINT — NOT A SHADOW-MAP VISUALISER</text>
+      </svg>
+    </div>
+    <div class="equation-card">
+      <div class="formula">Shadow edge ≈ filtered visibility samples</div>
+      <p>Percentage-closer filtering compares multiple depth-map samples around a receiver point. The source configuration selects <code>THREE.PCFSoftShadowMap</code>, bounds the light camera to the tank, and sets the map size and bias values in <code>shadowConfiguration.ts</code>.</p>
+    </div>
+  </section>
+
+  <section class="lab-section" id="materials">
+    <div class="section-kicker">03 / Procedural terrain & material structure</div>
+    <h2 class="section-title">A surface is a field of scales.</h2>
+    <p class="section-copy">The terrain system builds geological formations from procedural geometry; the rock and sand texture generators synthesise colour, height, normal and roughness information from multi-frequency noise. Vary the frequency in this schematic to see how broad forms and fine structure compete.</p>
+    <div class="terrain-panel">
+      <div class="terrain-controls">
+        <label for="terrain-frequency">Illustrative spatial frequency <output id="terrain-frequency-value">2.0×</output></label>
+        <input id="terrain-frequency" type="range" min="0.6" max="3.5" step="0.1" value={initial.frequency}/>
+        <p class="control-note">This control changes the explanatory profile only. It is not a runtime control for the procedural terrain generator.</p>
+      </div>
+      <svg viewBox="0 0 720 360" role="img" aria-labelledby="terrain-title terrain-desc">
+        <title id="terrain-title">Illustrative multi-frequency benthic terrain profile</title>
+        <desc id="terrain-desc">A layered seafloor profile combines broad dunes, mid-frequency ripples and fine surface detail.</desc>
+        <defs>
+          <linearGradient id="terrain-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#a88f66"/><stop offset="100%" stop-color="#3b3026"/></linearGradient>
+          <filter id="terrain-noise"><feTurbulence type="fractalNoise" baseFrequency=".025" numOctaves="3" seed="7"/><feColorMatrix type="saturate" values="0"/><feComponentTransfer><feFuncA type="table" tableValues="0 .24"/></feComponentTransfer></filter>
+        </defs>
+        <rect width="720" height="360" fill="#071723"/>
+        <path id="terrain-profile" d={initialTerrain} fill="url(#terrain-fill)" stroke="#d1b98d" stroke-width="2"/>
+        <rect x="0" y="245" width="720" height="115" filter="url(#terrain-noise)" opacity=".55"/>
+        <path d="M0 270 Q80 250 160 270 T320 270 T480 270 T640 270 T720 270" fill="none" stroke="#d8c49a" stroke-width="1" opacity=".35"/>
+        <text x="18" y="28" fill="#dcefe7" font-size="12">BROAD DUNES → RIPPLE CRESTS → GRANULAR DETAIL</text>
+      </svg>
+      <div class="material-swatches">
+        <article><h3>Rock / mineral strata</h3><p>Multi-frequency Perlin structure; height-derived bump and normal information; roughness variation.</p></article>
+        <article><h3>Sand / sediment field</h3><p>Four noise scales from broad dunes to silica granules and micro-crystalline detail.</p></article>
+      </div>
+    </div>
+    <div class="equation-card">
+      <div class="formula">h(x,y) = Σ aᵢ N(2ⁱx, 2ⁱy) &nbsp; · &nbsp; aᵢ₊₁ = aᵢ / 2</div>
+      <p>This is a conceptual octave sum for multi-scale structure, not a transcription of either texture generator's complete implementation. The production texture code uses deterministic permutation-based gradient noise, then derives height, normal and roughness maps.</p>
+    </div>
+  </section>
+
+  <section class="lab-section" id="boundaries">
+    <div class="section-kicker">04 / Model contract</div>
+    <h2 class="section-title">A rendering model is not a physical measurement.</h2>
+    <div class="material-swatches">
+      <article><h3>Source-backed implementation</h3><ul><li>Beer–Lambert-style exponential attenuation and depth haze in the water-volume shader.</li><li>Separate translucent volumetric sunbeam curtains with ripple uniforms.</li><li>Directional-light PCF soft shadows.</li><li>Procedural geological meshes and multi-frequency rock/sand texture maps.</li></ul></article>
+      <article><h3>Not established by this lab</h3><ul><li>Calibrated underwater radiative transfer or wavelength-resolved optical constants.</li><li>Physically measured scattering phase functions or volumetric integration.</li><li>Geological material classification or sediment transport validation.</li><li>Photometric equivalence between this diagram and the production renderer.</li></ul></article>
+    </div>
+    <div class="prose source-note">
+      <p>Rendering sources: <a href="https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/blob/main/src/rendering/waterVolumeAtmosphere.ts">waterVolumeAtmosphere.ts</a>, <a href="https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/blob/main/src/rendering/volumetricGodRays.ts">volumetricGodRays.ts</a>, <a href="https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/blob/main/src/rendering/shadowConfiguration.ts">shadowConfiguration.ts</a>, <a href="https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/blob/main/src/rendering/geologicalFormations.ts">geologicalFormations.ts</a>, <a href="https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/blob/main/src/rendering/rockTexture.ts">rockTexture.ts</a> and <a href="https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/blob/main/src/rendering/sandTexture.ts">sandTexture.ts</a>.</p>
+      <p>Related laboratories: <a href="/hydrodynamics/">Hydrodynamics</a> · <a href="/morphogenesis/">Morphogenesis</a> · <a href="/taxonomy/">Ontology & specimen atlas</a> · <a href="/research/">Research library</a>.</p>
+    </div>
+  </section>
+</ScientificLabPage>
+
+<script>
+const $ = (selector: string): HTMLElement => document.querySelector<HTMLElement>(selector)!;
+const depth = document.querySelector<HTMLInputElement>('#render-depth')!;
+const extinction = document.querySelector<HTMLInputElement>('#render-extinction')!;
+const turbidity = document.querySelector<HTMLInputElement>('#render-turbidity')!;
+const sun = document.querySelector<HTMLInputElement>('#render-sun')!;
+const caustics = document.querySelector<HTMLInputElement>('#render-caustics')!;
+function updateWater() {
+  const d = +depth.value, k = +extinction.value, haze = +turbidity.value, light = +sun.value, caustic = +caustics.value;
+  const transmission = Math.exp(-(d * 2.2) * (0.8 + k * 2.5));
+  $('#render-depth-value').textContent = d.toFixed(2);
+  $('#render-extinction-value').textContent = k.toFixed(2);
+  $('#render-turbidity-value').textContent = haze.toFixed(2);
+  $('#render-sun-value').textContent = light.toFixed(2);
+  $('#render-caustics-value').textContent = caustic.toFixed(2);
+  $('#render-transmission').textContent = (transmission * 100).toFixed(1) + '%';
+  $('#render-transmission-note').textContent = 'T = exp(−kL) at selected optical depth';
+  $('#water-haze').setAttribute('opacity', String(haze * .34));
+  $('#render-beams').setAttribute('opacity', String(Math.max(0, Math.min(1, transmission * light))));
+  $('#render-caustics').setAttribute('opacity', String(Math.max(0, Math.min(1, caustic * transmission))));
+}
+[depth, extinction, turbidity, sun, caustics].forEach(input => input.addEventListener('input', updateWater));
+
+const shadowRadius = document.querySelector<HTMLInputElement>('#shadow-radius')!;
+function updateShadow() {
+  const radius = +shadowRadius.value;
+  $('#shadow-radius-value').textContent = radius.toFixed(1);
+  document.querySelector('#shadow-blur')!.setAttribute('stdDeviation', String(radius));
+}
+shadowRadius.addEventListener('input', updateShadow);
+
+const frequency = document.querySelector<HTMLInputElement>('#terrain-frequency')!;
+function updateTerrain() {
+  const f = +frequency.value;
+  const points = ['M0 250'];
+  for (let x = 0; x <= 720; x += 4) {
+    const u = x / 720;
+    const y = 244 - Math.sin(u * Math.PI * 3.1 * f) * (7 + 2 * f)
+      - Math.sin(u * Math.PI * 8.7 * f + .8) * (3 + f)
+      - Math.sin(u * Math.PI * 19.3 * f + 1.7) * 1.6;
+    points.push('L' + x + ' ' + y.toFixed(2));
+  }
+  points.push('L720 360 L0 360 Z');
+  $('#terrain-profile').setAttribute('d', points.join(' '));
+  $('#terrain-frequency-value').textContent = f.toFixed(1) + '×';
+}
+frequency.addEventListener('input', updateTerrain);
+</script>
+
+<style>
+.render-panel,.shadow-panel,.terrain-panel{display:grid;grid-template-columns:minmax(230px,.72fr) minmax(0,1.5fr);gap:22px;padding:20px;border:1px solid var(--line);background:linear-gradient(145deg,rgba(10,34,48,.86),rgba(3,13,23,.96))}
+.render-controls,.shadow-controls,.terrain-controls{display:flex;flex-direction:column;gap:10px;min-width:0}
+.render-controls label,.shadow-controls label,.terrain-controls label{display:flex;justify-content:space-between;gap:12px;color:#d4e6e6;font-size:12px}
+.render-controls output,.shadow-controls output,.terrain-controls output{color:var(--plankton);font-family:'DM Mono',monospace}
+.render-controls input[type=range],.shadow-controls input[type=range],.terrain-controls input[type=range]{width:100%;accent-color:var(--cyan)}
+.render-stage svg,.shadow-panel svg,.terrain-panel>svg{display:block;width:100%;height:auto;min-width:0}
+.plot-caption{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-top:10px;color:#91aeb8;font-size:11px;line-height:1.6}
+.plot-caption span:last-child{color:var(--plankton);font-family:'DM Mono',monospace}
+.transmission-readout{display:flex;flex-direction:column;gap:5px;padding:14px;border-left:2px solid var(--cyan);background:rgba(7,24,36,.7);margin-top:8px}
+.transmission-readout span{color:#91aeb8;font-size:11px}
+.transmission-readout strong{color:#d7f3ec;font:26px 'DM Mono',monospace}
+.shadow-panel{align-items:center}
+.control-note{color:#91aeb8;font-size:11px;line-height:1.7}
+.material-swatches{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:16px}
+.material-swatches article{padding:16px;border-top:1px solid var(--line);background:rgba(7,24,36,.55)}
+.material-swatches h3{margin:0 0 8px;color:#d8efeb;font-size:14px}
+.material-swatches p,.material-swatches li{color:#a8c0c6;font-size:12px;line-height:1.7}
+.material-swatches ul{padding-left:18px}
+.equation-card{margin-top:16px;padding:18px 20px;border-left:2px solid var(--cyan);background:rgba(8,31,43,.72)}
+.equation-card .formula{color:#d7f3ec;font-size:clamp(16px,2.2vw,22px);line-height:1.5}
+.equation-card p{margin:10px 0 0;color:#a9c1c8;font-size:12px;line-height:1.8}
+.source-note{margin-top:20px}
+@media(max-width:760px){.render-panel,.shadow-panel,.terrain-panel{grid-template-columns:1fr}.material-swatches{grid-template-columns:1fr}.plot-caption{display:block}.plot-caption span{display:block;margin-top:6px}}
+</style>
