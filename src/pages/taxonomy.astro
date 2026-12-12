@@ -83,9 +83,6 @@ const description = 'Explore the Chronos Aquarium ontology as a living hierarchy
             </svg>
           </div>
           <div class="graph-caption"><span>ARROWHEAD = SOURCE → TARGET</span><span>SELECT A NODE TO INSPECT ITS INCIDENT EDGES</span></div>
-          <div class="graph-edge-list" aria-label="Accessible directed relationship list">
-            {relationEntries.map(({ relation, source, target }) => <div class="graph-edge" data-relation-row data-source-id={source.id} data-target-id={target.id}><button type="button" data-edge-node={source.id}>{source.commonName}</button><span>{AquariumOntology.getRelationLabel(relation.type)} →</span><button type="button" data-edge-node={target.id}>{target.commonName}</button></div>)}
-          </div>
         </section>
 
         <aside class="entity-inspector" aria-labelledby="inspector-title">
@@ -109,6 +106,12 @@ const description = 'Explore the Chronos Aquarium ontology as a living hierarchy
           </div>
         </aside>
       </div>
+      <details class="semantic-edges" id="semantic-edge-index">
+        <summary>ACCESSIBLE RELATIONSHIP INDEX <span>{relations.length} DIRECTED EDGES · EXPAND TO INSPECT</span></summary>
+        <div class="graph-edge-list" aria-label="Complete semantic directed relationship list">
+          {relationEntries.map(({ relation, source, target }) => <div class="graph-edge" data-relation-row data-source-id={source.id} data-target-id={target.id}><button type="button" data-edge-node={source.id}>{source.commonName}</button><span>{AquariumOntology.getRelationLabel(relation.type)} →</span><button type="button" data-edge-node={target.id}>{target.commonName}</button></div>)}
+        </div>
+      </details>
     </section>
 
     <section class="atlas-notes">
