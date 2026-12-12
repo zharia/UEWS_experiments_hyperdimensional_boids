@@ -279,6 +279,8 @@ const description = node.description + ' Dedicated specimen profile with a live 
         const verticalFov = THREE.MathUtils.degToRad(camera.fov);
         const horizontalFov = 2 * Math.atan(Math.tan(verticalFov / 2) * camera.aspect);
         const distance = radius / Math.sin(Math.min(verticalFov, horizontalFov) / 2) * 1.38;
+        const damping = controls.enableDamping;
+        controls.enableDamping = false;
         controls.target.copy(sphere.center);
         camera.position.copy(sphere.center).add(new THREE.Vector3(0.14, 0.1, 1).normalize().multiplyScalar(distance));
         camera.near = Math.max(0.01, radius / 120);
@@ -287,6 +289,8 @@ const description = node.description + ' Dedicated specimen profile with a live 
         controls.maxDistance = Math.max(distance * 7, radius * 10);
         camera.updateProjectionMatrix();
         controls.update();
+        controls.saveState();
+        controls.enableDamping = damping;
         syncCameraDistance();
         stage.dataset.viewerReady = 'true';
       };
@@ -297,8 +301,8 @@ const description = node.description + ' Dedicated specimen profile with a live 
         controls.update();
         syncCameraDistance();
       };
-      document.getElementById('specimen-zoom-in')?.addEventListener('click', () => zoomCamera(0.78));
-      document.getElementById('specimen-zoom-out')?.addEventListener('click', () => zoomCamera(1.28));
+      document.getElementById('specimen-zoom-in')?.addEventListener('click', () => zoomCamera(0.8));
+      document.getElementById('specimen-zoom-out')?.addEventListener('click', () => zoomCamera(1.25));
       document.getElementById('specimen-reset-view')?.addEventListener('click', fitSpecimen);
       controls.addEventListener('change', syncCameraDistance);
       if (loading) loading.remove();
