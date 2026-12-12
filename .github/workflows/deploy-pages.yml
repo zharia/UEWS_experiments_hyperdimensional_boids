@@ -18,6 +18,7 @@ on:
       - 'package.json'
       - 'tsconfig.json'
       - 'scripts/test-research-browser.mjs'
+      - 'scripts/test-ontology-browser.mjs'
       - 'scripts/assemble-pages.mjs'
       - '.github/workflows/deploy-pages.yml'
   workflow_run:
