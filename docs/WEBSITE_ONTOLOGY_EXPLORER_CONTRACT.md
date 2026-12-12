@@ -29,7 +29,7 @@ The current `src/pages/taxonomy.astro` renders all nodes grouped by rank and lis
 - A relationship is a directed edge: `sourceId → targetId`. Direction and the exact `type` label must always be visible; never imply that an edge is symmetric.
 - Edge detail exposes the canonical source and target nodes, type, and optional weight/note. Missing optional metadata remains absent.
 - Selecting a node scopes the view to its incoming and outgoing edges; the two directions are separately identified.
-- The semantic relationship table is the primary interactive representation and must expose source, relation type, target, direction, optional weight and note. A graph is an optional future enhancement, not a release dependency; if added, it must preserve the same accessible data.
+- The semantic relationship table is the primary interactive representation and must expose source, relation type, target, direction, optional weight and note. The directed relationship graph is a first-class navigation mode, not a decorative replacement for the semantic edge list. It must preserve the same accessible data and exact edge direction.
 - Node selection and edge inspection must be keyboard operable, have visible focus, and expose accessible names. Do not rely on colour alone to encode node rank or edge type.
 - Empty selection, isolated nodes and no-match states must be explicit. A malformed/dangling endpoint must fail validation rather than silently disappear from the view.
 
@@ -62,7 +62,7 @@ A graph remains a possible future enhancement only if it adds meaningful navigat
 
 ## Accessibility and progressive enhancement
 
-The first relationship presentation will be a semantic list/table that works without a canvas or SVG. A graph may be added alongside it only if it offers keyboard-operable node selection and preserves equivalent edge details. Search and filter controls require explicit labels, a live result count, reset, and a no-results message. Core classification and detail content must remain readable without JavaScript.
+The hierarchy is presented as a native, recursively nested disclosure tree. The ecological graph is a complementary first-class mode; its SVG nodes are keyboard-operable and every edge remains available in a semantic, no-JavaScript relationship list. Search, inspector selection and edge scoping progressively enhance the server-rendered document. Search and filter controls require explicit labels, a live result count, reset, and a no-results message. Core classification and detail content must remain readable without JavaScript.
 
 ## Acceptance evidence
 
@@ -72,3 +72,20 @@ The first relationship presentation will be a semantic list/table that works wit
 - [x] Semantic table and keyboard-operable node selection specified; graph explicitly optional.
 - [x] W002.2 catalogue acceptance: current-head Astro check, focused read-model tests, production build and production browser acceptance pass (Website CI run 48954352004).
 - [x] W002.3 relationship acceptance: canonical directed edges, source/target selection, incoming/outgoing labels, reset, mobile containment and no-JavaScript baseline pass in the ontology browser step (Website CI run 48956875707); focused read-model tests pass.
+
+
+## W002.5 living atlas interaction contract
+
+The taxonomy page is an atlas, not a catalogue. Its primary information architecture is the canonical hierarchical backbone with a contextual entity inspector. A separate graph mode visualises the canonical directed ecological edges.
+
+- **Tree source:** derive every node and parent/child relationship from `AquariumOntology.getAllNodes()`, `getNode()` and `getChildren()`. Recursively render the complete hierarchy; do not group nodes into disconnected rank grids or maintain a second taxonomy.
+- **Tree interaction:** native nested disclosure controls expose branches. Each node has a keyboard-operable selection control. Selecting any node updates the inspector and exposes stable ID, rank, common/scientific names, description, lineage, trophic guild, locomotion, habitats, native biomes and landscape domains. Optional values remain absent when the source does not define them.
+- **Specimen navigation:** every species node derives its dedicated specimen URL from its existing `speciesRegistryId`, falling back to the stable suffix of its ontology ID exactly as the specimen route does. Non-species nodes do not receive specimen links.
+- **Search:** one search field matches canonical ID, common name, scientific name and aliases. Matching descendants retain their ancestor branches and open the path to the match. Search must not create taxonomy facts or synonyms.
+- **Graph source:** nodes and directed edges derive from the same canonical ontology collections. Arrowheads encode source → target; graph nodes select the same entity inspector as tree nodes. Graph node selection must work with pointer, Enter and Space.
+- **Accessible edge representation:** every graph edge has an equivalent semantic relationship row containing source, relation type and target. Selecting an entity scopes the list to its incoming and outgoing edges; direction is never inferred from colour or spatial placement alone.
+- **Modes and state:** tree and graph are explicit, keyboard-operable modes. The selected entity and inspector remain coherent when changing modes. Search has a visible result count and clearing it restores the complete hierarchy.
+- **Progressive enhancement:** the complete nested hierarchy and semantic edge list are server-rendered. Native disclosure branches remain usable without JavaScript. SVG is an additional visual representation, never the only source of relationship information.
+- **Responsive behaviour:** tree and inspector stack at tablet/mobile widths; the graph may scroll within its own bounded viewport but must not cause page-level horizontal overflow.
+- **Visual direction:** dark abyssal scientific atlas, high-contrast editorial typography, restrained luminous accents, clear branch structure and restrained motion. Avoid card grids as the principal navigation metaphor.
+- **Acceptance:** production browser tests verify node completeness and uniqueness, scientific-name search, empty/reset behaviour, specimen links, tree selection and inspector content, graph node/edge completeness, keyboard selection, incident-edge filtering, no-JavaScript hierarchy and relationship availability, and mobile containment.
