@@ -178,7 +178,7 @@ export function screenCrabQpLeg(
     // The captured pose can already sit outside the solver's wrapped hinge
     // interval. Preserve the anatomical interval and use a fixed corrective
     // step when its intersection with the trust/temporal window is empty.
-    for ( (const index of entries.keys()) ) {
+    for (const index of entries.keys()) {
       if (lower[index] > upper[index]) {
         const nearestLegalStep = THREE.MathUtils.clamp(
           0,
