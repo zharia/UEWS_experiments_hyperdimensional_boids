@@ -210,7 +210,7 @@ describe('Crab locomotion specification — morphology gates', () => {
     expect(tc.polar).toEqual([0, 0.34]);
   });
 
-  it('configures a five-frame distal CCD chain with four active hinges rooted at merus', () => {
+  it('configures a six-frame production chain with five active hinges rooted at basiischium', () => {
     const f = fixture();
     try {
       f.renderer.update(1 / 60);
@@ -223,21 +223,20 @@ describe('Crab locomotion specification — morphology gates', () => {
       expect(solver.constraintsEnabler).toBe(true);
       expect(solver.chains).toHaveLength(8);
       for (const chain of solver.chains) {
-        // Production IK deliberately solves BM/MC/CP/PD only. TC and CB
-        // remain in the authored proximal support pose; metadata for those
-        // articulations must not be mistaken for active solver constraints.
-        expect(chain.chain).toHaveLength(5);
-        expect(chain.constraints).toHaveLength(5);
+        // PD/CP/MC/BM and proximal CB are active; TC remains the fixed socket.
+        expect(chain.chain).toHaveLength(6);
+        expect(chain.constraints).toHaveLength(6);
         expect(chain.constraints[0]).toBeNull();
         expect(chain.constraints.slice(1).every(Boolean)).toBe(true);
-        expect(rig.skeleton.bones[chain.chain[4]].name).toContain('.merus');
+        expect(rig.skeleton.bones[chain.chain[5]].name).toContain('.basiischium');
         const expected = [
           getCrabHingeConstraint('dactylus', 1, true),
           getCrabHingeConstraint('propodus', 1, true),
           getCrabHingeConstraint('carpus', 1, true),
           getCrabHingeConstraint('merus', 1, true),
+          getCrabHingeConstraint('basiischium', 1, true),
         ];
-        for (let index = 1; index <= 4; index++) {
+        for (let index = 1; index <= 5; index++) {
           const actual = chain.constraints[index]!._limits!;
           expect(actual[0]).toBeCloseTo(expected[index - 1].min as number, 8);
           expect(actual[1]).toBeCloseTo(expected[index - 1].max as number, 8);
@@ -265,12 +264,12 @@ describe('Crab locomotion specification — morphology gates', () => {
           } | null>;
         }>;
       };
-      const expectedNeutral = [0, 1.5 * Math.PI, 0, 1.5 * Math.PI];
+      const expectedNeutral = [0, 1.5 * Math.PI, 0, 1.5 * Math.PI, 0];
       expect(solver.chains).toHaveLength(8);
 
       for (const chain of solver.chains) {
-        expect(chain.constraints).toHaveLength(5);
-        for (let index = 1; index <= 4; index++) {
+        expect(chain.constraints).toHaveLength(6);
+        for (let index = 1; index <= 5; index++) {
           const constraint = chain.constraints[index]!;
           const direction = constraint._boneDir.clone().normalize();
           const front = constraint._swingFront.clone().normalize();
@@ -319,7 +318,7 @@ describe('Crab locomotion specification — morphology gates', () => {
       expect(solver.chains).toHaveLength(8);
 
       for (const chain of solver.chains) {
-        for (let index = 1; index <= 4; index++) {
+        for (let index = 1; index <= 5; index++) {
           const hinge = chain.constraints[index]!;
           const min = hinge._limits[0];
           const max = hinge._limits[1] < min ? hinge._limits[1] + circle : hinge._limits[1];
