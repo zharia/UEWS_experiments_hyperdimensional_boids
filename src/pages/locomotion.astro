@@ -349,8 +349,8 @@ const description = 'Explore the locomotion systems of Chronos Aquarium: fish un
     for (let x = 25; x < w; x += 34) { ctx.beginPath(); ctx.moveTo(x, 18); ctx.lineTo(x, h - 18); ctx.stroke(); }
     for (let y = 18; y < h; y += 34) { ctx.beginPath(); ctx.moveTo(18, y); ctx.lineTo(w - 18, y); ctx.stroke(); }
     if (rockOn) {
-      ctx.beginPath(); ctx.ellipse(cx + 106, cy - 28, 29, 23, -.2, 0, Math.PI * 2); ctx.fillStyle = '#8a7964'; ctx.fill(); ctx.strokeStyle = '#c0ad91'; ctx.stroke();
-      ctx.fillStyle = '#e4d3b6'; ctx.font = '10px monospace'; ctx.fillText('ROCK', cx + 91, cy - 59);
+      ctx.beginPath(); ctx.ellipse(cx + 67, cy - 24, 29, 23, -.2, 0, Math.PI * 2); ctx.fillStyle = '#8a7964'; ctx.fill(); ctx.strokeStyle = '#c0ad91'; ctx.stroke();
+      ctx.fillStyle = '#e4d3b6'; ctx.font = '10px monospace'; ctx.fillText('ROCK', cx + 52, cy - 55);
     }
     const legs = [];
     for (const side of [-1, 1]) for (let pair = 0; pair < 4; pair++) {
@@ -363,11 +363,31 @@ const description = 'Explore the locomotion systems of Chronos Aquarium: fish un
       const z = pair - 1.5;
       const root = { x: cx + side * 26, y: cy + z * 13 };
       const reach = 38 + pair * 3;
-      let fx = root.x + side * reach;
-      let fy = root.y + z * 9;
+      const targetX = root.x + side * reach;
+      const targetY = root.y + z * 9;
+      let fx = targetX;
+      let fy = targetY;
       if (swinging) {
-        fx += Math.sin(u * Math.PI) * side * 10;
-        fy -= Math.sin(u * Math.PI) * (rockOn && pair === 3 && side === 1 ? 49 : 25);
+        const startX = targetX - side * 12;
+        const liftArc = Math.sin(u * Math.PI);
+        let clearance = 25;
+        if (rockOn) {
+          // Sample the illustrative swing path against the rock's elliptical footprint.
+          // If the foot path crosses the footprint, raise the arc above its top.
+          const rockX = cx + 67, rockY = cy - 24, rockRX = 29, rockRY = 23;
+          for (let sample = 1; sample < 10; sample++) {
+            const t = sample / 10;
+            const sampleX = startX + (targetX - startX) * t;
+            const baselineY = targetY;
+            const inside = ((sampleX - rockX) / rockRX) ** 2 + ((baselineY - rockY) / rockRY) ** 2 < 1.25;
+            if (inside) {
+              const arc = Math.sin(Math.PI * t);
+              if (arc > 0.05) clearance = Math.max(clearance, baselineY - (rockY - rockRY) + 5);
+            }
+          }
+        }
+        fx = startX + (targetX - startX) * u + Math.sin(u * Math.PI) * side * 4;
+        fy = targetY - liftArc * clearance;
       } else {
         fx -= u * side * 12;
       }
