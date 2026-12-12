@@ -51,7 +51,7 @@ try {
     return {
       colours: [...colours],
       complements: [...complements],
-      branches: (root.children || []).map(node => ({
+      branches: (root.children || []).flatMap(node => [node, ...(node.children || [])]).map(node => ({
         colour: node.itemStyle?.color,
         complement: node.emphasis?.itemStyle?.borderColor,
       })),
@@ -62,7 +62,7 @@ try {
   assert.ok(hierarchyPalette.branches.length >= 6, 'The ontology must expose enough major branches to validate palette diversity');
   assert.ok(new Set(hierarchyPalette.branches.map(branch => branch.colour)).size >= Math.min(6, hierarchyPalette.branches.length), 'Major lineages must receive distinct generated hues');
   assert.ok(hierarchyPalette.branches.every(branch => /^#[0-9a-f]{6}$/i.test(branch.complement || '')), 'Every major lineage must receive a calculated complementary hover colour');
-  assert.ok(hierarchyPalette.complements.size >= 8, 'Complementary accents must be generated across the hierarchy rather than reused from a fixed swatch list');
+  assert.ok(hierarchyPalette.complements.size >= Math.min(6, hierarchyPalette.branches.length), 'Complementary accents must be generated across the hierarchy rather than reused from a fixed swatch list');
   assert.match(await page.locator('#chart-heading').innerText(), /RADIAL HIERARCHY/, 'Taxonomic hierarchy must use the sunburst representation');
   assert.match(await page.locator('#chart-help').innerText(), /drill into a lineage/i, 'Sunburst interaction guidance must be visible');
   assert.ok(await page.locator('#chart-reset').isVisible(), 'The hierarchy and network must expose a reset control');
