@@ -42,9 +42,9 @@ Milestones describe outcomes; sprints below are the execution sequence. Independ
 - [x] Record existing monographs, interactive pages and known gaps.
 - [x] Establish the website-only boundary and evidence rules in this workstream.
 - [x] Remove confirmed duplicate font loading; production build/type-check evidence is pending.
-- [ ] Record a page-by-page content and accessibility audit with actionable findings.
+- [x] Record a source-level page-by-page content audit with actionable findings; formal assistive-technology and responsive testing remains in W005.1.
 
-**Acceptance:** the audit identifies the actual source of truth for each content type; duplicate resource loading is removed without changing typography; the website build and type-check complete, or failures are recorded with exact diagnostics.
+**Acceptance:** the audit identifies the actual source of truth for each content type; duplicate resource loading is removed without changing typography; production build, type-check, generated-site assertions and browser smoke test pass.
 
 ### Sprint W001.2 — Research metadata and provenance model
 - [ ] Define a typed metadata schema for research entries: title, abstract, domain, tags, authorship, status, evidence class, last-reviewed date, related entries and references.
@@ -229,3 +229,15 @@ Milestones describe outcomes; sprints below are the execution sequence. Independ
 ## Verification record
 
 Record each sprint's exact commands, environment, result, relevant commit, and unresolved failures here. Do not mark a sprint complete until its acceptance criteria are evidenced.
+
+
+### W001.1 production acceptance evidence
+
+- Commit containing the Astro regex correction: `3e975b30a009f12c1bdb86bcce5e4f23c25dfac8`.
+- Pages workflow run: [48947182065](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/48947182065).
+- Both build/deploy jobs completed successfully. The build job passed type-check, simulation tests, Astro production build, generated-site assertions, production browser-runtime smoke test and artifact upload; deployment job succeeded.
+- No simulation source was modified by the website work.
+
+### W001.2 metadata model
+
+The public research collection is intentionally scoped to the eleven numbered, top-level monographs. Internal workstreams, repository readmes and nested operational research notes remain repository documentation rather than automatically published monographs. Every public monograph carries an explicit title, abstract, domain and tags. Authorship, implementation status, evidence class, review date, related entries and references are represented with controlled fields; values not independently assessed remain explicitly unknown or not assessed.
