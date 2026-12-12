@@ -40,7 +40,7 @@ Workflow run [#586](https://github.com/zharia/UEWS_experiments_hyperdimensional_
 - Vitest: **1 failed, 592 passed, 10 skipped (603 total)**.
 - The elevated registered-support probe still measured a dactyl-tip/committed-anchor residual of **0.2352555**, above its 0.08 assertion. Reducing platform elevation from 0.12 to 0.02 and selecting pair 3 did not make this a valid contact-convergence fixture.
 - The failure demonstrates that the probe was conflating stance-anchor lifecycle with constrained-CCD effector convergence. The anchor and target are distinct from the actual solved tip; a committed world-space anchor is not evidence that the tip has converged to it.
-- Follow-up commits `da0fee5` and `1d351de` narrow this exploratory test to support classification, anchor commitment, and preservation of the world-space target during body translation. The test no longer claims to validate tip convergence. This correction is **not yet CI-verified**.
+- Follow-up commits `da0fee5`, `1d351de` and `6270c70` narrow this exploratory test to support classification, anchor commitment, and preservation of the world-space target during body translation. The test no longer makes vacuous assertions about tip distance or claims to validate tip convergence. This correction is **not yet CI-verified**.
 - Gate D remains blocked. The 0.08 contact criterion remains in the Gate D acceptance contract; it has not been waived or relaxed. A separate solver/contact experiment must establish actual tip-to-anchor convergence before Gate D can advance.
 
 ## Gated execution plan
