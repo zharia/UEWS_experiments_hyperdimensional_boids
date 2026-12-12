@@ -7,47 +7,47 @@ const nodes = AquariumOntology.getAllNodes();
 const relations = AquariumOntology.getAllRelations();
 const species = nodes.filter((node) => node.rank === 'species');
 const slug = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-const specimenHref = (node: (typeof species)[number]) => base + 'specimen/' + (node.speciesRegistryId ?? node.id.slice('species:'.length)) + '/';
 const ancestors = (id: string) => AquariumOntology.getAncestors(id);
+const specimenId = (node: (typeof species)[number]) => node.speciesRegistryId ?? node.id.slice('species:'.length);
+const specimenHref = (node: (typeof species)[number]) => base + 'specimen/' + specimenId(node) + '/';
 const buildTree = (id: string): Record<string, unknown> => {
   const node = AquariumOntology.getNode(id);
   if (!node) throw new Error('Missing ontology node: ' + id);
   return {
-    id: node.id,
-    name: node.commonName,
-    rank: node.rank,
-    scientificName: node.scientificName,
-    description: node.description,
-    color: node.colorHex,
+    id: node.id, name: node.commonName, rank: node.rank, scientificName: node.scientificName,
+    description: node.description, color: node.colorHex,
     itemStyle: { color: node.colorHex, borderColor: '#d5eee5', borderWidth: 1.5 },
-    value: node.rank === 'species' ? 3 : node.rank === 'root' ? 18 : 9,
     children: AquariumOntology.getChildren(id).map((child) => buildTree(child.id)),
   };
 };
 const roots = nodes.filter((node) => node.parentId === null);
 if (roots.length !== 1) throw new Error('Expected one canonical ontology root; found ' + roots.length);
-const treeData = buildTree(roots[0].id);
 const relationEntries = relations.map((relation) => {
   const source = AquariumOntology.getNode(relation.sourceId);
   const target = AquariumOntology.getNode(relation.targetId);
   if (!source || !target) throw new Error('Unresolved ontology relationship endpoint: ' + relation.sourceId + ' → ' + relation.targetId);
-  return { id: relation.sourceId + '|' + relation.type + '|' + relation.targetId, sourceId: relation.sourceId, targetId: relation.targetId, type: relation.type, label: AquariumOntology.getRelationLabel(relation.type), weight: relation.weight ?? 0.5, note: relation.note ?? '', sourceName: source.commonName, targetName: target.commonName };
+  return {
+    id: relation.sourceId + '|' + relation.type + '|' + relation.targetId,
+    sourceId: relation.sourceId, targetId: relation.targetId, type: relation.type,
+    label: AquariumOntology.getRelationLabel(relation.type), weight: relation.weight ?? 0.5,
+    note: relation.note ?? '', sourceName: source.commonName, targetName: target.commonName,
+  };
 });
 const relationTypes = [...new Set(relations.map((relation) => relation.type))].sort();
-const graphNodes = nodes.map((node) => ({
+const atlasNodes = nodes.map((node) => ({
   id: node.id, name: node.commonName, rank: node.rank, scientificName: node.scientificName,
   description: node.description, color: node.colorHex, aliases: node.aliases ?? [],
   guild: node.trophicGuild, locomotion: node.locomotion, habitats: node.habitats.join(' · '),
   biomes: node.nativeBiomes.join(' · '), domains: node.landscapeDomains.join(' · '),
-  specimenId: node.speciesRegistryId ?? (node.rank === 'species' ? node.id.slice('species:'.length) : ''),
+  lineage: [...ancestors(node.id).map((ancestor) => ancestor.commonName), node.commonName].join(' / '),
+  specimenId: node.rank === 'species' ? specimenId(node) : '',
   symbolSize: node.rank === 'root' ? 24 : node.rank === 'species' ? 15 : node.rank === 'biome' ? 18 : 11,
 }));
 const speciesCards = species.map((node) => ({
-  node,
-  lineage: ancestors(node.id).map((ancestor) => ancestor.commonName).slice(-3),
-  href: specimenHref(node),
+  node, lineage: ancestors(node.id).map((ancestor) => ancestor.commonName).slice(-3),
+  href: specimenHref(node), registryId: specimenId(node),
 }));
-const ontologyPayload = JSON.stringify({ tree: treeData, nodes: graphNodes, relations: relationEntries });
+const ontologyPayload = JSON.stringify({ tree: buildTree(roots[0].id), nodes: atlasNodes, relations: relationEntries });
 const description = 'Explore the Chronos Aquarium ontology through an interactive hierarchy, a directed ecological network, and live procedural specimen records.';
 ---
 <SiteLayout title="The Living Taxonomy — Chronos Aquarium" description={description}>
@@ -86,7 +86,7 @@ const description = 'Explore the Chronos Aquarium ontology through an interactiv
           <div id="ontology-chart" role="img" aria-label="Interactive ontology hierarchy. Use the view controls to switch to the ecological network.">
             <p class="chart-fallback">The interactive chart requires JavaScript. The complete entity and specimen index remains available below.</p>
           </div>
-          <div class="chart-key" id="chart-key"><span><i class="key-root"></i> Root & domains</span><span><i class="key-biological"></i> Biological lineages</span><span><i class="key-environmental"></i> Environmental / abiotic</span><span>Scroll to zoom · drag to pan</span></div>
+          <div class="chart-key"><span><i class="key-root"></i> Root & domains</span><span><i class="key-biological"></i> Biological lineages</span><span><i class="key-environmental"></i> Environmental / abiotic</span><span>Scroll to zoom · drag to pan</span></div>
         </div>
         <aside class="entity-panel" aria-labelledby="entity-panel-title">
           <div class="panel-topline"><span>ENTITY PROFILE</span><span id="selected-rank">NO SELECTION</span></div>
@@ -131,14 +131,14 @@ const description = 'Explore the Chronos Aquarium ontology through an interactiv
         <p>Every species entry resolves to a dedicated record with its own procedural renderer, field notes and ecological context.</p>
       </header>
       <div class="specimen-grid">
-        {speciesCards.map(({ node, lineage, href }) => <article class="specimen-card" style={'--specimen-accent:' + node.colorHex}>
-          <div class="specimen-card-top"><span>{node.rank.toUpperCase()}</span><span>{node.speciesRegistryId ?? node.id.slice('species:'.length)}</span></div>
+        {speciesCards.map(({ node, lineage, href, registryId }) => <article class="specimen-card" style={'--specimen-accent:' + node.colorHex}>
+          <div class="specimen-card-top"><span>SPECIES</span><span>{registryId}</span></div>
           <span class="specimen-orbit" aria-hidden="true"></span>
           <h3>{node.commonName}</h3>
           <p class="specimen-latin"><em>{node.scientificName}</em></p>
           <p class="specimen-card-description">{node.description}</p>
           <p class="specimen-lineage">{lineage.join(' / ')}</p>
-          <a href={href} data-specimen-id={node.speciesRegistryId ?? node.id.slice('species:'.length)}>OPEN SPECIMEN RECORD <span>↗</span></a>
+          <a href={href} data-specimen-id={registryId}>OPEN SPECIMEN RECORD <span>↗</span></a>
         </article>)}
       </div>
     </section>
@@ -149,9 +149,74 @@ const description = 'Explore the Chronos Aquarium ontology through an interactiv
         <p><strong>Hierarchy</strong> is the canonical parent–child structure defined by each entity’s <code>parentId</code>. It includes biological taxa, procedural lineages, environmental entities, biomes and abiotic domains. It is not exclusively a biological classification.</p>
         <p><strong>Ecological network</strong> is a separate directed graph. Its arrows retain the source-defined direction and relationship type: predation, grazing, filtration, symbiosis, sheltering, habitat occupancy and landscape coupling. It is not inferred from taxonomic proximity.</p>
         <p><strong>Scientific scope:</strong> this is the simulation’s operational ontology. Project-specific and procedural names are not represented as accepted real-world taxa. Unspecified metadata remains unspecified.</p>
+        <p>Canonical source: <a href="https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/blob/main/src/ontology/AquariumOntology.ts">AquariumOntology.ts</a>. See the <a href={base + 'research/05-cognitive-ecology-ontology-and-audio/'}>Cognitive Ecology & Ontology monograph</a> and <a href={base + 'research/06-simulation-field-reference/'}>Simulation Field Reference</a>.</p>
+      </div>
+    </section>
+    <script type="application/json" id="ontology-data" set:html={ontologyPayload}></script>
+  </article>
+</SiteLayout>
+
+<script>
+  import * as echarts from 'echarts';
+
+  type AtlasNode = {
+    id: string; name: string; rank: string; scientificName: string; description: string; color: string;
+    aliases?: string[]; guild?: string; locomotion?: string; habitats?: string; biomes?: string;
+    domains?: string; lineage?: string; specimenId?: string; symbolSize?: number; children?: AtlasNode[];
+  };
+  type AtlasEdge = {
+    id: string; sourceId: string; targetId: string; type: string; label: string; weight: number;
+    note: string; sourceName: string; targetName: string;
+  };
+  const dataElement = document.querySelector<HTMLScriptElement>('#ontology-data');
+  const chartElement = document.querySelector<HTMLElement>('#ontology-chart');
+  const chartStatus = document.querySelector<HTMLElement>('#chart-status');
+  const heading = document.querySelector<HTMLElement>('#chart-heading');
+  const search = document.querySelector<HTMLInputElement>('#ontology-search');
+  const results = document.querySelector<HTMLElement>('#search-results');
+  const relationFilter = document.querySelector<HTMLSelectElement>('#relation-filter');
+  const relationFilterWrap = document.querySelector<HTMLElement>('#relation-filter-wrap');
+  const viewButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-view]')];
+  const payload = dataElement ? JSON.parse(dataElement.textContent || '{}') as { tree: AtlasNode; nodes: AtlasNode[]; relations: AtlasEdge[] } : null;
+  const nodes = payload?.nodes ?? [];
+  const relations = payload?.relations ?? [];
+  const chart = chartElement ? echarts.init(chartElement, undefined, { renderer: 'canvas', useDirtyRect: true }) : null;
+  let activeView = 'hierarchy';
+  let filteredRelations = relations;
+  const byId = new Map(nodes.map((node) => [node.id, node]));
+  const rankLabel = (rank: string) => rank.replaceAll('_', ' ').toUpperCase();
+  const normalise = (value: string) => value.normalize('NFKD').toLocaleLowerCase().trim();
+  const setText = (id: string, value: string) => {
+    const element = document.getElementById(id);
+    if (element) element.textContent = value || 'Not recorded';
+  };
+  const getNode = (id: string) => byId.get(id);
+
+  const treeOption = () => ({
+    animationDuration: 650,
+    animationDurationUpdate: 450,
+    aria: { enabled: true, description: 'Parent-child hierarchy of the Chronos Aquarium ontology.' },
+    tooltip: {
+      trigger: 'item', backgroundColor: '#071b28', borderColor: '#39717b',
+      textStyle: { color: '#e4f3f0' },
+      formatter: (params: { data: AtlasNode }) => '<strong>' + params.data.name + '</strong><br/>' + rankLabel(params.data.rank) + '<br/>' + params.data.scientificName,
+    },
+    series: [{
+      type: 'tree', data: payload ? [payload.tree] : [],
+      top: '4%', left: '9%', bottom: '4%', right: '24%',
+      layout: 'orthogonal', orient: 'LR', symbol: 'circle',
+      symbolSize: (value: number, params: { data: AtlasNode }) => params.data.rank === 'root' ? 13 : params.data.rank === 'species' ? 8 : 9,
+      edgeShape: 'polyline', edgeForkPosition: '58%', roam: true,
+      expandAndCollapse: true, initialTreeDepth: 3, nodeClick: false,
+      lineStyle: { color: '#365967', width: 1.25, curveness: 0.35 },
+      label: { position: 'left', verticalAlign: 'middle', align: 'right', color: '#b9d0d1', fontFamily: 'DM Mono, monospace', fontSize: 10, distance: 9 },
+      leaves: { label: { position: 'right', align: 'left', color: '#d9e9e4', fontSize: 10, distance: 9 } },
+      emphasis: { focus: 'ancestor', itemStyle: { borderColor: '#ffffff', borderWidth: 2 }, lineStyle: { color: '#83e7d0', width: 2 } },
+      blur: { itemStyle: { opacity: 0.25 }, lineStyle: { opacity: 0.12 } },
       scaleLimit: { min: 0.35, max: 4 },
     }],
   });
+
   const networkOption = () => {
     const endpointIds = new Set(filteredRelations.flatMap((edge) => [edge.sourceId, edge.targetId]));
     const graphData = nodes.filter((node) => endpointIds.has(node.id)).map((node) => ({
@@ -162,33 +227,31 @@ const description = 'Explore the Chronos Aquarium ontology through an interactiv
     }));
     return {
       animationDuration: 550,
-      tooltip: { trigger: 'item', backgroundColor: '#071b28', borderColor: '#39717b', textStyle: { color: '#e4f3f0' }, formatter: (params: { dataType: string; data: AtlasNode & { relation?: string; source?: string; target?: string } }) => params.dataType === 'edge' ? (getNode(params.data.source || '')?.name || '') + ' → ' + (getNode(params.data.target || '')?.name || '') + '<br/>' + (params.data.relation || '') : '<strong>' + params.data.name + '</strong><br/>' + rankLabel(params.data.rank) },
+      aria: { enabled: true, description: 'Directed ecological interactions between entities in the Chronos Aquarium ontology.' },
+      tooltip: {
+        trigger: 'item', backgroundColor: '#071b28', borderColor: '#39717b',
+        textStyle: { color: '#e4f3f0' },
+        formatter: (params: { dataType: string; data: AtlasNode & { relation?: string; source?: string; target?: string } }) => params.dataType === 'edge'
+          ? (getNode(params.data.source || '')?.name || '') + ' → ' + (getNode(params.data.target || '')?.name || '') + '<br/>' + (params.data.relation || '')
+          : '<strong>' + params.data.name + '</strong><br/>' + rankLabel(params.data.rank),
+      },
       series: [{
         type: 'graph', layout: 'force', data: graphData,
-        edges: filteredRelations.map((edge) => ({ source: edge.sourceId, target: edge.targetId, value: edge.weight, relation: edge.label, lineStyle: { width: 1 + edge.weight * 1.5, opacity: 0.58 } })),
+        edges: filteredRelations.map((edge) => ({
+          source: edge.sourceId, target: edge.targetId, value: edge.weight, relation: edge.label,
+          lineStyle: { width: 1 + edge.weight * 1.5, opacity: 0.58 },
+        })),
         roam: true, draggable: true, focusNodeAdjacency: true,
         force: { repulsion: 250, gravity: 0.08, edgeLength: [90, 190], friction: 0.72, layoutAnimation: true },
         edgeSymbol: ['none', 'arrow'], edgeSymbolSize: [0, 8],
         lineStyle: { color: '#77b9b0', opacity: 0.5, curveness: 0.18 },
-        label: { show: false, position: 'right', color: '#c9ded9', fontFamily: 'DM Mono, monospace', fontSize: 9, formatter: (params: { data: AtlasNode }) => params.data.name },
+        label: { show: false, position: 'right', color: '#c9ded9', fontFamily: 'DM Mono, monospace', fontSize: 9 },
         emphasis: { focus: 'adjacency', label: { show: true }, lineStyle: { width: 2.5, opacity: 0.95 }, itemStyle: { borderColor: '#ffffff', borderWidth: 2 } },
         scaleLimit: { min: 0.3, max: 4 },
       }],
     };
   };
-  const setView = (view: string) => {
-    activeView = view;
-    viewButtons.forEach((button) => {
-      const active = button.dataset.view === view;
-      button.classList.toggle('is-active', active);
-      button.setAttribute('aria-pressed', String(active));
-    });
-    if (relationFilterWrap) relationFilterWrap.hidden = view !== 'network';
-    if (heading) heading.textContent = view === 'hierarchy' ? 'CLASSIFICATION / PARENT–CHILD STRUCTURE' : 'ECOLOGY / DIRECTED INTERACTION NETWORK';
-    if (chart) { chart.clear(); chart.setOption(view === 'hierarchy' ? treeOption() : networkOption(), true); }
-    if (chartElement) chartElement.setAttribute('aria-label', view === 'hierarchy' ? 'Interactive parent–child ontology hierarchy' : 'Interactive directed ecological relationship network');
-    if (chartStatus) chartStatus.textContent = view === 'hierarchy' ? 'Hierarchy · ' + nodes.length + ' entities · scroll to zoom, drag to pan' : 'Network · ' + new Set(filteredRelations.flatMap((edge) => [edge.sourceId, edge.targetId])).size + ' connected entities · ' + filteredRelations.length + ' directed edges';
-  };
+
   const selectNode = (id: string) => {
     const node = getNode(id);
     if (!node) return;
@@ -196,36 +259,21 @@ const description = 'Explore the Chronos Aquarium ontology through an interactiv
     const content = document.getElementById('inspector-content');
     if (empty) empty.hidden = true;
     if (content) content.hidden = false;
-    setText('selected-rank', rankLabel(node.rank).toUpperCase());
+    setText('selected-rank', rankLabel(node.rank));
     setText('selected-id', node.id);
     setText('selected-name', node.name);
     setText('selected-scientific', node.scientificName);
     setText('selected-description', node.description);
-    const lineage = payload?.tree ? (() => {
-      const chain: string[] = [];
-      const walk = (candidate: AtlasNode): boolean => {
-        if (candidate.id === id) { chain.push(candidate.name); return true; }
-        for (const child of candidate.children ?? []) {
-          if (walk(child)) { chain.unshift(candidate.name); return true; }
-        }
-        return false;
-      };
-      walk(payload.tree);
-      return chain;
-    })() : [];
-    setText('selected-lineage', lineage.join('  /  '));
+    setText('selected-lineage', node.lineage || node.name);
     setText('selected-guild', node.guild?.replaceAll('_', ' ') || '');
     setText('selected-locomotion', node.locomotion?.replaceAll('_', ' ') || '');
     setText('selected-habitats', node.habitats || '');
     setText('selected-biomes', node.biomes || '');
     setText('selected-domains', node.domains || '');
-    const speciesLink = document.getElementById('selected-specimen') as HTMLAnchorElement | null;
-    if (speciesLink) {
-      const link = node.specimenId ? document.querySelector<HTMLAnchorElement>('[data-specimen-id="' + CSS.escape(node.specimenId) + '"]') : null;
-      const href = link?.getAttribute('href');
-      speciesLink.hidden = !href;
-      speciesLink.href = href || '';
-    }
+    const specimenLink = document.getElementById('selected-specimen') as HTMLAnchorElement | null;
+    const registryLink = node.specimenId ? document.querySelector<HTMLAnchorElement>('[data-specimen-id="' + CSS.escape(node.specimenId) + '"]') : null;
+    const specimenHref = registryLink?.getAttribute('href') || '';
+    if (specimenLink) { specimenLink.hidden = !specimenHref; specimenLink.href = specimenHref; }
     const incident = relations.filter((edge) => edge.sourceId === id || edge.targetId === id);
     setText('selected-edge-count', incident.length + ' EDGES');
     const list = document.getElementById('selected-edges');
@@ -240,7 +288,8 @@ const description = 'Explore the Chronos Aquarium ontology through an interactiv
           const other = getNode(otherId);
           const row = document.createElement('div'); row.className = 'connected-edge';
           const direction = document.createElement('span'); direction.className = 'edge-direction'; direction.textContent = outgoing ? 'OUT' : 'IN';
-          const name = document.createElement('button'); name.type = 'button'; name.textContent = other?.name || otherId; name.addEventListener('click', () => selectNode(otherId));
+          const name = document.createElement('button'); name.type = 'button'; name.textContent = other?.name || otherId;
+          name.addEventListener('click', () => selectNode(otherId));
           const type = document.createElement('small'); type.textContent = edge.label;
           row.append(direction, name, type); list.append(row);
         });
@@ -249,10 +298,31 @@ const description = 'Explore the Chronos Aquarium ontology through an interactiv
     document.querySelectorAll<HTMLButtonElement>('[data-index-node]').forEach((button) => button.classList.toggle('is-selected', button.dataset.indexNode === id));
     if (chart && activeView === 'network') {
       const visibleIds = new Set(filteredRelations.flatMap((edge) => [edge.sourceId, edge.targetId]));
-      const nodeIndex = nodes.filter((candidate) => visibleIds.has(candidate.id)).findIndex((candidate) => candidate.id === id);
-      if (nodeIndex >= 0) chart.dispatchAction({ type: 'highlight', seriesIndex: 0, dataIndex: nodeIndex });
+      const visibleNodes = nodes.filter((candidate) => visibleIds.has(candidate.id));
+      const index = visibleNodes.findIndex((candidate) => candidate.id === id);
+      if (index >= 0) chart.dispatchAction({ type: 'highlight', seriesIndex: 0, dataIndex: index });
     }
   };
+
+  const setView = (view: string) => {
+    activeView = view;
+    viewButtons.forEach((button) => {
+      const active = button.dataset.view === view;
+      button.classList.toggle('is-active', active);
+      button.setAttribute('aria-pressed', String(active));
+    });
+    if (relationFilterWrap) relationFilterWrap.hidden = view !== 'network';
+    if (heading) heading.textContent = view === 'hierarchy' ? 'CLASSIFICATION / PARENT–CHILD STRUCTURE' : 'ECOLOGY / DIRECTED INTERACTION NETWORK';
+    if (chart) {
+      chart.clear();
+      chart.setOption((view === 'hierarchy' ? treeOption() : networkOption()) as echarts.EChartsOption, true);
+    }
+    if (chartElement) chartElement.setAttribute('aria-label', view === 'hierarchy' ? 'Interactive parent-child ontology hierarchy' : 'Interactive directed ecological relationship network');
+    if (chartStatus) chartStatus.textContent = view === 'hierarchy'
+      ? 'Hierarchy · ' + nodes.length + ' entities · scroll to zoom, drag to pan'
+      : 'Network · ' + new Set(filteredRelations.flatMap((edge) => [edge.sourceId, edge.targetId])).size + ' connected entities · ' + filteredRelations.length + ' directed edges';
+  };
+
   const renderSearch = () => {
     if (!search || !results) return;
     const query = normalise(search.value);
@@ -267,18 +337,26 @@ const description = 'Explore the Chronos Aquarium ontology through an interactiv
       const button = document.createElement('button'); button.type = 'button'; button.className = 'search-result';
       const name = document.createElement('strong'); name.textContent = node.name;
       const meta = document.createElement('small'); meta.textContent = rankLabel(node.rank) + ' · ' + node.id;
-      button.append(name, meta); button.addEventListener('click', () => { selectNode(node.id); results.hidden = true; search.value = node.name; });
+      button.append(name, meta);
+      button.addEventListener('click', () => { selectNode(node.id); results.hidden = true; search.value = node.name; });
       results.append(button);
     });
   };
+
   relationFilter?.addEventListener('change', () => {
     filteredRelations = relationFilter.value === 'all' ? relations : relations.filter((edge) => edge.type === relationFilter.value);
     if (activeView === 'network') setView('network');
   });
   search?.addEventListener('input', renderSearch);
   viewButtons.forEach((button) => button.addEventListener('click', () => setView(button.dataset.view || 'hierarchy')));
-  document.querySelectorAll<HTMLButtonElement>('[data-index-node]').forEach((button) => button.addEventListener('click', () => { selectNode(button.dataset.indexNode || ''); document.getElementById('inspector-content')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }));
-  chart?.on('click', (params: { dataType?: string; data?: AtlasNode }) => { if (params.dataType !== 'edge' && params.data?.id) selectNode(params.data.id); });
+  document.querySelectorAll<HTMLButtonElement>('[data-index-node]').forEach((button) => button.addEventListener('click', () => {
+    selectNode(button.dataset.indexNode || '');
+    document.getElementById('inspector-content')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }));
+  chart?.on('click', (params) => {
+    const event = params as { dataType?: string; data?: AtlasNode };
+    if (event.dataType !== 'edge' && event.data?.id) selectNode(event.data.id);
+  });
   setView('hierarchy');
   if (payload?.tree) selectNode(payload.tree.id);
   if (chartStatus && chart) chartStatus.textContent = 'Interactive chart ready · ' + nodes.length + ' entities';
