@@ -109,7 +109,7 @@ try {
     const result = await page.request.get(url.href);
     assert.ok(result.status() >= 200 && result.status() < 400, `Monograph link must resolve: ${url.href} (${result.status()})`);
   }
-  const structured = await page.locator('script[type="application/ld+json"]').evaluate(node => JSON.parse(node.textContent));
+  const structured = await page.locator('main script[type="application/ld+json"]').evaluate(node => JSON.parse(node.textContent));
   assert.equal(structured['@type'], 'TechArticle', 'Monograph must expose TechArticle structured metadata');
   assert.equal(structured.headline, await page.locator('h1.article-title').innerText());
 
