@@ -57,7 +57,17 @@ try {
   await page.locator('#ontology-search').fill('Neon Tetra');
   await page.locator('.search-result').filter({hasText:'Neon Tetra'}).first().click();
   assert.equal(await page.locator('#integrated-specimen').isVisible(),true,'Selecting a species must reveal the integrated renderer');
+  assert.equal(await page.locator('.entity-panel #integrated-specimen').count(),1,'The live specimen must be embedded in the same inspector as the selected species details');
+  assert.equal((await page.locator('#selected-name').innerText()).trim(),'Neon Tetra','The inspector must show the selected species identity');
+  assert.ok((await page.locator('#selected-description').innerText()).trim().length>0,'The inspector must show the selected species description');
   assert.equal(await page.locator('#specimen-frame').getAttribute('src'),basePath+'specimen/neon_tetra/?embed=1','The atlas must load the selected specimen in embedded mode');
+  const inspectorBox=await page.locator('.entity-panel').boundingBox();
+  const specimenBox=await page.locator('#specimen-frame').boundingBox();
+  assert.ok(inspectorBox && specimenBox && specimenBox.x>=inspectorBox.x && specimenBox.y>=inspectorBox.y,'Species details and live specimen must occupy the same inspector panel');
+  await page.locator('[data-index-node]').filter({hasText:'Azure Discus'}).click();
+  assert.equal((await page.locator('#selected-name').innerText()).trim(),'Azure Discus','Clicking another species in the ontology index must update the details');
+  assert.equal(await page.locator('#specimen-frame').getAttribute('src'),basePath+'specimen/azure_discus/?embed=1','Clicking another species must switch the live specimen in place');
+  await page.locator('[data-index-node]').filter({hasText:'Neon Tetra'}).click();
   const registry = specimens.map(([id,name]) => ({name,href:basePath+'specimen/'+id+'/'}));
   for (const [id,name,kind] of specimens) {
     console.log('Checking specimen route and renderer:', name, id, kind);
