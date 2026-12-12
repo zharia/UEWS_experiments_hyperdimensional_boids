@@ -1,4 +1,5 @@
 name: Crab Locomotion Laboratory
+
 on:
   push:
     branches: [main, simulation-development]
@@ -17,63 +18,66 @@ on:
       - 'package.json'
       - '.github/workflows/crab-lab.yml'
   workflow_dispatch:
+
 permissions:
-  contents: read
-  pages: write
-  id-token: write
+  contents: write
+  actions: write
+
 concurrency:
   group: crab-locomotion-lab-${{ github.ref }}
   cancel-in-progress: true
+
 jobs:
   specimen-lab:
     name: Build and publish single-specimen laboratory
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+
       - run: npm install --no-package-lock
+
       - name: Run crab-only algorithm suite (diagnostic, non-blocking)
         continue-on-error: true
         run: npm run test:crab
+
       - name: Configure Pages base path
         id: pages
         uses: actions/configure-pages@v5
+
       - name: Build standalone specimen laboratory
         run: npm run build:crab-lab
         env:
           VITE_BASE_PATH: ${{ steps.pages.outputs.base_path }}/crab-lab/
-      - name: Give the specimen laboratory its Pages entry point
+
+      - name: Give the laboratory its Pages entry point
         run: cp dist/crab-lab/crab-lab.html dist/crab-lab/index.html
+
       - name: Verify standalone lab bundle
         run: |
           test -s dist/crab-lab/index.html
           test -s dist/crab-lab/assets
           grep -R -qi 'Crab Locomotion Laboratory' dist/crab-lab
-      - name: Build site shell
-        run: npm run build:site
-        env:
-          ASTRO_BASE_PATH: ${{ steps.pages.outputs.base_path }}
-      - name: Build main simulation
-        run: npm run build:simulation
-        env:
-          VITE_BASE_PATH: ${{ steps.pages.outputs.base_path }}/simulation/
-      - name: Assemble Pages site and mount lab
+
+      - name: Publish built laboratory assets to the Pages source tree
         run: |
-          npm run assemble:pages
-          mkdir -p dist/crab-lab
-          cp -R dist/crab-lab/. site-dist/crab-lab/ 2>/dev/null || true
-          mkdir -p dist/crab-lab
-          cp -R site-dist/crab-lab/. dist/crab-lab/
-          test -s dist/crab-lab/index.html
-          touch dist/.nojekyll
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: ./dist
-      - name: Deploy dedicated specimen laboratory
-        id: deployment
-        uses: actions/deploy-pages@v4
+          mkdir -p public/crab-lab
+          cp -R dist/crab-lab/. public/crab-lab/
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/crab-lab
+          if ! git diff --cached --quiet; then
+            git commit -m "Publish crab specimen laboratory bundle"
+            git push origin HEAD:main
+          fi
+
+      - name: Trigger the generic Pages deployment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run deploy-pages.yml --ref main
