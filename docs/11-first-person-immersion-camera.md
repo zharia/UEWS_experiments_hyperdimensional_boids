@@ -11,6 +11,7 @@
 - Mouse position over the WebGL canvas controls bounded gaze: yaw ±60° and pitch ±30°. The pointer is not captured or locked. Moving outside the canvas does not affect gaze; leaving the canvas smoothly recentres it.
 - **Recenter** returns the gaze to the fish's forward direction.
 - The fish's own banking remains in the reference frame. There is no independent roll control.
+- Entering first-person mode blends from the current camera pose over approximately 0.65 seconds; leaving it hands the current gaze and position back to the existing external camera damping. Switching the selected fish while immersed also blends to the new organism.
 - The existing external follow camera and aquarium presets remain available. First-person mode can only be enabled for a selected boid.
 
 ## Presentation and simulation boundary
