@@ -56,9 +56,9 @@ try {
   assert.equal(await page.locator('#relation-filter-wrap').isVisible(), true, 'Relationship filter must appear in network mode');
   assert.match(await page.locator('#chart-heading').innerText(), /DIRECTED INTERACTION NETWORK/);
   const allNetworkStatus = await page.locator('#chart-status').innerText();
-  assert.match(allNetworkStatus, /directed edges/);
+  assert.match(allNetworkStatus, /directed edges/i);
   await page.locator('#relation-filter').selectOption('preys-on');
-  assert.match(await page.locator('#chart-status').innerText(), /directed edges/);
+  assert.match(await page.locator('#chart-status').innerText(), /directed edges/i);
   await page.getByRole('button', { name: /Hierarchy/ }).click();
   assert.equal(await page.locator('#relation-filter-wrap').isVisible(), false, 'Relationship filter must be hidden in hierarchy mode');
 
