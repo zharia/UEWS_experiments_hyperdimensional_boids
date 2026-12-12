@@ -1,0 +1,214 @@
+# Website Research Publication & Observatory Workstream
+
+**Scope:** website and its publication tooling only. This programme does not author, modify, or validate simulation algorithms, simulation tests, or another agent's biomechanics workstream. Website demonstrations are explanatory models unless explicitly connected to a verified production implementation.
+
+**Execution policy:** work directly on the repository's established default branch, currently `main`. Do not create feature branches, pull requests, or GitHub Issues for routine work. Execute one bounded sprint at a time. Update this document with implementation status, verification evidence, decisions, and blockers. A checklist is not evidence of completion.
+
+## Purpose
+
+Evolve the Astro/GitHub Pages site from a project showcase into a coherent research publication and interactive scientific observatory. Improve research discoverability and provenance, make the ontology explorable, extend explanatory demonstrations, communicate the architecture accurately, strengthen the research identity, and improve site-wide quality.
+
+## Non-negotiable boundaries
+
+1. **Website-only changes.** Limit implementation to Astro pages/layouts/styles/scripts, website assets, website content, and documentation describing the website. Do not change simulation source, simulation tests, runtime behaviour, or the independent crab/biomechanics research stream.
+2. **Truthful status.** Distinguish implemented production systems, explanatory demonstrations, proposed models, and scientifically validated claims. A page describing an algorithm does not prove that the simulation uses it.
+3. **Source traceability.** Link technical claims to the relevant repository source and tests when known. Do not invent code paths, scientific references, author credentials, affiliations, or validation status.
+4. **Evidence-led completion.** Build and type-check the site; test interactive behaviour and responsive/accessibility requirements where applicable. Record exact commands and outcomes.
+5. **Progressive enhancement.** Core content must remain readable without client-side JavaScript. Interactive visualisations must have explanatory text and accessible controls.
+6. **Performance discipline.** Lazy-load below-the-fold media, avoid duplicate resource requests, respect reduced-motion preferences, and measure before claiming performance improvements.
+7. **No fabricated scientific fidelity.** Demonstrations must expose assumptions, units or normalised scales, and limitations. Do not present illustrative output as a calibrated physical prediction.
+8. **One sprint at a time.** Complete, verify and record the current sprint before taking on the next.
+
+## Milestone map
+
+| ID | Milestone | Intended outcome | Dependencies |
+|---|---|---|---|
+| W001 | Research Publication Foundations | A navigable, provenance-aware research library with consistent article structure | — |
+| W002 | Ontology & Knowledge Explorer | Searchable organism catalogue and inspectable ecological relationships | W001 |
+| W003 | Scientific Demonstration Laboratories | A coherent suite of interactive, explanatory labs for the project's principal scientific domains | W001 |
+| W004 | Architecture & Research Identity | Accurate interactive architecture communication and a stronger, factual research profile | W001 |
+| W005 | Site-wide Quality & Publication Readiness | Accessible, responsive, performant, discoverable and consistently presented website | W001–W004 |
+
+Milestones describe outcomes; sprints below are the execution sequence. Independent work may be reordered only when dependencies remain satisfied.
+
+---
+
+# W001 — Research Publication Foundations
+
+**Goal:** make the research library a credible, navigable publication system rather than a bare list of markdown files.
+
+### Sprint W001.1 — Site and content audit
+- [x] Inventory current Astro routes, content collection, shared layout, navigation, styles and deployment path.
+- [x] Record existing monographs, interactive pages and known gaps.
+- [x] Establish the website-only boundary and evidence rules in this workstream.
+- [ ] Remove confirmed duplicate font loading and record the baseline build/type-check result.
+- [ ] Record a page-by-page content and accessibility audit with actionable findings.
+
+**Acceptance:** the audit identifies the actual source of truth for each content type; duplicate resource loading is removed without changing typography; the website build and type-check complete, or failures are recorded with exact diagnostics.
+
+### Sprint W001.2 — Research metadata and provenance model
+- [ ] Define a typed metadata schema for research entries: title, abstract, domain, tags, authorship, status, evidence class, last-reviewed date, related entries and references.
+- [ ] Migrate existing monographs incrementally; unknown metadata remains explicitly unknown rather than inferred.
+- [ ] Define controlled vocabularies for implementation status and evidence status.
+- [ ] Add validation for malformed identifiers, invalid dates, broken related-entry references and missing required fields.
+
+**Acceptance:** all published entries validate against the schema; status labels are consistently defined; no unsupported validation claims are introduced.
+
+### Sprint W001.3 — Research library and monograph navigation
+- [ ] Replace positional summary arrays with metadata-driven library cards.
+- [ ] Add topic/domain filtering and client-side search with a usable no-JavaScript baseline.
+- [ ] Add monograph table of contents, reading progression, previous/next navigation and related research.
+- [ ] Add provenance panels and source/reference lists to monograph pages.
+- [ ] Add structured article metadata using verified author and publication data only.
+
+**Acceptance:** every monograph is discoverable by title/domain/tag; all internal links resolve; headings generate a usable table of contents; provenance is rendered from validated metadata; article metadata passes build-time checks.
+
+---
+
+# W002 — Ontology & Knowledge Explorer
+
+**Goal:** transform the source-derived taxonomy into a useful way to interrogate organisms and ecological relationships.
+
+### Sprint W002.1 — Taxonomy interaction design and data contract
+- [ ] Audit the existing AquariumOntology public API and the website's current taxonomy rendering.
+- [ ] Define organism detail and relationship-view data contracts using existing ontology fields only.
+- [ ] Specify search, filter, empty-state and large-catalogue behaviour.
+- [ ] Define accessible graph alternatives (tabular/list representation and keyboard-operable selection).
+
+**Acceptance:** every displayed field maps to an existing ontology field; no inferred taxonomy or relationships are added; interaction and accessibility contracts are documented.
+
+### Sprint W002.2 — Searchable organism catalogue
+- [ ] Add search across common name, scientific name and stable ontology identifier.
+- [ ] Add filters for trophic guild, locomotion, habitat, biome and landscape domain.
+- [ ] Add organism detail views with classification, functional dimensions and linked entities.
+- [ ] Add clear filter state, result counts, reset and no-results handling.
+
+**Acceptance:** search and filters compose correctly; results are deterministic; detail views expose only source-backed data; keyboard and narrow-screen use are verified.
+
+### Sprint W002.3 — Ecological relationship explorer
+- [ ] Add an interactive view of typed, directed ontology relationships.
+- [ ] Support selecting a node and inspecting incoming/outgoing edges.
+- [ ] Provide an accessible list/table alternative to the graph.
+- [ ] Link nodes to organism detail pages and relevant research.
+
+**Acceptance:** edge direction and type are unambiguous; graph and list views expose equivalent information; large graphs remain navigable; no relationship is invented.
+
+---
+
+# W003 — Scientific Demonstration Laboratories
+
+**Goal:** extend the Locomotion Lab pattern into explanatory, scientifically literate demonstrations.
+
+### Sprint W003.1 — Demonstration framework and 4D Observatory
+- [ ] Define a reusable lab-page pattern for objectives, concepts, controls, equations, assumptions, limitations, references and related implementation.
+- [ ] Build the 4D Observatory: fourth-coordinate geometry, periodicity, metric distance, cross-sections and 4D-to-3D projection.
+- [ ] Distinguish the fourth spatial coordinate from simulation time and wall-clock time.
+- [ ] Include explanatory static diagrams or fallback content and keyboard-accessible controls.
+
+**Acceptance:** the observatory's mathematics and coordinate conventions are explicit; periodic boundary behaviour is tested; it is clearly labelled as an educational model rather than a live simulation control.
+
+### Sprint W003.2 — Hydrodynamics Laboratory
+- [ ] Demonstrate internal-wave propagation, stratification, wave modes and relevant flow visualisations.
+- [ ] Explain the distinction between linear, weakly nonlinear and strongly nonlinear/solitary-wave approximations where represented.
+- [ ] Expose meaningful parameters with units or normalised scales and bounded controls.
+- [ ] Add curated literature/video references with attribution and fallbacks.
+
+**Acceptance:** every visual mode is tied to an identified model or explicitly labelled schematic; parameter ranges and limitations are stated; references resolve and are attributed.
+
+### Sprint W003.3 — Morphogenesis and rendering laboratories
+- [ ] Demonstrate procedural morphology and superformula parameter effects.
+- [ ] Demonstrate branching/growth abstractions without implying biological validation.
+- [ ] Demonstrate rendering concepts including lighting, volumetrics and procedural terrain/material structure.
+- [ ] Add an Ecology & Cognition lab only where its behavioural concepts can be explained without misrepresenting the simulation's actual agent model.
+- [ ] Cross-link all labs to relevant monographs and source files.
+
+**Acceptance:** each lab has a clear learning objective, explanatory model, controls, limitations and references; no lab silently substitutes for a production simulation feature.
+
+---
+
+# W004 — Architecture & Research Identity
+
+**Goal:** communicate the actual system and research programme with clarity and factual discipline.
+
+### Sprint W004.1 — Architecture diagrams and component inspection
+- [ ] Audit the existing architecture page against current source and repository documentation.
+- [ ] Create system, data-flow, organism-lifecycle and temporal-semantics diagrams.
+- [ ] Add component inspection for responsibilities, inputs, outputs and source locations.
+- [ ] Prefer diagrams generated from structured architecture metadata where maintainable.
+
+**Acceptance:** every diagram node and edge is source/documentation-backed; diagrams identify conceptual versus runtime relationships; mobile and accessible alternatives exist.
+
+### Sprint W004.2 — Research profile and contributor model
+- [ ] Audit the About page for factual completeness and unsupported implication.
+- [ ] Structure research biography, research questions, methods, epistemic commitments and confirmed contributions.
+- [ ] Define a contributor profile schema for future researchers.
+- [ ] Add project history and milestones using verifiable repository events.
+
+**Acceptance:** credentials, affiliations, publications and contributor roles are included only when verified; the research programme is intelligible without promotional overstatement.
+
+### Sprint W004.3 — Site-wide discovery and editorial coherence
+- [ ] Add cross-links among research, taxonomy, labs and architecture.
+- [ ] Establish consistent terminology and status labels.
+- [ ] Improve landing-page explanation of the research questions and site destinations.
+- [ ] Add a coherent route for first-time visitors and a deeper route for technical readers.
+
+**Acceptance:** key topics are reachable through at least one meaningful cross-link; terminology is consistent; homepage communicates both the live instrument and the research programme.
+
+---
+
+# W005 — Site-wide Quality & Publication Readiness
+
+**Goal:** make the complete site robust across devices, assistive technology, search engines and constrained networks.
+
+### Sprint W005.1 — Accessibility and responsive audit
+- [ ] Audit semantic landmarks, heading order, labels, keyboard paths, focus visibility and contrast.
+- [ ] Respect `prefers-reduced-motion` for all nonessential animation.
+- [ ] Verify mobile navigation, tables, diagrams, embeds and controls at narrow widths.
+- [ ] Add captions/transcripts or meaningful alternatives where video is instructional.
+
+**Acceptance:** no known keyboard traps; all controls have accessible names; reduced-motion mode suppresses nonessential motion; responsive checks cover all page families.
+
+### Sprint W005.2 — Performance and media hygiene
+- [ ] Remove duplicate font/resource requests and audit third-party requests.
+- [ ] Optimise image formats, dimensions, loading priorities and responsive delivery.
+- [ ] Lazy-load noncritical embeds and heavy demonstrations.
+- [ ] Measure representative page loads and document the environment and results.
+
+**Acceptance:** no avoidable duplicate resource loads; media dimensions prevent layout shifts where measurable; performance claims include reproducible measurements.
+
+### Sprint W005.3 — SEO, structured data and release verification
+- [ ] Audit canonical URLs, descriptions, Open Graph/Twitter metadata, sitemap and robots policy.
+- [ ] Add appropriate Article, Person, Dataset or other schema only when supported by page content.
+- [ ] Check internal/external links, route output and GitHub Pages base-path handling.
+- [ ] Run production build, type-check, browser smoke tests and accessibility checks.
+- [ ] Publish a release report with known limitations and outstanding work.
+
+**Acceptance:** all routes build under the production base path; metadata is unique and accurate; critical links pass; test outcomes and remaining defects are recorded.
+
+---
+
+## Sprint execution ledger
+
+| Sprint | Status | Evidence / notes |
+|---|---|---|
+| W001.1 | In progress | Initial source audit completed; duplicate font import identified. |
+| W001.2–W005.3 | Not started | Execute in dependency order. |
+
+## Decisions
+
+- **WD-001 — Separate website programme:** the public site has its own workstream and does not own simulation or crab-biomechanics implementation.
+- **WD-002 — Educational demos are not production evidence:** each demo must disclose whether it is schematic, an independent numerical model, or a direct view of a verified production implementation.
+- **WD-003 — Metadata before presentation:** research cards, status panels, related links and article metadata should be driven by validated content metadata, not parallel positional arrays.
+- **WD-004 — Accessibility alternative for every graph:** no scientific information may be available only through a visual network diagram.
+
+## Blockers and limitations
+
+- Existing markdown documents do not yet expose a validated publication metadata schema.
+- The current research index uses positional summary arrays; content additions can silently misalign summaries.
+- The global stylesheet and shared layout both request the same Google Fonts, creating duplicate font loading.
+- The current taxonomy page is a source-derived catalogue but does not yet provide a search/filter/individual detail experience.
+- Existing educational demonstrations must be audited before any claim that they reproduce production simulation behaviour.
+
+## Verification record
+
+Record each sprint's exact commands, environment, result, relevant commit, and unresolved failures here. Do not mark a sprint complete until its acceptance criteria are evidenced.
