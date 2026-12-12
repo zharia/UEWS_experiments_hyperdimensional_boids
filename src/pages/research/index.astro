@@ -16,6 +16,10 @@ const description='Technical research monographs for Chronos Aquarium, covering 
       <figcaption>Research context · procedural aquatic environment</figcaption>
     </figure>
     <div class="research-grid">{entries.map((entry,i)=>{const title=entry.id.replace(/^\d+-/,'').replace(/-/g,' ').replace(/\b\w/g,c=>c.toUpperCase());return <a class="research-card" href={base+'research/'+entry.id+'/'}><div class="card-index">MONOGRAPH / {String(i+1).padStart(2,'0')}</div><h2 class="card-title">{title}</h2><p class="card-description">{summaries[i]||'Technical documentation and research notes for the Chronos Aquarium simulation.'}</p></a>;})}</div>
+    <h2 class="section-heading">Explore the simulation ontology</h2>
+    <div class="feature-grid">
+      <a class="feature-card" href={base+'taxonomy/'}><div class="card-index">DOMAIN ONTOLOGY</div><h3 class="card-title">Simulation taxonomy</h3><p class="card-description">Browse biological and abiotic classification, trophic guilds, locomotion regimes, habitats, 4D biomes and directed ecological relationships.</p></a>
+    </div>
     <h2 class="section-heading">Further reading</h2>
     <div class="feature-grid">
       <a class="feature-card" href="https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/tree/main/tests"><div class="card-index">VALIDATION</div><h3 class="card-title">Test suite</h3><p class="card-description">Deterministic tests and invariants for the simulation systems.</p></a>
