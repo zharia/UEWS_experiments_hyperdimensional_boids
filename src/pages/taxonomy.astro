@@ -13,11 +13,13 @@ const specimenHref = (node: (typeof species)[number]) => base + 'specimen/' + sp
 const buildTree = (id: string): Record<string, unknown> => {
   const node = AquariumOntology.getNode(id);
   if (!node) throw new Error('Missing ontology node: ' + id);
+  const children = AquariumOntology.getChildren(id).map((child) => buildTree(child.id));
   return {
     id: node.id, name: node.commonName, rank: node.rank, scientificName: node.scientificName,
     description: node.description, color: node.colorHex,
-    itemStyle: { color: node.colorHex, borderColor: '#d5eee5', borderWidth: 1.5 },
-    children: AquariumOntology.getChildren(id).map((child) => buildTree(child.id)),
+    value: children.reduce((sum, child) => sum + Number(child.value ?? 1), 0) || 1,
+    itemStyle: { color: node.colorHex, borderColor: '#071722', borderWidth: 2 },
+    children,
   };
 };
 const roots = nodes.filter((node) => node.parentId === null);
@@ -78,15 +80,16 @@ const description = 'Explore the Chronos Aquarium ontology through an interactiv
       </div>
       <div class="search-results" id="search-results" hidden aria-live="polite"></div>
       <div class="explorer-meta">
-        <span id="chart-heading">CLASSIFICATION / PARENT–CHILD STRUCTURE</span>
+        <span id="chart-heading">CLASSIFICATION / RADIAL HIERARCHY</span>
         <span id="chart-status" role="status" aria-live="polite">Preparing interactive atlas…</span>
+        <button type="button" class="chart-reset" id="chart-reset">RESET VIEW <span>↺</span></button>
       </div>
       <div class="explorer-main">
         <div class="chart-shell">
           <div id="ontology-chart" role="img" aria-label="Interactive ontology hierarchy. Use the view controls to switch to the ecological network.">
             <p class="chart-fallback">The interactive chart requires JavaScript. The complete entity and specimen index remains available below.</p>
           </div>
-          <div class="chart-key"><span><i class="key-root"></i> Root & domains</span><span><i class="key-biological"></i> Biological lineages</span><span><i class="key-environmental"></i> Environmental / abiotic</span><span>Scroll to zoom · drag to pan</span></div>
+          <div class="chart-key"><span><i class="key-root"></i> Canonical ontology</span><span><i class="key-biological"></i> Biological lineages</span><span><i class="key-environmental"></i> Environmental entities</span><span id="chart-help">Select a ring to explore · select the centre to move outward</span></div>
         </div>
         <aside class="entity-panel" aria-labelledby="entity-panel-title">
           <div class="panel-topline"><span>ENTITY PROFILE</span><span id="selected-rank">NO SELECTION</span></div>
@@ -132,13 +135,12 @@ const description = 'Explore the Chronos Aquarium ontology through an interactiv
       </header>
       <div class="specimen-grid">
         {speciesCards.map(({ node, lineage, href, registryId }) => <article class="specimen-card" style={'--specimen-accent:' + node.colorHex}>
-          <div class="specimen-card-top"><span>SPECIES</span><span>{registryId}</span></div>
+          <div class="specimen-card-top"><span>LIVE SPECIMEN</span><span>{registryId}</span></div>
           <span class="specimen-orbit" aria-hidden="true"></span>
-          <h3>{node.commonName}</h3>
-          <p class="specimen-latin"><em>{node.scientificName}</em></p>
+          <div class="specimen-card-heading"><h3>{node.commonName}</h3><p class="specimen-latin"><em>{node.scientificName}</em></p></div>
           <p class="specimen-card-description">{node.description}</p>
-          <p class="specimen-lineage">{lineage.join(' / ')}</p>
-          <a href={href} data-specimen-id={registryId}>OPEN SPECIMEN RECORD <span>↗</span></a>
+          <p class="specimen-lineage"><span>CLASSIFICATION</span>{lineage.join(' / ')}</p>
+          <a class="specimen-card-action" href={href} data-specimen-id={registryId}><span>VIEW SPECIMEN</span><span aria-hidden="true">↗</span></a>
         </article>)}
       </div>
     </section>
@@ -158,11 +160,11 @@ const description = 'Explore the Chronos Aquarium ontology through an interactiv
 
 <script>
   import * as echarts from 'echarts/core';
-  import { TreeChart, GraphChart } from 'echarts/charts';
-  import { TooltipComponent, AriaComponent } from 'echarts/components';
+  import { SunburstChart, GraphChart } from 'echarts/charts';
+  import { TooltipComponent, AriaComponent, LegendComponent } from 'echarts/components';
   import { CanvasRenderer } from 'echarts/renderers';
 
-  echarts.use([TreeChart, GraphChart, TooltipComponent, AriaComponent, CanvasRenderer]);
+  echarts.use([SunburstChart, GraphChart, TooltipComponent, AriaComponent, LegendComponent, CanvasRenderer]);
 
   type AtlasNode = {
     id: string; name: string; rank: string; scientificName: string; description: string; color: string;
@@ -197,62 +199,89 @@ const description = 'Explore the Chronos Aquarium ontology through an interactiv
   };
   const getNode = (id: string) => byId.get(id);
 
-  const treeOption = () => ({
-    animationDuration: 650,
-    animationDurationUpdate: 450,
-    aria: { enabled: true, description: 'Parent-child hierarchy of the Chronos Aquarium ontology.' },
+  const hierarchyOption = () => ({
+    animationDuration: 850,
+    animationDurationUpdate: 550,
+    aria: { enabled: true, description: 'Radial sunburst hierarchy of the canonical Chronos Aquarium ontology. Select a segment to drill into its descendants; select the centre to move back toward the root.' },
     tooltip: {
       trigger: 'item', backgroundColor: '#071b28', borderColor: '#39717b',
       textStyle: { color: '#e4f3f0' },
-      formatter: (params: { data: AtlasNode }) => '<strong>' + params.data.name + '</strong><br/>' + rankLabel(params.data.rank) + '<br/>' + params.data.scientificName,
+      formatter: (params: { data: AtlasNode }) => '<strong>' + params.data.name + '</strong><br/>' + rankLabel(params.data.rank) + '<br/>' + params.data.scientificName + '<br/><span style="color:#8fb7b7">Select to explore this lineage</span>',
     },
     series: [{
-      type: 'tree', data: payload ? [payload.tree] : [],
-      top: '4%', left: '9%', bottom: '4%', right: '24%',
-      layout: 'orthogonal', orient: 'LR', symbol: 'circle',
-      symbolSize: (_value: number, params: { data: AtlasNode }) => params.data.rank === 'root' ? 13 : params.data.rank === 'species' ? 8 : 9,
-      edgeShape: 'polyline', edgeForkPosition: '58%', roam: true,
-      expandAndCollapse: true, initialTreeDepth: 3, nodeClick: false,
-      lineStyle: { color: '#365967', width: 1.25, curveness: 0.35 },
-      label: { position: 'left', verticalAlign: 'middle', align: 'right', color: '#b9d0d1', fontFamily: 'DM Mono, monospace', fontSize: 10, distance: 9 },
-      leaves: { label: { position: 'right', align: 'left', color: '#d9e9e4', fontSize: 10, distance: 9 } },
-      emphasis: { focus: 'ancestor', itemStyle: { borderColor: '#ffffff', borderWidth: 2 }, lineStyle: { color: '#83e7d0', width: 2 } },
-      blur: { itemStyle: { opacity: 0.25 }, lineStyle: { opacity: 0.12 } },
-      scaleLimit: { min: 0.35, max: 4 },
+      type: 'sunburst', data: payload ? [payload.tree] : [],
+      center: ['50%', '52%'], radius: ['9%', '91%'],
+      sort: null, nodeClick: 'rootToNode',
+      minAngle: 3, stillShowZeroSum: false,
+      itemStyle: { borderColor: '#061722', borderWidth: 2, borderRadius: 3 },
+      emphasis: { focus: 'ancestor', itemStyle: { borderColor: '#e6fff4', borderWidth: 3, shadowBlur: 18, shadowColor: '#79e3c577' } },
+      label: {
+        show: true, rotate: 'radial', color: '#e5f3ed', fontFamily: 'DM Mono, monospace',
+        fontSize: 10, minAngle: 8, overflow: 'truncate',
+        formatter: (params: { name: string; treePathInfo?: unknown[] }) => (params.treePathInfo?.length ?? 0) <= 3 ? params.name : '',
+      },
+      levels: [
+        {},
+        { r0: '9%', r: '25%', itemStyle: { borderWidth: 3 }, label: { rotate: 'tangential', fontSize: 11, fontWeight: 600 } },
+        { r0: '25%', r: '51%', label: { rotate: 'radial', fontSize: 10 } },
+        { r0: '51%', r: '74%', label: { rotate: 'radial', fontSize: 9 } },
+        { r0: '74%', r: '91%', label: { show: false } },
+      ],
     }],
   });
 
   const networkOption = () => {
     const endpointIds = new Set(filteredRelations.flatMap((edge) => [edge.sourceId, edge.targetId]));
+    const visibleRelations = filteredRelations.filter((edge) => endpointIds.has(edge.sourceId) && endpointIds.has(edge.targetId));
+    const degree = new Map<string, number>();
+    visibleRelations.forEach((edge) => {
+      degree.set(edge.sourceId, (degree.get(edge.sourceId) ?? 0) + 1);
+      degree.set(edge.targetId, (degree.get(edge.targetId) ?? 0) + 1);
+    });
     const graphData = nodes.filter((node) => endpointIds.has(node.id)).map((node) => ({
       id: node.id, name: node.name, rank: node.rank, scientificName: node.scientificName,
-      description: node.description, symbolSize: node.symbolSize ?? 12,
-      itemStyle: { color: node.color, borderColor: '#d8f2e9', borderWidth: 1.1 },
-      label: { show: false },
+      description: node.description, symbolSize: Math.min(34, 12 + (degree.get(node.id) ?? 0) * 3),
+      category: node.rank,
+      itemStyle: { color: node.color, borderColor: '#e1fff4', borderWidth: 1.5, shadowBlur: 10, shadowColor: node.color + '66' },
+      label: { show: true, formatter: node.name.length > 18 ? node.name.slice(0, 17) + '…' : node.name },
     }));
+    const categories = [...new Set(graphData.map((node) => node.rank))].sort();
+    const relationPalette: Record<string, string> = {
+      'preys-on': '#f28b75', 'grazes-on': '#e8bf70', 'filters': '#69c9db',
+      'symbiosis': '#bd9be8', 'shelters-in': '#85d6b4', 'occupies': '#8ea8ee',
+      'couples-to': '#e58fb3',
+    };
     return {
-      animationDuration: 550,
-      aria: { enabled: true, description: 'Directed ecological interactions between entities in the Chronos Aquarium ontology.' },
+      animationDuration: 900,
+      aria: { enabled: true, description: 'Directed ecological network. Node size reflects the number of recorded incident relationships; arrowheads preserve canonical direction. Select a node to inspect its ontology record.' },
+      legend: [{
+        type: 'scroll', top: 10, left: 18, right: 18, data: categories,
+        textStyle: { color: '#a9c8c2', fontFamily: 'DM Mono, monospace', fontSize: 9 },
+        pageTextStyle: { color: '#a9c8c2' }, itemWidth: 10, itemHeight: 10,
+      }],
       tooltip: {
         trigger: 'item', backgroundColor: '#071b28', borderColor: '#39717b',
         textStyle: { color: '#e4f3f0' },
         formatter: (params: { dataType: string; data: AtlasNode & { relation?: string; source?: string; target?: string } }) => params.dataType === 'edge'
-          ? (getNode(params.data.source || '')?.name || '') + ' → ' + (getNode(params.data.target || '')?.name || '') + '<br/>' + (params.data.relation || '')
-          : '<strong>' + params.data.name + '</strong><br/>' + rankLabel(params.data.rank),
+          ? '<strong>' + (getNode(params.data.source || '')?.name || '') + ' → ' + (getNode(params.data.target || '')?.name || '') + '</strong><br/>' + (params.data.relation || '')
+          : '<strong>' + params.data.name + '</strong><br/>' + rankLabel(params.data.rank) + '<br/>' + params.data.scientificName,
       },
       series: [{
         type: 'graph', layout: 'force', data: graphData,
-        edges: filteredRelations.map((edge) => ({
+        categories: categories.map((name) => ({ name })),
+        edges: visibleRelations.map((edge) => ({
           source: edge.sourceId, target: edge.targetId, value: edge.weight, relation: edge.label,
-          lineStyle: { width: 1 + edge.weight * 1.5, opacity: 0.58 },
+          lineStyle: { color: relationPalette[edge.type] ?? '#83b9b3', width: 1.4 + edge.weight * 2, opacity: 0.78, curveness: 0.24 },
         })),
+        left: 24, right: 24, top: 58, bottom: 24,
         roam: true, draggable: true, focusNodeAdjacency: true,
-        force: { repulsion: 250, gravity: 0.08, edgeLength: [90, 190], friction: 0.72, layoutAnimation: true },
-        edgeSymbol: ['none', 'arrow'], edgeSymbolSize: [0, 8],
-        lineStyle: { color: '#77b9b0', opacity: 0.5, curveness: 0.18 },
-        label: { show: false, position: 'right', color: '#c9ded9', fontFamily: 'DM Mono, monospace', fontSize: 9 },
-        emphasis: { focus: 'adjacency', label: { show: true }, lineStyle: { width: 2.5, opacity: 0.95 }, itemStyle: { borderColor: '#ffffff', borderWidth: 2 } },
-        scaleLimit: { min: 0.3, max: 4 },
+        force: { repulsion: 620, gravity: 0.055, edgeLength: [105, 210], friction: 0.68, layoutAnimation: true },
+        edgeSymbol: ['none', 'arrow'], edgeSymbolSize: [0, 10],
+        lineStyle: { color: 'source', opacity: 0.7, curveness: 0.22 },
+        label: { show: true, position: 'right', distance: 8, color: '#d9eee6', fontFamily: 'DM Mono, monospace', fontSize: 9, textBorderColor: '#071722', textBorderWidth: 3 },
+        emphasis: { focus: 'adjacency', label: { show: true, fontSize: 12, fontWeight: 600 }, lineStyle: { width: 3, opacity: 1 }, itemStyle: { borderColor: '#ffffff', borderWidth: 2.5, shadowBlur: 20, shadowColor: '#8be5cc' } },
+        blur: { itemStyle: { opacity: 0.18 }, lineStyle: { opacity: 0.08 } },
+        scaleLimit: { min: 0.25, max: 4 },
       }],
     };
   };
@@ -317,10 +346,12 @@ const description = 'Explore the Chronos Aquarium ontology through an interactiv
       button.setAttribute('aria-pressed', String(active));
     });
     if (relationFilterWrap) relationFilterWrap.hidden = view !== 'network';
-    if (heading) heading.textContent = view === 'hierarchy' ? 'CLASSIFICATION / PARENT–CHILD STRUCTURE' : 'ECOLOGY / DIRECTED INTERACTION NETWORK';
+    if (heading) heading.textContent = view === 'hierarchy' ? 'CLASSIFICATION / RADIAL HIERARCHY' : 'ECOLOGY / DIRECTED INTERACTION NETWORK';
+    const help = document.getElementById('chart-help');
+    if (help) help.textContent = view === 'hierarchy' ? 'Select a ring to drill into a lineage · select the centre to move outward' : 'Node size reflects connectedness · arrowheads preserve relationship direction';
     if (chart) {
       chart.clear();
-      chart.setOption((view === 'hierarchy' ? treeOption() : networkOption()) as unknown as echarts.EChartsCoreOption, true);
+      chart.setOption((view === 'hierarchy' ? hierarchyOption() : networkOption()) as unknown as echarts.EChartsCoreOption, true);
     }
     if (chartElement) chartElement.setAttribute('aria-label', view === 'hierarchy' ? 'Interactive parent-child ontology hierarchy' : 'Interactive directed ecological relationship network');
     if (chartStatus) chartStatus.textContent = view === 'hierarchy'
@@ -354,6 +385,7 @@ const description = 'Explore the Chronos Aquarium ontology through an interactiv
   });
   search?.addEventListener('input', renderSearch);
   viewButtons.forEach((button) => button.addEventListener('click', () => setView(button.dataset.view || 'hierarchy')));
+  document.getElementById('chart-reset')?.addEventListener('click', () => setView(activeView));
   document.querySelectorAll<HTMLButtonElement>('[data-index-node]').forEach((button) => button.addEventListener('click', () => {
     selectNode(button.dataset.indexNode || '');
     document.getElementById('inspector-content')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
