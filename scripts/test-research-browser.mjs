@@ -59,7 +59,7 @@ try {
   const cards = page.locator('#research-results .research-card');
   const cardCount = await cards.count();
   assert.equal(cardCount, 11, 'All eleven public monographs must be listed');
-  assert.equal(await cards.filter({ visible: true }).count(), 11, 'All cards must initially be visible');
+  assert.equal(await page.locator('#research-results .research-card:visible').count(), 11, 'All cards must initially be visible');
 
   const search = page.locator('#research-search');
   const domain = page.locator('#research-domain');
@@ -78,15 +78,15 @@ try {
   const domainValues = await domain.locator('option').evaluateAll(options => options.map(option => option.value).filter(Boolean));
   for (const value of domainValues) {
     await domain.selectOption(value);
-    const visibleCards = cards.filter({ visible: true });
+    const visibleCards = page.locator('#research-results .research-card:visible');
     assert.ok(await visibleCards.count() > 0, `Domain filter must return entries: ${value}`);
-    assert.equal(await visibleCards.evaluateAll(items => items.every(item => item.dataset.domain === ${JSON.stringify(value)})), true);
+    assert.equal(await visibleCards.evaluateAll((items, expected) => items.every(item => item.dataset.domain === expected), value), true);
   }
   await search.fill('no-such-research-term-should-match');
-  assert.equal(await cards.filter({ visible: true }).count(), 0, 'Unmatched search must hide all cards');
+  assert.equal(await page.locator('#research-results .research-card:visible').count(), 0, 'Unmatched search must hide all cards');
   assert.equal(await page.locator('#research-no-results').isVisible(), true, 'No-results message must be announced');
   await reset.click();
-  assert.equal(await cards.filter({ visible: true }).count(), cardCount, 'Reset must restore the full library');
+  assert.equal(await page.locator('#research-results .research-card:visible').count(), cardCount, 'Reset must restore the full library');
 
   const internalHrefs = await page.locator('a[href]').evaluateAll(links => links.map(link => link.href));
   for (const href of internalHrefs) {
