@@ -14,7 +14,6 @@ import {
   readCrabHingeCoordinate,
   writeCrabHingeCoordinate,
   finiteDifferencePositionJacobian,
-  unwrapCrabHingeAngle,
 } from './CrabHingeCoordinates';
 import { buildDampedJacobianQP, solveBoxConstrainedQuadratic } from './BoundedJacobianQP';
 import type { IKChainSolver } from './IKSolverFactory';
