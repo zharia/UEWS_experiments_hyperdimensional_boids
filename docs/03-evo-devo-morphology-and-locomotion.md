@@ -1,3 +1,17 @@
+---
+title: "Single-Manifold Evo-Devo Morphology & Fish Locomotion"
+abstract: "This monograph describes the simulation's morphological grammar, GPU vertex deformation, hydrodynamic fish locomotion, Kuramoto oscillator networks, and Verlet soft-body physics."
+domain: morphology-locomotion
+tags: ["morphogenesis", "fish locomotion", "GPU deformation", "oscillators"]
+authors: []
+authorshipStatus: unknown
+implementationStatus: not-assessed
+evidenceClass: not-assessed
+lastReviewed: null
+relatedEntries: []
+references: []
+---
+
 # Single-Manifold Evo-Devo Morphology & Fish Locomotion
 
 This document describes the morphological grammar, single-draw-call GPU vertex deformation, Bergmann-Iollo hydrodynamic locomotion, Kuramoto oscillator networks, and Verlet soft-body physics used across Chronos Aquarium's living organisms.
