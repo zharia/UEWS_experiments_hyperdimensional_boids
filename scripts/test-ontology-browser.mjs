@@ -151,8 +151,8 @@ try {
   let selectedEdges = page.locator('#relationship-table [data-relation-row]:visible');
   assert.ok(await selectedEdges.count() > 0, 'Selecting a node must reveal its incident edges');
   assert.equal(await selectedEdges.evaluateAll((items, selected) => items.every(item => item.dataset.sourceId === selected || item.dataset.targetId === selected), sourceId), true, 'Node selection must hide unrelated edges');
-  const outgoingRow = page.locator('#relationship-table [data-relation-row]:visible').first();
-  assert.ok(['Outgoing', 'Incoming + outgoing'].includes((await outgoingRow.locator('[data-direction]').innerText()).trim()), 'Outgoing edge direction must be labelled');
+  const outgoingDirection = page.locator('#relationship-table [data-relation-row][data-source-id="' + sourceId + '"] [data-direction]').first();
+  assert.equal((await outgoingDirection.innerText()).trim(), 'Outgoing', 'Outgoing edge direction must be labelled');
 
   await relationshipSelector.selectOption(targetId);
   const targetRows = page.locator('#relationship-table [data-relation-row]:visible');
