@@ -336,7 +336,12 @@ export class CrabArticulationRig {
   private readonly _local = new THREE.Vector3();
   private readonly _normal = new THREE.Vector3();
   private readonly _quaternion = new THREE.Quaternion();
+  private readonly _inverseQuaternion = new THREE.Quaternion();
   private readonly _rayOrigin = new THREE.Vector3();
+  private _lastGroundQueryX = Number.NaN;
+  private _lastGroundQueryZ = Number.NaN;
+  private _lastGroundQueryHeight = Number.NaN;
+  private _lastGroundQueryIsWalkableSupport = false;
   private readonly _rayHit?: THREE.Vector3;
 
   constructor(
@@ -553,9 +558,19 @@ export class CrabArticulationRig {
   private groundHeight(x: number, z: number, referenceY: number): number {
     const hit = this.terrainContact?.raycastDown(x, referenceY + 2.0, z, 5.0, 0.58);
     const sandY = hit?.point.y ?? getSandBedHeight(x, z);
-    return this.sim.crabFootingHeightResolver
+    const resolvedY = this.sim.crabFootingHeightResolver
       ? this.sim.crabFootingHeightResolver(x, z, sandY)
       : sandY;
+    // clearFootTarget follows this query at the same coordinates. Retain the
+    // support classification so it need not cast a second, almost identical
+    // ray merely to decide whether the contact is an explicitly walkable rock.
+    this._lastGroundQueryX = x;
+    this._lastGroundQueryZ = z;
+    this._lastGroundQueryHeight = resolvedY;
+    this._lastGroundQueryIsWalkableSupport = !!hit &&
+      hit.object?.userData.crabWalkableSurface === true &&
+      Math.abs(hit.point.y - resolvedY) <= 0.06;
+    return resolvedY;
   }
 
   private pushOutsideObstacles(
@@ -583,9 +598,16 @@ export class CrabArticulationRig {
     // A contact on an explicitly registered elevated support surface is a
     // legitimate foothold, not a collision to repel horizontally around.
     // Keep ordinary seabed contacts subject to the existing obstacle hulls.
-    const support = this.terrainContact?.raycastDown(x, y + 0.08, z, 0.16, 0.58);
-    const isElevatedSupport = support?.object?.userData.crabWalkableSurface === true &&
-      Math.abs(support.point.y - y) <= 0.06;
+    const queryMatches = Math.abs(this._lastGroundQueryX - x) <= 1e-6 &&
+      Math.abs(this._lastGroundQueryZ - z) <= 1e-6 &&
+      Math.abs(this._lastGroundQueryHeight - y) <= 0.06;
+    const isElevatedSupport = queryMatches
+      ? this._lastGroundQueryIsWalkableSupport
+      : (() => {
+          const support = this.terrainContact?.raycastDown(x, y + 0.08, z, 0.16, 0.58);
+          return support?.object?.userData.crabWalkableSurface === true &&
+            Math.abs(support.point.y - y) <= 0.06;
+        })();
     if (isElevatedSupport) return;
     this.pushOutsideObstacles(this.sim.boidSim.obstacles, side);
     this.pushOutsideObstacles(this.sim.boidSim.extraObstacles, side);
@@ -866,7 +888,8 @@ export class CrabArticulationRig {
         // stride axis remains body-relative if heading changes mid-swing.
         this.root.getWorldQuaternion(this._quaternion);
         this.root.getWorldPosition(this._world);
-        this._quaternion.multiply(leg.swingReferenceQuaternion.clone().invert());
+        this._inverseQuaternion.copy(leg.swingReferenceQuaternion).invert();
+        this._quaternion.multiply(this._inverseQuaternion);
         this._local.copy(leg.swingStartWorld).sub(leg.swingReferencePosition).applyQuaternion(this._quaternion).add(this._world);
         const startX = this._local.x;
         const startY = this._local.y;
