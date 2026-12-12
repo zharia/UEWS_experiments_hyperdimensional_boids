@@ -15,9 +15,10 @@ const description='Technical research monographs for Chronos Aquarium, covering 
       <img src={base+'assets/images/chronos-aquarium-2026-12-11T23-35-07.png'} alt="Chronos Aquarium's procedural reef ecosystem, the visual subject of the accompanying simulation research" loading="lazy" width="1600" height="900" />
       <figcaption>Research context · procedural aquatic environment</figcaption>
     </figure>
-    <div class="research-grid">{entries.map((entry,i)=>{const title=entry.id.replace(/^\d+-/,'').replace(/-/g,' ').replace(/\b\w/g,c=>c.toUpperCase());return <a class="research-card" href={base+'research/'+entry.id+'/'}><div class="card-index">MONOGRAPH / {String(i+1).padStart(2,'0')}</div><h2 class="card-title">{title}</h2><p class="card-description">{summaries[i]||'Technical documentation and research notes for the Chronos Aquarium simulation.'}</p></a>;})}</div>
-    <h2 class="section-heading">Explore the simulation ontology</h2>
+    <div class="research-grid">{entries.map((entry,i)=>{const title=entry.id.replace(/^\\d+-/,'').replace(/-/g,' ').replace(/\\b\\w/g,c=>c.toUpperCase());return <a class="research-card" href={base+'research/'+entry.id+'/'}><div class="card-index">MONOGRAPH / {String(i+1).padStart(2,'0')}</div><h2 class="card-title">{title}</h2><p class="card-description">{summaries[i]||'Technical documentation and research notes for the Chronos Aquarium simulation.'}</p></a>;})}</div>
+    <h2 class="section-heading">Explore the simulation</h2>
     <div class="feature-grid">
+      <a class="feature-card" href={base+'locomotion/'}><div class="card-index">INTERACTIVE FIELD GUIDE</div><h3 class="card-title">Locomotion Lab</h3><p class="card-description">Explore fish propulsion, crab gait and inverse kinematics, jellyfish jet mechanics, appendage systems and environmental movement through simplified interactive demonstrations.</p></a>
       <a class="feature-card" href={base+'taxonomy/'}><div class="card-index">DOMAIN ONTOLOGY</div><h3 class="card-title">Simulation taxonomy</h3><p class="card-description">Browse biological and abiotic classification, trophic guilds, locomotion regimes, habitats, 4D biomes and directed ecological relationships.</p></a>
     </div>
     <h2 class="section-heading">Further reading</h2>
