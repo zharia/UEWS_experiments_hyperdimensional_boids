@@ -332,3 +332,29 @@ CI #598 completed successfully on the exact candidate:
 - The minified JavaScript bundle remains approximately 2.56 MB and emits Vite's >500 kB chunk warning; build remains successful.
 
 **Gate C interpretation:** the proximal perturbation test is a hierarchy/FK sensitivity check only. The next experiment must use actual production transforms and explicitly restore the full proximal/distal pose between samples. It should measure terminal position over representative TC/CB samples and evaluate the existing eight-coordinate distal classifier at each sampled proximal pose. A sampled feasible target is positive evidence of reachability at that pose. Failure to find a feasible sample is not a global infeasibility proof: without certified proximal coverage and conservative omitted-motion bounds, the result remains **indeterminate**. No production solver or anatomical limits changed.
+
+
+## 2026-12-12 update — DLS-seeded proximal workspace feasibility (CI #613)
+
+Source commits: `338456fd7496faab726ab7296d7b5e7b72fcfabc`, `e1ab3cd0c9950bac3d47ef7a1a332694ba626a64`, and assertion hardening `9aeb4a110571ebc1921bb187eaf7d65d2d190e2f`. Exact-candidate CI #613: [workflow run](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/48989162580).
+
+A test-only multi-start damped least-squares candidate generator was added to the production-rig proximal workspace screen. It starts from the existing deterministic in-bound seed bank, estimates the Cartesian position Jacobian by finite differences of the actual production FK evaluator, computes a damped least-squares correction in Cartesian dual space, and uses bounded backtracking with projection into the existing joint intervals. The Jacobian probes are clipped to each interval; no production joint limits, target, tolerance or solver behaviour changed.
+
+At the fixed target and eight representative TC/CB poses, DLS accepted one correction step per pose. Each run used 47 FK evaluations and the independent workspace classifier subsequently reported a sampled-feasible configuration:
+
+| Proximal pose | Best residual | Classifier |
+|---|---:|---|
+| Bind | 0.009718 | sample-feasible |
+| TC +X | 0.014251 | sample-feasible |
+| TC -X | 0.009807 | sample-feasible |
+| TC +Y | 0.014122 | sample-feasible |
+| TC -Y | 0.008998 | sample-feasible |
+| CB + | 0.010234 | sample-feasible |
+| CB - | 0.012702 | sample-feasible |
+| TC +X / CB + | 0.010112 | sample-feasible |
+
+The acceptance threshold remains 0.015. The classifier's `sample-feasible` status is positive evidence that the target is reachable for the tested leg, target and sampled proximal pose. It is not a global workspace certificate, a collision-free foothold proof, or evidence that the gait controller currently actuates TC/CB. Only one representative leg and one nearby target were screened; broader leg/target coverage is the next gate.
+
+CI #613 passed typecheck, all 80 test files (595 passed, 10 skipped), production build and browser functional smoke (one WebGL canvas). Screenshot capture again timed out; no visual artifact was preserved.
+
+**Algorithm decision:** retain the existing classifier as the independent validation layer and use bounded DLS as the first candidate-refinement method. Do not add diffusion or low/high-frequency stochastic search yet. The deterministic method already crossed the target threshold in all eight sampled cases; first broaden the experiment across targets, legs and representative proximal poses, then measure failure modes. If DLS stalls on those harder cases, introduce frequency-shaped exploration as a bounded fallback, not as the primary search.
