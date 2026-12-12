@@ -6,6 +6,7 @@ on:
     paths:
       - 'src/pages/**'
       - 'src/layouts/**'
+      - 'src/components/ScientificLabPage.astro'
       - 'src/styles/**'
       - 'src/lib/**'
       - 'src/content.config.ts'
@@ -19,6 +20,7 @@ on:
       - 'tsconfig.json'
       - 'scripts/test-research-browser.mjs'
       - 'scripts/test-ontology-browser.mjs'
+      - 'scripts/test-observatory-browser.mjs'
       - 'scripts/assemble-pages.mjs'
       - '.github/workflows/deploy-pages.yml'
   workflow_run:
