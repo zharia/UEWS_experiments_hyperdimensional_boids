@@ -19,7 +19,7 @@ The intended result is a living laboratory for emergent behaviour in higher-dime
 5. Measure before optimizing. Profile before introducing workers, GPU compute, data-oriented rewrites, or dependencies.
 6. Treat seeded runs, explicit configuration, state capture, and experiment metadata as core capabilities.
 7. Preserve existing controls, visual identity, and GitHub Pages deployment unless a sprint explicitly justifies a change.
-8. One sprint at a time. Work on the established workstream branch; batch incremental changes and promote only significant, acceptance-tested milestones to `main`. Avoid routine branch reconciliation and do not open pull requests unless explicitly requested.
+8. One sprint at a time. Work on the established workstream branch; batch incremental changes and promote only significant, acceptance-tested milestones to `main`. Run focused checks during development; manually dispatch the full Simulation CI workflow against the exact milestone candidate before promotion. Automatic full CI runs on `main`/`master`, not every workstream push. Avoid routine branch reconciliation and do not open pull requests unless explicitly requested.
 9. Do not adopt speculative dependencies. OpenVDB is a native sparse-volume technology, not a drop-in browser TypeScript dependency. Browser field work should first evaluate sparse typed-array bricks or another web-compatible representation. Consider OpenVDB only for a justified native/offline pipeline.
 
 
