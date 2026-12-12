@@ -310,7 +310,7 @@ const description = 'Explore the locomotion systems of Chronos Aquarium: fish un
 <script>
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const canvasContext = (id) => {
-    const canvas = document.getElementById(id);
+    const canvas = document.getElementById(id) as HTMLInputElement | null;
     if (!(canvas instanceof HTMLCanvasElement)) return null;
     const ctx = canvas.getContext('2d');
     if (!ctx) return null;
@@ -377,7 +377,7 @@ const description = 'Explore the locomotion systems of Chronos Aquarium: fish un
 
   function drawCrab(ctx, w, h, time) {
     const rate = crabRate();
-    const rockOn = document.getElementById('crab-rock')?.checked ?? true;
+    const rockOn = (document.getElementById('crab-rock') as HTMLInputElement | null)?.checked ?? true;
     const phase = time * rate * Math.PI * 2;
     ctx.clearRect(0, 0, w, h);
     const cx = w * .5, cy = h * .52;

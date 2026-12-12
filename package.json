@@ -15,7 +15,7 @@
     "clean": "rm -rf dist site-dist server.js",
     "lint": "astro sync && tsc --noEmit",
     "test:research-browser": "node scripts/test-research-browser.mjs",
-    "check:site": "astro check",
+    "check:site": "astro check --tsconfig tsconfig.site.json",
     "test:site": "vitest run tests/website-ontology-explorer.test.ts",
     "assemble:pages": "node scripts/assemble-pages.mjs"
   },

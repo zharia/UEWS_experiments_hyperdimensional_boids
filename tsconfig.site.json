@@ -1,0 +1,39 @@
+{
+  "extends": "./tsconfig.json",
+  "include": [
+    ".astro/types.d.ts",
+    "src/env.d.ts",
+    "src/pages/**/*.astro",
+    "src/layouts/**/*.astro",
+    "src/components/**/*.astro",
+    "src/content.config.ts",
+    "src/lib/**/*.ts",
+    "src/ontology/AquariumOntology.ts",
+    "src/biome/BiomeField4D.ts",
+    "src/landscape/taxonomy.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    "dist",
+    "site-dist",
+    "tests",
+    "src/agents",
+    "src/antics",
+    "src/articulation",
+    "src/audio",
+    "src/benchmarks",
+    "src/core",
+    "src/ecology",
+    "src/history",
+    "src/inspection",
+    "src/morphology",
+    "src/observer",
+    "src/phases",
+    "src/population",
+    "src/rendering",
+    "src/simulation",
+    "src/space",
+    "src/species",
+    "src/utils"
+  ]
+}

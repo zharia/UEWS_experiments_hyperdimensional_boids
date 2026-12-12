@@ -65,12 +65,12 @@ const description='Technical research monographs for Chronos Aquarium, covering 
 </SiteLayout>
 
 <script>
-  const search = document.querySelector('#research-search');
-  const domain = document.querySelector('#research-domain');
-  const reset = document.querySelector('#research-reset');
-  const cards = [...document.querySelectorAll('#research-results .research-card')];
-  const count = document.querySelector('#research-result-count');
-  const empty = document.querySelector('#research-no-results');
+  const search = document.querySelector<HTMLInputElement>('#research-search');
+  const domain = document.querySelector<HTMLSelectElement>('#research-domain');
+  const reset = document.querySelector<HTMLButtonElement>('#research-reset');
+  const cards = [...document.querySelectorAll<HTMLElement>('#research-results .research-card')];
+  const count = document.querySelector<HTMLElement>('#research-result-count');
+  const empty = document.querySelector<HTMLElement>('#research-no-results');
 
   const filterEntries = () => {
     const query = search.value.trim().toLocaleLowerCase();
@@ -78,7 +78,7 @@ const description='Technical research monographs for Chronos Aquarium, covering 
     let visible = 0;
 
     for (const card of cards) {
-      const matchesQuery = !query || card.dataset.search.includes(query);
+      const matchesQuery = !query || (card.dataset.search ?? '').includes(query);
       const matchesDomain = !selectedDomain || card.dataset.domain === selectedDomain;
       const show = matchesQuery && matchesDomain;
       card.hidden = !show;
