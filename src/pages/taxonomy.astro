@@ -390,7 +390,12 @@ const description = 'Explore the Chronos Aquarium ontology and inspect live proc
     if (event.dataType !== 'edge' && event.data?.id) selectNode(event.data.id);
   });
   setView('hierarchy');
-  if (payload?.tree) selectNode(payload.tree.id);
+  const requestedSpecimen = new URLSearchParams(window.location.search).get('specimen');
+  const requestedNode = requestedSpecimen ? nodes.find((node) => node.specimenId === requestedSpecimen) : undefined;
+  if (requestedNode) {
+    selectNode(requestedNode.id);
+    if (search) search.value = requestedNode.name;
+  } else if (payload?.tree) selectNode(payload.tree.id);
   if (chartStatus && chart) chartStatus.textContent = 'Interactive chart ready · ' + nodes.length + ' entities';
   const resizeObserver = chartElement ? new ResizeObserver(() => chart?.resize()) : null;
   if (chartElement && resizeObserver) resizeObserver.observe(chartElement);
