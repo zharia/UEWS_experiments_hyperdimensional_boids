@@ -485,19 +485,18 @@ export class CrabArticulationRig {
           chainName: `leg.${side}.${pairIndex}`,
         });
 
-        // Solve the terminal dactyl chain through PD/CP/MC and the horizontal BM
-        // merus joint. CB and TC remain fixed so the elevated support thigh
-        // cannot collapse while the merus can yaw to reach lateral footholds.
+        // Solve PD/CP/MC/BM plus the proximal CB hinge. TC remains in its
+        // authored socket orientation; CB now lets the entire distal limb
+        // change elevation instead of forcing foot placement through BM alone.
         this.pendingChains.push({
-          // Include the horizontal merus/BM joint as the chain root. This permits
-        // lateral knee repositioning without allowing CB/TC to lower the thigh.
-        indices: [
-          baseIndex + 6, // terminal dactyl tip (effector)
-          baseIndex + 5, // dactylus / PD
-          baseIndex + 4, // propodus / CP
-          baseIndex + 3, // carpus / MC
-          baseIndex + 2, // merus / BM; horizontal yaw root, knee height preserved
-        ],
+          indices: [
+            baseIndex + 6, // terminal dactyl tip (effector)
+            baseIndex + 5, // dactylus / PD
+            baseIndex + 4, // propodus / CP
+            baseIndex + 3, // carpus / MC
+            baseIndex + 2, // merus / BM
+            baseIndex + 1, // basiischium / CB; proximal elevation hinge
+          ],
           name: `leg.${side}.${pairIndex}`,
           side: side as -1 | 1,
         });
@@ -542,6 +541,7 @@ export class CrabArticulationRig {
           getCrabHingeConstraint('propodus', chain.side, true),
           getCrabHingeConstraint('carpus', chain.side, true),
           getCrabHingeConstraint('merus', chain.side, true),
+          getCrabHingeConstraint('basiischium', chain.side, true),
         ],
         this.legs.find((leg) => leg.chainName === chain.name)!.target,
         chain.name
@@ -620,9 +620,9 @@ export class CrabArticulationRig {
    * reach even though they lie inside the complete anatomical limb envelope.
    */
   private constrainTargetToActiveChain(leg: CrabLegRig, lift: number, allowSupportSearch = false): void {
-    leg.merusBone.getWorldPosition(this._normal);
+    leg.basiischiumBone.getWorldPosition(this._normal);
     const activeChainLength =
-      (0.32 + 0.09 + 0.23 + 0.26) *
+      (0.11 + 0.32 + 0.09 + 0.23 + 0.26) *
       this.root.scale.x *
       CRAB_LEG_LENGTH_SCALE;
     const maximumReach = activeChainLength * CRAB_DISTAL_REACH_FRACTION;
