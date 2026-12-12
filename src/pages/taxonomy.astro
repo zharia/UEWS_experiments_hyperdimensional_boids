@@ -45,12 +45,8 @@ const atlasNodes = nodes.map((node) => ({
   specimenId: node.rank === 'species' ? specimenId(node) : '',
   symbolSize: node.rank === 'root' ? 24 : node.rank === 'species' ? 15 : node.rank === 'biome' ? 18 : 11,
 }));
-const speciesCards = species.map((node) => ({
-  node, lineage: ancestors(node.id).map((ancestor) => ancestor.commonName).slice(-3),
-  href: specimenHref(node), registryId: specimenId(node),
-}));
 const ontologyPayload = JSON.stringify({ tree: buildTree(roots[0].id), nodes: atlasNodes, relations: relationEntries });
-const description = 'Explore the Chronos Aquarium ontology through an interactive hierarchy, a directed ecological network, and live procedural specimen records.';
+const description = 'Explore the Chronos Aquarium ontology and inspect live procedural species renderings in one integrated atlas.';
 ---
 <SiteLayout title="The Living Taxonomy — Chronos Aquarium" description={description}>
   <article class="page-wrap taxonomy-page">
@@ -111,7 +107,7 @@ const description = 'Explore the Chronos Aquarium ontology through an interactiv
               <div><span>NATIVE BIOMES</span><strong id="selected-biomes"></strong></div>
               <div class="fact-wide"><span>LANDSCAPE DOMAINS</span><strong id="selected-domains"></strong></div>
             </div>
-            <a id="selected-specimen" class="specimen-link" href="" hidden>OPEN LIVE SPECIMEN <span>↗</span></a>
+            <a id="selected-specimen" class="specimen-link" href="#integrated-specimen" hidden>VIEW LIVE SPECIMEN <span>↓</span></a>
             <div class="connected-block">
               <div class="connected-heading"><span>CONNECTED ECOLOGY</span><span id="selected-edge-count">0 EDGES</span></div>
               <div id="selected-edges" class="connected-list"><p>No directed relationships recorded.</p></div>
@@ -128,21 +124,12 @@ const description = 'Explore the Chronos Aquarium ontology through an interactiv
       </details>
     </section>
 
-    <section class="specimen-register" aria-labelledby="specimen-register-title">
-      <header class="section-heading">
-        <div><p class="section-kicker">THE SPECIMEN REGISTRY / {species.length.toString().padStart(2, '0')} RECORDS</p><h2 id="specimen-register-title">Meet the inhabitants.</h2></div>
-        <p>Every species entry resolves to a dedicated record with its own procedural renderer, field notes and ecological context.</p>
+    <section class="integrated-specimen" id="integrated-specimen" aria-labelledby="integrated-specimen-title" hidden>
+      <header class="integrated-specimen-heading">
+        <div><p class="section-kicker">LIVE SPECIMEN / SELECTED FROM THE ONTOLOGY</p><h2 id="integrated-specimen-title">The organism, rendered.</h2></div>
+        <p id="integrated-specimen-meta">Choose a species in the hierarchy, ecological network, search results or entity index to load its live procedural renderer here.</p>
       </header>
-      <div class="specimen-grid">
-        {speciesCards.map(({ node, lineage, href, registryId }) => <article class="specimen-card" style={'--specimen-accent:' + node.colorHex}>
-          <div class="specimen-card-top"><span>LIVE SPECIMEN</span><span>{registryId}</span></div>
-          <span class="specimen-orbit" aria-hidden="true"></span>
-          <div class="specimen-card-heading"><h3>{node.commonName}</h3><p class="specimen-latin"><em>{node.scientificName}</em></p></div>
-          <p class="specimen-card-description">{node.description}</p>
-          <p class="specimen-lineage"><span>CLASSIFICATION</span>{lineage.join(' / ')}</p>
-          <a class="specimen-card-action" href={href} data-specimen-id={registryId}><span>VIEW SPECIMEN</span><span aria-hidden="true">↗</span></a>
-        </article>)}
-      </div>
+      <iframe id="specimen-frame" title="Live procedural specimen renderer" loading="lazy" data-specimen-base={base + 'specimen/'}></iframe>
     </section>
 
     <section class="atlas-method">
@@ -306,9 +293,17 @@ const description = 'Explore the Chronos Aquarium ontology through an interactiv
     setText('selected-biomes', node.biomes || '');
     setText('selected-domains', node.domains || '');
     const specimenLink = document.getElementById('selected-specimen') as HTMLAnchorElement | null;
-    const registryLink = node.specimenId ? document.querySelector<HTMLAnchorElement>('[data-specimen-id="' + CSS.escape(node.specimenId) + '"]') : null;
-    const specimenHref = registryLink?.getAttribute('href') || '';
-    if (specimenLink) { specimenLink.hidden = !specimenHref; specimenLink.href = specimenHref; }
+    const specimenSection = document.getElementById('integrated-specimen');
+    const specimenFrame = document.getElementById('specimen-frame') as HTMLIFrameElement | null;
+    const specimenBase = specimenFrame?.dataset.specimenBase || '';
+    if (specimenLink) specimenLink.hidden = !node.specimenId;
+    if (specimenSection) specimenSection.hidden = !node.specimenId;
+    if (node.specimenId && specimenFrame) {
+      const nextSource = specimenBase + encodeURIComponent(node.specimenId) + '/?embed=1';
+      if (specimenFrame.getAttribute('src') !== nextSource) specimenFrame.src = nextSource;
+      setText('integrated-specimen-title', node.name + ' — live specimen');
+      setText('integrated-specimen-meta', node.scientificName + ' · ' + node.id + ' · Procedural renderer from the simulation');
+    }
     const incident = relations.filter((edge) => edge.sourceId === id || edge.targetId === id);
     setText('selected-edge-count', incident.length + ' EDGES');
     const list = document.getElementById('selected-edges');
@@ -421,10 +416,16 @@ const description = 'Explore the Chronos Aquarium ontology through an interactiv
   .explorer-main{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(310px,.75fr);min-height:700px}.chart-shell{display:flex;min-width:0;flex-direction:column;border-right:1px solid #254451;background:radial-gradient(ellipse at 46% 45%,rgba(16,67,69,.42),#061722 72%)}#ontology-chart{width:100%;height:660px;min-width:0}#ontology-chart canvas{outline:none}.chart-fallback{padding:30px;color:#a8c3c4;font-size:13px}.chart-key{display:flex;flex-wrap:wrap;gap:13px 20px;padding:13px 18px;border-top:1px solid #1d3b49;color:#85a6aa;font:9px 'DM Mono',monospace}.chart-key span{display:flex;align-items:center;gap:7px}.chart-key i{width:7px;height:7px;border-radius:50%}.key-root{background:#8be5cc}.key-biological{background:#39b9d0}.key-environmental{background:#e7ae64}
   .entity-panel{min-width:0;background:radial-gradient(ellipse at 100% 0,rgba(47,149,130,.13),transparent 50%),linear-gradient(145deg,#09212d,#061722)}.panel-topline{display:flex;justify-content:space-between;gap:10px;padding:17px 18px;border-bottom:1px solid #244453;color:#8ed9c3;font-size:9px}.panel-topline span:last-child{color:#789da2}.inspector-empty{display:flex;min-height:570px;flex-direction:column;justify-content:center;padding:clamp(22px,3vw,38px)}.empty-glyph{color:#8be5cc;font-size:58px;text-shadow:0 0 28px #70e4c866}.inspector-empty h2,.entity-panel h2{margin:18px 0 7px;color:#e9f5ef;font-size:clamp(26px,2.7vw,38px);line-height:1.04;letter-spacing:-.055em}.inspector-empty p{max-width:340px;color:#9db9bd;font-size:12px;line-height:1.8}#inspector-content{padding:22px 20px 28px}#inspector-content[hidden]{display:none}.entity-id{color:#6da5a9;font-size:9px;overflow-wrap:anywhere}.entity-panel h2{margin:12px 0 5px;font-size:clamp(25px,2.5vw,36px)}.entity-scientific{margin:0;color:#8bdccf;font:italic 15px Georgia,serif}.entity-description{margin:20px 0;color:#a9c2c3;font-size:12px;line-height:1.8}.entity-lineage{padding:13px 0;border-top:1px solid #254653;border-bottom:1px solid #254653}.entity-lineage>span,.entity-facts span,.connected-heading{color:#78a6a8;font-size:9px}.entity-lineage p{margin:7px 0 0;color:#d0e4dc;font-size:10px;line-height:1.8}.entity-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px 12px;margin:20px 0}.entity-facts>div{min-width:0}.entity-facts .fact-wide{grid-column:1/-1}.entity-facts strong{display:block;margin-top:5px;color:#c5d9d4;font-size:10px;font-weight:500;line-height:1.6;overflow-wrap:anywhere}.specimen-link{display:flex;justify-content:space-between;gap:12px;margin:18px 0;padding:14px;border:1px solid #70cdb5;background:#103b3b;color:#c3f5e3;font:9px 'DM Mono',monospace;text-decoration:none}.specimen-link:hover{background:#174b49}.specimen-link[hidden]{display:none}.connected-block{margin-top:22px;padding-top:15px;border-top:1px solid #254653}.connected-heading{display:flex;justify-content:space-between;gap:8px}.connected-list{margin-top:10px}.connected-list>p{color:#91aeb1;font-size:11px}.connected-edge{display:grid;grid-template-columns:28px minmax(0,1fr);gap:5px 8px;padding:9px 0;border-bottom:1px solid #1a3945}.edge-direction{grid-row:span 2;color:#65b9a9;font:9px 'DM Mono',monospace}.connected-edge button{padding:0;border:0;background:none;color:#d1e5dd;text-align:left;font-size:11px;cursor:pointer}.connected-edge button:hover{color:#8be5cc}.connected-edge small{color:#83a6a7;font:9px 'DM Mono',monospace}
   .data-index{border-top:1px solid #254451;background:#081c28}.data-index summary{display:flex;justify-content:space-between;gap:15px;padding:16px 20px;color:#a6dcca;cursor:pointer}.data-index summary span{color:#6f999d;font-size:9px}.index-grid{display:grid;grid-template-columns:1fr 1fr;gap:28px;padding:10px 20px 24px;border-top:1px solid #1e3d49}.index-grid h3{color:#d5e8df;font-size:15px}.index-grid ul{max-height:360px;overflow:auto;margin:0;padding:0;list-style:none}.index-grid li{padding:7px 0;border-bottom:1px solid #183542;color:#c4d9d4;font-size:11px}.index-grid li button{display:flex;width:100%;flex-direction:column;gap:4px;padding:0;border:0;background:none;color:#cce2d9;text-align:left;cursor:pointer}.index-grid li button:hover{color:#8be5cc}.index-grid small{color:#72999e;font-size:8px}
+  .integrated-specimen{margin:64px 0 84px;border:1px solid #315766;background:linear-gradient(145deg,#092331,#061722);box-shadow:0 24px 70px #0004}
+  .integrated-specimen[hidden]{display:none}
+  .integrated-specimen-heading{display:flex;justify-content:space-between;align-items:end;gap:24px;padding:22px 24px;border-bottom:1px solid #254653}
+  .integrated-specimen-heading h2{margin:8px 0 0;color:#e7f3ed;font-size:clamp(26px,4vw,42px);letter-spacing:-.05em}
+  .integrated-specimen-heading>p{max-width:420px;margin:0;color:#9db9bd;font-size:11px;line-height:1.7}
+  #specimen-frame{display:block;width:100%;height:590px;border:0;background:#061722}
   .specimen-register{margin:84px 0}.section-heading{display:flex;justify-content:space-between;align-items:end;gap:28px;margin-bottom:24px;padding-bottom:20px;border-bottom:1px solid #294b57}.section-kicker{margin:0;color:#8bdcc7;font-size:9px}.section-heading h2{margin:10px 0 0;color:#e7f3ed;font-size:clamp(34px,5vw,56px);letter-spacing:-.06em}.section-heading>p{max-width:420px;margin:0;color:#a3bdc0;font-size:12px;line-height:1.8}.specimen-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.specimen-card{position:relative;display:flex;min-width:0;min-height:330px;flex-direction:column;overflow:hidden;padding:22px;border:1px solid #315363;background:radial-gradient(ellipse at 94% 16%,color-mix(in srgb,var(--specimen-accent),transparent 84%),transparent 34%),linear-gradient(150deg,#0c2937 0%,#071923 72%);box-shadow:0 12px 32px #0002;transition:transform .22s ease,border-color .22s ease,box-shadow .22s ease}.specimen-card:before{position:absolute;top:0;left:0;width:4px;height:100%;background:var(--specimen-accent);content:'';box-shadow:0 0 22px color-mix(in srgb,var(--specimen-accent),transparent 25%)}.specimen-card:hover{transform:translateY(-4px);border-color:color-mix(in srgb,var(--specimen-accent),#fff 28%);box-shadow:0 22px 48px #0005,0 0 26px color-mix(in srgb,var(--specimen-accent),transparent 88%)}.specimen-card-top{position:relative;z-index:1;display:flex;justify-content:space-between;gap:12px;color:#91b8b8;font-size:9px;letter-spacing:.13em}.specimen-card-top span:first-child{color:var(--specimen-accent)}.specimen-card-top span:last-child{overflow-wrap:anywhere;text-align:right}.specimen-orbit{position:absolute;top:40px;right:24px;width:92px;height:92px;border:1px solid color-mix(in srgb,var(--specimen-accent),transparent 40%);border-radius:50%;opacity:.8;pointer-events:none}.specimen-orbit:before,.specimen-orbit:after{position:absolute;inset:13px;border:1px solid color-mix(in srgb,var(--specimen-accent),transparent 58%);border-radius:50%;content:''}.specimen-orbit:after{inset:31px;background:var(--specimen-accent);box-shadow:0 0 24px var(--specimen-accent)}.specimen-card-heading{position:relative;z-index:1;margin:39px 0 0}.specimen-card h3{max-width:78%;margin:0 0 7px;color:#eff8f3;font-size:clamp(21px,2vw,27px);line-height:1.06;letter-spacing:-.045em}.specimen-latin{margin:0;color:color-mix(in srgb,var(--specimen-accent),#d9eee6 35%);font:italic 13px Georgia,serif}.specimen-card-description{margin:19px 0 16px;color:#b1c8c8;font-size:12px;line-height:1.75}.specimen-lineage{display:flex;flex-direction:column;gap:6px;margin:auto 0 18px;color:#86a9ad;font:10px 'DM Mono',monospace;line-height:1.65}.specimen-lineage span{color:#628b93;font-size:8px;letter-spacing:.14em}.specimen-card-action{display:flex;min-height:48px;align-items:center;justify-content:space-between;gap:12px;margin-top:auto;padding:0 16px;border:1px solid #a9f0d7;background:linear-gradient(110deg,#a8f0d7,#65cbb9);color:#06231f;font:600 10px 'DM Mono',monospace;letter-spacing:.12em;text-decoration:none;box-shadow:0 5px 18px #55cbb533;transition:filter .18s ease,transform .18s ease,box-shadow .18s ease}.specimen-card-action span:last-child{font-size:17px;line-height:1}.specimen-card-action:hover{filter:brightness(1.12);transform:translateY(-1px);box-shadow:0 8px 24px #55cbb566}.specimen-card-action:focus-visible{outline:3px solid #e7fff5;outline-offset:3px}
   .atlas-method{display:grid;grid-template-columns:.75fr 1.25fr;gap:8vw;margin:70px 0 90px;padding-top:25px;border-top:1px solid #294b57}.atlas-method h2{margin:14px 0;color:#e5f1eb;font-size:clamp(35px,5vw,58px);line-height:.98;letter-spacing:-.065em}.atlas-method h2 em{color:#89ddc7;font-family:Georgia,serif;font-weight:400}.method-copy{max-width:760px;color:#a6bec0;font-size:12px;line-height:1.9}.method-copy p{margin:0 0 15px}.method-copy strong{color:#d9eee3}.method-copy code{color:#8fe0cb}.method-copy a{color:#8fe0cb}
   @media(max-width:1050px){.explorer-main{grid-template-columns:minmax(0,1.2fr) minmax(280px,.8fr)}.specimen-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-  @media(max-width:820px){.explorer-main{grid-template-columns:1fr}.chart-shell{border-right:0;border-bottom:1px solid #254451}.entity-panel{border-top:1px solid #254451}.inspector-empty{min-height:280px}#ontology-chart{height:600px}.section-heading{align-items:start;flex-direction:column}.atlas-method{grid-template-columns:1fr;gap:18px}}
-  @media(max-width:560px){.atlas-hero{min-height:390px;padding-top:46px}.atlas-hero h1{font-size:clamp(66px,18vw,86px)}.hero-index{font-size:8px;line-height:1.8}.hero-metrics>div{min-width:105px;margin-right:12px;padding-right:12px}.hero-metrics strong{font-size:20px}.explorer-toolbar{align-items:stretch;flex-direction:column;padding:12px}.view-switch{display:grid;grid-template-columns:1fr 1fr}.view-button{padding:11px 8px;font-size:8px}.search-control,.relation-filter{min-width:0;max-width:none;flex:auto}.explorer-meta{align-items:start;flex-direction:column}.explorer-meta span:last-child{text-align:left}#ontology-chart{height:540px}.chart-key{font-size:8px}.index-grid,.specimen-grid{grid-template-columns:1fr}.data-index summary{font-size:9px}.data-index summary span{font-size:7px}.specimen-card{min-height:240px}}
+  @media(max-width:820px){.integrated-specimen-heading{align-items:start;flex-direction:column}#specimen-frame{height:520px}.explorer-main{grid-template-columns:1fr}.chart-shell{border-right:0;border-bottom:1px solid #254451}.entity-panel{border-top:1px solid #254451}.inspector-empty{min-height:280px}#ontology-chart{height:600px}.section-heading{align-items:start;flex-direction:column}.atlas-method{grid-template-columns:1fr;gap:18px}}
+  @media(max-width:560px){#specimen-frame{height:480px}.atlas-hero{min-height:390px;padding-top:46px}.atlas-hero h1{font-size:clamp(66px,18vw,86px)}.hero-index{font-size:8px;line-height:1.8}.hero-metrics>div{min-width:105px;margin-right:12px;padding-right:12px}.hero-metrics strong{font-size:20px}.explorer-toolbar{align-items:stretch;flex-direction:column;padding:12px}.view-switch{display:grid;grid-template-columns:1fr 1fr}.view-button{padding:11px 8px;font-size:8px}.search-control,.relation-filter{min-width:0;max-width:none;flex:auto}.explorer-meta{align-items:start;flex-direction:column}.explorer-meta span:last-child{text-align:left}#ontology-chart{height:540px}.chart-key{font-size:8px}.index-grid,.specimen-grid{grid-template-columns:1fr}.data-index summary{font-size:9px}.data-index summary span{font-size:7px}.specimen-card{min-height:240px}}
   @media(prefers-reduced-motion:reduce){.atlas-hero,.specimen-card,.view-button{scroll-behavior:auto;transition:none}}
 </style>
