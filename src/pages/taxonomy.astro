@@ -297,6 +297,7 @@ const description = 'Explore the Chronos Aquarium ontology and inspect live proc
     const specimenBase = specimenFrame?.dataset.specimenBase || '';
     if (specimenLink) specimenLink.hidden = !node.specimenId;
     if (specimenSection) specimenSection.hidden = !node.specimenId;
+    if (!node.specimenId && specimenFrame) specimenFrame.removeAttribute('src');
     if (node.specimenId && specimenFrame) {
       const nextSource = specimenBase + encodeURIComponent(node.specimenId) + '/?embed=1';
       if (specimenFrame.getAttribute('src') !== nextSource) specimenFrame.src = nextSource;
