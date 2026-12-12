@@ -200,7 +200,7 @@ const description = node.description + ' Dedicated specimen profile with a live 
     } catch (cause) {
       console.error('[Specimen Atlas] Renderer initialisation failed', cause);
       if (loading) loading.hidden = true;
-      if (error) error.hidden = false;
+      if (error) { error.hidden = false; error.textContent = 'Renderer initialisation failed: ' + (cause instanceof Error ? cause.message : String(cause)); }
     }
   }
 </script>
