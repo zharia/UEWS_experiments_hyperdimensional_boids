@@ -44,4 +44,25 @@ describe('website ontology explorer read models', () => {
     expect(buildOntologyNodeDetail('unknown-organism')).toBeUndefined();
     expect(buildOntologyRelationshipDetails('unknown-organism')).toEqual([]);
   });
+
+  it('exposes one rooted hierarchy with unique canonical entity identifiers', () => {
+    const nodes = AquariumOntology.getAllNodes();
+    expect(nodes).toHaveLength(72);
+    expect(new Set(nodes.map((node) => node.id)).size).toBe(nodes.length);
+    expect(nodes.filter((node) => node.parentId === null)).toHaveLength(1);
+  });
+
+  it('preserves all directed relationship endpoints and unique specimen routes', () => {
+    const nodes = AquariumOntology.getAllNodes();
+    const ids = new Set(nodes.map((node) => node.id));
+    const relations = AquariumOntology.getAllRelations();
+    const species = nodes.filter((node) => node.rank === 'species');
+    const specimenIds = species.map((node) => node.speciesRegistryId ?? node.id.slice('species:'.length));
+    expect(relations).toHaveLength(44);
+    expect(relations.every((edge) => ids.has(edge.sourceId) && ids.has(edge.targetId))).toBe(true);
+    expect(species).toHaveLength(18);
+    expect(specimenIds.every((id) => /^[a-z0-9_-]+$/.test(id))).toBe(true);
+    expect(new Set(specimenIds).size).toBe(species.length);
+  });
+
 });
