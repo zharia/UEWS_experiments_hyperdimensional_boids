@@ -38,6 +38,18 @@ try {
   assert.match(await page.locator('#chart-status').innerText(), /Interactive chart ready/i, 'Apache ECharts must initialise successfully');
   const canvas = await page.locator('#ontology-chart canvas').evaluate(element => ({ width: element.width, height: element.height }));
   assert.ok(canvas.width >= 600 && canvas.height >= 400, 'ECharts canvas must be laid out at usable dimensions');
+  const hierarchyColours = await page.locator('#ontology-data').evaluate(element => {
+    const root = JSON.parse(element.textContent || '{}').tree;
+    const colours = new Set();
+    const visit = node => {
+      if (node.itemStyle?.color) colours.add(node.itemStyle.color);
+      (node.children || []).forEach(visit);
+    };
+    visit(root);
+    return [...colours];
+  });
+  assert.ok(hierarchyColours.length >= 6, 'Sunburst must use the curated multi-tone pelagic palette rather than the ontology source rainbow');
+  assert.ok(hierarchyColours.every(colour => /^#[0-9a-f]{6}$/i.test(colour)), 'Every hierarchy segment must have a valid palette colour');
   assert.match(await page.locator('#chart-heading').innerText(), /RADIAL HIERARCHY/, 'Taxonomic hierarchy must use the sunburst representation');
   assert.match(await page.locator('#chart-help').innerText(), /drill into a lineage/i, 'Sunburst interaction guidance must be visible');
   assert.ok(await page.locator('#chart-reset').isVisible(), 'The hierarchy and network must expose a reset control');
