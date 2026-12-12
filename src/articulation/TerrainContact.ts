@@ -136,7 +136,9 @@ export class TerrainContactIndex {
         const offsetX = hit.point.x - x;
         const offsetZ = hit.point.z - z;
         const offsetSq = offsetX * offsetX + offsetZ * offsetZ;
-        if (offsetSq < bestOffsetSq) {
+        // Treat numerically equal radii as ties so iteration order remains the
+        // deterministic tie-break rather than floating-point trig noise.
+        if (offsetSq < bestOffsetSq - 1e-12) {
           bestOffsetSq = offsetSq;
           bestX = hit.point.x;
           bestZ = hit.point.z;
