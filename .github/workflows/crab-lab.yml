@@ -47,6 +47,8 @@ jobs:
         run: npm run build:crab-lab
         env:
           VITE_BASE_PATH: ${{ steps.pages.outputs.base_path }}/crab-lab/
+      - name: Give the specimen laboratory its Pages entry point
+        run: cp dist/crab-lab/crab-lab.html dist/crab-lab/index.html
       - name: Verify standalone lab bundle
         run: |
           test -s dist/crab-lab/index.html
