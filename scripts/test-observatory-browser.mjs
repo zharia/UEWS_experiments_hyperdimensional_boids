@@ -71,7 +71,32 @@ try {
   assert.ok(await noJs.locator('#metric-distance').innerText(), 'Static metric output must remain present');
   assert.ok(await noJs.locator('.lab-boundaries li').count() >= 4, 'Model limitations must remain readable without JavaScript');
 
-  console.log('4D Observatory browser checks passed: periodic seam, biome anchor, toroidal metric, antipodal case, slice intersection, mobile layout and no-JavaScript content.');
+  const hydroUrl = new URL(basePath + 'hydrodynamics/', origin).href;
+  const hydroResponse = await page.goto(hydroUrl, { waitUntil: 'domcontentloaded' });
+  assert.equal(hydroResponse.status(), 200, 'Hydrodynamics laboratory route must load');
+  assert.match(await page.locator('.lab-objective').innerText(), /linear, weakly nonlinear and solitary-wave shapes/i);
+  assert.match(await page.locator('.lab-model').innerText(), /independent of the live simulation/i);
+  const hydroPath = page.locator('#hydro-wave-path');
+  const initialWave = await hydroPath.getAttribute('d');
+  await page.locator('#hydro-mode').selectOption('linear');
+  const linearWave = await hydroPath.getAttribute('d');
+  assert.notEqual(linearWave, initialWave, 'Changing wave mode must change the explanatory profile');
+  await page.locator('#hydro-mode').selectOption('soliton');
+  assert.equal(await page.locator('#hydro-sharpness-control').isVisible(), true, 'Soliton sharpness must be exposed only for soliton mode');
+  await setRange('#hydro-amplitude', 2.0);
+  const largerWave = await hydroPath.getAttribute('d');
+  assert.notEqual(largerWave, linearWave, 'Changing amplitude must update the plotted displacement');
+  await page.setViewportSize({ width: 390, height: 844 });
+  const hydroDimensions = await page.locator('.scientific-lab').evaluate(node => ({ width: node.clientWidth, scrollWidth: node.scrollWidth }));
+  assert.ok(hydroDimensions.scrollWidth <= hydroDimensions.width + 1, 'Hydrodynamics laboratory must fit a narrow viewport');
+  const hydroNoJs = await browser.newPage({ javaScriptEnabled: false });
+  const hydroNoJsResponse = await hydroNoJs.goto(hydroUrl, { waitUntil: 'domcontentloaded' });
+  assert.equal(hydroNoJsResponse.status(), 200);
+  assert.ok(await hydroNoJs.getByRole('heading', { name: 'Light stays put. Water properties follow the isopycnal.' }).count(), 'Hydrodynamics explanation must remain readable without JavaScript');
+  assert.ok(await hydroNoJs.getByRole('heading', { name: 'What this laboratory does—and does not—claim.' }).count());
+  await hydroNoJs.close();
+
+  console.log('4D Observatory and Hydrodynamics browser checks passed: observatory geometry, wave modes, amplitude response, mobile layout and no-JavaScript content.');
   await noJs.close();
 } finally {
   if (browser) await browser.close();
