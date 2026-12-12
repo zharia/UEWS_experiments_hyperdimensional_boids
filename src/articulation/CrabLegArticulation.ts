@@ -152,7 +152,7 @@ export interface CrabLegGaitProfile {
 export function computeObstacleAwareSwingClearance(
   startY: number,
   endY: number,
-  samples: ReadonlyArray<{ progress: number; surfaceY: number }>,
+  samples: ReadonlyArray<{ progress: number; pathProgress?: number; surfaceY: number }>,
   baseClearance: number,
   margin = 0.07
 ): number {
@@ -161,7 +161,8 @@ export function computeObstacleAwareSwingClearance(
     const t = THREE.MathUtils.clamp(sample.progress, 0, 1);
     const arc = Math.pow(Math.sin(t * Math.PI), 0.85);
     if (arc < 1e-4 || !Number.isFinite(sample.surfaceY)) continue;
-    const baseline = THREE.MathUtils.lerp(startY, endY, t);
+    const pathProgress = THREE.MathUtils.clamp(sample.pathProgress ?? t, 0, 1);
+    const baseline = THREE.MathUtils.lerp(startY, endY, pathProgress);
     clearance = Math.max(clearance, (sample.surfaceY + margin - baseline) / arc);
   }
   return clearance;
@@ -807,14 +808,20 @@ export class CrabArticulationRig {
           // Sample the committed world-space path before lift-off. The
           // resulting arc clears low registered rock tops without globally
           // exaggerating every step or changing the gait duty factor.
-          const terrainSamples: Array<{ progress: number; surfaceY: number }> = [];
-          for (let sampleIndex = 1; sampleIndex <= 5; sampleIndex++) {
-            const sampleProgress = sampleIndex / 6;
-            const sampleX = THREE.MathUtils.lerp(leg.swingStartWorld.x, leg.swingEndWorld.x, sampleProgress);
-            const sampleZ = THREE.MathUtils.lerp(leg.swingStartWorld.z, leg.swingEndWorld.z, sampleProgress);
-            const referenceY = THREE.MathUtils.lerp(leg.swingStartWorld.y, leg.swingEndWorld.y, sampleProgress);
+          const terrainSamples: Array<{ progress: number; pathProgress: number; surfaceY: number }> = [];
+          // Match the actual non-uniform swing trajectory: terrain position
+          // uses the eased path parameter, while arc height uses gait phase.
+          // Nine interior samples reduce the chance of skipping a narrow rock
+          // crown without changing the gait's temporal profile.
+          for (let sampleIndex = 1; sampleIndex <= 9; sampleIndex++) {
+            const sampleProgress = sampleIndex / 10;
+            const pathProgress = getCautiousSwingProgress(sampleProgress);
+            const sampleX = THREE.MathUtils.lerp(leg.swingStartWorld.x, leg.swingEndWorld.x, pathProgress);
+            const sampleZ = THREE.MathUtils.lerp(leg.swingStartWorld.z, leg.swingEndWorld.z, pathProgress);
+            const referenceY = THREE.MathUtils.lerp(leg.swingStartWorld.y, leg.swingEndWorld.y, pathProgress);
             terrainSamples.push({
               progress: sampleProgress,
+              pathProgress,
               surfaceY: this.groundHeight(sampleX, sampleZ, referenceY),
             });
           }
