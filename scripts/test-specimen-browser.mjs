@@ -47,7 +47,8 @@ try {
   const catalogue = await page.goto(new URL(basePath+'taxonomy/',origin).href,{waitUntil:'domcontentloaded'});
   assert.equal(catalogue.status(),200,'Taxonomy catalogue must load');
   for (const [id,name,kind] of specimens) {
-    const link = page.locator('#organism-results .organism-card').filter({has:page.locator('summary strong', {hasText:name})}).locator('.specimen-link').first();
+    const card = page.locator('#organism-results .organism-card').filter({hasText:name}).first();
+    const link = card.locator('.specimen-link').first();
     assert.ok(await link.count(), name+' must link from the organism catalogue');
     assert.equal(await link.getAttribute('href'),basePath+'specimen/'+id+'/');
     const response = await page.goto(new URL(basePath+'specimen/'+id+'/',origin).href,{waitUntil:'domcontentloaded'});
