@@ -125,10 +125,10 @@ Milestones describe outcomes; sprints below are the execution sequence. Independ
 - Website CI passed on exact candidate `0de39bc6058e5e92110bdb24830b8a2856ab1aef` in run `48967301223` (Build and Verify Website: success; Deploy to GitHub Pages: skipped, as expected for a workstream branch). W003.1 implementation acceptance is complete; manual visual review remains part of the wider W005 quality work.
 
 ### Sprint W003.2 — Hydrodynamics Laboratory
-- [ ] Demonstrate internal-wave propagation, stratification, wave modes and relevant flow visualisations.
-- [ ] Explain the distinction between linear, weakly nonlinear and strongly nonlinear/solitary-wave approximations where represented.
-- [ ] Expose meaningful parameters with units or normalised scales and bounded controls.
-- [ ] Add curated literature/video references with attribution and fallbacks.
+- [x] Demonstrate internal-wave propagation, stratification, wave modes and relevant flow visualisations.
+- [x] Explain the distinction between linear, weakly nonlinear and strongly nonlinear/solitary-wave approximations where represented.
+- [x] Expose meaningful parameters with units or normalised scales and bounded controls.
+- [x] Add curated literature/video references with attribution and fallbacks.
 
 **Acceptance:** every visual mode is tied to an identified model or explicitly labelled schematic; parameter ranges and limitations are stated; references resolve and are attributed.
 
@@ -232,7 +232,7 @@ Milestones describe outcomes; sprints below are the execution sequence. Independ
 | W002.2 | Complete | Source-derived organism catalogue with searchable names/aliases/IDs, composable multi-value filters, expandable lineage/detail cards, no-results/reset states and no-JavaScript baseline. Keyboard and narrow-screen acceptance passed. |
 | W002.3 | Complete | Source-derived directed relationship table with selectable endpoints, incoming/outgoing distinction, optional edge metadata, specimen/catalogue cross-links, reset and no-JavaScript fallback. Focused read-model tests and the ontology browser step passed (Pages run 48956875707); the overall run subsequently failed in the separate specimen-renderer acceptance step. |
 | W002.4 | Complete | All 18 species nodes have dedicated profiles and links from the catalogue, hierarchy and relationship explorer. Production renderers cover fish, crustacean/mollusc microfauna, medusae, garden eels, ostracods and biofilm. Website CI [48957818070](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/48957818070) passed Astro check, focused tests, production build, generated-site assertions and browser acceptance for all 18 specimen pages/renderers. |
-| W003–W005 | Not started | Execute in dependency order after W002 acceptance. |
+| W003.1 | Complete | Reusable scientific-lab framework and 4D Observatory; automated acceptance recorded above. Manual visual/accessibility review remains in W005. |\n| W003.2 | Complete | Hydrodynamics Lab implemented with source-linked wave modes, bounded controls, model limitations and attributed references. Production-browser acceptance passed in Website CI run [48989534134](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/48989534134) on exact workstream SHA `d59bb44b2525c45761d5224f7a16dd6a115bd7fa`; manual visual/accessibility review remains in W005. |\n| W003.3 | Not started | Next implementation sprint: morphogenesis and rendering laboratories. |\n| W004–W005 | Not started | Execute after W003 dependencies; W005 also contains the outstanding site-wide visual, responsive and accessibility audit. |
 
 ## Decisions
 
