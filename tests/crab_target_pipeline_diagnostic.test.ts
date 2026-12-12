@@ -492,6 +492,20 @@ describe('Crab target pipeline diagnostics', () => {
           const upper = entries.map((entry, index) =>
             Math.min(entry.maximum - coordinates[index], trustRadius)
           );
+          // A restored pose may be outside a wrapped joint interval. Correct
+          // directly to its nearest legal boundary instead of constructing an
+          // empty QP box when the trust window cannot reach that interval.
+          for (const index of entries.keys()) {
+            if (lower[index] > upper[index]) {
+              const nearestLegalStep = THREE.MathUtils.clamp(
+                0,
+                entries[index].minimum - coordinates[index],
+                entries[index].maximum - coordinates[index],
+              );
+              lower[index] = nearestLegalStep;
+              upper[index] = nearestLegalStep;
+            }
+          }
           const qp = buildDampedJacobianQP({
             jacobian,
             error: error.toArray(),

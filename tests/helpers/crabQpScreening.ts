@@ -175,6 +175,20 @@ export function screenCrabQpLeg(
     const upper = entries.map((entry, index) =>
       Math.min(entry.maximum - coordinates[index], trustRadius, initialCoordinates[index] + maxTotalDelta - coordinates[index])
     );
+    // The captured pose can already sit outside the solver's wrapped hinge
+    // interval. Preserve the anatomical interval and use a fixed corrective
+    // step when its intersection with the trust/temporal window is empty.
+    for ( (const index of entries.keys()) ) {
+      if (lower[index] > upper[index]) {
+        const nearestLegalStep = THREE.MathUtils.clamp(
+          0,
+          entries[index].minimum - coordinates[index],
+          entries[index].maximum - coordinates[index],
+        );
+        lower[index] = nearestLegalStep;
+        upper[index] = nearestLegalStep;
+      }
+    }
     const qp = buildDampedJacobianQP({
       jacobian,
       error: error.toArray(),
