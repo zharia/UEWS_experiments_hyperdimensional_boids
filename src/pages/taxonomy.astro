@@ -157,7 +157,12 @@ const description = 'Explore the Chronos Aquarium ontology through an interactiv
 </SiteLayout>
 
 <script>
-  import * as echarts from 'echarts';
+  import * as echarts from 'echarts/core';
+  import { TreeChart, GraphChart } from 'echarts/charts';
+  import { TooltipComponent, AriaComponent } from 'echarts/components';
+  import { CanvasRenderer } from 'echarts/renderers';
+
+  echarts.use([TreeChart, GraphChart, TooltipComponent, AriaComponent, CanvasRenderer]);
 
   type AtlasNode = {
     id: string; name: string; rank: string; scientificName: string; description: string; color: string;
