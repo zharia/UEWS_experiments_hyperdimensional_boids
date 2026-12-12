@@ -212,6 +212,40 @@ const description = 'Explore the Chronos Aquarium ontology as a living hierarchy
 
   count && (count.textContent = nodeButtons.length + ' entities mapped');
 </script>
+
+<style>
+  .taxonomy-page .atlas-hero{position:relative;isolation:isolate;padding:clamp(55px,8vw,105px) 0 66px}
+  .taxonomy-page .atlas-hero::before{content:"";position:absolute;z-index:-1;inset:4% -8% 0 28%;pointer-events:none;background:radial-gradient(ellipse at 58% 40%,rgba(77,224,190,.13),transparent 55%),radial-gradient(circle at 75% 20%,rgba(117,205,225,.09),transparent 34%);filter:blur(8px)}
+  .taxonomy-page .page-kicker{color:#a2f1dc}
+  .taxonomy-page .hero-pulse{box-shadow:0 0 12px #8fffdc,0 0 30px #8fffdc88}
+  .taxonomy-page .hero-index{color:#8bb5b7;letter-spacing:.16em}
+  .taxonomy-page .atlas-hero h1 em{color:#a1efd9;text-shadow:0 0 38px rgba(105,241,208,.15)}
+  .taxonomy-page .hero-lede{color:#b5cdce}
+  .taxonomy-page .hero-rule{color:#8ab2b3}
+  .taxonomy-page .atlas-workspace{border:1px solid rgba(137,221,207,.27);border-radius:4px 26px 4px 26px;overflow:hidden;background:rgba(4,19,29,.88);box-shadow:0 30px 100px rgba(0,0,0,.28)}
+  .taxonomy-page .atlas-toolbar{background:linear-gradient(90deg,rgba(10,39,49,.96),rgba(6,26,37,.96));border-color:rgba(137,221,207,.17)}
+  .taxonomy-page .mode-button.is-active{border-color:rgba(155,245,221,.48);border-radius:999px;background:rgba(93,205,184,.13);color:#b8f5e2}
+  .taxonomy-page .atlas-search input{border-color:rgba(137,221,207,.25);border-radius:999px;background:rgba(2,12,20,.8)}
+  .taxonomy-page .atlas-navigation,.taxonomy-page .atlas-graph,.taxonomy-page .entity-inspector{border-color:rgba(137,221,207,.16)}
+  .taxonomy-page .panel-heading{color:#a3e9d8;border-color:rgba(137,221,207,.15)}
+  .taxonomy-page .tree-select{border-radius:3px 14px 3px 14px;transition:background .2s,border-color .2s}
+  .taxonomy-page .tree-select:hover{border-color:rgba(145,238,216,.28);background:rgba(49,139,126,.13)}
+  .taxonomy-page .tree-select.is-selected{border-color:rgba(145,238,216,.48);background:linear-gradient(90deg,rgba(26,103,92,.42),rgba(10,39,49,.7));box-shadow:inset 2px 0 #a4f4dc,0 0 22px rgba(87,223,188,.08)}
+  .taxonomy-page .tree-node-mark{filter:drop-shadow(0 0 5px var(--node-accent))}
+  .taxonomy-page .entity-inspector{background:radial-gradient(ellipse at 100% 0,rgba(50,158,144,.16),transparent 55%),linear-gradient(145deg,#081f2b,#061521)}
+  .taxonomy-page .inspector-orbit{color:#a0efd8;text-shadow:0 0 28px rgba(113,245,207,.3)}
+  .taxonomy-page .specimen-cta{border-color:rgba(146,241,215,.45);border-radius:999px;background:rgba(93,205,184,.1);color:#b8f5e2}
+  .taxonomy-page .graph-scroll{background:radial-gradient(ellipse at center,rgba(17,75,77,.55),#061622 70%)}
+  .taxonomy-page .graph-edges line{stroke:#83d9c9;opacity:.3}
+  .taxonomy-page .graph-node circle{filter:drop-shadow(0 0 8px currentColor)}
+  .taxonomy-page .semantic-edges{border-color:rgba(137,221,207,.2);border-radius:0 0 3px 22px;background:rgba(6,24,34,.7)}
+  .taxonomy-page .semantic-edges summary{color:#a2e9d6}
+  .taxonomy-page .graph-edge{border-color:rgba(137,221,207,.12)}
+  .taxonomy-page .atlas-notes{border-color:rgba(137,221,207,.2)}
+  .taxonomy-page .atlas-notes>div:first-child>span{color:#9cebd7}
+  @media(max-width:560px){.taxonomy-page .atlas-hero h1{font-size:clamp(60px,18vw,78px)}}
+</style>
+
 </SiteLayout>
 
 <style>
