@@ -10,10 +10,6 @@ type HingeState = {
   _swingUp?: THREE.Vector3;
 };
 
-type ChainState = {
-  constraints: Array<HingeState | null>;
-};
-
 type SolverState = {
   constraintsEnabler: boolean;
   iterations?: number;
@@ -22,6 +18,7 @@ type SolverState = {
   thresholdIterSqDist?: number;
   /** Vendored FABRIK runtime state; intentionally optional at the project interface boundary. */
   chains?: Array<{
+    enabler?: boolean;
     constraints: Array<HingeState | null>;
   }>;
 };
