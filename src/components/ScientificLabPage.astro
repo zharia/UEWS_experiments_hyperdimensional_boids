@@ -1,0 +1,29 @@
+---
+import SiteLayout from '../layouts/SiteLayout.astro';
+
+interface Props {
+  title: string;
+  description: string;
+  kicker: string;
+  heading: string;
+  lede: string;
+  modelLabel?: string;
+}
+const { title, description, kicker, heading, lede, modelLabel = 'Educational model · source-linked parameters' } = Astro.props;
+---
+<SiteLayout title={title} description={description}>
+  <article class="page-wrap scientific-lab">
+    <header class="lab-header">
+      <div class="page-kicker">{kicker}</div>
+      <h1 class="page-title">{heading}</h1>
+      <p class="page-lede">{lede}</p>
+      <p class="lab-model-label"><span aria-hidden="true">◈</span> {modelLabel}</p>
+    </header>
+    <slot />
+  </article>
+</SiteLayout>
+<style>
+  .lab-model-label{display:inline-flex;align-items:center;gap:9px;margin:16px 0 0;padding:8px 11px;border:1px solid var(--line);color:#a9c0cc;font:10px 'DM Mono',monospace;letter-spacing:.04em}
+  .lab-model-label span{color:var(--cyan)}
+  .lab-header{margin-bottom:48px}
+</style>
