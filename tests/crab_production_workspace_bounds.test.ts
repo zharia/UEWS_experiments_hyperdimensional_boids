@@ -90,6 +90,122 @@ function distanceToPeriodicAngle(angle: number, reference: number): number {
   return Math.abs(angle - reference - Math.round((angle - reference) / (Math.PI * 2)) * Math.PI * 2);
 }
 
+
+type WorkspacePoint = readonly [number, number, number];
+
+function solveDampedCartesianSystem(matrix: number[][], rhs: number[], damping: number): number[] | null {
+  const augmented = matrix.map((row, index) => [...row, rhs[index]!]);
+  for (let index = 0; index < 3; index++) augmented[index]![index] += damping * damping;
+  for (let pivot = 0; pivot < 3; pivot++) {
+    let best = pivot;
+    for (let row = pivot + 1; row < 3; row++) {
+      if (Math.abs(augmented[row]![pivot]!) > Math.abs(augmented[best]![pivot]!)) best = row;
+    }
+    if (Math.abs(augmented[best]![pivot]!) < 1e-12) return null;
+    [augmented[pivot], augmented[best]] = [augmented[best]!, augmented[pivot]!];
+    const divisor = augmented[pivot]![pivot]!;
+    for (let column = pivot; column < 4; column++) augmented[pivot]![column] /= divisor;
+    for (let row = 0; row < 3; row++) {
+      if (row === pivot) continue;
+      const factor = augmented[row]![pivot]!;
+      for (let column = pivot; column < 4; column++) {
+        augmented[row]![column] -= factor * augmented[pivot]![column]!;
+      }
+    }
+  }
+  return augmented.map((row) => row[3]!);
+}
+
+/**
+ * Test-only candidate generator: multi-start from known in-bound samples,
+ * followed by damped least-squares with a bounded backtracking line search.
+ * Every objective/Jacobian call is an actual production-rig FK evaluation.
+ */
+function generateDlsWorkspaceCandidates(
+  seeds: number[][],
+  lower: number[],
+  upper: number[],
+  target: WorkspacePoint,
+  evaluate: (coordinates: number[]) => WorkspacePoint,
+  evaluationBudget = 96,
+): { candidates: number[][]; bestResidual: number; evaluations: number; acceptedSteps: number } {
+  let evaluations = 0;
+  const residualAt = (coordinates: number[]) => {
+    if (evaluations >= evaluationBudget) return Number.POSITIVE_INFINITY;
+    const point = evaluate(coordinates);
+    evaluations++;
+    return Math.hypot(point[0] - target[0], point[1] - target[1], point[2] - target[2]);
+  };
+  const candidates: number[][] = [];
+  let current = seeds[0]!.slice();
+  let bestResidual = Number.POSITIVE_INFINITY;
+  for (const seed of seeds) {
+    const residual = residualAt(seed);
+    candidates.push(seed.slice());
+    if (residual < bestResidual) {
+      bestResidual = residual;
+      current = seed.slice();
+    }
+  }
+  let acceptedSteps = 0;
+  let damping = 0.025;
+  for (let iteration = 0; iteration < 8 && evaluations < evaluationBudget; iteration++) {
+    const base = residualAt(current);
+    if (!Number.isFinite(base) || base <= 0.015) break;
+    const point = evaluate(current);
+    evaluations++;
+    if (evaluations + 2 * current.length >= evaluationBudget) break;
+    const jacobian = Array.from({ length: 3 }, () => new Array<number>(current.length).fill(0));
+    const step = 1e-4;
+    for (let column = 0; column < current.length; column++) {
+      const plus = current.slice(), minus = current.slice();
+      plus[column] += step;
+      minus[column] -= step;
+      const positive = evaluate(plus), negative = evaluate(minus);
+      evaluations += 2;
+      for (let axis = 0; axis < 3; axis++) {
+        jacobian[axis]![column] = (positive[axis]! - negative[axis]!) / (2 * step);
+      }
+    }
+    const error = [target[0] - point[0], target[1] - point[1], target[2] - point[2]];
+    const gram = Array.from({ length: 3 }, (_, row) =>
+      Array.from({ length: 3 }, (_, column) =>
+        jacobian[row]!.reduce((sum, value, index) => sum + value * jacobian[column]![index]!, 0)
+      )
+    );
+    const dualStep = solveDampedCartesianSystem(gram, error, damping);
+    if (!dualStep) { damping *= 4; continue; }
+    const direction = current.map((_, index) =>
+      jacobian.reduce((sum, row, axis) => sum + row[index]! * dualStep[axis]!, 0)
+    );
+    let accepted: number[] | null = null;
+    let acceptedResidual = base;
+    for (const scale of [1, 0.5, 0.25, 0.125, 0.0625]) {
+      if (evaluations >= evaluationBudget) break;
+      const candidate = current.map((value, index) =>
+        THREE.MathUtils.clamp(value + scale * direction[index]!, lower[index]!, upper[index]!)
+      );
+      const residual = residualAt(candidate);
+      if (residual + 1e-9 < acceptedResidual) {
+        accepted = candidate;
+        acceptedResidual = residual;
+      }
+    }
+    if (!accepted) {
+      damping *= 4;
+      if (damping > 4) break;
+      continue;
+    }
+    current = accepted;
+    candidates.push(current.slice());
+    bestResidual = Math.min(bestResidual, acceptedResidual);
+    acceptedSteps++;
+    damping = Math.max(0.005, damping * 0.5);
+    if (bestResidual <= 0.015) break;
+  }
+  return { candidates, bestResidual, evaluations, acceptedSteps };
+}
+
 describe('production crab hinge workspace certificates', () => {
   it('validates every active distal hinge frame and its operational angular-speed interval', () => {
     const { solver } = makeProductionRig();
@@ -342,27 +458,32 @@ describe('production crab hinge workspace certificates', () => {
       { name: 'CB-', axis: null, tc: 0, cb: -0.10 },
       { name: 'TC+x/CB+', axis: new THREE.Vector3(1, 0, 0), tc: 0.10, cb: 0.10 },
     ];
-    const reports: Array<{ pose: string; status: string; residual: number; evaluations: number; boxes: number }> = [];
+    const reports: Array<{ pose: string; status: string; residual: number; evaluations: number; boxes: number; dlsResidual: number; dlsEvaluations: number; dlsAcceptedSteps: number }> = [];
     try {
       for (const pose of proximalSamples) {
         leg.coxaGroup.quaternion.copy(originalCoxa);
         if (pose.axis) leg.coxaGroup.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(pose.axis, pose.tc));
         leg.basiischiumBone.quaternion.copy(originalCb).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(-1, 0, 0), pose.cb));
         leg.coxaGroup.updateWorldMatrix(true, true);
+        const evaluateCoordinates = (coordinates: number[]): WorkspacePoint => {
+          for (let i = 0; i < distalBones.length; i++) distalBones[i]!.quaternion.copy(writeCrabHingePose(frames[i]!.bindRotation, frames[i]!, coordinates[i]!, twists[i]!));
+          leg.coxaGroup.updateWorldMatrix(true, true);
+          const point = worldPosition(leg.footTipGroup); return [point.x, point.y, point.z];
+        };
+        const dls = generateDlsWorkspaceCandidates(
+          seedCandidates, lower, upper, [target.x, target.y, target.z], evaluateCoordinates, 96,
+        );
         const result = classifyJointLimitedWorkspaceTarget({
           target: [target.x, target.y, target.z], lower, upper, leverArms,
           coordinateSpeedBounds: [1, 1, 1, 1], certificationBoundsVerified: false,
-          omittedMotionBound: 0, tolerance: 0.015, maxBoxes: 256, seedCoordinates: seedCandidates,
-          evaluate: (coordinates) => {
-            for (let i = 0; i < distalBones.length; i++) distalBones[i]!.quaternion.copy(writeCrabHingePose(frames[i]!.bindRotation, frames[i]!, coordinates[i]!, twists[i]!));
-            leg.coxaGroup.updateWorldMatrix(true, true);
-            const point = worldPosition(leg.footTipGroup); return [point.x, point.y, point.z];
-          },
+          omittedMotionBound: 0, tolerance: 0.015, maxBoxes: 256,
+          seedCoordinates: [...seedCandidates, ...dls.candidates],
+          evaluate: evaluateCoordinates,
         });
         expect(result.scope).toBe('distal-active-chain-at-fixed-proximal-pose');
         expect(result.status).not.toBe('certified-infeasible');
         expect(Number.isFinite(result.bestSampleResidual)).toBe(true);
-        reports.push({ pose: pose.name, status: result.status, residual: Number(result.bestSampleResidual.toFixed(6)), evaluations: result.forwardEvaluations, boxes: result.boxesVisited });
+        reports.push({ pose: pose.name, status: result.status, residual: Number(result.bestSampleResidual.toFixed(6)), evaluations: result.forwardEvaluations, boxes: result.boxesVisited, dlsResidual: Number(dls.bestResidual.toFixed(6)), dlsEvaluations: dls.evaluations, dlsAcceptedSteps: dls.acceptedSteps });
         distalBones.forEach((bone, index) => bone.quaternion.copy(originalDistal[index]!));
       }
     } finally {
