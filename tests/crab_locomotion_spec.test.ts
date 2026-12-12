@@ -666,7 +666,7 @@ describe('Crab locomotion specification — kinematic integrity', () => {
     }
   });
 
-  it.skip('realises authored rest-foot targets within the provisional 0.08-unit software tolerance', () => {
+  it('realises authored rest-foot targets within the provisional 0.08-unit software tolerance', () => {
     const f = fixture();
     try {
       const shore = f.sim.entities.find((entity) => entity.species === 'shore_crab')!;
@@ -904,7 +904,7 @@ describe('Crab locomotion specification — kinematic integrity', () => {
     }
   });
 
-  it.skip.each([0, Math.PI / 4, Math.PI / 2, Math.PI, -Math.PI / 2])(
+  it.each([0, Math.PI / 4, Math.PI / 2, Math.PI, -Math.PI / 2])(
     'realises procedural terminal targets within the provisional 0.08-unit tolerance at body heading %s',
     (heading) => {
       const f = fixture();
@@ -956,7 +956,7 @@ describe('Crab locomotion specification — kinematic integrity', () => {
     }
   });
 
-  it.skip('bounds adjacent-frame joint quaternion change in seeded synthetic gait fixtures', () => {
+  it('bounds adjacent-frame joint quaternion change in seeded synthetic gait fixtures', () => {
     let worst: {
       seed: number; frame: number; leg: number; side: number; pairIndex: number;
       joint: number; jointName: string; angle: number; targetDelta: number;
@@ -1228,7 +1228,7 @@ describe('Crab locomotion specification — contact and trajectory', () => {
     }
   });
 
-  it.skip('tracks procedurally latched world-space stance targets during stance', () => {
+  it('tracks procedurally latched world-space stance targets during stance', () => {
     const f = fixture();
     try {
       const crab = f.sim.entities.find((entity) => entity.species === 'shore_crab')!;
