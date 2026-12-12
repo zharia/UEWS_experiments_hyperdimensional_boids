@@ -9,15 +9,24 @@ const species = nodes.filter((node) => node.rank === 'species');
 const slug = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 const ancestors = (id: string) => AquariumOntology.getAncestors(id);
 const specimenId = (node: (typeof species)[number]) => node.speciesRegistryId ?? node.id.slice('species:'.length);
-const buildTree = (id: string): Record<string, unknown> => {
+// A restrained pelagic palette: sea-glass, glacial blue, kelp, sand and coral.
+const branchPalette = ['#4fae9a', '#56aabd', '#648fb7', '#91a978', '#c39a68', '#c47f78', '#9689b8', '#5cabb0'];
+const blendHex = (from: string, to: string, amount: number) => {
+  const channel = (hex: string, offset: number) => parseInt(hex.slice(offset, offset + 2), 16);
+  const mixed = [1, 3, 5].map((offset) => Math.round(channel(from, offset) * (1 - amount) + channel(to, offset) * amount));
+  return '#' + mixed.map((value) => value.toString(16).padStart(2, '0')).join('');
+};
+const buildTree = (id: string, branchColor = '#347d75', depth = 0): Record<string, unknown> => {
   const node = AquariumOntology.getNode(id);
   if (!node) throw new Error('Missing ontology node: ' + id);
-  const children = AquariumOntology.getChildren(id).map((child) => buildTree(child.id));
+  const children = AquariumOntology.getChildren(id).map((child, index) =>
+    buildTree(child.id, depth === 0 ? branchPalette[index % branchPalette.length] : branchColor, depth + 1));
+  const color = depth === 0 ? '#286b64' : blendHex(branchColor, '#d2eee5', Math.min(0.28, (depth - 1) * 0.09));
   return {
     id: node.id, name: node.commonName, rank: node.rank, scientificName: node.scientificName,
-    description: node.description, color: node.colorHex,
+    description: node.description, color,
     value: children.reduce((sum, child) => sum + Number(child.value ?? 1), 0) || 1,
-    itemStyle: { color: node.colorHex, borderColor: '#071722', borderWidth: 2 },
+    itemStyle: { color, borderColor: '#071b29', borderWidth: 2.5, borderRadius: 4 },
     children,
   };
 };
@@ -84,7 +93,7 @@ const description = 'Explore the Chronos Aquarium ontology and inspect live proc
           <div id="ontology-chart" role="img" aria-label="Interactive ontology hierarchy. Use the view controls to switch to the ecological network.">
             <p class="chart-fallback">The interactive chart requires JavaScript. The complete entity and specimen index remains available below.</p>
           </div>
-          <div class="chart-key"><span><i class="key-root"></i> Canonical ontology</span><span><i class="key-biological"></i> Biological lineages</span><span><i class="key-environmental"></i> Environmental entities</span><span id="chart-help">Select a ring to explore · select the centre to move outward</span></div>
+          <div class="chart-key"><span><i class="key-root"></i> Sea-glass</span><span><i class="key-biological"></i> Glacial blue</span><span><i class="key-kelp"></i> Kelp & sand</span><span><i class="key-coral"></i> Coral accents</span><span class="key-note">Colour groups major lineages · outward rings show descendants</span><span id="chart-help">Select a ring to explore · select the centre to move outward</span></div>
         </div>
         <aside class="entity-panel" aria-labelledby="entity-panel-title">
           <div class="panel-topline"><span>ENTITY PROFILE</span><span id="selected-rank">NO SELECTION</span></div>
@@ -186,32 +195,34 @@ const description = 'Explore the Chronos Aquarium ontology and inspect live proc
   const getNode = (id: string) => byId.get(id);
 
   const hierarchyOption = () => ({
-    animationDuration: 850,
-    animationDurationUpdate: 550,
-    aria: { enabled: true, description: 'Radial sunburst hierarchy of the canonical Chronos Aquarium ontology. Select a segment to drill into its descendants; select the centre to move back toward the root.' },
+    animationDuration: 1100,
+    animationDurationUpdate: 650,
+    aria: { enabled: true, description: 'Radial sunburst hierarchy of the canonical Chronos Aquarium ontology. Colour identifies a major lineage; each outward ring represents a deeper descendant level. Select a segment to drill into its descendants; select the centre to move back toward the root.' },
     tooltip: {
-      trigger: 'item', backgroundColor: '#071b28', borderColor: '#39717b',
-      textStyle: { color: '#e4f3f0' },
-      formatter: (params: { data: AtlasNode }) => '<strong>' + params.data.name + '</strong><br/>' + rankLabel(params.data.rank) + '<br/>' + params.data.scientificName + '<br/><span style="color:#8fb7b7">Select to explore this lineage</span>',
+      trigger: 'item', backgroundColor: '#071b29', borderColor: '#477f7d',
+      borderWidth: 1, padding: [12, 15],
+      textStyle: { color: '#e5f3f2', fontFamily: 'Manrope, sans-serif', fontSize: 12 },
+      formatter: (params: { data: AtlasNode }) => '<strong style="font-size:13px;color:#b7f8d5">' + params.data.name + '</strong><br/><span style="color:#9bb9c2;letter-spacing:.08em;font-size:10px">' + rankLabel(params.data.rank) + '</span><br/><i style="color:#c4d8d8">' + params.data.scientificName + '</i><br/><span style="color:#8fb9b5">Select to explore this lineage</span>',
     },
     series: [{
       type: 'sunburst', data: payload ? [payload.tree] : [],
-      center: ['50%', '52%'], radius: ['9%', '91%'],
+      center: ['50%', '50%'], radius: ['13%', '89%'],
       sort: null, nodeClick: 'rootToNode',
-      minAngle: 3, stillShowZeroSum: false,
-      itemStyle: { borderColor: '#061722', borderWidth: 2, borderRadius: 3 },
-      emphasis: { focus: 'ancestor', itemStyle: { borderColor: '#e6fff4', borderWidth: 3, shadowBlur: 18, shadowColor: '#79e3c577' } },
+      minAngle: 4, stillShowZeroSum: false,
+      itemStyle: { borderColor: '#061722', borderWidth: 3, borderRadius: 5 },
+      emphasis: { focus: 'ancestor', itemStyle: { borderColor: '#e5fff5', borderWidth: 3, shadowBlur: 22, shadowColor: '#65dfe066' } },
       label: {
-        show: true, rotate: 'radial', color: '#e5f3ed', fontFamily: 'DM Mono, monospace',
-        fontSize: 10, minAngle: 8, overflow: 'truncate',
-        formatter: (params: { name: string; treePathInfo?: unknown[] }) => (params.treePathInfo?.length ?? 0) <= 3 ? params.name : '',
+        show: true, rotate: 'radial', color: '#f0faf5', fontFamily: 'Manrope, sans-serif',
+        fontSize: 10, fontWeight: 600, minAngle: 10, overflow: 'truncate',
+        textShadowColor: '#061722', textShadowBlur: 4,
+        formatter: (params: { name: string; treePathInfo?: unknown[] }) => (params.treePathInfo?.length ?? 0) <= 2 ? params.name : '',
       },
       levels: [
         {},
-        { r0: '9%', r: '25%', itemStyle: { borderWidth: 3 }, label: { rotate: 'tangential', fontSize: 11, fontWeight: 600 } },
-        { r0: '25%', r: '51%', label: { rotate: 'radial', fontSize: 10 } },
-        { r0: '51%', r: '74%', label: { rotate: 'radial', fontSize: 9 } },
-        { r0: '74%', r: '91%', label: { show: false } },
+        { r0: '13%', r: '28%', itemStyle: { borderWidth: 3, borderColor: '#061722' }, label: { rotate: 'tangential', fontSize: 11, fontWeight: 700 } },
+        { r0: '28%', r: '55%', itemStyle: { borderWidth: 3 }, label: { rotate: 'radial', fontSize: 10 } },
+        { r0: '55%', r: '78%', itemStyle: { borderWidth: 2.5 }, label: { show: false } },
+        { r0: '78%', r: '89%', itemStyle: { borderWidth: 2 }, label: { show: false } },
       ],
     }],
   });
@@ -418,7 +429,7 @@ const description = 'Explore the Chronos Aquarium ontology and inspect live proc
   .search-control,.relation-filter{display:flex;min-width:230px;flex:1;flex-direction:column;gap:7px}.search-control>span,.relation-filter>span{color:#7ea7ad;font-size:9px}.search-control input,.relation-filter select{width:100%;box-sizing:border-box;padding:12px 14px;border:1px solid #2c4d59;border-radius:2px;background:#04131e;color:#e4f2ed;font:12px 'DM Mono',monospace}.relation-filter{max-width:240px;flex:0 1 240px}.relation-filter[hidden]{display:none}
   .search-results{display:flex;flex-wrap:wrap;gap:7px;padding:12px 20px;border-bottom:1px solid #244453;background:#09212e}.search-results[hidden]{display:none}.search-results>p{margin:5px;color:#a7c1c3;font-size:12px}.search-result{display:flex;min-width:150px;flex-direction:column;gap:4px;padding:9px 12px;border:1px solid #315563;background:#0c2b36;color:#d8e9e2;text-align:left;cursor:pointer}.search-result small{color:#7fa9a9;font:9px 'DM Mono',monospace}
   .explorer-meta{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:13px 20px;border-bottom:1px solid #1d3a48;color:#8acbbd;font-size:9px}.explorer-meta span:nth-child(2){margin-left:auto;color:#73979d;text-align:right}.chart-reset{display:flex;align-items:center;gap:10px;padding:8px 11px;border:1px solid #426c73;background:#0b2833;color:#c5e8dc;font:9px 'DM Mono',monospace;letter-spacing:.1em;cursor:pointer}.chart-reset span{font-size:15px}.chart-reset:hover{border-color:#8be5cc;background:#123b3d;color:#fff}.chart-reset:focus-visible{outline:2px solid #83e7d0;outline-offset:3px}
-  .explorer-main{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(310px,.75fr);min-height:700px}.chart-shell{display:flex;min-width:0;flex-direction:column;border-right:1px solid #254451;background:radial-gradient(ellipse at 46% 45%,rgba(16,67,69,.42),#061722 72%)}#ontology-chart{width:100%;height:660px;min-width:0}#ontology-chart canvas{outline:none}.chart-fallback{padding:30px;color:#a8c3c4;font-size:13px}.chart-key{display:flex;flex-wrap:wrap;gap:13px 20px;padding:13px 18px;border-top:1px solid #1d3b49;color:#85a6aa;font:9px 'DM Mono',monospace}.chart-key span{display:flex;align-items:center;gap:7px}.chart-key i{width:7px;height:7px;border-radius:50%}.key-root{background:#8be5cc}.key-biological{background:#39b9d0}.key-environmental{background:#e7ae64}
+  .explorer-main{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(310px,.75fr);min-height:700px}.chart-shell{display:flex;min-width:0;flex-direction:column;border-right:1px solid #254451;background:radial-gradient(ellipse at 50% 46%,rgba(57,137,126,.19),rgba(8,34,45,.42) 42%,#061722 76%)}#ontology-chart{width:100%;height:660px;min-width:0;background:radial-gradient(circle at 50% 50%,rgba(101,223,224,.045),transparent 53%)}#ontology-chart canvas{outline:none}.chart-fallback{padding:30px;color:#a8c3c4;font-size:13px}.chart-key{display:flex;flex-wrap:wrap;gap:11px 18px;padding:14px 18px;border-top:1px solid #1d3b49;color:#9bb9c2;font:9px 'DM Mono',monospace}.chart-key span{display:flex;align-items:center;gap:7px}.chart-key i{width:8px;height:8px;border-radius:50%;box-shadow:0 0 10px currentColor}.key-root{background:#4fae9a;color:#4fae9a}.key-biological{background:#56aabd;color:#56aabd}.key-kelp{background:#a5ad80;color:#a5ad80}.key-coral{background:#c47f78;color:#c47f78}.chart-key .key-note{color:#6f929c;flex-basis:100%;padding-top:2px}.chart-key #chart-help{color:#b7f8d5}
   .entity-panel{min-width:0;background:radial-gradient(ellipse at 100% 0,rgba(47,149,130,.13),transparent 50%),linear-gradient(145deg,#09212d,#061722)}.panel-topline{display:flex;justify-content:space-between;gap:10px;padding:17px 18px;border-bottom:1px solid #244453;color:#8ed9c3;font-size:9px}.panel-topline span:last-child{color:#789da2}.inspector-empty{display:flex;min-height:570px;flex-direction:column;justify-content:center;padding:clamp(22px,3vw,38px)}.empty-glyph{color:#8be5cc;font-size:58px;text-shadow:0 0 28px #70e4c866}.inspector-empty h2,.entity-panel h2{margin:18px 0 7px;color:#e9f5ef;font-size:clamp(26px,2.7vw,38px);line-height:1.04;letter-spacing:-.055em}.inspector-empty p{max-width:340px;color:#9db9bd;font-size:12px;line-height:1.8}#inspector-content{padding:22px 20px 28px}#inspector-content[hidden]{display:none}.entity-id{color:#6da5a9;font-size:9px;overflow-wrap:anywhere}.entity-panel h2{margin:12px 0 5px;font-size:clamp(25px,2.5vw,36px)}.entity-scientific{margin:0;color:#8bdccf;font:italic 15px Georgia,serif}.entity-description{margin:20px 0;color:#a9c2c3;font-size:12px;line-height:1.8}.entity-lineage{padding:13px 0;border-top:1px solid #254653;border-bottom:1px solid #254653}.entity-lineage>span,.entity-facts span,.connected-heading{color:#78a6a8;font-size:9px}.entity-lineage p{margin:7px 0 0;color:#d0e4dc;font-size:10px;line-height:1.8}.entity-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px 12px;margin:20px 0}.entity-facts>div{min-width:0}.entity-facts .fact-wide{grid-column:1/-1}.entity-facts strong{display:block;margin-top:5px;color:#c5d9d4;font-size:10px;font-weight:500;line-height:1.6;overflow-wrap:anywhere}.specimen-link{display:flex;justify-content:space-between;gap:12px;margin:18px 0;padding:14px;border:1px solid #70cdb5;background:#103b3b;color:#c3f5e3;font:9px 'DM Mono',monospace;text-decoration:none}.specimen-link:hover{background:#174b49}.specimen-link[hidden]{display:none}.connected-block{margin-top:22px;padding-top:15px;border-top:1px solid #254653}.connected-heading{display:flex;justify-content:space-between;gap:8px}.connected-list{margin-top:10px}.connected-list>p{color:#91aeb1;font-size:11px}.connected-edge{display:grid;grid-template-columns:28px minmax(0,1fr);gap:5px 8px;padding:9px 0;border-bottom:1px solid #1a3945}.edge-direction{grid-row:span 2;color:#65b9a9;font:9px 'DM Mono',monospace}.connected-edge button{padding:0;border:0;background:none;color:#d1e5dd;text-align:left;font-size:11px;cursor:pointer}.connected-edge button:hover{color:#8be5cc}.connected-edge small{color:#83a6a7;font:9px 'DM Mono',monospace}
   .data-index{border-top:1px solid #254451;background:#081c28}.data-index summary{display:flex;justify-content:space-between;gap:15px;padding:16px 20px;color:#a6dcca;cursor:pointer}.data-index summary span{color:#6f999d;font-size:9px}.index-grid{display:grid;grid-template-columns:1fr 1fr;gap:28px;padding:10px 20px 24px;border-top:1px solid #1e3d49}.index-grid h3{color:#d5e8df;font-size:15px}.index-grid ul{max-height:360px;overflow:auto;margin:0;padding:0;list-style:none}.index-grid li{padding:7px 0;border-bottom:1px solid #183542;color:#c4d9d4;font-size:11px}.index-grid li button{display:flex;width:100%;flex-direction:column;gap:4px;padding:0;border:0;background:none;color:#cce2d9;text-align:left;cursor:pointer}.index-grid li button:hover{color:#8be5cc}.index-grid small{color:#72999e;font-size:8px}
   .integrated-specimen{margin:64px 0 84px;border:1px solid #315766;background:linear-gradient(145deg,#092331,#061722);box-shadow:0 24px 70px #0004}
