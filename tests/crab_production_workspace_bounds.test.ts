@@ -128,6 +128,7 @@ function generateDlsWorkspaceCandidates(
   target: WorkspacePoint,
   evaluate: (coordinates: number[]) => WorkspacePoint,
   evaluationBudget = 96,
+  residualTolerance = 0.015,
 ): { candidates: number[][]; bestResidual: number; bestCoordinates: number[]; evaluations: number; acceptedSteps: number } {
   let evaluations = 0;
   const residualAt = (coordinates: number[]) => {
@@ -156,7 +157,7 @@ function generateDlsWorkspaceCandidates(
     evaluations++;
     const base = Math.hypot(point[0] - target[0], point[1] - target[1], point[2] - target[2]);
     if (base < bestResidual) { bestResidual = base; bestCoordinates = current.slice(); }
-    if (!Number.isFinite(base) || base <= 0.015) break;
+    if (!Number.isFinite(base) || base <= residualTolerance) break;
     if (evaluations + 2 * current.length >= evaluationBudget) break;
     const jacobian = Array.from({ length: 3 }, () => new Array<number>(current.length).fill(0));
     const step = 1e-4;
@@ -205,7 +206,7 @@ function generateDlsWorkspaceCandidates(
     if (acceptedResidual < bestResidual) { bestResidual = acceptedResidual; bestCoordinates = accepted.slice(); }
     acceptedSteps++;
     damping = Math.max(0.005, damping * 0.5);
-    if (bestResidual <= 0.015) break;
+    if (bestResidual <= residualTolerance) break;
   }
   return { candidates, bestResidual, bestCoordinates, evaluations, acceptedSteps };
 }
@@ -804,8 +805,8 @@ describe('production crab hinge workspace certificates', () => {
             baseline.y + offset[1],
             baseline.z + offset[2],
           ];
-          const cold = generateDlsWorkspaceCandidates([seed], lower, upper, target, evaluateCoordinates, 48);
-          const warm = generateDlsWorkspaceCandidates([warmCoordinates], lower, upper, target, evaluateCoordinates, 48);
+          const cold = generateDlsWorkspaceCandidates([seed], lower, upper, target, evaluateCoordinates, 48, 5e-4);
+          const warm = generateDlsWorkspaceCandidates([warmCoordinates], lower, upper, target, evaluateCoordinates, 48, 5e-4);
           expect(warm.bestResidual).toBeLessThanOrEqual(0.015);
           expect(cold.bestResidual).toBeLessThanOrEqual(0.015);
           expect(warm.evaluations).toBeLessThanOrEqual(48);
