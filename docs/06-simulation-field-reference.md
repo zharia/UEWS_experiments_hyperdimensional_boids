@@ -1,3 +1,17 @@
+---
+title: "Simulation Field Reference"
+abstract: "A source-derived catalogue of simulation fields and state variables, organised by subsystem and classified by their physical, biological, procedural, or presentation provenance."
+domain: simulation-reference
+tags: ["field reference", "state variables", "provenance", "simulation"]
+authors: []
+authorshipStatus: unknown
+implementationStatus: not-assessed
+evidenceClass: not-assessed
+lastReviewed: null
+relatedEntries: []
+references: []
+---
+
 # Simulation Field Reference
 
 **Status:** source-derived reference, 10 December 2026  
