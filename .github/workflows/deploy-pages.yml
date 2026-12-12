@@ -5,6 +5,14 @@ on:
     branches: [main, master, 'workstream/research-publication']
     paths:
       - 'src/pages/**'
+      - 'src/rendering/fishShaders.ts'
+      - 'src/rendering/proceduralMorphology.ts'
+      - 'src/rendering/microFaunaRender.ts'
+      - 'src/simulation/species.ts'
+      - 'src/simulation/microFauna.ts'
+      - 'src/simulation/boids4D.ts'
+      - 'src/morphology/**'
+      - 'src/types.ts'
       - 'src/layouts/**'
       - 'src/components/ScientificLabPage.astro'
       - 'src/styles/**'
@@ -21,6 +29,7 @@ on:
       - 'scripts/test-research-browser.mjs'
       - 'scripts/test-ontology-browser.mjs'
       - 'scripts/test-observatory-browser.mjs'
+      - 'scripts/test-specimen-browser.mjs'
       - 'scripts/assemble-pages.mjs'
       - '.github/workflows/deploy-pages.yml'
   workflow_run:
@@ -116,6 +125,11 @@ jobs:
 
       - name: Verify 4D Observatory in production browser
         run: npm run test:observatory-browser
+        env:
+          ASTRO_BASE_PATH: ${{ steps.pages.outputs.base_path }}
+
+      - name: Verify specimen atlas and live renderers in production browser
+        run: npm run test:specimen-browser
         env:
           ASTRO_BASE_PATH: ${{ steps.pages.outputs.base_path }}
 
