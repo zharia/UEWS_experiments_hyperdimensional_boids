@@ -124,11 +124,44 @@ try {
   const catalogueDimensions = await page.locator('.organism-catalogue').evaluate(element => ({ width: element.clientWidth, scrollWidth: element.scrollWidth }));
   assert.ok(catalogueDimensions.scrollWidth <= catalogueDimensions.width + 1, 'Catalogue must fit a narrow mobile viewport without horizontal overflow');
 
+  const relationshipRows = page.locator('#relationship-table [data-relation-row]');
+  const relationshipTotal = await relationshipRows.count();
+  assert.ok(relationshipTotal > 0, 'The ontology must expose directed ecological relationships');
+  assert.equal(await page.locator('#relationship-table [data-relation-row]:visible').count(), relationshipTotal, 'All encoded edges must be visible without a selection');
+
+  const firstEdge = relationshipRows.first();
+  const sourceId = await firstEdge.getAttribute('data-source-id');
+  const targetId = await firstEdge.getAttribute('data-target-id');
+  const relationshipSelector = page.getByLabel('Inspect relationships for an ontology entity');
+  await relationshipSelector.selectOption(sourceId);
+  let selectedEdges = page.locator('#relationship-table [data-relation-row]:visible');
+  assert.ok(await selectedEdges.count() > 0, 'Selecting a node must reveal its incident edges');
+  assert.equal(await selectedEdges.evaluateAll((items, selected) => items.every(item => item.dataset.sourceId === selected || item.dataset.targetId === selected), sourceId), true, 'Node selection must hide unrelated edges');
+  const outgoingRow = page.locator('#relationship-table [data-relation-row]:visible').filter({ has: page.locator('[data-direction]') }).first();
+  assert.ok(['Outgoing', 'Incoming + outgoing'].includes((await outgoingRow.locator('[data-direction]').innerText()).trim()), 'Outgoing edge direction must be labelled');
+
+  await relationshipSelector.selectOption(targetId);
+  const selectedEdge = page.locator('#relationship-table [data-relation-row]').filter({ has: page.locator('td') }).first();
+  const matchingEdge = page.locator('#relationship-table [data-relation-row]').locator('xpath=..').locator('tr').filter({ has: page.locator('td') });
+  const targetRows = page.locator('#relationship-table [data-relation-row]:visible');
+  assert.ok(await targetRows.count() > 0, 'Target selection must reveal incoming edges');
+  assert.equal(await targetRows.evaluateAll((items, selected) => items.every(item => item.dataset.sourceId === selected || item.dataset.targetId === selected), targetId), true);
+  if (sourceId !== targetId) {
+    const directedRow = page.locator('#relationship-table [data-relation-row][data-source-id="' + sourceId + '"][data-target-id="' + targetId + '"]');
+    assert.equal((await directedRow.locator('[data-direction]').innerText()).trim(), 'Incoming', 'Target-side relationship must be identified as incoming');
+  }
+  await page.locator('#relationship-reset').click();
+  assert.equal(await page.locator('#relationship-table [data-relation-row]:visible').count(), relationshipTotal, 'Reset must restore every directed edge');
+
+  const relationMobile = await page.locator('.relationship-explorer').evaluate(element => ({ width: element.clientWidth, scrollWidth: element.scrollWidth }));
+  assert.ok(relationMobile.scrollWidth <= relationMobile.width + 1, 'Relationship explorer must not overflow its mobile container');
+
   const noJs = await browser.newPage({ javaScriptEnabled: false });
   const noJsResponse = await noJs.goto(catalogueUrl, { waitUntil: 'domcontentloaded' });
   assert.equal(noJsResponse.status(), 200);
   assert.equal(await noJs.locator('#organism-results .organism-card:visible').count(), total, 'No-JavaScript baseline must show the full catalogue');
   assert.ok(await noJs.locator('.organism-card details summary').count() > 0, 'No-JavaScript detail disclosure must remain available');
+  assert.equal(await noJs.locator('#relationship-table [data-relation-row]:visible').count(), relationshipTotal, 'No-JavaScript baseline must expose every directed edge');
 
   console.log('Ontology catalogue browser checks passed: ' + total + ' entries; search, OR/AND filters, empty/reset, detail and no-JavaScript baseline.');
   await noJs.close();
