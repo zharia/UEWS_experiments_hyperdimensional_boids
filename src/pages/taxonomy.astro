@@ -10,8 +10,8 @@ const slug = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, '-').
 const ancestors = (id: string) => AquariumOntology.getAncestors(id);
 const specimenId = (node: (typeof species)[number]) => node.speciesRegistryId ?? node.id.slice('species:'.length);
 // Generate lineage colours from the Pelagic identity rather than cycling a short swatch list.
-// Semantic anchors keep ecological families legible; the golden-angle step prevents adjacent
-// branches from collapsing into near-identical blues when the ontology grows.
+// Semantic anchors keep ecological families legible; a golden-angle fallback separates
+// unclassified branches when the ontology grows.
 const semanticHue = (label: string, index: number) => {
   const value = label.toLocaleLowerCase();
   const anchors: Array<[RegExp, number]> = [
