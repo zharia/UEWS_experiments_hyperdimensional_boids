@@ -25,7 +25,7 @@ The staged evolution plan is maintained in **[Development Roadmap](DEVELOPMENT_R
 - **[M0.2 Baseline Performance Profile & Workload Fixtures](architecture/baseline-profile.md)** — Reproducible small/nominal/stress fixtures, non-contaminating harness, per-subsystem CPU timings, neighbor-query breakdown, and memory telemetry.
 - **[M0.3 Scientific & Numerical Model Register](research/model-register.md)** — Equations, units/scales, boundary conditions, integration schemes, emergent-vs-scripted ledger, and numerical stability & conservation audit across core models.
 
-## Scientific & Literature References
+## Website publication programme\n\nThe public Astro/GitHub Pages site has a dedicated website-only delivery plan: **[Website Research Publication Workstream](WEBSITE_RESEARCH_PUBLICATION_WORKSTREAM.md)**. It covers the research publication system, ontology explorer, scientific demonstration laboratories, architecture communication, research identity and publication-quality requirements. It does not author or validate simulation implementation.\n\n## Scientific & Literature References
 
 - **Garwood, J. C., Musgrave, R. C., & Lucas, A. J. (2020)** — *Life in Internal Waves*, Oceanography 33(3):38–49 ([`reference/33-3_garwood-Life in Internal Waves.pdf`](../reference/33-3_garwood-Life%20in%20Internal%20Waves.pdf))
 - **Bergmann, M., & Iollo, A. (2010)** — *Modeling and Numerical Simulations of Fish-Like Swimming* ([`reference/Bergmann-Modeling and numerical simulations of fish likeswimming.pdf`](../reference/Bergmann-Modeling%20and%20numerical%20simulations%20of%20fish%20likeswimming.pdf))
