@@ -83,7 +83,7 @@ try {
   const graphSource = page.locator('.graph-node[data-node-id="' + sourceId + '"]');
   await graphSource.focus();
   await page.keyboard.press('Enter');
-  assert.equal(await page.locator('#inspector-id').innerText(), sourceId, 'Graph nodes must be keyboard operable and select the inspector entity');
+  assert.equal(await page.locator('#inspector-id').textContent(), sourceId, 'Graph nodes must be keyboard operable and select the inspector entity');
   const scopedEdges = page.locator('.graph-edge-list [data-relation-row]:visible');
   assert.ok(await scopedEdges.count() > 0, 'Selecting a graph node must reveal incident edges');
   assert.equal(await scopedEdges.evaluateAll((items, selected) => items.every(item => item.dataset.sourceId === selected || item.dataset.targetId === selected), sourceId), true, 'Graph edge list must scope to incoming and outgoing edges');
