@@ -17,7 +17,7 @@ const description = 'Explore the locomotion systems of Chronos Aquarium: fish un
     <div class="locomotion-stats" aria-label="Locomotion overview">
       <div><strong>4</strong><span>fish body-wave regimes</span></div>
       <div><strong>8</strong><span>crab walking legs</span></div>
-      <div><strong>12</strong><span>Verlet tentacles per medusa</span></div>
+      <div><strong>4</strong><span>medusa morphologies</span></div>
       <div><strong>3D + W</strong><span>motion in a 4D world</span></div>
     </div>
 
@@ -134,7 +134,7 @@ const description = 'Explore the locomotion systems of Chronos Aquarium: fish un
         <div class="prose">
           <h3>Elastic bell, trailing tentacles</h3>
           <p>The bell's constriction is driven by a coupled spring–damper response and circumferential mesoglea strain. Contraction produces a simplified jet-wake cue; elastic recovery broadens the bell again. A heading state lets the medusa curve through three-dimensional space.</p>
-          <p>Each rendered jellyfish has 12 tentacle chains integrated with Verlet-style position updates. Their nodes retain previous positions, respond to inertia and drag, and are constrained by segment lengths. Wake curl and bending stiffness add further motion.</p>
+          <p>Tentacle chains are integrated with Verlet-style position updates; their number and morphology vary by medusa species. Nodes retain previous positions, respond to inertia and drag, and are constrained by segment lengths. Wake curl and bending stiffness add further motion.</p>
           <p>Different medusa species use different bell proportions, rim structures, lappets and tentacle arrangements. A moon jelly and a sea nettle therefore do not merely share one silhouette with different colours.</p>
         </div>
         <div class="formula-card">
