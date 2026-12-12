@@ -16,7 +16,6 @@ type SolverState = {
   thresholdTargetSq?: number;
   thresholdCosAngle?: number;
   thresholdIterSqDist?: number;
-  chains?: ChainState[];
 };
 
 type TransformState = {
@@ -26,6 +25,12 @@ type TransformState = {
   scale: THREE.Vector3;
 };
 
+/**
+ * Captures every transform in the rig subtree and every external target which
+ * can affect a paired crab IK trial. Capturing non-bone groups is important:
+ * authored intermediary transforms participate in world-space FK even though
+ * they are not solver joints.
+ */
 function captureTransform(object: THREE.Object3D): TransformState {
   return {
     object,
@@ -45,12 +50,9 @@ export function captureCrabSolverState(
   targets: THREE.Object3D[],
   solver: SolverState,
 ): { restore: () => void } {
-  const bones: THREE.Bone[] = [];
-  root.traverse((object) => {
-    if ((object as THREE.Bone).isBone) bones.push(object as THREE.Bone);
-  });
-
-  const transforms = [captureTransform(root), ...bones.map(captureTransform), ...targets.map(captureTransform)];
+  const objects = new Set<THREE.Object3D>([root, ...targets]);
+  root.traverse((object) => objects.add(object));
+  const transforms = [...objects].map(captureTransform);
   const chainSnapshots = (solver.chains ?? []).map((chain) => ({
     chain,
     constraints: chain.constraints.slice(),
