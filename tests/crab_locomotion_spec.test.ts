@@ -569,6 +569,61 @@ describe('Crab locomotion specification — gait coordination', () => {
     }
   });
 
+  it('plants a dactyl on an elevated registered support and preserves that world anchor across body motion', () => {
+    const f = fixture();
+    try {
+      const crab = f.sim.entities.find((entity) => entity.species === 'shore_crab')!;
+      const node = f.nodes.get(crab.id)!;
+      const rig = node.crabArticulation!;
+      f.renderer.update(1 / 60);
+
+      const leg = rig.legs.find((candidate) => candidate.side === -1 && candidate.pairIndex === 0)!;
+      node.group.updateWorldMatrix(true, true);
+      const homeWorld = node.group.localToWorld(leg.homeLocal.clone());
+      const initialContact = world(leg.footTipGroup);
+      const platformY = initialContact.y + 0.12;
+      const platform = new THREE.Mesh(
+        new THREE.PlaneGeometry(2, 2),
+        new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })
+      );
+      platform.rotation.x = -Math.PI / 2;
+      platform.position.set(homeWorld.x, platformY, homeWorld.z);
+      platform.updateMatrixWorld(true);
+      f.renderer.group.parent!.add(platform);
+      f.renderer.registerWalkableSurface(platform);
+      f.sim.crabFootingHeightResolver = (_x, _z, sampledY) => sampledY;
+
+      // Force a fresh stance placement so the contact is queried against the
+      // elevated support rather than reusing the fixture's initial sand anchor.
+      leg.anchorValid = false;
+      const profile = getCrabLegGaitProfile(crab.id, leg.side as -1 | 1, leg.pairIndex, false, 0.36);
+      crab.vx = 0.12;
+      crab.vz = 0;
+      crab.crabGaitPhase = ((0.5 - profile.phaseOffset + 1) % 1) * Math.PI * 2;
+      f.renderer.update(1 / 60);
+
+      expect(leg.wasSwing).toBe(false);
+      expect(platform.userData.crabWalkableSurface).toBe(true);
+      expect(leg.stanceAnchorWorld.y).toBeCloseTo(platformY + 0.025, 3);
+      const committedAnchor = leg.stanceAnchorWorld.clone();
+      const initialTipError = world(leg.footTipGroup).distanceTo(committedAnchor);
+      expect(initialTipError).toBeLessThan(0.08);
+
+      // Translate the body while holding gait phase in stance. The planted
+      // dactyl must continue pursuing its original world-space contact.
+      for (let frame = 0; frame < 5; frame++) {
+        crab.x += 0.01;
+        f.renderer.update(1 / 60);
+        expect(leg.wasSwing).toBe(false);
+        expect(leg.stanceAnchorWorld.distanceTo(committedAnchor)).toBeLessThan(1e-6);
+        expect(world(leg.target).distanceTo(committedAnchor)).toBeLessThan(1e-5);
+        expect(world(leg.footTipGroup).distanceTo(committedAnchor)).toBeLessThan(0.08);
+      }
+    } finally {
+      f.dispose();
+    }
+  });
+
   it('does not apply the brachyuran tetrapod pattern to the hermit-crab controller', () => {
     const brachyuran = getCrabLegGaitProfile('same-id', -1, 0, false, 0.36);
     const hermit = getCrabLegGaitProfile('same-id', -1, 0, true, 0.36);
