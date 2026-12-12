@@ -17,7 +17,7 @@ const hasChildren = children.length > 0;
     <details open={node.rank === 'root'}>
       <summary>
         <button class="tree-select" type="button"
-          data-node-id={node.id} data-name={node.commonName} data-scientific={node.scientificName} data-search={[node.id, node.commonName, node.scientificName, ...(node.aliases ?? [])].join(" ")}
+          data-node-id={node.id} data-name={node.commonName} data-scientific={node.scientificName} data-search={[node.id, node.commonName, node.scientificName, ...(node.aliases ?? [])].join(" ")} data-search={[node.id, node.commonName, node.scientificName, ...(node.aliases ?? [])].join(" ")}
           data-rank={node.rank} data-description={node.description} data-guild={node.trophicGuild}
           data-locomotion={node.locomotion} data-habitats={node.habitats.join(' · ')}
           data-biomes={node.nativeBiomes.join(' · ')} data-domains={node.landscapeDomains.join(' · ')}
@@ -33,7 +33,7 @@ const hasChildren = children.length > 0;
     </details>
   ) : (
     <button class="tree-select tree-leaf" type="button"
-      data-node-id={node.id} data-name={node.commonName} data-scientific={node.scientificName}
+      data-node-id={node.id} data-name={node.commonName} data-scientific={node.scientificName} data-search={[node.id, node.commonName, node.scientificName, ...(node.aliases ?? [])].join(" ")}
       data-rank={node.rank} data-description={node.description} data-guild={node.trophicGuild}
       data-locomotion={node.locomotion} data-habitats={node.habitats.join(' · ')}
       data-biomes={node.nativeBiomes.join(' · ')} data-domains={node.landscapeDomains.join(' · ')}
