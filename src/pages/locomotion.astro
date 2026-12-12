@@ -56,6 +56,12 @@ const description = 'Explore the locomotion systems of Chronos Aquarium: fish un
         </div>
       </div>
 
+      <aside class="video-reference">
+        <div class="video-heading"><span class="demo-tag">WATCH THE PHYSICS</span><h3>What the body wave does to the water</h3><p>This American Physical Society presentation reconstructs trout swimming and visualises the three-dimensional vortex structures produced by the body and fins, including the stronger vortex rings associated with burst swimming.</p></div>
+        <div class="video-frame"><iframe src="https://www.youtube-nocookie.com/embed/I5Phg4q5EBU" title="American Physical Society: Swimming Upstream — Computational Hydrodynamics of Trout Locomotion" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe></div>
+        <p class="video-caption">Research presentation · Yan Ren, Geng Liu, Pan Han, Haibo Dong, Valentina Di Santo and George Lauder · <a href="https://www.youtube.com/watch?v=I5Phg4q5EBU" target="_blank" rel="noopener noreferrer">Watch on YouTube ↗</a></p>
+      </aside>
+
       <div class="demo-card">
         <div class="demo-head">
           <div><span class="demo-tag">PLAY WITH THE MODEL</span><h3>Build a swimming wave</h3><p>Change the tail-beat frequency and watch the wave move down the body.</p></div>
@@ -109,6 +115,12 @@ const description = 'Explore the locomotion systems of Chronos Aquarium: fish un
         </div>
       </div>
 
+      <aside class="video-reference">
+        <div class="video-heading"><span class="demo-tag">WATCH THE ALGORITHM</span><h3>How FABRIK reaches a foot target</h3><p>This visual walkthrough demonstrates the forward-and-backward passes of FABRIK and applies the solver to procedural articulated rigs, including a spider. Watch how the chain preserves segment lengths while its end effector approaches a target.</p></div>
+        <div class="video-frame"><iframe src="https://www.youtube-nocookie.com/embed/Ihp6tOCYHug" title="FABRIK — A simple algorithm for Inverse Kinematics by morejpeg" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe></div>
+        <p class="video-caption">Algorithm explainer · morejpeg · <a href="https://www.youtube.com/watch?v=Ihp6tOCYHug" target="_blank" rel="noopener noreferrer">Watch on YouTube ↗</a></p>
+      </aside>
+
       <div class="demo-card">
         <div class="demo-head">
           <div><span class="demo-tag">INTERACTIVE GAIT TOY</span><h3>Watch the support groups trade places</h3><p>Top-down schematic of an alternating tetrapod gait. Switch on a rock to see why a fixed swing arc is not enough.</p></div>
@@ -146,6 +158,19 @@ const description = 'Explore the locomotion systems of Chronos Aquarium: fish un
           <p>Position history carries momentum. Distance constraints keep each tentacle segment from stretching arbitrarily.</p>
         </div>
       </div>
+      <div class="video-reference-grid">
+        <aside class="video-reference">
+          <div class="video-heading"><span class="demo-tag">BIOLOGICAL FLOW VISUALISATION</span><h3>See the vortex beneath the bell</h3><p>Particle-image velocimetry of <em>Aurelia aurita</em> reveals the stopping vortex and the vortex ring that develops during recovery. This is a useful corrective to the simplistic idea that propulsion ends the instant the bell stops contracting.</p></div>
+          <div class="video-frame"><iframe src="https://www.youtube-nocookie.com/embed/ddqaS1YPlFI" title="Passive energy recapture in jellyfish contributes to propulsive advantage over other metazoans — experimental PIV" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe></div>
+          <p class="video-caption">Experimental flow visualisation · associated with the 2013 PNAS study · <a href="https://www.youtube.com/watch?v=ddqaS1YPlFI" target="_blank" rel="noopener noreferrer">Watch on YouTube ↗</a></p>
+        </aside>
+        <aside class="video-reference">
+          <div class="video-heading"><span class="demo-tag">NUMERICAL METHOD</span><h3>Why position history makes supple chains</h3><p>A practical introduction to Verlet integration, implicit velocity, and iterative distance constraints—the numerical ideas behind a chain that bends and lags without every segment needing a hand-authored animation curve.</p></div>
+          <div class="video-frame"><iframe src="https://www.youtube-nocookie.com/embed/_wfaGlJuTS4" title="Verlet Integration: Simulating Physics in 10 Lines of Code" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe></div>
+          <p class="video-caption">Numerical-method explainer · Dr. Georg Hackenberg · <a href="https://www.youtube.com/watch?v=_wfaGlJuTS4" target="_blank" rel="noopener noreferrer">Watch on YouTube ↗</a></p>
+        </aside>
+      </div>
+
       <div class="demo-card">
         <div class="demo-head">
           <div><span class="demo-tag">PULSE EXPERIMENT</span><h3>Contract. Jet. Recover.</h3><p>Change the pulse rate and contraction strength. Watch the bell and the water-reaction cue.</p></div>
@@ -252,6 +277,17 @@ const description = 'Explore the locomotion systems of Chronos Aquarium: fish un
   .toggle-label{display:flex;gap:8px;align-items:center}
   .toggle-label input{accent-color:#70e3e5}
   .demo-note{margin:14px 0 0;color:#7893a4;font-size:10px;line-height:1.7}
+  .video-reference{margin:30px 0;padding:20px;border:1px solid #70e3e533;background:linear-gradient(145deg,#0b2435,#071521)}
+  .video-heading h3{margin:8px 0;font-size:19px}
+  .video-heading p{max-width:780px;margin:0 0 16px;color:var(--muted);font-size:12px;line-height:1.75}
+  .video-frame{position:relative;width:100%;aspect-ratio:16/9;overflow:hidden;background:#020a13}
+  .video-frame iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+  .video-caption{margin:10px 0 0;color:#7893a4;font-size:10px;line-height:1.7}
+  .video-caption a{color:var(--cyan);text-decoration:none}
+  .video-caption a:hover{text-decoration:underline}
+  .video-reference-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:30px 0}
+  .video-reference-grid .video-reference{margin:0}
+  .video-reference-grid .video-heading h3{font-size:17px}
   .feature-strip{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;margin:22px 0;background:var(--line);border:1px solid var(--line)}
   .feature-strip>div{padding:20px;background:#081a28}
   .feature-strip strong{color:#e7f5fa;font-size:13px}
@@ -268,7 +304,7 @@ const description = 'Explore the locomotion systems of Chronos Aquarium: fish un
   .movement-catalogue p{color:var(--muted);font-size:12px;line-height:1.8}
   .implementation-level{display:inline-block;margin-top:8px;color:#7edadd;font:9px 'DM Mono',monospace;letter-spacing:.04em}
   .locomotion-footer{display:flex;flex-wrap:wrap;gap:16px 28px;padding-top:28px;border-top:1px solid var(--line)}
-  @media(max-width:760px){.locomotion-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.explainer-grid{grid-template-columns:1fr}.movement-catalogue{grid-template-columns:1fr}.feature-strip{grid-template-columns:1fr}.demo-canvas{height:220px}.demo-inline-controls{grid-template-columns:1fr}.demo-inline-controls input[type=range]{grid-column:1}.demo-head{gap:10px}.demo-number{font-size:8px}}
+  @media(max-width:760px){.locomotion-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.explainer-grid{grid-template-columns:1fr}.video-reference-grid{grid-template-columns:1fr}.movement-catalogue{grid-template-columns:1fr}.feature-strip{grid-template-columns:1fr}.demo-canvas{height:220px}.demo-inline-controls{grid-template-columns:1fr}.demo-inline-controls input[type=range]{grid-column:1}.demo-head{gap:10px}.demo-number{font-size:8px}}
 </style>
 
 <script>
