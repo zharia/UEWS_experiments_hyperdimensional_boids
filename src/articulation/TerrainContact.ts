@@ -53,6 +53,9 @@ export class TerrainContactIndex {
 
   public register(mesh: THREE.Mesh): void {
     if (this.meshes.includes(mesh)) return;
+    // Registration is the explicit walkability declaration consumed by the
+    // contact classifier. Keep the marker on the same mesh returned by raycast.
+    mesh.userData.crabWalkableSurface = true;
     const geometry = mesh.geometry as BVHGeometry;
     if (!geometry.boundsTree) {
       computeBoundsTree.call(geometry);
