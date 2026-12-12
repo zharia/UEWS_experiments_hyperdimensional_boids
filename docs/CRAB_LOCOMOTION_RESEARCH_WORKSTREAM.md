@@ -264,4 +264,8 @@ A test-only QP ablation now compares the current four-coordinate screen (PD/CP/M
 
 The test first materialises the renderer-owned rig before sampling. CI must pass typecheck before the experiment can run; a successful build or browser smoke test cannot substitute for that gate.
 
+### Runtime-cost guardrails for terrain negotiation
 
+The first performance-conscious terrain-negotiation increment is deliberately limited to bounded operations. The terrain support classification is reused between the height query and the immediately following walkability decision; inter-leg target correction uses a fixed three-pass Jacobi solve over the existing six/eight limbs; and terrain/reach reprojection is performed only for swing targets actually displaced by a conflict. Swing-path terrain sampling remains a fixed nine interior samples at swing commitment, not a continuous search. No new per-frame global IK feasibility search, rigid-body solver or expanding candidate enumeration is introduced.
+
+This reduces redundant work but does not yet prove climbing capability. Elevated footholds still require empirical runtime validation for reachability, support stability, body clearance and descent.
