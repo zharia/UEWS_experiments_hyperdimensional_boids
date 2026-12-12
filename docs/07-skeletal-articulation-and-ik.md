@@ -1,3 +1,17 @@
+---
+title: "Skeletal Articulation, Inverse Kinematics & Terrain Contact"
+abstract: "This document records the integrated skeletal-articulation architecture, constrained inverse-kinematics solvers, appendage rigs, and terrain-contact queries, together with its stated implementation boundaries."
+domain: biomechanics
+tags: ["skeletal articulation", "inverse kinematics", "terrain contact", "animation"]
+authors: []
+authorshipStatus: unknown
+implementationStatus: not-assessed
+evidenceClass: not-assessed
+lastReviewed: null
+relatedEntries: []
+references: []
+---
+
 # Skeletal Articulation, Inverse Kinematics & Terrain Contact
 
 **Status:** first integrated implementation committed in source; crab walking legs use constrained CCD, chelipeds use native three-bone merus/propodus/dactylus chains with a constrained dactyl hinge, shrimp abdomen and rigid appendage roots use a branched native Three.js skeleton, and BVH terrain queries are registered against the live sand mesh and refitted after terrain deformation. Fish axial skeletons remain follow-on work; task-driven cheliped grasp IK is out of scope.  
