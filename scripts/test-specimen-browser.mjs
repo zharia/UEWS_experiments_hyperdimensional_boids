@@ -56,7 +56,7 @@ try {
     assert.equal((await page.locator('h1').innerText()).trim(),name);
     assert.equal(await page.locator('#specimen-stage').getAttribute('data-render-kind'),kind);
     await page.locator('#specimen-stage canvas').waitFor({state:'attached',timeout:15000});
-    assert.equal(await page.locator('#stage-error').isVisible(),false,name+' renderer must initialise');
+    assert.equal(await page.locator('#stage-error').isVisible(),false,name+' renderer must initialise: '+(await page.locator('#stage-error').innerText())+'; browser errors: '+errors.join(' | '));
     assert.ok(await page.locator('.specimen-facts').count()>0,name+' profile must expose specimen facts');
     assert.ok(await page.locator('.lineage-list li').count()>0,name+' profile must expose its ontology lineage');
     await page.waitForTimeout(250);
