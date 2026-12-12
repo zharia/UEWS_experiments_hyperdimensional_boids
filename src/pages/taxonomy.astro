@@ -149,60 +149,6 @@ const description = 'Explore the Chronos Aquarium ontology through an interactiv
         <p><strong>Hierarchy</strong> is the canonical parent–child structure defined by each entity’s <code>parentId</code>. It includes biological taxa, procedural lineages, environmental entities, biomes and abiotic domains. It is not exclusively a biological classification.</p>
         <p><strong>Ecological network</strong> is a separate directed graph. Its arrows retain the source-defined direction and relationship type: predation, grazing, filtration, symbiosis, sheltering, habitat occupancy and landscape coupling. It is not inferred from taxonomic proximity.</p>
         <p><strong>Scientific scope:</strong> this is the simulation’s operational ontology. Project-specific and procedural names are not represented as accepted real-world taxa. Unspecified metadata remains unspecified.</p>
-        <p>Canonical source: <a href="https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/blob/main/src/ontology/AquariumOntology.ts">AquariumOntology.ts</a>. See also the <a href={base + 'research/05-cognitive-ecology-ontology-and-audio/'}>Cognitive Ecology & Ontology monograph</a> and <a href={base + 'research/06-simulation-field-reference/'}>Simulation Field Reference</a>.</p>
-      </div>
-    </section>
-    <script type="application/json" id="ontology-data" set:html={ontologyPayload} />
-  </article>
-</SiteLayout>
-
-<script>
-  import * as echarts from 'echarts';
-
-  type AtlasNode = { id: string; name: string; rank: string; scientificName: string; description: string; color: string; aliases?: string[]; guild?: string; locomotion?: string; habitats?: string; biomes?: string; domains?: string; specimenId?: string; symbolSize?: number; children?: AtlasNode[] };
-  type AtlasEdge = { id: string; sourceId: string; targetId: string; type: string; label: string; weight: number; note: string; sourceName: string; targetName: string };
-  const dataElement = document.querySelector<HTMLScriptElement>('#ontology-data');
-  const chartElement = document.querySelector<HTMLElement>('#ontology-chart');
-  const chartStatus = document.querySelector<HTMLElement>('#chart-status');
-  const heading = document.querySelector<HTMLElement>('#chart-heading');
-  const search = document.querySelector<HTMLInputElement>('#ontology-search');
-  const results = document.querySelector<HTMLElement>('#search-results');
-  const relationFilter = document.querySelector<HTMLSelectElement>('#relation-filter');
-  const relationFilterWrap = document.querySelector<HTMLElement>('#relation-filter-wrap');
-  const viewButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-view]')];
-  const payload = dataElement ? JSON.parse(dataElement.textContent || '{}') as { tree: AtlasNode; nodes: AtlasNode[]; relations: AtlasEdge[] } : null;
-  const nodes = payload?.nodes ?? [];
-  const relations = payload?.relations ?? [];
-  const chart = chartElement ? echarts.init(chartElement, undefined, { renderer: 'canvas', useDirtyRect: true }) : null;
-  let activeView = 'hierarchy';
-  let filteredRelations = relations;
-
-  const byId = new Map(nodes.map((node) => [node.id, node]));
-  const rankLabel = (rank: string) => rank.replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
-  const setText = (id: string, value: string) => {
-    const element = document.getElementById(id);
-    if (element) element.textContent = value || 'Not recorded';
-  };
-  const normalise = (value: string) => value.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase().trim();
-  const getNode = (id: string) => byId.get(id);
-  const treeOption = () => ({
-    animationDuration: 650,
-    animationDurationUpdate: 450,
-    tooltip: { trigger: 'item', backgroundColor: '#071b28', borderColor: '#39717b', textStyle: { color: '#e4f3f0' }, formatter: (params: { data: AtlasNode }) => '<strong>' + params.data.name + '</strong><br/><span style="color:#91b6b9">' + rankLabel(params.data.rank) + '</span><br/>' + params.data.scientificName },
-    series: [{
-      type: 'tree',
-      data: payload ? [payload.tree] : [],
-      top: '4%', left: '9%', bottom: '4%', right: '24%',
-      layout: 'orthogonal', orient: 'LR', symbol: 'circle', symbolSize: (value: number, params: { data: AtlasNode }) => params.data.rank === 'root' ? 13 : params.data.rank === 'species' ? 8 : 9,
-      edgeShape: 'polyline', edgeForkPosition: '58%',
-      roam: true, expandAndCollapse: true, initialTreeDepth: 3, nodeClick: false,
-      lineStyle: { color: '#365967', width: 1.25, curveness: 0.35 },
-      itemStyle: { borderWidth: 1.5, borderColor: '#d5eee5' },
-      label: { position: 'left', verticalAlign: 'middle', align: 'right', color: '#b9d0d1', fontFamily: 'DM Mono, monospace', fontSize: 10, distance: 9, formatter: (params: { data: AtlasNode }) => params.data.name },
-      leaves: { label: { position: 'right', align: 'left', color: '#d9e9e4', fontSize: 10, distance: 9 } },
-      emphasis: { focus: 'ancestor', itemStyle: { borderColor: '#ffffff', borderWidth: 2 }, lineStyle: { color: '#83e7d0', width: 2 } },
-      blur: { itemStyle: { opacity: 0.25 }, lineStyle: { opacity: 0.12 } },
-      expandAndCollapse: true,
       scaleLimit: { min: 0.35, max: 4 },
     }],
   });
