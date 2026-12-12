@@ -138,8 +138,6 @@ export interface CrabLegGaitProfile {
   strideScale: number;
   swingScale: number;
   swingFraction: number;
-  /** Per-step world-space lift selected from terrain sampled along the committed swing path. */
-  swingClearance: number;
 }
 
 /**
@@ -289,6 +287,8 @@ export interface CrabLegRig {
   strideScale: number;
   swingScale: number;
   swingFraction: number;
+  /** Per-step world-space lift selected from terrain sampled along the committed swing path. */
+  swingClearance: number;
   chainName: string;
 }
 
