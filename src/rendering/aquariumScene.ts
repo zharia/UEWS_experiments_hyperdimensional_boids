@@ -457,6 +457,7 @@ export class AquariumSceneManager {
   private firstPersonRenderTransformValid = false;
   private firstPersonRenderPosition = new THREE.Vector3();
   private firstPersonRenderOrientation = new THREE.Quaternion();
+  private firstPersonRenderScale = 1;
   private firstPersonCameraPosition = new THREE.Vector3();
   private firstPersonCameraQuaternion = new THREE.Quaternion();
   public onOrganismSelect?: (organism: InspectedOrganism | null) => void;
@@ -2141,6 +2142,7 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
       ) {
         this.firstPersonRenderPosition.copy(this.dummyObj.position);
         this.firstPersonRenderOrientation.copy(this.dummyObj.quaternion);
+        this.firstPersonRenderScale = b.scale;
         this.firstPersonRenderTransformValid = true;
       }
 
@@ -2167,7 +2169,7 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
       setFirstPersonCameraPosition(
         this.firstPersonRenderPosition,
         this.firstPersonRenderOrientation,
-        this.trackedOrganism?.scale ?? 1,
+        this.firstPersonRenderScale,
         this.firstPersonCameraPosition
       );
       composeFirstPersonCameraQuaternion(
@@ -4002,6 +4004,10 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
 
   public setFirstPersonCamera(enabled: boolean): boolean {
     this.isFirstPersonCamera = Boolean(enabled && this.trackedOrganism?.type === 'boid');
+    if (this.isFirstPersonCamera) {
+      this.isZenTour = false;
+      this.isPassiveMode = false;
+    }
     this.firstPersonTargetYaw = 0;
     this.firstPersonTargetPitch = 0;
     this.firstPersonYaw = 0;
