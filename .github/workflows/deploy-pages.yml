@@ -34,6 +34,7 @@ on:
       - 'scripts/test-observatory-browser.mjs'
       - 'scripts/test-specimen-browser.mjs'
       - 'scripts/test-production-taxonomy.mjs'
+      - 'tests/website-ontology-explorer.test.ts'
       - 'scripts/assemble-pages.mjs'
       - '.github/workflows/deploy-pages.yml'
   workflow_run:
