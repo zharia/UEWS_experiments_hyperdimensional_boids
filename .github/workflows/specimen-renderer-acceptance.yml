@@ -1,0 +1,68 @@
+name: Specimen Renderer Acceptance
+
+on:
+  push:
+    branches: [main, master, simulation-development, 'workstream/*']
+    paths:
+      - 'src/pages/specimen/**'
+      - 'src/components/**'
+      - 'src/layouts/**'
+      - 'src/rendering/**'
+      - 'src/simulation/**'
+      - 'src/species/**'
+      - 'src/biome/**'
+      - 'src/morphology/**'
+      - 'src/ontology/**'
+      - 'src/styles/**'
+      - 'public/**'
+      - 'scripts/test-specimen-browser.mjs'
+      - 'astro.config.mjs'
+      - 'package.json'
+      - 'tsconfig.json'
+      - '.github/workflows/specimen-renderer-acceptance.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: specimen-renderer-acceptance-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  specimen-renderers:
+    name: Render and inspect all registered specimens
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install dependencies
+        run: npm install --no-package-lock
+
+      - name: Install Playwright
+        run: npm install --no-save --no-package-lock playwright
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Build website for renderer inspection
+        run: npm run build:site
+        env:
+          ASTRO_BASE_PATH: /UEWS_experiments_hyperdimensional_boids/
+
+      - name: Stage built website for specimen browser harness
+        run: |
+          mkdir -p dist
+          cp -a site-dist/. dist/
+
+      - name: Exercise all specimen renderers in Chromium
+        run: npm run test:specimen-browser
+        env:
+          ASTRO_BASE_PATH: /UEWS_experiments_hyperdimensional_boids/
