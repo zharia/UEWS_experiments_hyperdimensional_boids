@@ -57,13 +57,14 @@ try {
   await page.locator('#ontology-search').fill('Neon Tetra');
   await page.locator('.search-result').filter({hasText:'Neon Tetra'}).first().click();
   assert.equal(await page.locator('#integrated-specimen').isVisible(),true,'Selecting a species must reveal the integrated renderer');
-  assert.equal(await page.locator('.entity-panel #integrated-specimen').count(),1,'The live specimen must be embedded in the same inspector as the selected species details');
+  assert.equal(await page.locator('.entity-panel #integrated-specimen').count(),0,'The live portal must have its own full-width viewing surface rather than being buried inside the text inspector');
   assert.equal((await page.locator('#selected-name').innerText()).trim(),'Neon Tetra','The inspector must show the selected species identity');
   assert.ok((await page.locator('#selected-description').innerText()).trim().length>0,'The inspector must show the selected species description');
   assert.equal(await page.locator('#specimen-frame').getAttribute('src'),basePath+'specimen/neon_tetra/?embed=1','The atlas must load the selected specimen in embedded mode');
   const inspectorBox=await page.locator('.entity-panel').boundingBox();
-  const specimenBox=await page.locator('#specimen-frame').boundingBox();
-  assert.ok(inspectorBox && specimenBox && specimenBox.x>=inspectorBox.x && specimenBox.y>=inspectorBox.y,'Species details and live specimen must occupy the same inspector panel');
+  const specimenBox=await page.locator('.specimen-portal').boundingBox();
+  assert.ok(inspectorBox && specimenBox && specimenBox.width>inspectorBox.width,'The live specimen must occupy a dedicated full-width portal below the selected species profile');
+  assert.ok(await page.locator('.portal-boundary').innerText().then(value=>/SEALED/.test(value)),'The specimen portal must declare its containment boundary');
   await page.locator('details.data-index > summary').click();
   await page.locator('[data-index-node]').filter({hasText:'Azure Discus'}).click();
   assert.equal((await page.locator('#selected-name').innerText()).trim(),'Azure Discus','Clicking another species in the ontology index must update the details');
@@ -105,6 +106,18 @@ try {
     await specimenFrame.locator('#specimen-reset-view').click();
     assert.ok(Math.abs(Number(await specimenFrame.locator('#specimen-stage').getAttribute('data-camera-distance'))-initialDistance)<0.01,name+' reset control must restore the fitted view');
     assert.equal(await specimenFrame.locator('.specimen-layout').isVisible(),false,name+' embedded view must not repeat specimen profile information');
+    const stageBox=await specimenFrame.locator('#specimen-stage').boundingBox();
+    const canvasBox=await specimenFrame.locator('#specimen-stage canvas').boundingBox();
+    assert.ok(stageBox && canvasBox && canvasBox.x>=stageBox.x-1 && canvasBox.y>=stageBox.y-1 && canvasBox.x+canvasBox.width<=stageBox.x+stageBox.width+1 && canvasBox.y+canvasBox.height<=stageBox.y+stageBox.height+1,name+' live specimen canvas must remain clipped inside the viewing portal');
+    assert.equal(await specimenFrame.locator('#specimen-stage').getAttribute('data-simulation-paused'),'false',name+' simulation must start live');
+    await specimenFrame.locator('#specimen-pause').click();
+    assert.equal(await specimenFrame.locator('#specimen-stage').getAttribute('data-simulation-paused'),'true',name+' pause control must halt specimen updates');
+    await specimenFrame.locator('#specimen-pause').click();
+    assert.equal(await specimenFrame.locator('#specimen-stage').getAttribute('data-simulation-paused'),'false',name+' resume control must restart specimen updates');
+    await specimenFrame.locator('#specimen-rate').click();
+    assert.equal(await specimenFrame.locator('#specimen-stage').getAttribute('data-playback-rate'),'1.5',name+' playback control must alter simulation time-step');
+    await specimenFrame.locator('#specimen-auto-orbit').click();
+    assert.equal(await specimenFrame.locator('#specimen-stage').getAttribute('data-auto-orbit'),'false',name+' orbit control must disable camera auto-rotation');
     await page.waitForTimeout(180);
   }
   await page.setViewportSize({width:390,height:844});
@@ -115,8 +128,8 @@ try {
   await ghostFrame.locator('#specimen-stage[data-viewer-ready="true"]').waitFor({state:'attached',timeout:20000});
   const mobileStage=await ghostFrame.locator('#specimen-stage').evaluate(element=>({height:element.getBoundingClientRect().height}));
   const frameBox=await page.locator('#specimen-frame').boundingBox();
-  assert.ok(mobileStage.height<=844*0.62+2,'Ghost Shrimp renderer must remain within the visible mobile viewport');
-  assert.ok(frameBox.height<=844*0.62+2,'Integrated specimen viewport must remain within the visible mobile viewport');
+  assert.ok(mobileStage.height<=844*0.82+2,'Ghost Shrimp renderer must remain within the mobile viewing portal bounds');
+  assert.ok(frameBox.height<=844*0.84+2,'Integrated specimen viewport must remain within the mobile viewing portal bounds');
   assert.ok(await ghostFrame.locator('#specimen-zoom-in').isVisible() && await ghostFrame.locator('#specimen-zoom-out').isVisible(),'Mobile specimen zoom controls must remain visible');
   assert.deepEqual(errors,[],'Specimen routes must not emit browser runtime errors');
   console.log('Unified atlas browser checks passed for all 18 records: legacy URL redirection, in-page renderer selection, fitted camera, zoom in/out/reset and mobile Ghost Shrimp framing.');

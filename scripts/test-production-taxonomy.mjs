@@ -13,15 +13,27 @@ try {
   await page.locator('#ontology-chart canvas').waitFor({ state: 'attached', timeout: 90000 });
   assert.match(await page.locator('#chart-status').innerText(), /Interactive chart ready/i, 'Live Apache ECharts bundle must initialise');
   assert.equal(await page.locator('#specimen-frame').count(), 1, 'Live taxonomy must expose its integrated specimen viewport');
-  assert.equal(await page.locator('.entity-panel #integrated-specimen').count(), 1, 'Live specimen must share the selected entity details panel');
+  assert.equal(await page.locator('.entity-panel #integrated-specimen').count(), 0, 'Live specimen must occupy its own full-width viewing portal');
+  assert.match(await page.locator('.portal-boundary').innerText(), /SEALED/, 'The live renderer must declare its containment boundary');
   await page.locator('#ontology-search').fill('Neon Tetra');
   await page.locator('.search-result').filter({ hasText: 'Neon Tetra' }).first().click();
   assert.equal(await page.locator('#integrated-specimen').isVisible(), true, 'Selecting Neon Tetra must reveal the integrated renderer');
+  const profileBox = await page.locator('.entity-panel').boundingBox();
+  const portalBox = await page.locator('.specimen-portal').boundingBox();
+  assert.ok(profileBox && portalBox && portalBox.width > profileBox.width, 'The specimen portal must be a dedicated full-width viewing surface');
   const specimenFrame = page.frameLocator('#specimen-frame');
   await specimenFrame.locator('#specimen-stage canvas').waitFor({ state: 'attached', timeout: 30000 });
   await specimenFrame.locator('#specimen-stage[data-viewer-ready="true"]').waitFor({ state: 'attached', timeout: 30000 });
   assert.equal(await specimenFrame.locator('.site-header').isVisible(), false, 'Embedded specimen must hide repeated site navigation');
   assert.equal(await specimenFrame.locator('.specimen-layout').isVisible(), false, 'Embedded specimen must hide repeated ontology details');
+  const stageBox = await specimenFrame.locator('#specimen-stage').boundingBox();
+  const canvasBox = await specimenFrame.locator('#specimen-stage canvas').boundingBox();
+  assert.ok(stageBox && canvasBox && canvasBox.x >= stageBox.x - 1 && canvasBox.y >= stageBox.y - 1 && canvasBox.x + canvasBox.width <= stageBox.x + stageBox.width + 1 && canvasBox.y + canvasBox.height <= stageBox.y + stageBox.height + 1, 'The live canvas must remain clipped inside the specimen viewing portal');
+  await specimenFrame.locator('#specimen-pause').click();
+  assert.equal(await specimenFrame.locator('#specimen-stage').getAttribute('data-simulation-paused'), 'true', 'The embedded simulation must support pause');
+  await specimenFrame.locator('#specimen-pause').click();
+  await specimenFrame.locator('#specimen-rate').click();
+  assert.equal(await specimenFrame.locator('#specimen-stage').getAttribute('data-playback-rate'), '1.5', 'The embedded simulation must support playback-rate control');
   assert.deepEqual(errors, [], 'Live taxonomy and specimen routes must not raise uncaught browser errors');
   console.log('Live production smoke test passed: ECharts taxonomy and integrated Neon Tetra WebGL renderer without duplicate page chrome.');
 } finally {
