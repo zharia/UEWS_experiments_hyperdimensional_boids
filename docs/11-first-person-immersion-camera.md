@@ -28,6 +28,6 @@ The unit tests in `tests/first_person_camera.test.ts` verify:
 1. Fish +X forward maps to camera -Z forward under arbitrary fish rotation.
 2. Mouse yaw/pitch are finite and clamped to the configured angular envelope.
 3. Camera pose offsets are transformed in the rendered fish frame.
-4. Camera calculations remain independent of the boid simulation API.
+4. The camera-math module accepts only rendered transforms and does not import or mutate simulation state.
 
 Browser-level acceptance must still verify pointer scoping, pause/resume, organism changes, tracking-camera transitions, and steep/near-zero-velocity movement.
