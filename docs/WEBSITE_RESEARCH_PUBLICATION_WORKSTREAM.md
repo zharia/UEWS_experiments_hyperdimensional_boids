@@ -210,8 +210,11 @@ Milestones describe outcomes; sprints below are the execution sequence. Independ
 |---|---|---|
 | W001.1 | Complete | Source inventory and page audit recorded. Pages run `48947182065` passed type-check, tests, Astro build, generated-site assertions, browser smoke test, artifact upload and deployment. |
 | W001.2 | Complete | Typed collection schema and controlled vocabularies applied to eleven public monographs; unknown values remain explicit. Validated by successful Pages runs `48947730841` and `48948856842`. |
-| W001.3 | Implemented; acceptance pending | Metadata-driven cards, search/domain filtering with no-JavaScript fallback, generated TOC, reading position, previous/next navigation, provenance, references, related entries and conditional TechArticle JSON-LD. Awaiting current-head CI and link/accessibility review. |
-| W002.1 | Complete | Canonical ontology API audited; website read-model contracts, directed-edge resolution and focused tests added. Astro check and focused ontology contract tests pass. |\n| W002.2 | Complete | Source-derived organism catalogue with searchable names/aliases/IDs, composable multi-value filters, expandable lineage/detail cards, no-results/reset states and no-JavaScript baseline. Keyboard and narrow-screen acceptance passed. |\n| W002.3–W005 | Not started | Execute in dependency order after W002.2 acceptance. |
+| W001.3 | Complete | Metadata-driven cards, search/domain filtering with no-JavaScript fallback, generated TOC, reading position, previous/next navigation, provenance, references, related entries and conditional TechArticle JSON-LD. Production browser acceptance verifies all eleven monographs, title/topic search, domain filters, reset/empty states, internal links, article navigation, provenance, TechArticle metadata and no-JavaScript availability (Pages run 48954689096). |
+| W002.1 | Complete | Canonical ontology API audited; website read-model contracts, directed-edge resolution and focused tests added. Astro check and focused ontology contract tests pass. |
+| W002.2 | Complete | Source-derived organism catalogue with searchable names/aliases/IDs, composable multi-value filters, expandable lineage/detail cards, no-results/reset states and no-JavaScript baseline. Keyboard and narrow-screen acceptance passed. |
+| W002.3 | Complete | Source-derived directed relationship table with selectable endpoints, incoming/outgoing distinction, optional edge metadata, cross-links, reset and no-JavaScript fallback. Focused read-model tests and production browser acceptance passed (Pages run 48954689096). |
+| W003–W005 | Not started | Execute in dependency order after W002 acceptance. |
 
 ## Decisions
 
@@ -288,3 +291,15 @@ Required gates on the exact candidate SHA:
 - Website workflow [48954352004](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/48954352004) passed the Astro site check, focused ontology read-model tests, Astro-only production build, generated-site assertions, research browser suite, ontology catalogue browser suite and Pages artifact upload.
 - The ontology browser suite verified common-name and stable-ID search, multiple selected values within one dimension (OR), selections across dimensions (AND), empty/reset states, keyboard-driven search/filter/detail disclosure, narrow-screen layout and the no-JavaScript catalogue/detail baseline.
 - Simulation CI is not a requirement for this website-only sprint. The simulation artifact was reused from the latest successful run; no simulation source, tests or runtime were changed.
+
+
+### W001.3 publication acceptance evidence
+
+- Pages workflow [48954689096](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/48954689096) passed the research-publication production browser suite on the current workstream head.
+- The suite verified all eleven public monographs, title and topic search, domain filtering, empty/reset states, internal links from the research index, monograph route loading, generated table of contents, provenance panel, forward reading navigation, TechArticle structured metadata and no-JavaScript library availability.
+
+### W002.3 relationship explorer acceptance evidence
+
+- Pages workflow [48954689096](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/48954689096) passed the production ontology browser suite on the current workstream head.
+- The suite verified all encoded edges are present by default, selecting a source exposes outgoing edges, selecting a target exposes incoming edges, unrelated edges are excluded, direction labels are explicit, reset restores the complete relation set, mobile layout remains contained and the no-JavaScript baseline exposes every edge.
+- Focused ontology explorer tests cover directed endpoint/type preservation, incident-edge selection and unknown identifiers. No graph-only interaction or duplicated ontology data was introduced.
