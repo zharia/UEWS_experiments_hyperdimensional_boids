@@ -74,6 +74,7 @@ try {
   const hydroUrl = new URL(basePath + 'hydrodynamics/', origin).href;
   const hydroResponse = await page.goto(hydroUrl, { waitUntil: 'domcontentloaded' });
   assert.equal(hydroResponse.status(), 200, 'Hydrodynamics laboratory route must load');
+  assert.ok(await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Hydrodynamics' }).count(), 'Hydrodynamics laboratory must be discoverable from the primary navigation');
   assert.match(await page.locator('.lab-objective').innerText(), /linear, weakly nonlinear and solitary-wave shapes/i);
   assert.match(await page.locator('.lab-model').innerText(), /independent of the live simulation/i);
   const hydroPath = page.locator('#hydro-wave-path');
