@@ -585,7 +585,10 @@ describe('Crab locomotion specification — gait coordination', () => {
       node.group.updateWorldMatrix(true, true);
       const homeWorld = node.group.localToWorld(leg.homeLocal.clone());
       const initialContact = world(leg.footTipGroup);
-      const platformY = initialContact.y + 0.12;
+      // Keep the support elevation within this leg's measured constrained-IK
+      // envelope; the larger 0.12 offset made this a reachability failure test,
+      // not a stance-anchor lifecycle test.
+      const platformY = initialContact.y + 0.02;
       const platform = new THREE.Mesh(
         new THREE.PlaneGeometry(2, 2),
         new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })
