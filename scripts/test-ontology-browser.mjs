@@ -38,8 +38,18 @@ try {
   assert.match(await page.locator('#chart-status').innerText(), /Interactive chart ready/i, 'Apache ECharts must initialise successfully');
   const canvas = await page.locator('#ontology-chart canvas').evaluate(element => ({ width: element.width, height: element.height }));
   assert.ok(canvas.width >= 600 && canvas.height >= 400, 'ECharts canvas must be laid out at usable dimensions');
+  assert.match(await page.locator('#chart-heading').innerText(), /RADIAL HIERARCHY/, 'Taxonomic hierarchy must use the sunburst representation');
+  assert.match(await page.locator('#chart-help').innerText(), /drill into a lineage/i, 'Sunburst interaction guidance must be visible');
+  assert.ok(await page.locator('#chart-reset').isVisible(), 'The hierarchy and network must expose a reset control');
   assert.equal(await page.locator('.specimen-card').count(), 18, 'Every canonical species must have a dedicated specimen card');
   assert.equal(await page.locator('.specimen-card a[data-specimen-id]').count(), 18, 'Every specimen card must expose its dedicated record link');
+  const cardAction = await page.locator('.specimen-card-action').first().evaluate(element => {
+    const style = getComputedStyle(element);
+    return { height: element.getBoundingClientRect().height, background: style.backgroundImage, color: style.color, label: element.textContent };
+  });
+  assert.ok(cardAction.height >= 44, 'Specimen card primary action must meet a usable touch target');
+  assert.match(cardAction.background, /linear-gradient/, 'Specimen card primary action must have a prominent filled treatment');
+  assert.match(cardAction.label, /VIEW SPECIMEN/, 'Specimen card action must have an unambiguous label');
   const specimenHrefs = await page.locator('.specimen-card a[data-specimen-id]').evaluateAll(items => items.map(item => item.getAttribute('href')));
   assert.equal(new Set(specimenHrefs).size, 18, 'Specimen registry URLs must be unique');
   assert.ok(specimenHrefs.every(href => /^\/UEWS_experiments_hyperdimensional_boids\/specimen\/[a-z0-9_-]+\/$/.test(href) || /^\/specimen\/[a-z0-9_-]+\/$/.test(href)), 'Specimen URLs must resolve through the configured Pages base path');
@@ -55,12 +65,15 @@ try {
   await page.getByRole('button', { name: /Ecology network/ }).click();
   assert.equal(await page.locator('#relation-filter-wrap').isVisible(), true, 'Relationship filter must appear in network mode');
   assert.match(await page.locator('#chart-heading').innerText(), /DIRECTED INTERACTION NETWORK/);
+  assert.match(await page.locator('#chart-help').innerText(), /arrowheads preserve relationship direction/i, 'Network view must explain directed ecological edges');
   const allNetworkStatus = await page.locator('#chart-status').innerText();
   assert.match(allNetworkStatus, /directed edges/i);
   await page.locator('#relation-filter').selectOption('preys-on');
   assert.match(await page.locator('#chart-status').innerText(), /directed edges/i);
   await page.getByRole('button', { name: /Hierarchy/ }).click();
   assert.equal(await page.locator('#relation-filter-wrap').isVisible(), false, 'Relationship filter must be hidden in hierarchy mode');
+  await page.locator('#chart-reset').click();
+  assert.match(await page.locator('#chart-heading').innerText(), /RADIAL HIERARCHY/, 'Reset must restore the selected hierarchy view');
 
   await page.locator('.data-index > summary').click();
   const entityIndex = page.locator('[data-index-node]');
@@ -84,7 +97,7 @@ try {
   assert.ok(await noJs.locator('[data-index-node]').count() >= 50, 'No-JavaScript fallback must preserve the full textual entity index');
   assert.equal(await noJs.locator('.index-grid section:nth-child(2) li').count(), 44, 'No-JavaScript fallback must preserve all directed relationships');
   assert.deepEqual(errors, [], 'Taxonomy atlas must not raise browser runtime errors');
-  console.log('ECharts ontology atlas checks passed: hierarchy/network modes, relationship filtering, search, inspector metadata, 18 specimen links, accessible index and mobile resize.');
+  console.log('ECharts ontology atlas checks passed: sunburst hierarchy, directed ecological graph, relationship filtering, prominent specimen actions, search, inspector metadata, accessible index and mobile resize.');
   await noJs.close();
 } finally {
   if (browser) await browser.close();
