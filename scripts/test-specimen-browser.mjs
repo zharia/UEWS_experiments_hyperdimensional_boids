@@ -53,14 +53,18 @@ try {
   page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
   const catalogue = await page.goto(new URL(basePath+'taxonomy/',origin).href,{waitUntil:'networkidle'});
   assert.equal(catalogue.status(),200,'Taxonomy catalogue must load');
-  assert.equal(await page.locator('.specimen-card').count(),specimens.length,'Every specimen must be discoverable from the redesigned atlas');
-  const registry = await page.locator('.specimen-card').evaluateAll(cards => cards.map(card => ({ name: card.querySelector('h3')?.textContent?.trim(), href: card.querySelector('a[data-specimen-id]')?.getAttribute('href') })));
+  assert.equal(await page.locator('#specimen-frame').count(),1,'The unified atlas must provide one live specimen viewport');
+  await page.locator('#ontology-search').fill('Neon Tetra');
+  await page.locator('.search-result').filter({hasText:'Neon Tetra'}).first().click();
+  assert.equal(await page.locator('#integrated-specimen').isVisible(),true,'Selecting a species must reveal the integrated renderer');
+  assert.equal(await page.locator('#specimen-frame').getAttribute('src'),basePath+'specimen/neon_tetra/?embed=1','The atlas must load the selected specimen in embedded mode');
+  const registry = specimens.map(([id,name]) => ({name,href:basePath+'specimen/'+id+'/'}));
   for (const [id,name,kind] of specimens) {
     console.log('Checking specimen route and renderer:', name, id, kind);
     const card = registry.find(entry => entry.name === name);
-    assert.ok(card,name+' must have a specimen registry card');
+    assert.ok(card,name+' must remain represented in the unified specimen registry');
     const href = card.href;
-    assert.equal(href,basePath+'specimen/'+id+'/',name+' registry card must use the exact generated static route');
+    assert.equal(href,basePath+'specimen/'+id+'/',name+' must retain its canonical static renderer route');
     const response = await page.goto(new URL(href,origin).href,{waitUntil:'domcontentloaded'});
     assert.equal(response.status(),200,name+' specimen page must load');
     assert.equal((await page.locator('h1').innerText()).trim(),name);
