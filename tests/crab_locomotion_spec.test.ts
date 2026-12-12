@@ -218,7 +218,7 @@ describe('Crab locomotion specification — morphology gates', () => {
       const rig = f.nodes.get(shore.id)!.crabArticulation!;
       const solver = rig.solver as unknown as {
         constraintsEnabler: boolean;
-        chains: Array<{ chain: number[]; constraints: Array<{ _type?: number; _limits?: [number, number] | null } | null> }>;
+        chains: Array<{ name: string; chain: number[]; constraints: Array<{ _type?: number; _limits?: [number, number] | null } | null> }>;
       };
       expect(solver.constraintsEnabler).toBe(true);
       expect(solver.chains).toHaveLength(8);
