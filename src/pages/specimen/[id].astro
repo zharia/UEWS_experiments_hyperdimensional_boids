@@ -175,10 +175,11 @@ const description = node.description + ' Dedicated specimen profile with a live 
         sim.initPopulation();
         const match = sim.entities.find((entity) => entity.species === id) ?? sim.entities[0];
         sim.entities = match ? [match] : [];
+        if (match) { match.x = 0; match.z = 0; match.y = -6.5; match.targetX = 0; match.targetZ = 0; match.targetY = -6.5; }
         const microRenderer = new MicroFaunaRenderer(scene, sim);
-        microRenderer.group.position.set(0, -0.25, 0);
+        microRenderer.group.position.set(0, 6.5, 0);
         microRenderer.group.scale.setScalar(1.65);
-        disposeExtra = () => { microRenderer.dispose(); };
+        disposeExtra = () => { microRenderer.destroy(); };
         animateSpecimen = (dt) => { sim.update(dt); microRenderer.update(dt); };
       } else {
         throw new Error('No renderer is registered for this specimen.');
