@@ -46,6 +46,19 @@ const organismLocomotions = [...new Set(organismEntries.map(({ node }) => node.l
 const organismHabitats = [...new Set(organismEntries.flatMap(({ node }) => node.habitats))].sort();
 const organismBiomes = [...new Set(organismEntries.flatMap(({ node }) => node.nativeBiomes))].sort();
 const organismDomains = [...new Set(organismEntries.flatMap(({ node }) => node.landscapeDomains))].sort();
+const relationshipNodes = [...nodes].sort((a, b) => a.commonName.localeCompare(b.commonName) || a.id.localeCompare(b.id));
+const relationshipEntries = relations.map((relation) => {
+  const source = AquariumOntology.getNode(relation.sourceId);
+  const target = AquariumOntology.getNode(relation.targetId);
+  if (!source || !target) {
+    throw new Error(`Ontology relationship has unresolved endpoint: ${relation.sourceId} -[${relation.type}]-> ${relation.targetId}`);
+  }
+  const href = (node: typeof source) => node.rank === 'species' || node.rank === 'lineage'
+    ? `#organism-${slug(node.id)}`
+    : `#taxon-${slug(node.id)}`;
+  return { relation, source, target, sourceHref: href(source), targetHref: href(target) };
+});
+
 const humanize = (value: string) => value.replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
 const description = 'A source-derived guide to the Chronos Aquarium simulation ontology: biological and abiotic classification, trophic guilds, locomotion regimes, habitats, 4D biomes and ecological relationships.';
 ---
@@ -200,17 +213,43 @@ const description = 'A source-derived guide to the Chronos Aquarium simulation o
       </div>
     </section>
 
-    <section class="taxonomy-section" aria-labelledby="relations-title">
+    <section class="taxonomy-section relationship-explorer" aria-labelledby="relations-title">
       <div class="section-kicker">04 / Directed ecological edges</div>
-      <h2 id="relations-title" class="section-title">Relationships that make an ecosystem</h2>
-      <p class="section-copy">Each edge has a source entity, target entity and relation type. Some edges may also carry a weight or explanatory note. Direction is significant: <em>A preys on B</em> is not equivalent to <em>B preys on A</em>.</p>
-      <div class="relation-list">
-        {relationTypes.map((type) => (
-          <div class="relation-row">
-            <strong>{AquariumOntology.getRelationLabel(type)}</strong>
-            <span>{relations.filter((relation) => relation.type === type).length} encoded edges</span>
-          </div>
-        ))}
+      <h2 id="relations-title" class="section-title">Trace the relationships.</h2>
+      <p class="section-copy">Every row represents one source-defined directed edge: source → relation → target. Select an entity to isolate its outgoing and incoming relationships. Direction, type and optional edge metadata remain explicit; the table is the canonical accessible representation rather than a graph-only view.</p>
+
+      <div class="relationship-controls">
+        <label for="relationship-node">Inspect relationships for an ontology entity</label>
+        <select id="relationship-node">
+          <option value="">All encoded relationships</option>
+          {relationshipNodes.map((node) => <option value={node.id}>{node.commonName} — {humanize(node.rank)} ({node.id})</option>)}
+        </select>
+        <button id="relationship-reset" type="button">Show all relationships</button>
+      </div>
+      <p id="relationship-count" class="catalogue-count" role="status" aria-live="polite">{relationshipEntries.length} directed relationships encoded.</p>
+      <p id="relationship-empty" class="catalogue-empty" hidden>This entity has no encoded incoming or outgoing relationships.</p>
+
+      <div class="relationship-table-wrap">
+        <table class="relationship-table" id="relationship-table">
+          <thead>
+            <tr><th scope="col">Direction</th><th scope="col">Source</th><th scope="col">Relation</th><th scope="col">Target</th><th scope="col">Weight</th><th scope="col">Note</th></tr>
+          </thead>
+          <tbody>
+            {relationshipEntries.map(({ relation, source, target, sourceHref, targetHref }) => (
+              <tr data-relation-row data-source-id={source.id} data-target-id={target.id}>
+                <td class="relationship-direction" data-direction>Directed edge</td>
+                <td><a href={sourceHref}>{source.commonName}</a><small>{source.id}</small></td>
+                <td><strong>{AquariumOntology.getRelationLabel(relation.type)}</strong><small>{relation.type}</small></td>
+                <td><a href={targetHref}>{target.commonName}</a><small>{target.id}</small></td>
+                <td>{relation.weight !== undefined ? relation.weight : '—'}</td>
+                <td>{relation.note ?? '—'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div class="prose relationship-references">
+        <p>For the conceptual framework and implementation context, see the <a href={base + 'research/05-cognitive-ecology-ontology-and-audio/'}>Cognitive Ecology & Ontology monograph</a> and the <a href={base + 'research/06-simulation-field-reference/'}>Simulation Field Reference</a>. The edge set itself is read directly from <code>src/ontology/AquariumOntology.ts</code>.</p>
       </div>
     </section>
 
@@ -269,6 +308,53 @@ const description = 'A source-derived guide to the Chronos Aquarium simulation o
     filters.forEach((filter) => { filter.checked = false; });
     updateCatalogue();
     search?.focus();
+  });
+</script>
+<script>
+  const relationshipNode = document.querySelector<HTMLSelectElement>('#relationship-node');
+  const relationshipReset = document.querySelector<HTMLButtonElement>('#relationship-reset');
+  const relationshipRows = [...document.querySelectorAll<HTMLTableRowElement>('[data-relation-row]')];
+  const relationshipCount = document.querySelector<HTMLElement>('#relationship-count');
+  const relationshipEmpty = document.querySelector<HTMLElement>('#relationship-empty');
+
+  const filterRelationships = () => {
+    const selectedId = relationshipNode?.value ?? '';
+    let incoming = 0;
+    let outgoing = 0;
+    let visible = 0;
+    for (const row of relationshipRows) {
+      const sourceId = row.dataset.sourceId ?? '';
+      const targetId = row.dataset.targetId ?? '';
+      const direction = row.querySelector<HTMLElement>('[data-direction]');
+      const isOutgoing = Boolean(selectedId) && sourceId === selectedId;
+      const isIncoming = Boolean(selectedId) && targetId === selectedId;
+      const show = !selectedId || isOutgoing || isIncoming;
+      row.hidden = !show;
+      if (!show) continue;
+      visible += 1;
+      if (selectedId && direction) {
+        if (isOutgoing && isIncoming) direction.textContent = 'Incoming + outgoing';
+        else if (isOutgoing) direction.textContent = 'Outgoing';
+        else direction.textContent = 'Incoming';
+      } else if (direction) {
+        direction.textContent = 'Directed edge';
+      }
+      if (isOutgoing) outgoing += 1;
+      if (isIncoming) incoming += 1;
+    }
+    if (relationshipCount) {
+      relationshipCount.textContent = selectedId
+        ? outgoing + ' outgoing and ' + incoming + ' incoming relationships shown.'
+        : visible + ' directed relationships shown.';
+    }
+    if (relationshipEmpty) relationshipEmpty.hidden = visible !== 0;
+  };
+
+  relationshipNode?.addEventListener('change', filterRelationships);
+  relationshipReset?.addEventListener('click', () => {
+    if (relationshipNode) relationshipNode.value = '';
+    filterRelationships();
+    relationshipNode?.focus();
   });
 </script>
 </SiteLayout>
@@ -336,9 +422,25 @@ const description = 'A source-derived guide to the Chronos Aquarium simulation o
   .dimension-card p{color:var(--muted);font-size:12px;line-height:1.7}
   .dimension-card ul{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px 18px;padding-left:18px;color:#c5d9e2;font-size:12px;line-height:1.5}
   .dimension-card code,.taxonomy-intro code{color:var(--cyan);font: .9em 'DM Mono',monospace}
+  .relationship-controls{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:9px 12px;align-items:end;margin:26px 0 14px}
+  .relationship-controls label{grid-column:1/-1;color:#c6dce5;font-size:12px}
+  .relationship-controls select{min-width:0;width:100%;padding:12px 14px;border:1px solid var(--line);background:#071724;color:var(--text);font:12px 'DM Mono',monospace}
+  .relationship-controls button{padding:11px 14px;border:1px solid var(--line);background:#102c40;color:#d9eaf0;font-size:11px;cursor:pointer}
+  .relationship-controls select:focus-visible,.relationship-controls button:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
+  .relationship-table-wrap{max-width:100%;overflow-x:auto;border:1px solid var(--line)}
+  .relationship-table{width:100%;min-width:850px;border-collapse:collapse;font-size:11px}
+  .relationship-table th{padding:11px 10px;background:#102c40;color:var(--cyan);font:9px 'DM Mono',monospace;text-align:left;text-transform:uppercase;letter-spacing:.05em}
+  .relationship-table td{max-width:260px;padding:11px 10px;border-top:1px solid var(--line);color:#c5d9e2;vertical-align:top;line-height:1.55;overflow-wrap:anywhere}
+  .relationship-table tr[hidden]{display:none}
+  .relationship-table a{color:#b9eaf0;text-decoration:none}
+  .relationship-table a:hover{text-decoration:underline}
+  .relationship-table small{display:block;margin-top:3px;color:#718da0;font:9px 'DM Mono',monospace;overflow-wrap:anywhere}
+  .relationship-table td strong{color:#f0d6a5;font-weight:600}
+  .relationship-direction{color:var(--cyan)!important;font:9px 'DM Mono',monospace;text-transform:uppercase}
+  .relationship-references{margin-top:18px}
   .relation-list{max-width:780px;margin-top:24px;border-top:1px solid var(--line)}
   .relation-row{display:flex;justify-content:space-between;gap:16px;padding:13px 4px;border-bottom:1px solid var(--line);font-size:13px}
   .relation-row strong{font-weight:700}
   .relation-row span{color:var(--muted);font:10px 'DM Mono',monospace;white-space:nowrap}
-  @media(max-width:760px){.taxonomy-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.taxon-grid,.dimension-grid,.organism-grid,.catalogue-filters{grid-template-columns:1fr}.catalogue-search{grid-template-columns:1fr}.catalogue-search button{justify-self:start}.dimension-card ul{grid-template-columns:1fr}.taxon-meta{flex-wrap:wrap}.relation-row{align-items:flex-start;flex-direction:column;gap:5px}}
+  @media(max-width:760px){.taxonomy-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.taxon-grid,.dimension-grid,.organism-grid,.catalogue-filters{grid-template-columns:1fr}.catalogue-search{grid-template-columns:1fr}.catalogue-search button,.relationship-controls button{justify-self:start}.relationship-controls{grid-template-columns:1fr}.dimension-card ul{grid-template-columns:1fr}.taxon-meta{flex-wrap:wrap}.relation-row{align-items:flex-start;flex-direction:column;gap:5px}}
 </style>
