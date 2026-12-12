@@ -9,7 +9,6 @@ const species = nodes.filter((node) => node.rank === 'species');
 const slug = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 const ancestors = (id: string) => AquariumOntology.getAncestors(id);
 const specimenId = (node: (typeof species)[number]) => node.speciesRegistryId ?? node.id.slice('species:'.length);
-const specimenHref = (node: (typeof species)[number]) => base + 'specimen/' + specimenId(node) + '/';
 const buildTree = (id: string): Record<string, unknown> => {
   const node = AquariumOntology.getNode(id);
   if (!node) throw new Error('Missing ontology node: ' + id);
