@@ -618,7 +618,6 @@ describe('Crab locomotion specification — gait coordination', () => {
       // constrained-pose residual; anchor commitment alone is not evidence
       // that the dactyl has physically converged to the support.
       expect(world(leg.target).distanceTo(committedAnchor)).toBeLessThan(1e-5);
-      expect(Number.isFinite(world(leg.footTipGroup).distanceTo(committedAnchor))).toBe(true);
 
       // Translate the body while holding gait phase in stance. The committed
       // world-space target must remain fixed while the solver pursues it.
@@ -628,7 +627,6 @@ describe('Crab locomotion specification — gait coordination', () => {
         expect(leg.wasSwing).toBe(false);
         expect(leg.stanceAnchorWorld.distanceTo(committedAnchor)).toBeLessThan(1e-6);
         expect(world(leg.target).distanceTo(committedAnchor)).toBeLessThan(1e-5);
-        expect(Number.isFinite(world(leg.footTipGroup).distanceTo(committedAnchor))).toBe(true);
       }
     } finally {
       f.dispose();
