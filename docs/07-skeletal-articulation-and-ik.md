@@ -291,7 +291,7 @@ The bind-neutral coordinate is a solver-frame reference, not an assumed midpoint
 
 The runtime also has narrower operational bounds for CB and BM. These must remain distinct from full anatomical ROM. CRAB_REST_ANGLES are geometric rig-construction parameters, not a complete measured preferred-angle profile. The production CCD solver currently has no independent context-conditioned preferred-posture objective; it solves foot targets subject to hard joint constraints.
 
-The calibration contract is documented in [Crab Joint-Angle Calibration](research/crab-joint-angle-calibration.md). Do not centre intervals around zero, infer endpoints from total ROM, or use interval midpoints as neutral/preferred angles by default.
+The calibration contract is documented in [Crab Joint-Angle Calibration](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/blob/main/docs/research/crab-joint-angle-calibration.md). Do not centre intervals around zero, infer endpoints from total ROM, or use interval midpoints as neutral/preferred angles by default.
 
 ### Bounded terrain-query and inter-leg-clearance work
 

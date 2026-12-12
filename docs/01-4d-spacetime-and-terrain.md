@@ -27,7 +27,7 @@ Every mobile organism, habitat, benthic formation, and terrain harmonic mode liv
 - $z \in [-6.1, +6.1]$ (front-to-back depth)
 - $w \in [0, 100)$ (circular temporal continuum with period $W = 100$)
 
-The observation glass acts as a moving 3D hyperplane $\Sigma_t^3$ intersecting the 4D ocean at $w = \text{currentTimeW}$. Toroidal wrapping strictly enforces $w \in [0, 100)$ via `wrapW` in [`src/space/Metric4D.ts`](../src/space/Metric4D.ts), guaranteeing $C^\infty$ periodicity across the $w = 100 \leftrightarrow 0$ boundary:
+The observation glass acts as a moving 3D hyperplane $\Sigma_t^3$ intersecting the 4D ocean at $w = \text{currentTimeW}$. Toroidal wrapping strictly enforces $w \in [0, 100)$ via `wrapW` in [`src/space/Metric4D.ts`](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/blob/main/src/space/Metric4D.ts), guaranteeing $C^\infty$ periodicity across the $w = 100 \leftrightarrow 0$ boundary:
 
 $$\Delta w_{\text{signed}}(w_{\text{from}}, w_{\text{to}}) \in (-50, +50], \qquad \Delta w_{\text{torus}}(w_1, w_2) = |\Delta w_{\text{signed}}(w_1, w_2)| \in [0, 50]$$
 
@@ -161,13 +161,13 @@ The scene accepts one clamped `simDt` from `SimulationFrameClock`. Fish physics 
 
 - **Channel Intervals (`channelDts`)**: `SimulationClock.advance()` reports exact consumed channel deltas (`locomotion` $60\,\text{Hz}$, `perception` $10\,\text{Hz}$, `behaviour` $2\,\text{Hz}$, `antics` $1\,\text{Hz}$, `ecology` $0.1\,\text{Hz}$, `succession` $0.02\,\text{Hz}$) so `EcologySimulation` advances organism aging, drives, and coarse nutrient/oxygen grids linearly with elapsed simulation time regardless of display frame rate or `timeScale`.
 - **Timestep-Invariant Damping & Sub-Stepped Diffusion**: Kinematic `vw`, food pellets, fireflies, agent steering/sinking drag, and thermal relaxation use continuous exponential factors (`exp(-c * dt)`), while `DiscreteEnvironmentalFieldGrid` sub-steps explicit 6-neighbor diffusion (`diffusionRate <= 0.85`) to preserve strict positivity and the discrete maximum principle at arbitrary `simDt`.
-- **Order, Bounds & Accounting**: The complete frame update sequence (`BoidSimulation4D` $\to$ `VolumetricEcologyField` $\to$ Flora/MicroFauna/Lava $\to$ `EcologySimulation` $\to$ `PhaseTransitionEngine` $\to$ `AcousticDerivation`) and open source/sink non-conservation terms are documented in [`docs/research/model-register.md`](research/model-register.md) and verified by [`tests/integration_invariants.test.ts`](../tests/integration_invariants.test.ts).
+- **Order, Bounds & Accounting**: The complete frame update sequence (`BoidSimulation4D` $\to$ `VolumetricEcologyField` $\to$ Flora/MicroFauna/Lava $\to$ `EcologySimulation` $\to$ `PhaseTransitionEngine` $\to$ `AcousticDerivation`) and open source/sink non-conservation terms are documented in [`docs/research/model-register.md`](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/blob/main/docs/research/model-register.md) and verified by [`tests/integration_invariants.test.ts`](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/blob/main/tests/integration_invariants.test.ts).
 
 ---
 
 ## 8. Projection & Slice Inspection Observatory (Sprint M2.1)
 
-Because the aquarium glass projects 4D coordinates $(x, y, z, w)$ onto a 3D viewport, apparent spatial proximity ($d_3$) does not imply 4D ecological or flocking coupling ($d_4 < R$). [`src/space/Projection4D.ts`](../src/space/Projection4D.ts) formalizes slice inspection strictly on the **projection layer** without altering organism kinematics.
+Because the aquarium glass projects 4D coordinates $(x, y, z, w)$ onto a 3D viewport, apparent spatial proximity ($d_3$) does not imply 4D ecological or flocking coupling ($d_4 < R$). [`src/space/Projection4D.ts`](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/blob/main/src/space/Projection4D.ts) formalizes slice inspection strictly on the **projection layer** without altering organism kinematics.
 
 ### 8.1 Chrono-Lens & Temporal-Echo Audit
 
@@ -192,7 +192,7 @@ For any pair $(A, B)$ with interaction cutoff $R$ (`4.2` meso–meso, `6.0` macr
 - **`separated_but_interacting`**: $d_4 < R$, yet visually mismatched either by tight slice-edge fading ($\alpha < 0.35$) or a naive $S^1$ wrap seam ($|w_B - w_A| > 50$ while geodesic $\Delta w_{\text{torus}} \le |\Delta w|_{\max}$).
 - **`interacting_4d` / `non_interacting`**: Direct coupled neighbors ($d_4 < R$ and co-visible) vs. separated non-interacting pairs.
 
-Linked verification: [`tests/projection_slice_inspection.test.ts`](../tests/projection_slice_inspection.test.ts).
+Linked verification: [`tests/projection_slice_inspection.test.ts`](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/blob/main/tests/projection_slice_inspection.test.ts).
 
 
 

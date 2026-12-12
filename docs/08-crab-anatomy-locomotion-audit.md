@@ -16,7 +16,7 @@ references: []
 
 **Audit status: NOT ANATOMICALLY COMPLETE.** This audit compares the current implementation with published brachyuran morphology and locomotion. It records verified defects rather than treating a passing unit test as evidence of biological fidelity.
 
-> **Version note:** several early findings tables and append-only implementation notes below describe historical rigs and solver selections. They are not a current runtime specification. For present topology, active solver chain, exact test inventory and CI status, use [CRAB-0.1 runtime baseline](research/crab-runtime-baseline.md) and the [current research workstream](CRAB_LOCOMOTION_RESEARCH_WORKSTREAM.md). The six-podomere runtime now supersedes the old four-piece/FABRIK descriptions; historical entries are retained for provenance.
+> **Version note:** several early findings tables and append-only implementation notes below describe historical rigs and solver selections. They are not a current runtime specification. For present topology, active solver chain, exact test inventory and CI status, use [CRAB-0.1 runtime baseline](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/blob/main/docs/research/crab-runtime-baseline.md) and the [current research workstream](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/blob/main/docs/CRAB_LOCOMOTION_RESEARCH_WORKSTREAM.md). The six-podomere runtime now supersedes the old four-piece/FABRIK descriptions; historical entries are retained for provenance.
 
 ## Reference model
 
@@ -139,7 +139,7 @@ The repository's test-only QP ablation compares four solver coordinates (PD/CP/M
 
 The *Carcinus* L5 is shorter and wider and specialized for swimming. Do not treat all four walking-leg pairs as identical in every context. The current generic four-pair rig remains an approximation until L5 walking/swimming use is represented separately or explicitly excluded from the intended behaviour.
 
-See the [Carcinus kinematic evidence register](../reference/literature/carcinus-kinematics-evidence-register.md) for source methods, numerical ROM, figure-level limits and provenance.
+See the [Carcinus kinematic evidence register](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/blob/main/reference/literature/carcinus-kinematics-evidence-register.md) for source methods, numerical ROM, figure-level limits and provenance.
 
 ## Radial leg-fan correction (12 December 2026)
 
