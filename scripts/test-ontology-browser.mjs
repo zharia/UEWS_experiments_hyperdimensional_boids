@@ -72,7 +72,7 @@ try {
   assert.ok(await page.locator('#chart-reset').isVisible(), 'The hierarchy and network must expose a reset control');
   assert.equal(await page.locator('#specimen-frame').count(), 1, 'The unified atlas must expose one embedded live specimen viewport');
   assert.equal(await page.locator('#integrated-specimen').isVisible(), true, 'The observation bay must be visible immediately on page load');
-  assert.match(await page.locator('#specimen-frame').getAttribute('src'), /specimen\\/neon_tetra\\/\\?embed=1$/, 'The default observation bay must load the Neon Tetra production renderer');
+  assert.match(await page.locator('#specimen-frame').getAttribute('src'), /specimen\/neon_tetra\/\?embed=1$/, 'The default observation bay must load the Neon Tetra production renderer');
   assert.equal(await page.locator('.specimen-choice.is-active').getAttribute('data-specimen-node'), 'species:neon_tetra', 'The initial specimen must be visibly selected');
 
 
