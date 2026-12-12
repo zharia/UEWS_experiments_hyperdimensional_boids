@@ -1,0 +1,45 @@
+---
+import type { OntologyNode } from '../ontology/AquariumOntology';
+import TaxonomyTreeNode from './TaxonomyTreeNode.astro';
+
+interface Props {
+  node: OntologyNode;
+  children: Array<{ node: OntologyNode; children: Array<any> }>;
+  specimenHref: string;
+  lineage: string;
+}
+const { node, children, specimenHref, lineage } = Astro.props;
+const hasChildren = children.length > 0;
+---
+<li class="tree-node" data-tree-node data-node-id={node.id} style={`--node-accent:${node.colorHex}`}>
+  {hasChildren ? (
+    <details open={node.rank === 'root'}>
+      <summary>
+        <button class="tree-select" type="button"
+          data-node-id={node.id} data-name={node.commonName} data-scientific={node.scientificName}
+          data-rank={node.rank} data-description={node.description} data-guild={node.trophicGuild}
+          data-locomotion={node.locomotion} data-habitats={node.habitats.join(' · ')}
+          data-biomes={node.nativeBiomes.join(' · ')} data-domains={node.landscapeDomains.join(' · ')}
+          data-lineage={lineage} data-specimen={node.rank === 'species' ? specimenHref : ''}>
+          <span class="tree-node-mark" aria-hidden="true"></span>
+          <span class="tree-node-copy"><strong>{node.commonName}</strong><small>{node.rank.replaceAll('_', ' ')}</small></span>
+          <code>{node.id}</code>
+        </button>
+      </summary>
+      <ul class="taxonomy-tree" role="group">
+        {children.map((child) => <TaxonomyTreeNode {...child} specimenHref={specimenHref} lineage={lineage ? lineage + ' / ' + node.commonName : node.commonName} />)}
+      </ul>
+    </details>
+  ) : (
+    <button class="tree-select tree-leaf" type="button"
+      data-node-id={node.id} data-name={node.commonName} data-scientific={node.scientificName}
+      data-rank={node.rank} data-description={node.description} data-guild={node.trophicGuild}
+      data-locomotion={node.locomotion} data-habitats={node.habitats.join(' · ')}
+      data-biomes={node.nativeBiomes.join(' · ')} data-domains={node.landscapeDomains.join(' · ')}
+      data-lineage={lineage} data-specimen={node.rank === 'species' ? specimenHref : ''}>
+      <span class="tree-node-mark" aria-hidden="true"></span>
+      <span class="tree-node-copy"><strong>{node.commonName}</strong><small>{node.rank.replaceAll('_', ' ')}</small></span>
+      <code>{node.id}</code>
+    </button>
+  )}
+</li>
