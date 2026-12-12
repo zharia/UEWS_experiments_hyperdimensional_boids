@@ -1,3 +1,17 @@
+---
+title: "Domain Ontology, Cognitive Ecology, Succession Phases & Procedural Web Audio"
+abstract: "This monograph describes the ecological ontology, bounded cognitive agents, emergent episode detection, ecosystem succession, and procedural audio synthesis."
+domain: ecology-ontology
+tags: ["ontology", "cognitive ecology", "succession", "procedural audio"]
+authors: []
+authorshipStatus: unknown
+implementationStatus: not-assessed
+evidenceClass: not-assessed
+lastReviewed: null
+relatedEntries: []
+references: []
+---
+
 # Domain Ontology, Cognitive Ecology, Succession Phases & Procedural Web Audio
 
 This document explains how symbolic biological knowledge, bounded cognitive agents, emergent episode detection, ecosystem succession, and real-time acoustic synthesis fit together without breaking simulation-renderer separation.
