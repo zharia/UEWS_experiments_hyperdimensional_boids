@@ -68,7 +68,8 @@ function makeProductionRig(): { solver: ProductionSolver; legs: Array<{ coxaGrou
     Math.random = originalRandom;
     throw new Error('Production shore-crab articulation rig was not constructed');
   }
-  const articulation = node.crabArticulation as unknown as { solver: ProductionSolver; legs: Array<{ coxaGroup: THREE.Bone; basiischiumBone: THREE.Bone; merusBone: THREE.Bone; kneeGroup: THREE.Bone; propodusBone: THREE.Bone; ankleGroup: THREE.Bone; footTipGroup: THREE.Bone }> };\n  const solver = articulation.solver;
+  const articulation = node.crabArticulation as unknown as { solver: ProductionSolver; legs: Array<{ coxaGroup: THREE.Bone; basiischiumBone: THREE.Bone; merusBone: THREE.Bone; kneeGroup: THREE.Bone; propodusBone: THREE.Bone; ankleGroup: THREE.Bone; footTipGroup: THREE.Bone }> };
+  const solver = articulation.solver;
   disposeFixture = () => {
     renderer.destroy();
     Math.random = originalRandom;
