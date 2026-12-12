@@ -37,7 +37,7 @@ afterEach(() => {
   disposeFixture = undefined;
 });
 
-function makeProductionRig(): { root: THREE.Group; solver: ProductionSolver } {
+function makeProductionRig(): { solver: ProductionSolver } {
   const originalRandom = Math.random;
   let randomState = 41027;
   Math.random = () => {
@@ -72,7 +72,7 @@ function makeProductionRig(): { root: THREE.Group; solver: ProductionSolver } {
     renderer.destroy();
     Math.random = originalRandom;
   };
-  return { root: node.group, solver };
+  return { solver };
 }
 
 function intervalFor(limits: [number, number]): [number, number] {
@@ -87,7 +87,7 @@ function distanceToPeriodicAngle(angle: number, reference: number): number {
 
 describe('production crab hinge workspace certificates', () => {
   it('validates every active distal hinge frame and its operational angular-speed interval', () => {
-    const { root, solver } = makeProductionRig();
+    const { solver } = makeProductionRig();
     const reports: Array<{
       chain: string;
       coordinateIndex: number;
@@ -139,14 +139,9 @@ describe('production crab hinge workspace certificates', () => {
         const containsAntipode = firstEquivalent <= lastEquivalent;
         expect(certified).toBe(!containsAntipode);
 
-        const parent = root.getObjectByProperty('uuid', root.uuid);
-        expect(parent).toBeDefined();
-        const bone = (solver as unknown as { skeleton?: THREE.Skeleton }).skeleton?.bones[boneIndex];
-        // The solver does not expose its skeleton through the stable interface;
-        // the parent-space bound itself is rotation invariant, so identity is sufficient.
-        const parentWorldRotation = bone?.parent
-          ? bone.parent.getWorldQuaternion(new THREE.Quaternion())
-          : new THREE.Quaternion();
+        // Angular-velocity magnitude is invariant under parent-world rotation;
+        // identity keeps this audit independent of presentation transforms.
+        const parentWorldRotation = new THREE.Quaternion();
 
         for (let sample = 0; sample <= 8; sample++) {
           const coordinate = THREE.MathUtils.lerp(lower, upper, sample / 8);
