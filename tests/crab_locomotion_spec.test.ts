@@ -29,6 +29,7 @@ type Leg = {
   ankleGroup: THREE.Bone;
   footTipGroup: THREE.Bone;
   target: THREE.Object3D;
+  homeLocal: THREE.Vector3;
   stanceAnchorWorld: THREE.Vector3;
   anchorValid: boolean;
   wasSwing: boolean;
