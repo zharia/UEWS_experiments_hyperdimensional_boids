@@ -145,7 +145,7 @@ const description = node.description + ' Dedicated specimen profile with a live 
         const position = geometry.attributes.position;
         const vertex = { x: 0, y: 0, z: 0 };
         const waveInputs = { speed: config.maxSpeed * 0.62, maxSpeed: config.maxSpeed, accelerationMagnitude: 0.4, turnCurvature: 0, verticalPitch: 0, isBursting: false, burstIntensity: 0.18, flockCoherence: 0.8, environmentalFlowVelocity: 0.12, behaviourType: 'cruise', abyssalGlow: 0.45, wakeDraftFactor: 0 };
-        const animate = (dt, elapsed) => {
+        const animate = (dt: number, elapsed: number) => {
           posture.wavePhase = elapsed * config.tailWagFrequency;
           posture.propulsionTension = 0.52 + Math.sin(elapsed * config.tailWagFrequency) * 0.08;
           PostureManager.computeTargetPostureInto(waveInputs, signature, posture);
@@ -180,7 +180,7 @@ const description = node.description + ' Dedicated specimen profile with a live 
         microRenderer.group.position.set(0, 6.5, 0);
         microRenderer.group.scale.setScalar(1.65);
         disposeExtra = () => { microRenderer.destroy(); };
-        animateSpecimen = (dt) => { sim.update(dt); microRenderer.update(dt); };
+        animateSpecimen = (dt: number) => { sim.update(dt); microRenderer.update(dt); };
       } else {
         throw new Error('No renderer is registered for this specimen.');
       }
