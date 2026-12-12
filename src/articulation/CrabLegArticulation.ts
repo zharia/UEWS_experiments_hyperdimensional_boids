@@ -36,10 +36,11 @@ export const CRAB_HINGE_LIMITS = {
 } as const;
 
 export const CRAB_IK_OPERATIONAL_LIMITS = {
-  // Full anatomical ROM remains in CRAB_HINGE_LIMITS. The ordinary gait
-  // envelope keeps the elevated support thigh from collapsing while leaving
-  // the distal chain enough excursion to reach uneven footholds.
-  basiischium: [-0.12, 0.12],
+  // Use the full measured CB envelope in the foot-placement solve. The former
+  // ±0.12 rad gait clamp effectively locked the proximal femur and made many
+  // valid world-space footholds unreachable; continuity regularisation keeps
+  // ordinary gait motion near the captured pose without falsifying joint ROM.
+  basiischium: [...CRAB_HINGE_LIMITS.basiischium],
   merus: [-0.20, 0.20],
   carpus: [...CRAB_HINGE_LIMITS.carpus],
   propodus: [...CRAB_HINGE_LIMITS.propodus],
