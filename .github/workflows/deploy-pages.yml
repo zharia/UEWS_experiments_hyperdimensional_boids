@@ -79,7 +79,7 @@ jobs:
         with:
           workflow: simulation-ci.yml
           workflow_conclusion: success
-          branch: main
+          branch: ${{ github.event.workflow_run.head_branch || github.ref_name }}
           name: simulation-dist
           path: dist/simulation
           github_token: ${{ secrets.GITHUB_TOKEN }}
