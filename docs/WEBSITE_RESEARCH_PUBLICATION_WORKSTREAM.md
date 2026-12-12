@@ -360,3 +360,55 @@ The catalogue-first taxonomy layout is being replaced by a relationship-centred 
 - Website-only change; no simulation source or simulation build is altered.
 - Website CI is the required gate. The new Astro check, focused contract tests, production build and production browser suite must pass on the exact workstream head before this milestone is considered complete.
 - No promotion to `main` until the new atlas passes all applicable Website CI stages. The existing W002.2/W002.3/W002.4 acceptance records remain historical evidence for the previous implementation, not evidence for this redesign.
+
+
+---
+
+# Site visual identity refresh — pelagic / bioluminescent direction
+
+**Status:** implementation in progress on `workstream/site-biological-identity`.
+
+## Design intent
+
+The site should express the character of Chronos Aquarium without becoming a second simulation. The visual language takes cues from the simulation's phytoplankton, bioluminescent micro-fauna, reef forms, water columns and layered ecological fields. It remains an editorial research website with explicit navigation and stable information architecture.
+
+### Visual principles
+
+- **Abyssal depth:** retain a dark oceanic foundation, but use layered blue-green atmospheric fields rather than a flat dark canvas.
+- **Bioluminescent hierarchy:** reserve luminous mint, cyan and phosphor accents for active states, key links, small signals and focal points. Do not illuminate every surface.
+- **Organic geometry:** introduce asymmetric radii, soft bloom fields, fine current-like lines and irregular visual rhythms. Avoid turning every content block into a generic rounded card.
+- **Living particulate detail:** use a sparse, low-contrast field of drifting points as ambient texture. Motion is slow, non-interactive and strictly decorative.
+- **Editorial contrast:** large expressive display typography and generous negative space should coexist with compact technical metadata and readable long-form prose.
+- **Simulation as specimen:** the live simulation remains an embedded, clearly labelled exhibit. The rest of the site interprets and explains it rather than trying to imitate its runtime behaviour.
+
+### Motion and restraint
+
+- Ambient movement must not encode data, imply a live state, or compete with reading.
+- Respect `prefers-reduced-motion`; decorative motion is suppressed when requested.
+- No continuous particle engine, WebGL canvas, pointer-reactive field, or simulation-derived state is introduced into the website shell.
+- The homepage's live iframe is lazy-loaded below the introductory content; visitors can open the simulation independently.
+
+### Implementation scope
+
+- Recompose the homepage as an editorial entry point: a cinematic reef introduction, concise project framing, a labelled live simulation exhibit and three deliberate paths into research, the ontology atlas and laboratories.
+- Establish a shared site-wide pelagic palette, typography treatment, surface language, navigation treatment and low-amplitude ambient background.
+- Bring the taxonomy atlas into the same visual language without changing its canonical data, tree/graph interactions or semantic relationship index.
+- Preserve existing routes, content schemas, research metadata, specimen records, simulation runtime and website/simulation build separation.
+
+### Acceptance criteria
+
+1. The homepage communicates both the living simulation and the research programme in its first viewport.
+2. Visitors can reach the live simulation, research library, taxonomy atlas and locomotion laboratory through clear, distinct pathways.
+3. The shared design language is coherent across homepage, research pages, taxonomy and long-form content; page-specific tools remain visually legible.
+4. The site does not introduce a second simulation or data-bearing animation.
+5. All decorative motion is disabled or materially reduced under `prefers-reduced-motion`.
+6. Navigation, content and primary actions remain usable at narrow viewport widths and without decorative effects.
+7. Astro type-check, website-only build, existing production browser suites and a targeted homepage visual/interaction check pass on the exact candidate SHA.
+8. The simulation build and simulation test suite remain untouched by this website-only redesign.
+
+### Implementation record
+
+- Added the shared pelagic visual system to `src/styles/site.css`: abyssal gradients, restrained plankton-like texture, bioluminescent accent hierarchy, organic surface geometry and reduced-motion handling.
+- Rebuilt `src/pages/index.astro` around a research-led hero, concise ecological framing, a lazy-loaded live exhibit and three navigation pathways.
+- Added focused taxonomy styling in `src/pages/taxonomy.astro`; the ontology, graph data and interaction logic are unchanged.
+- Validation and visual review remain outstanding until the production website checks have run against the final candidate commit.
