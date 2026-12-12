@@ -53,6 +53,25 @@ try {
   });
   browser = await chromium.launch({ headless: true });
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  const homeUrl = new URL(basePath, origin).href;
+  const homeResponse = await page.goto(homeUrl, { waitUntil: 'domcontentloaded' });
+  assert.equal(homeResponse.status(), 200, 'Homepage route must load');
+  assert.match(await page.locator('h1#home-title').innerText(), /A world that/);
+  assert.equal(await page.locator('.home-hero-image').count(), 1, 'Homepage must present the simulation as its visual subject');
+  assert.equal(await page.locator('.home-primary-cta').getAttribute('href'), basePath + 'simulation/');
+  assert.equal(await page.locator('.home-pathway').count(), 3, 'Homepage must expose three distinct exploration pathways');
+  assert.equal(await page.locator('.home-simulation-frame iframe').getAttribute('loading'), 'lazy', 'Live simulation exhibit must be lazy-loaded');
+  for (const route of ['research/', 'taxonomy/', 'locomotion/']) {
+    assert.equal(await page.locator(`.home-pathway[href="${basePath + route}"]`).count(), 1, `Homepage pathway must lead to ${route}`);
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'Homepage must not overflow horizontally on a narrow viewport');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const ambientMotion = await page.locator('body').evaluate(element => getComputedStyle(element, '::before').animationDuration);
+  assert.ok(['0.01ms', '1e-05s', '0s'].includes(ambientMotion), `Ambient motion must respect reduced-motion preference (got ${ambientMotion})`);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.setViewportSize({ width: 1280, height: 900 });
+
   const libraryUrl = new URL(`${basePath}research/`, origin).href;
   const response = await page.goto(libraryUrl, { waitUntil: 'domcontentloaded' });
   assert.equal(response.status(), 200, 'Research library route must load');
