@@ -169,6 +169,6 @@ describe('production crab hinge workspace certificates', () => {
 
     expect(reports).toHaveLength(8 * 4);
     expect(reports.some((entry) => entry.certified)).toBe(true);
-    process.stdout.write('[CRAB_PRODUCTION_SWING_BOUNDS] ' + JSON.stringify(reports) + '\\n');
+    process.stdout.write('[CRAB_PRODUCTION_SWING_BOUNDS] ' + JSON.stringify(reports) + '\n');
   });
 });
