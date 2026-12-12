@@ -1237,21 +1237,23 @@ describe('Crab locomotion specification — contact and trajectory', () => {
   });
 
   it('moves swing footholds along the body-relative stride axis, not an accidental world axis', () => {
-    const f = fixture();
-    try {
-      const crab = f.sim.entities.find((entity) => entity.species === 'shore_crab')!;
-      // Burrowing keeps the crab's authored heading fixed while the gait
-      // phase advances, isolating body-frame covariance from waypoint steering.
-      crab.state = 'burrowing';
-      crab.stateTimer = 30;
-      crab.vx = 0;
-      crab.vz = 0;
-      const node = f.nodes.get(crab.id)!;
-      const leg = node.crabArticulation!.legs[0];
-      const sample = (heading: number) => {
+    const sample = (heading: number) => {
+      // Each orientation gets a fresh deterministic fixture. The rig's
+      // inter-leg clearance solver reads all seven neighbouring footholds;
+      // reusing a fixture would leave their old world-space stance anchors
+      // behind when the crab is rotated for the second measurement.
+      const f = fixture();
+      try {
+        const crab = f.sim.entities.find((entity) => entity.species === 'shore_crab')!;
+        // Burrowing keeps the authored heading fixed while gait phase advances,
+        // isolating body-frame covariance from waypoint steering.
+        crab.state = 'burrowing';
+        crab.stateTimer = 30;
+        crab.vx = 0;
+        crab.vz = 0;
         crab.rotationY = heading;
-        // Each heading sample is an independent body-relative stride. Clear
-        // the prior sample's planted world anchor before establishing it.
+        const node = f.nodes.get(crab.id)!;
+        const leg = node.crabArticulation!.legs[0];
         leg.anchorValid = false;
         leg.wasSwing = false;
         leg.swingStartValid = false;
@@ -1265,18 +1267,18 @@ describe('Crab locomotion specification — contact and trajectory', () => {
         const localA = node.group.worldToLocal(a.clone());
         const localB = node.group.worldToLocal(b.clone());
         return { worldDelta: b.sub(a), localDelta: localB.sub(localA) };
-      };
-      const zero = sample(0);
-      const quarterTurn = sample(Math.PI / 2);
-      expect(Math.abs(zero.worldDelta.length())).toBeGreaterThan(0.01);
-      expect(Math.abs(quarterTurn.worldDelta.length())).toBeGreaterThan(0.01);
-      expect(Math.abs(zero.localDelta.x)).toBeGreaterThan(Math.abs(zero.localDelta.z) * 3);
-      // A body-relative lateral stride rotates with the crab; a world-axis stride does not.
-      const rotatedExpected = zero.worldDelta.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2);
-      expect(quarterTurn.worldDelta.distanceTo(rotatedExpected)).toBeLessThan(0.08);
-    } finally {
-      f.dispose();
-    }
+      } finally {
+        f.dispose();
+      }
+    };
+    const zero = sample(0);
+    const quarterTurn = sample(Math.PI / 2);
+    expect(Math.abs(zero.worldDelta.length())).toBeGreaterThan(0.01);
+    expect(Math.abs(quarterTurn.worldDelta.length())).toBeGreaterThan(0.01);
+    expect(Math.abs(zero.localDelta.x)).toBeGreaterThan(Math.abs(zero.localDelta.z) * 3);
+    // A body-relative stride rotates with the crab; a world-axis stride does not.
+    const rotatedExpected = zero.worldDelta.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2);
+    expect(quarterTurn.worldDelta.distanceTo(rotatedExpected)).toBeLessThan(0.08);
   });
 
   it('keeps planned swing foothold targets separated from neighbouring foothold targets', () => {
