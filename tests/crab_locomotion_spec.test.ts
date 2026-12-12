@@ -263,7 +263,7 @@ describe('Crab locomotion specification — morphology gates', () => {
           } | null>;
         }>;
       };
-      const expectedNeutral = [0, 1.5 * Math.PI, 0, 1.5 * Math.PI, 0];
+      const expectedNeutral = [0, 1.5 * Math.PI, 0, 1.5 * Math.PI, Math.PI * 2];
       expect(solver.chains).toHaveLength(8);
 
       for (const chain of solver.chains) {
