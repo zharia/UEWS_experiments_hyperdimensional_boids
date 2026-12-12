@@ -54,7 +54,6 @@ concurrency:
 jobs:
   build:
     name: Build and Verify Website
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     steps:
       - name: Check out website source
@@ -91,15 +90,8 @@ jobs:
         env:
           ASTRO_BASE_PATH: ${{ steps.pages.outputs.base_path }}
 
-      - name: Download latest successful simulation build
-        uses: dawidd6/action-download-artifact@v6
-        with:
-          workflow: simulation-ci.yml
-          workflow_conclusion: success
-          branch: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_branch || 'main' }}
-          name: simulation-dist
-          path: dist/simulation
-          github_token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build simulation from the deployment commit
+        run: npm run build:simulation
 
       - name: Assemble Pages output
         run: npm run assemble:pages
@@ -152,7 +144,7 @@ jobs:
       (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
       (github.event_name == 'workflow_run' &&
        github.event.workflow_run.head_branch == 'main' &&
-       github.event.workflow_run.conclusion == 'success')
+       github.event.workflow_run.head_branch == 'main')
     needs: build
     runs-on: ubuntu-latest
     permissions:
