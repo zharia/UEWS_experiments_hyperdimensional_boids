@@ -150,7 +150,7 @@ The aquarium now registers the two lowest, broad travertine stone steps as candi
 
 The existing `TerrainContactIndex` BVH raycast selects the nearest valid upward-facing intersection among registered meshes. It therefore supplies a real world-space contact point and surface normal for the selected foothold; it does not infer a top surface from an obstacle ellipsoid. The travertine formation's animated parent transform is resolved by the normal world-matrix update during queries; its static geometry does not require per-frame BVH refitting.
 
-At swing initiation, five interior points on the committed start-to-end path are sampled against the registered terrain. The required sine-arc amplitude is increased only enough to clear the highest sampled surface plus a small heuristic margin. The base gait duty factor, limb phase relationships, stride, anatomical limits and stance anchors are unchanged.
+At swing initiation, nine interior points on the committed start-to-end path are sampled against the registered terrain. Sampling uses the same cautious, non-uniform path parameter as the rendered swing; the gait phase remains the independent parameter for vertical sine-arc lift. The required amplitude is increased only enough to clear the highest sampled surface plus a small heuristic margin. The base gait duty factor, limb phase relationships, stride, anatomical limits and stance anchors are unchanged.
 
 The aquarium still registers the authoritative sand mesh and refits its BVH after live landscape projection. The new rock contacts are additional curated registrations. This is a kinematic foothold and clearance implementation, not a force-resolved model of grip, friction, load transfer, body stability or substrate failure.
 
