@@ -13,7 +13,7 @@ import { CCDIKSolver } from '../../vendor/ikthree/js/IKSolver.js';
 import {
   readCrabHingeCoordinate,
   writeCrabHingeCoordinate,
-  finiteDifferencePositionJacobian,
+  angularVelocityPositionJacobian,
 } from './CrabHingeCoordinates';
 import { buildDampedJacobianQP, solveBoxConstrainedQuadratic } from './BoundedJacobianQP';
 import type { IKChainSolver } from './IKSolverFactory';
@@ -88,6 +88,40 @@ function writeSocketCoordinates(frame: JointFrame, polar: number, azimuth: numbe
   const twist = extractTwist(relative, c._boneDir);
   const swing = new THREE.Quaternion().setFromUnitVectors(c._boneDir, direction);
   return swing.multiply(twist).multiply(frame.bindRotation).normalize();
+}
+
+/** Spatial angular velocity of one solver coordinate, in world space. */
+function coordinateAngularVelocityWorld(
+  entry: JointFrame,
+  coordinate: number,
+  value: number,
+  parentWorldRotation: THREE.Quaternion,
+  step = 1e-4
+): THREE.Vector3 {
+  const rotationAt = (sample: number): THREE.Quaternion => {
+    if (entry.kind === 'hinge') {
+      return writeCrabHingeCoordinate(entry.baselineRotation, {
+        boneDirection: entry.constraint._boneDir,
+        swingFront: entry.constraint._swingFront,
+        swingRight: entry.constraint._swingRight,
+        swingUp: entry.constraint._swingUp,
+        bindRotation: entry.bindRotation,
+        inverseBindRotation: entry.inverseBindRotation,
+      }, sample);
+    }
+    const polar = coordinate === entry.offset ? sample : value;
+    const azimuth = coordinate === entry.offset + 1 ? sample : value;
+    return writeSocketCoordinates(entry, polar, azimuth);
+  };
+  const positive = rotationAt(value + step);
+  const negative = rotationAt(value - step);
+  const delta = positive.multiply(negative.invert()).normalize();
+  if (delta.w < 0) delta.set(-delta.x, -delta.y, -delta.z, -delta.w);
+  const vector = new THREE.Vector3(delta.x, delta.y, delta.z);
+  const magnitude = vector.length();
+  if (magnitude < 1e-12) return new THREE.Vector3();
+  const angularSpeed = 2 * Math.atan2(magnitude, delta.w) / (2 * step);
+  return vector.multiplyScalar(angularSpeed / magnitude).applyQuaternion(parentWorldRotation);
 }
 
 export class CrabDlsIKSolver implements IKChainSolver {
@@ -229,7 +263,21 @@ export class CrabDlsIKSolver implements IKChainSolver {
       for (let iteration = 0; iteration < this.iterations && residual > this.residualTolerance; iteration++) {
         const tip = evaluate(coordinates);
         const error = target.clone().sub(tip);
-        const jacobian = finiteDifferencePositionJacobian(evaluate, coordinates, 1e-4);
+        const pivots: THREE.Vector3[] = [];
+        const angularVelocities: THREE.Vector3[] = [];
+        for (const entry of entries) {
+          const pivot = entry.bone.getWorldPosition(new THREE.Vector3());
+          const parentRotation = entry.bone.parent!.getWorldQuaternion(new THREE.Quaternion());
+          const count = entry.kind === 'hinge' ? 1 : 2;
+          for (let local = 0; local < count; local++) {
+            const coordinate = entry.offset + local;
+            pivots.push(pivot.clone());
+            angularVelocities.push(coordinateAngularVelocityWorld(
+              entry, coordinate, coordinates[coordinate]!, parentRotation,
+            ));
+          }
+        }
+        const jacobian = angularVelocityPositionJacobian(tip, pivots, angularVelocities);
         const lower = new Array<number>(offset);
         const upper = new Array<number>(offset);
         for (const entry of entries) {
