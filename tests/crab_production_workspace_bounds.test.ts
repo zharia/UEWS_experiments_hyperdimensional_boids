@@ -498,4 +498,116 @@ describe('production crab hinge workspace certificates', () => {
     process.stdout.write('[CRAB_PROXIMAL_POSE_WORKSPACE_SCREEN] ' + JSON.stringify(reports) + '\n');
   });
 
+
+  it('screens DLS target generalisation across all production legs and orthogonal offsets', () => {
+    const { solver, skeleton, legs } = makeProductionRig();
+    expect(legs).toHaveLength(8);
+    const worldPosition = (bone: THREE.Bone) => {
+      bone.updateWorldMatrix(true, true);
+      return bone.getWorldPosition(new THREE.Vector3());
+    };
+    const offsets = [
+      new THREE.Vector3(0.025, 0, 0),
+      new THREE.Vector3(0, 0.025, 0),
+      new THREE.Vector3(0, 0, -0.025),
+    ];
+    const reports: Array<{
+      leg: string;
+      offset: string;
+      initialResidual: number;
+      bestResidual: number;
+      evaluations: number;
+      acceptedSteps: number;
+      classifierStatus: string;
+      classifierResidual: number;
+    }> = [];
+
+    for (const leg of legs) {
+      const chain = solver.chains.find((candidate) => candidate.name === leg.chainName)!;
+      expect(chain).toBeDefined();
+      expect(chain.chain).toHaveLength(5);
+      const distalBones = chain.chain.slice(1).map((index) => skeleton.bones[index]!);
+      const originalDistal = distalBones.map((bone) => bone.quaternion.clone());
+      const frames: CrabHingeCoordinateFrame[] = [];
+      const lower: number[] = [], upper: number[] = [], leverArms: number[] = [];
+      const seed: number[] = [], twists: number[] = [];
+      for (let index = 1; index < chain.chain.length; index++) {
+        const constraint = chain.constraints[index];
+        if (!constraint?._limits) throw new Error(chain.name + ' coordinate ' + index + ' lacks hinge limits');
+        const boneIndex = chain.chain[index]!;
+        const frame: CrabHingeCoordinateFrame = {
+          boneDirection: constraint._boneDir.clone(),
+          swingFront: constraint._swingFront.clone(),
+          swingRight: constraint._swingRight.clone(),
+          swingUp: constraint._swingUp.clone(),
+          bindRotation: solver._bindQuats[boneIndex]!.clone(),
+          inverseBindRotation: solver._invBindQuats[boneIndex]!.clone(),
+        };
+        const [lo, hi] = intervalFor(constraint._limits);
+        const bone = skeleton.bones[boneIndex]!;
+        frames.push(frame);
+        lower.push(lo);
+        upper.push(hi);
+        seed.push(readCrabHingeCoordinate(bone.quaternion, frame, (lo + hi) * 0.5));
+        twists.push(readCrabHingeTwistCoordinate(bone.quaternion, frame, 0));
+        leverArms.push(worldPosition(leg.footTipGroup).distanceTo(worldPosition(bone)));
+      }
+
+      const evaluateCoordinates = (coordinates: number[]): WorkspacePoint => {
+        for (let i = 0; i < distalBones.length; i++) {
+          distalBones[i]!.quaternion.copy(writeCrabHingePose(
+            frames[i]!.bindRotation, frames[i]!, coordinates[i]!, twists[i]!,
+          ));
+        }
+        leg.coxaGroup.updateWorldMatrix(true, true);
+        const point = worldPosition(leg.footTipGroup);
+        return [point.x, point.y, point.z];
+      };
+
+      const baselineTip = worldPosition(leg.footTipGroup);
+      try {
+        for (const offset of offsets) {
+          const targetVector = baselineTip.clone().add(offset);
+          const target: WorkspacePoint = [targetVector.x, targetVector.y, targetVector.z];
+          const initialPoint = evaluateCoordinates(seed);
+          const initialResidual = Math.hypot(
+            initialPoint[0] - target[0], initialPoint[1] - target[1], initialPoint[2] - target[2],
+          );
+          const dls = generateDlsWorkspaceCandidates(
+            [seed], lower, upper, target, evaluateCoordinates, 96,
+          );
+          const classifier = classifyJointLimitedWorkspaceTarget({
+            target, lower, upper, leverArms,
+            coordinateSpeedBounds: [1, 1, 1, 1],
+            certificationBoundsVerified: false,
+            omittedMotionBound: 0,
+            tolerance: 0.015,
+            maxBoxes: 64,
+            seedCoordinates: [seed, ...dls.candidates],
+            evaluate: evaluateCoordinates,
+          });
+          expect(dls.bestResidual).toBeLessThanOrEqual(initialResidual + 1e-9);
+          expect(Number.isFinite(dls.bestResidual)).toBe(true);
+          expect(dls.evaluations).toBeLessThanOrEqual(96);
+          reports.push({
+            leg: leg.chainName,
+            offset: offset.toArray().map((value) => Number(value.toFixed(3))).join(','),
+            initialResidual: Number(initialResidual.toFixed(6)),
+            bestResidual: Number(dls.bestResidual.toFixed(6)),
+            evaluations: dls.evaluations,
+            acceptedSteps: dls.acceptedSteps,
+            classifierStatus: classifier.status,
+            classifierResidual: Number(classifier.bestSampleResidual.toFixed(6)),
+          });
+        }
+      } finally {
+        distalBones.forEach((bone, index) => bone.quaternion.copy(originalDistal[index]!));
+        leg.coxaGroup.updateWorldMatrix(true, true);
+      }
+    }
+
+    expect(reports).toHaveLength(legs.length * offsets.length);
+    process.stdout.write('[CRAB_DLS_LEG_TARGET_GENERALISATION] ' + JSON.stringify(reports) + '\\n');
+  });
+
 });
