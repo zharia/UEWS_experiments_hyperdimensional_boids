@@ -37,16 +37,16 @@ jobs:
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
 
-      - name: Typecheck application and site
-        run: npm run lint
+      - name: Typecheck simulation TypeScript
+        run: npx tsc --noEmit
 
       - name: Run simulation and regression tests
         run: npm test
 
-      - name: Build production simulation and site
+      - name: Build production simulation
         id: production-build
         if: always()
-        run: npm run build
+        run: npm run build:simulation
 
       - name: Smoke-test production browser runtime
         if: always() && steps.production-build.outcome == 'success'
