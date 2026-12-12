@@ -27,6 +27,14 @@ try {
   await page.locator('#ontology-search').fill('Neon Tetra');
   await page.locator('.search-result').filter({ hasText: 'Neon Tetra' }).first().click();
   assert.equal(await page.locator('#integrated-specimen').isVisible(), true, 'Selecting a species must retain the always-visible specimen observation bay');
+  const alternateChoice = page.locator('.specimen-choice').nth(1);
+  const alternateName = await alternateChoice.locator('.choice-name').innerText();
+  await alternateChoice.click();
+  await specimenFrame.locator('#specimen-stage').waitFor({ state: 'attached', timeout: 30000 });
+  const renderedName = await specimenFrame.locator('#specimen-stage').getAttribute('data-species-name');
+  assert.equal(renderedName, alternateName, 'Choosing another specimen must load that species in the production renderer');
+  assert.equal(await alternateChoice.getAttribute('aria-pressed'), 'true', 'The active specimen choice must be visually and accessibly selected');
+  await specimenFrame.locator('#specimen-stage[data-viewer-ready="true"]').waitFor({ state: 'attached', timeout: 30000 });
   assert.equal(await specimenFrame.locator('.site-header').isVisible(), false, 'Embedded specimen must hide repeated site navigation');
   assert.equal(await specimenFrame.locator('.specimen-layout').isVisible(), false, 'Embedded specimen must hide repeated ontology details');
   const stageBox = await specimenFrame.locator('#specimen-stage').boundingBox();
