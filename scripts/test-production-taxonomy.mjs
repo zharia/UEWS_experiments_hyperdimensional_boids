@@ -13,6 +13,7 @@ try {
   await page.locator('#ontology-chart canvas').waitFor({ state: 'attached', timeout: 90000 });
   assert.match(await page.locator('#chart-status').innerText(), /Interactive chart ready/i, 'Live Apache ECharts bundle must initialise');
   assert.equal(await page.locator('#specimen-frame').count(), 1, 'Live taxonomy must expose its integrated specimen viewport');
+  assert.equal(await page.locator('.entity-panel #integrated-specimen').count(), 1, 'Live specimen must share the selected entity details panel');
   await page.locator('#ontology-search').fill('Neon Tetra');
   await page.locator('.search-result').filter({ hasText: 'Neon Tetra' }).first().click();
   assert.equal(await page.locator('#integrated-specimen').isVisible(), true, 'Selecting Neon Tetra must reveal the integrated renderer');
