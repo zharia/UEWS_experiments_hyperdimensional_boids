@@ -40,8 +40,10 @@ try {
   assert.equal(await page.locator('.taxonomy-tree-root [data-tree-node]').count(), total, 'Every ontology node must appear exactly once in the tree');
   assert.equal(await page.locator('#atlas-count').innerText(), total + ' entities mapped');
 
-  const species = page.locator('.tree-select[data-node-id^="species:"]').first();
-  assert.ok(await species.count(), 'Species nodes must be present in the tree');
+  const speciesNodes = page.locator('.tree-select[data-node-id^="species:"]');
+  assert.ok(await speciesNodes.count() > 0, 'Species nodes must be present in the tree');
+  assert.equal(await speciesNodes.evaluateAll(items => items.every(item => /^\\/specimen\\/[a-z0-9_-]+\\/$/.test(item.getAttribute('data-specimen') || ''))), true, 'Every species node must link to its dedicated specimen route');
+  const species = speciesNodes.first();
   const speciesId = await species.getAttribute('data-node-id');
   await species.evaluate(element => {
     let parent = element.parentElement;
@@ -73,6 +75,7 @@ try {
   const edges = page.locator('#ecology-graph .graph-edges line');
   const edgeTotal = await edges.count();
   assert.ok(edgeTotal > 0, 'Directed ecological relationships must be drawn as graph edges');
+  await page.locator('#semantic-edge-index > summary').click();
   assert.equal(await page.locator('.graph-edge-list [data-relation-row]:visible').count(), edgeTotal, 'Accessible relationship list must preserve every graph edge');
 
   const sourceId = await edges.first().getAttribute('data-source-id');
@@ -99,6 +102,8 @@ try {
   assert.equal(noJsResponse.status(), 200);
   assert.equal(await noJs.locator('.taxonomy-tree-root [data-tree-node]').count(), total, 'No-JavaScript baseline must retain the complete hierarchy');
   assert.equal(await noJs.locator('.graph-edge-list [data-relation-row]').count(), edgeTotal, 'No-JavaScript baseline must retain the complete semantic edge list');
+  await noJs.locator('#semantic-edge-index > summary').click();
+  assert.equal(await noJs.locator('.graph-edge-list [data-relation-row]:visible').count(), edgeTotal, 'No-JavaScript users must be able to expand and inspect every semantic edge');
   assert.ok(await noJs.locator('.taxonomy-tree-root details summary').count() > 0, 'Native tree branches must remain expandable without JavaScript');
   assert.deepEqual(errors, [], 'Taxonomy page must not raise browser runtime errors');
   console.log('Ontology atlas browser checks passed: ' + total + ' tree nodes, ' + edgeTotal + ' directed edges; inspector, search, graph, keyboard and mobile acceptance.');
