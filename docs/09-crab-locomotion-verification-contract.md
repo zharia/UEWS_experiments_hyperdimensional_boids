@@ -27,10 +27,18 @@ For the *Carcinus*-like reference, the joint-plane sequence is TC horizontal, CB
 | Stance | World-space anchors and rendered dactyl effector | The actual terminal dactyl tip remains within 0.08 units of both the latched world-space anchor and IK target throughout stance; testing the invisible target alone is insufficient |
 | Swing | Target trajectory | Smooth lifted arc, deterministic touchdown, no instantaneous target teleport or ground penetration |
 | Body-frame stride | Multiple headings | The stride vector rotates with body heading; it must not remain accidentally fixed to world X/Z |
-| Terrain | Height-resolver integration | Contact follows sampled terrain, remains above the floor and rejects decorative/non-walkable surfaces |
-| Obstacles | Obstacle fixtures | Foot targets do not settle inside expanded obstacle hulls; body and distal feet are tested independently |
+| Terrain | Height resolver plus explicitly registered BVH meshes | Contact follows the nearest valid upward-facing registered surface; unregistered decorative geometry is ignored; steep faces are rejected |
+| Obstacles | Obstacle fixtures and terrain-aware swing samples | Ordinary obstacle hulls remain avoidance constraints; registered elevated footholds are not pushed outside their own hull; swing lift clears sampled support geometry |
 | Temporal stability | Multi-frame simulation | No NaN/Infinity, no branch-switch flick, bounded joint angular change and stable contact |
 | Behavioural integration | Simulation + renderer | Foraging, resting, burrowing, retreating and turning do not bypass gait/contact invariants |
+
+## Initial rock-traversal regression coverage
+
+The first rock-contact slice is intentionally narrow. Two low, broad travertine stone bodies are explicitly registered as walkable meshes; raised rims, animated mineral pools, higher steps, basalt columns and all other geological/decorative formations remain excluded. The terrain-contact unit tests now assert that the highest registered surface wins, a higher but unregistered decorative mesh is ignored, and steep support faces are rejected.
+
+A pure swing-clearance test asserts that flat terrain preserves the ordinary lift amplitude and that a sampled obstacle raises the sine-arc amplitude only by the amount required to clear the surface plus the declared heuristic margin. These tests validate the contact-query and clearance primitives; they do **not** yet demonstrate full-body traversal, support stability, actual dactyl-tip clearance in the rendered scene, or biologically validated climbing.
+
+Browser acceptance must separately inspect the two registered steps and record actual terminal dactyl-tip contact, penetration, body clearance, joint continuity and support-group availability. The automated helper tests must not be cited as proof that the complete crab can climb the formation.
 
 ## Test interpretation
 
