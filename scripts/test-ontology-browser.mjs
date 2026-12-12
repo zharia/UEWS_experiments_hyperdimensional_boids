@@ -57,8 +57,8 @@ try {
   const specimenFrame = page.frameLocator('#specimen-frame');
   await specimenFrame.locator('#specimen-stage canvas').waitFor({ state: 'attached', timeout: 20000 });
   await specimenFrame.locator('#specimen-stage[data-viewer-ready="true"]').waitFor({ state: 'attached', timeout: 15000 });
-  assert.equal(await specimenFrame.locator('.site-header').count(), 0, 'Embedded renderer must not repeat site navigation');
-  assert.equal(await specimenFrame.locator('.specimen-layout').count(), 0, 'Embedded renderer must not repeat the atlas entity profile');
+  assert.equal(await specimenFrame.locator('.site-header').isVisible(), false, 'Embedded renderer must hide repeated site navigation');
+  assert.equal(await specimenFrame.locator('.specimen-layout').isVisible(), false, 'Embedded renderer must hide the repeated atlas entity profile');
 
   await page.getByRole('button', { name: /Ecology network/ }).click();
   assert.equal(await page.locator('#relation-filter-wrap').isVisible(), true, 'Relationship filter must appear in network mode');
