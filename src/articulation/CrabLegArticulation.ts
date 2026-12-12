@@ -18,6 +18,7 @@ import type { SkeletalAnatomyDefinition } from './Anatomy';
 import type { MicroFaunaEntity } from '../types';
 import type { MicroFaunaSimulation } from '../simulation/microFauna';
 import { getSandBedHeight } from '../simulation/microFauna';
+import { isCrabWalkableSurfaceHit } from './TerrainContact';
 import type { TerrainContactIndex } from './TerrainContact';
 
 /** Published maximum TC ROM; retained as a reference, not imposed as the active gait envelope. */
@@ -570,9 +571,7 @@ export class CrabArticulationRig {
     this._lastGroundQueryZ = z;
     this._lastGroundQueryHeight = resolvedY;
     this._lastGroundQueryObject = hit?.object ?? null;
-    this._lastGroundQueryIsWalkableSupport = !!hit &&
-      hit.object?.userData.crabWalkableSurface === true &&
-      Math.abs(hit.point.y - resolvedY) <= 0.06;
+    this._lastGroundQueryIsWalkableSupport = isCrabWalkableSurfaceHit(hit, resolvedY);
     return resolvedY;
   }
 
@@ -704,6 +703,7 @@ export class CrabArticulationRig {
     // Keep the requested contact inside the complete coxa-to-dactyl workspace.
     this._originalContact.copy(this._world);
     const originalSupport = this._lastGroundQueryObject;
+    const originalSupportIsWalkable = this._lastGroundQueryIsWalkableSupport;
     leg.coxaGroup.getWorldPosition(this._normal);
     const fullLegReach = (0.14 + 0.11 + 0.32 + 0.09 + 0.23 + 0.26) * this.root.scale.x * CRAB_LEG_LENGTH_SCALE * CRAB_DISTAL_REACH_FRACTION;
     const vertical = this._world.y - this._normal.y;
@@ -728,8 +728,7 @@ export class CrabArticulationRig {
         this._lastGroundQueryZ = this._world.z;
         this._lastGroundQueryHeight = this._world.y - 0.025 - lift;
         this._lastGroundQueryObject = originalSupport;
-        this._lastGroundQueryIsWalkableSupport = !!originalSupport &&
-          originalSupport.userData.crabWalkableSurface === true;
+        this._lastGroundQueryIsWalkableSupport = originalSupportIsWalkable;
       }
     }
     this.constrainTargetToActiveChain(leg, lift, allowSupportSearch);

@@ -20,6 +20,16 @@ export interface TerrainContactHit {
   distance: number;
 }
 
+/** A terrain hit is a crab support only when explicitly registered and height-resolved. */
+export function isCrabWalkableSurfaceHit(
+  hit: TerrainContactHit | null,
+  resolvedY: number,
+  tolerance = 0.06
+): boolean {
+  return !!hit && hit.object?.userData.crabWalkableSurface === true &&
+    Math.abs(hit.point.y - resolvedY) <= tolerance;
+}
+
 export class TerrainContactIndex {
   private readonly meshes: THREE.Mesh[] = [];
   private readonly ownedGeometries = new Set<THREE.BufferGeometry>();

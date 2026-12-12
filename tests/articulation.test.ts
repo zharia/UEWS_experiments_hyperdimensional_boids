@@ -4,7 +4,7 @@ import { validateSkeletalAnatomy } from '../src/articulation/Anatomy';
 import { CRAB_HINGE_LIMITS, CRAB_REST_ANGLES, CRAB_WALKING_LEG_ANATOMY, computeObstacleAwareSwingClearance, getCrabHingeConstraint, getCrabLegGaitProfile } from '../src/articulation/CrabLegArticulation';
 import { applyShrimpPereiopodPose, SHRIMP_PEREIOPOD_ANATOMY } from '../src/articulation/ShrimpArticulation';
 import { createIKSolver } from '../src/articulation/IKSolverFactory';
-import { TerrainContactIndex } from '../src/articulation/TerrainContact';
+import { isCrabWalkableSurfaceHit, TerrainContactIndex } from '../src/articulation/TerrainContact';
 import { BoidSimulation4D } from '../src/simulation/boids4D';
 import { MicroFaunaSimulation } from '../src/simulation/microFauna';
 import { MicroFaunaRenderer } from '../src/rendering/microFaunaRender';
@@ -305,6 +305,25 @@ describe('Reusable skeletal articulation architecture', () => {
     expect(rig.shrimpSomiteGroups!.every((bone) => bone instanceof THREE.Bone)).toBe(true);
 
     renderer.destroy();
+  });
+
+  it('requires explicit support registration and resolved-height agreement for crab footholds', () => {
+    const geometry = new THREE.PlaneGeometry(2, 2);
+    geometry.rotateX(-Math.PI / 2);
+    const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial());
+    const hit = {
+      point: new THREE.Vector3(0, 0, 0),
+      normal: new THREE.Vector3(0, 1, 0),
+      object: mesh,
+      distance: 1,
+    };
+    expect(isCrabWalkableSurfaceHit(hit, 0)).toBe(false);
+    mesh.userData.crabWalkableSurface = true;
+    expect(isCrabWalkableSurfaceHit(hit, 0)).toBe(true);
+    expect(isCrabWalkableSurfaceHit(hit, 0.061)).toBe(false);
+    expect(isCrabWalkableSurfaceHit(hit, 0.05, 0.06)).toBe(true);
+    geometry.dispose();
+    (mesh.material as THREE.Material).dispose();
   });
 
   it('reuses terrain hit storage and honours ray distance and surface-normal bounds', () => {
