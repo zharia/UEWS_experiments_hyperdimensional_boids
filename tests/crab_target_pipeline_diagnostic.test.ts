@@ -5,8 +5,6 @@ import { BoidSimulation4D } from '../src/simulation/boids4D';
 import { MicroFaunaRenderer } from '../src/rendering/microFaunaRender';
 import type { ProceduralFloraSimulation } from '../src/simulation/flora';
 import { captureCrabSolverState } from './helpers/crabSolverState';
-import { createIKSolver } from '../src/articulation/IKSolverFactory';
-import { getCrabHingeConstraint } from '../src/articulation/CrabLegArticulation';
 import { angularVelocityPositionJacobian, finiteDifferencePositionJacobian, hingeCoordinateAngularVelocityWorld, readCrabHingeCoordinate, writeCrabHingeCoordinate } from '../src/articulation/CrabHingeCoordinates';
 import { buildDampedJacobianQP, solveBoxConstrainedQuadratic } from '../src/articulation/BoundedJacobianQP';
 import { classifyJointLimitedWorkspaceTarget } from '../src/articulation/JointLimitedWorkspace';
