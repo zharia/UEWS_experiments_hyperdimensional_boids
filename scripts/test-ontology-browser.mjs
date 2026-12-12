@@ -41,18 +41,9 @@ try {
   assert.match(await page.locator('#chart-heading').innerText(), /RADIAL HIERARCHY/, 'Taxonomic hierarchy must use the sunburst representation');
   assert.match(await page.locator('#chart-help').innerText(), /drill into a lineage/i, 'Sunburst interaction guidance must be visible');
   assert.ok(await page.locator('#chart-reset').isVisible(), 'The hierarchy and network must expose a reset control');
-  assert.equal(await page.locator('.specimen-card').count(), 18, 'Every canonical species must have a dedicated specimen card');
-  assert.equal(await page.locator('.specimen-card a[data-specimen-id]').count(), 18, 'Every specimen card must expose its dedicated record link');
-  const cardAction = await page.locator('.specimen-card-action').first().evaluate(element => {
-    const style = getComputedStyle(element);
-    return { height: element.getBoundingClientRect().height, background: style.backgroundImage, color: style.color, label: element.textContent };
-  });
-  assert.ok(cardAction.height >= 44, 'Specimen card primary action must meet a usable touch target');
-  assert.match(cardAction.background, /linear-gradient/, 'Specimen card primary action must have a prominent filled treatment');
-  assert.match(cardAction.label, /VIEW SPECIMEN/, 'Specimen card action must have an unambiguous label');
-  const specimenHrefs = await page.locator('.specimen-card a[data-specimen-id]').evaluateAll(items => items.map(item => item.getAttribute('href')));
-  assert.equal(new Set(specimenHrefs).size, 18, 'Specimen registry URLs must be unique');
-  assert.ok(specimenHrefs.every(href => /^\/UEWS_experiments_hyperdimensional_boids\/specimen\/[a-z0-9_-]+\/$/.test(href) || /^\/specimen\/[a-z0-9_-]+\/$/.test(href)), 'Specimen URLs must resolve through the configured Pages base path');
+  assert.equal(await page.locator('#specimen-frame').count(), 1, 'The unified atlas must expose one embedded live specimen viewport');
+  assert.equal(await page.locator('#integrated-specimen').isVisible(), false, 'The live renderer must remain collapsed until a species is selected');
+
 
   await page.locator('#ontology-search').fill('Neon Tetra');
   const result = page.locator('.search-result').filter({ hasText: 'Neon Tetra' }).first();
@@ -60,7 +51,14 @@ try {
   assert.equal(await page.locator('#selected-name').innerText(), 'Neon Tetra', 'Search result selection must populate the inspector');
   assert.equal(await page.locator('#selected-id').innerText(), 'SPECIES:NEON_TETRA');
   assert.equal(await page.locator('#selected-guild').innerText(), 'meso omnivore', 'Inspector metadata must come from the canonical ontology node');
-  assert.equal(await page.locator('#selected-specimen').getAttribute('href'), specimenHrefs.find(href => href.endsWith('/neon_tetra/')), 'Species inspector must link to the matching specimen record');
+  assert.equal(await page.locator('#selected-specimen').getAttribute('href'), '#integrated-specimen', 'Species inspector must target the in-page live renderer');
+  assert.equal(await page.locator('#integrated-specimen').isVisible(), true, 'Selecting a species must reveal its renderer in the atlas');
+  assert.match(await page.locator('#specimen-frame').getAttribute('src'), /specimen\/neon_tetra\/\?embed=1$/, 'Species selection must load the matching minimal renderer');
+  const specimenFrame = page.frameLocator('#specimen-frame');
+  await specimenFrame.locator('#specimen-stage canvas').waitFor({ state: 'attached', timeout: 20000 });
+  await specimenFrame.locator('#specimen-stage[data-viewer-ready="true"]').waitFor({ state: 'attached', timeout: 15000 });
+  assert.equal(await specimenFrame.locator('.site-header').count(), 0, 'Embedded renderer must not repeat site navigation');
+  assert.equal(await specimenFrame.locator('.specimen-layout').count(), 0, 'Embedded renderer must not repeat the atlas entity profile');
 
   await page.getByRole('button', { name: /Ecology network/ }).click();
   assert.equal(await page.locator('#relation-filter-wrap').isVisible(), true, 'Relationship filter must appear in network mode');
@@ -92,7 +90,7 @@ try {
   const noJs = await browser.newPage({ javaScriptEnabled: false });
   const noJsResponse = await noJs.goto(url, { waitUntil: 'domcontentloaded' });
   assert.equal(noJsResponse.status(), 200);
-  assert.equal(await noJs.locator('.specimen-card a[data-specimen-id]').count(), 18, 'All specimen routes must remain discoverable without JavaScript');
+  assert.equal(await noJs.locator('[data-index-node^="species:"]').count(), 18, 'All species must remain discoverable in the no-JavaScript ontology index');
   await noJs.locator('.data-index > summary').click();
   assert.ok(await noJs.locator('[data-index-node]').count() >= 50, 'No-JavaScript fallback must preserve the full textual entity index');
   assert.equal(await noJs.locator('.index-grid section:nth-child(2) li').count(), 44, 'No-JavaScript fallback must preserve all directed relationships');
