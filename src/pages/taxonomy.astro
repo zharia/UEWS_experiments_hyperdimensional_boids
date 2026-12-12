@@ -108,10 +108,10 @@ const atlasNodes = nodes.map((node) => ({
 const ontologyPayload = JSON.stringify({ tree: buildTree(roots[0].id), nodes: atlasNodes, relations: relationEntries });
 const description = 'Explore the Chronos Aquarium ontology and inspect live procedural species renderings in one integrated atlas.';
 ---
-<SiteLayout title="The Living Taxonomy — Chronos Aquarium" description={description}>
+<SiteLayout title="Taxonomy & Specimen Atlas — Chronos Aquarium" description={description}>
   <article class="page-wrap taxonomy-page">
     <header class="atlas-hero">
-      <div class="page-kicker"><span class="hero-pulse"></span> CHRONOS AQUARIUM / ONTOLOGY ATLAS</div>
+      <div class="page-kicker"><span class="hero-pulse"></span> CHRONOS AQUARIUM / TAXONOMY & SPECIMEN ATLAS</div>
       <p class="hero-index">A LIVING MODEL OF THE AQUARIUM <span>—</span> {nodes.length} ENTITIES <span>·</span> {relations.length} DIRECTED RELATIONSHIPS</p>
       <h1>Life is a<br/><em>network.</em></h1>
       <p class="hero-lede">Classification tells us what an entity is. Ecology tells us what it touches, feeds, shelters, transforms and depends upon. Explore both layers of the aquarium’s canonical ontology.</p>
