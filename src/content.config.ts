@@ -12,8 +12,8 @@ const research = defineCollection({
     authorshipStatus: z.enum(['declared', 'unknown']).default('unknown'),
     implementationStatus: z.enum(['implemented', 'partially-implemented', 'proposed', 'not-assessed']).default('not-assessed'),
     evidenceClass: z.enum(['source-linked', 'literature-grounded', 'mixed', 'illustrative', 'not-assessed']).default('not-assessed'),
-    lastReviewed: z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/).nullable().default(null),
-    relatedEntries: z.array(z.string().regex(/^\\d{2}-[a-z0-9-]+$/)).default([]),
+    lastReviewed: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().default(null),
+    relatedEntries: z.array(z.string().regex(/^\d{2}-[a-z0-9-]+$/)).default([]),
     references: z.array(z.object({ title: z.string().trim().min(1), url: z.string().url().optional() })).default([]),
   }),
 });
