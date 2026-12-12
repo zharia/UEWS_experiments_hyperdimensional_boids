@@ -64,10 +64,12 @@ try {
   const inspectorBox=await page.locator('.entity-panel').boundingBox();
   const specimenBox=await page.locator('#specimen-frame').boundingBox();
   assert.ok(inspectorBox && specimenBox && specimenBox.x>=inspectorBox.x && specimenBox.y>=inspectorBox.y,'Species details and live specimen must occupy the same inspector panel');
+  await page.locator('details.data-index > summary').click();
   await page.locator('[data-index-node]').filter({hasText:'Azure Discus'}).click();
   assert.equal((await page.locator('#selected-name').innerText()).trim(),'Azure Discus','Clicking another species in the ontology index must update the details');
   assert.equal(await page.locator('#specimen-frame').getAttribute('src'),basePath+'specimen/azure_discus/?embed=1','Clicking another species must switch the live specimen in place');
-  await page.locator('[data-index-node]').filter({hasText:'Neon Tetra'}).click();
+  await page.locator('#ontology-search').fill('Neon Tetra');
+  await page.locator('.search-result').filter({hasText:'Neon Tetra'}).first().click();
   const registry = specimens.map(([id,name]) => ({name,href:basePath+'specimen/'+id+'/'}));
   for (const [id,name,kind] of specimens) {
     console.log('Checking specimen route and renderer:', name, id, kind);
