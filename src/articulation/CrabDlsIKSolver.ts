@@ -43,7 +43,12 @@ type FrameBuilder = {
 
 export class CrabDlsIKSolver implements IKChainSolver {
   private readonly frames: FrameBuilder;
-  private readonly skeleton: THREE.Skeleton;
+  public readonly skeleton: THREE.Skeleton;
+  public constraintsEnabler = true;
+
+  public get chains(): Chain[] { return this.frames.chains; }
+  public get _bindQuats(): THREE.Quaternion[] { return (this.frames as FrameBuilder & { _bindQuats: THREE.Quaternion[] })._bindQuats; }
+  public get _invBindQuats(): THREE.Quaternion[] { return (this.frames as FrameBuilder & { _invBindQuats: THREE.Quaternion[] })._invBindQuats; }
   private iterations = 12;
   private damping = 0.04;
   private continuityWeight = 0.01;
@@ -79,6 +84,21 @@ export class CrabDlsIKSolver implements IKChainSolver {
     this.frames.removeAllChains();
   }
 
+  getChain(name: string): Chain | null {
+    return this.frames.chains.find((chain) => chain.name === name) ?? null;
+  }
+
+  setChainEnabler(name: string, enabled: boolean): boolean {
+    const chain = this.getChain(name);
+    if (!chain) return false;
+    chain.enabler = !!enabled;
+    return true;
+  }
+
+  setChainEnablerAll(enabled: boolean): void {
+    for (const chain of this.frames.chains) chain.enabler = !!enabled;
+  }
+
   update(deltaSeconds = 1 / 60): void {
     const dt = Number.isFinite(deltaSeconds) && deltaSeconds > 0 ? deltaSeconds : 1 / 60;
     const temporalLimit = Math.min(0.30, 18 * dt);
@@ -107,7 +127,7 @@ export class CrabDlsIKSolver implements IKChainSolver {
         if (!constraint?._limits) break;
         const boneIndex = chain.chain[index]!;
         const bone = this.skeleton.bones[boneIndex]!;
-        const lower = constraint._limits[0];
+        let lower = constraint._limits[0];
         let upper = constraint._limits[1];
         if (lower > upper) upper += Math.PI * 2;
         const reference = constraint._lastConstrainedAngle ?? (lower + upper) * 0.5;
@@ -160,16 +180,16 @@ export class CrabDlsIKSolver implements IKChainSolver {
           );
         });
         const jacobian = angularVelocityPositionJacobian(tip, pivots, angularVelocities);
-        const lower = entries.map((entry, index) => Math.max(
+        const lower = entries.map((entry, index) => this.constraintsEnabler ? Math.max(
           entry.lower - coordinates[index]!,
           -this.trustRadius,
           initial[index]! - temporalLimit - coordinates[index]!,
-        ));
-        const upper = entries.map((entry, index) => Math.min(
+        ) : Math.max(-this.trustRadius, initial[index]! - temporalLimit - coordinates[index]!));
+        const upper = entries.map((entry, index) => this.constraintsEnabler ? Math.min(
           entry.upper - coordinates[index]!,
           this.trustRadius,
           initial[index]! + temporalLimit - coordinates[index]!,
-        ));
+        ) : Math.min(this.trustRadius, initial[index]! + temporalLimit - coordinates[index]!));
         const qp = buildDampedJacobianQP({
           jacobian,
           error: error.toArray(),
@@ -198,9 +218,11 @@ export class CrabDlsIKSolver implements IKChainSolver {
       }
 
       evaluate(coordinates);
-      entries.forEach((entry, index) => {
-        entry.constraint._lastConstrainedAngle = coordinates[index]!;
-      });
+      if (this.constraintsEnabler) {
+        entries.forEach((entry, index) => {
+          entry.constraint._lastConstrainedAngle = coordinates[index]!;
+        });
+      }
     }
   }
 }
