@@ -3,6 +3,7 @@ import {getCollection} from 'astro:content';
 import SiteLayout from '../../layouts/SiteLayout.astro';
 const entries=(await getCollection('research')).sort((a,b)=>a.id.localeCompare(b.id));
 const base=import.meta.env.BASE_URL;
+const domains=[...new Set(entries.map(entry=>entry.data.domain))].sort();
 const description='Technical research monographs for Chronos Aquarium, covering four-dimensional terrain, underwater hydrodynamics, procedural morphology, GPU rendering, cognitive ecology, skeletal articulation and biological locomotion.';
 ---
 <SiteLayout title="Research Library & Technical Monographs" description={description}>
@@ -14,9 +15,31 @@ const description='Technical research monographs for Chronos Aquarium, covering 
       <img src={base+'assets/images/chronos-aquarium-2026-12-11T23-35-07.png'} alt="Chronos Aquarium's procedural reef ecosystem, the visual subject of the accompanying simulation research" loading="lazy" width="1600" height="900" />
       <figcaption>Research context · procedural aquatic environment</figcaption>
     </figure>
-    <div class="research-grid">
+
+    <section class="research-discovery" aria-labelledby="research-discovery-title">
+      <h2 id="research-discovery-title">Find a monograph</h2>
+      <p>Search titles, abstracts and topics, or narrow the library by research domain.</p>
+      <div class="research-controls">
+        <div class="research-search-field">
+          <label for="research-search">Search the research library</label>
+          <input id="research-search" type="search" placeholder="e.g. internal waves, locomotion, terrain" autocomplete="off" />
+        </div>
+        <div class="research-domain-field">
+          <label for="research-domain">Research domain</label>
+          <select id="research-domain">
+            <option value="">All domains</option>
+            {domains.map(domain=><option value={domain}>{domain.replaceAll('-', ' ')}</option>)}
+          </select>
+        </div>
+        <button class="research-reset" id="research-reset" type="button">Clear filters</button>
+      </div>
+      <p class="research-result-count" id="research-result-count" aria-live="polite">{entries.length} monographs in the library.</p>
+      <p class="research-no-results" id="research-no-results" hidden>No monographs match those terms. Try a broader search or clear the filters.</p>
+    </section>
+
+    <div class="research-grid" id="research-results">
       {entries.map((entry,i)=>(
-        <a class="research-card" href={base+'research/'+entry.id+'/'}>
+        <a class="research-card" href={base+'research/'+entry.id+'/'} data-domain={entry.data.domain} data-search={[entry.data.title,entry.data.abstract,entry.data.domain,...entry.data.tags].join(' ').toLowerCase()}>
           <div class="card-index">MONOGRAPH / {String(i+1).padStart(2,'0')} · {entry.data.domain.toUpperCase()}</div>
           <h2 class="card-title">{entry.data.title}</h2>
           <p class="card-description">{entry.data.abstract}</p>
@@ -26,6 +49,8 @@ const description='Technical research monographs for Chronos Aquarium, covering 
         </a>
       ))}
     </div>
+    <noscript><p class="research-noscript">All monographs are listed above. Search and domain filtering require JavaScript; the complete library remains available without it.</p></noscript>
+
     <h2 class="section-heading">Explore the simulation</h2>
     <div class="feature-grid">
       <a class="feature-card" href={base+'locomotion/'}><div class="card-index">INTERACTIVE FIELD GUIDE</div><h3 class="card-title">Locomotion Lab</h3><p class="card-description">Explore fish propulsion, crab gait and inverse kinematics, jellyfish jet mechanics, appendage systems and environmental movement through simplified interactive demonstrations.</p></a>
@@ -38,3 +63,38 @@ const description='Technical research monographs for Chronos Aquarium, covering 
     </div>
   </div>
 </SiteLayout>
+
+<script>
+  const search = document.querySelector('#research-search');
+  const domain = document.querySelector('#research-domain');
+  const reset = document.querySelector('#research-reset');
+  const cards = [...document.querySelectorAll('#research-results .research-card')];
+  const count = document.querySelector('#research-result-count');
+  const empty = document.querySelector('#research-no-results');
+
+  const filterEntries = () => {
+    const query = search.value.trim().toLocaleLowerCase();
+    const selectedDomain = domain.value;
+    let visible = 0;
+
+    for (const card of cards) {
+      const matchesQuery = !query || card.dataset.search.includes(query);
+      const matchesDomain = !selectedDomain || card.dataset.domain === selectedDomain;
+      const show = matchesQuery && matchesDomain;
+      card.hidden = !show;
+      if (show) visible += 1;
+    }
+
+    count.textContent = `${visible} of ${cards.length} monographs shown.`;
+    empty.hidden = visible !== 0;
+  };
+
+  search.addEventListener('input', filterEntries);
+  domain.addEventListener('change', filterEntries);
+  reset.addEventListener('click', () => {
+    search.value = '';
+    domain.value = '';
+    filterEntries();
+    search.focus();
+  });
+</script>

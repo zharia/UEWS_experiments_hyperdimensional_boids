@@ -2,7 +2,7 @@
 
 **Scope:** website and its publication tooling only. This programme does not author, modify, or validate simulation algorithms, simulation tests, or another agent's biomechanics workstream. Website demonstrations are explanatory models unless explicitly connected to a verified production implementation.
 
-**Execution policy:** work directly on the repository's established default branch, currently `main`. Do not create feature branches, pull requests, or GitHub Issues for routine work. Execute one bounded sprint at a time. Update this document with implementation status, verification evidence, decisions, and blockers. A checklist is not evidence of completion.
+**Execution policy:** develop on `workstream/research-publication`; do not open pull requests. Batch related implementation into coherent sprint or milestone commits. Promote to `main` only when a significant, independently useful development is complete, both required GitHub Actions workflows pass on the exact candidate SHA, and `main` is an ancestor of that SHA. Do not promote routine fixes, intermediate refactors, or documentation-only housekeeping. If `main` advances independently, integrate it into the workstream and rerun validation before promotion. Update this document with implementation status, verification evidence, decisions, and blockers. A checklist is not evidence of completion.
 
 ## Purpose
 
@@ -47,19 +47,19 @@ Milestones describe outcomes; sprints below are the execution sequence. Independ
 **Acceptance:** the audit identifies the actual source of truth for each content type; duplicate resource loading is removed without changing typography; production build, type-check, generated-site assertions and browser smoke test pass.
 
 ### Sprint W001.2 — Research metadata and provenance model
-- [ ] Define a typed metadata schema for research entries: title, abstract, domain, tags, authorship, status, evidence class, last-reviewed date, related entries and references.
-- [ ] Migrate existing monographs incrementally; unknown metadata remains explicitly unknown rather than inferred.
-- [ ] Define controlled vocabularies for implementation status and evidence status.
-- [ ] Add validation for malformed identifiers, invalid dates, broken related-entry references and missing required fields.
+- [x] Define a typed metadata schema for research entries: title, abstract, domain, tags, authorship, status, evidence class, last-reviewed date, related entries and references.
+- [x] Migrate the eleven public monographs; unknown metadata remains explicitly unknown rather than inferred.
+- [x] Define controlled vocabularies for implementation status and evidence status.
+- [x] Add schema validation for malformed identifiers, real calendar dates and required fields; cross-entry relationship validation remains a follow-on hardening task.
 
 **Acceptance:** all published entries validate against the schema; status labels are consistently defined; no unsupported validation claims are introduced.
 
 ### Sprint W001.3 — Research library and monograph navigation
-- [ ] Replace positional summary arrays with metadata-driven library cards.
-- [ ] Add topic/domain filtering and client-side search with a usable no-JavaScript baseline.
-- [ ] Add monograph table of contents, reading progression, previous/next navigation and related research.
-- [ ] Add provenance panels and source/reference lists to monograph pages.
-- [ ] Add structured article metadata using verified author and publication data only.
+- [x] Replace positional summary arrays with metadata-driven library cards.
+- [x] Add topic/domain filtering and client-side search; all cards remain visible without JavaScript.
+- [x] Add generated table of contents, reading position, previous/next navigation and metadata-driven related research.
+- [x] Add publication/provenance panels and metadata-driven reference lists to monograph pages.
+- [x] Add TechArticle structured metadata; author data is emitted only when authorship is explicitly declared. No publication dates are inferred.
 
 **Acceptance:** every monograph is discoverable by title/domain/tag; all internal links resolve; headings generate a usable table of contents; provenance is rendered from validated metadata; article metadata passes build-time checks.
 
@@ -253,6 +253,6 @@ Required gates on the exact working-branch SHA:
 1. **Build and Deploy to GitHub Pages** must complete successfully, including type-check, simulation tests, Astro production build, generated-site assertions, production browser smoke test and artifact upload.
 2. **Simulation CI** must complete successfully, including its applicable type-check, regression tests, production build and browser runtime checks.
 3. Pending, cancelled, skipped, partially completed, or failed runs are not passes. Any new commit invalidates prior check results for promotion.
-4. Only after both checks pass, fast-forward `main` to the exact validated branch commit. Deployment then occurs from `main` only.
+4. Only when the change is significant and both checks pass, fast-forward `main` to the exact validated branch commit. Deployment then occurs from `main` only.
 
 **Scope clarification:** this policy takes effect from the branch point onward. Earlier workstream commits already present on `main` are not rewritten or force-pushed. The initial branch includes the then-current repository head and preserves parallel work already integrated into `main`.

@@ -9,11 +9,24 @@ export async function getStaticPaths() {
 
 const {entry} = Astro.props;
 const {Content, headings} = await render(entry);
-const {title, abstract, domain, tags, relatedEntries, references, authors, authorshipStatus, implementationStatus, evidenceClass} = entry.data;
+const {title, abstract, domain, tags, relatedEntries, references, authors, authorshipStatus, implementationStatus, evidenceClass, lastReviewed} = entry.data;
 const base = import.meta.env.BASE_URL;
-const allEntries = await getCollection('research');
+const allEntries = (await getCollection('research')).sort((a,b)=>a.id.localeCompare(b.id));
+const currentIndex = allEntries.findIndex(candidate=>candidate.id===entry.id);
+const previous = currentIndex > 0 ? allEntries[currentIndex-1] : null;
+const next = currentIndex < allEntries.length-1 ? allEntries[currentIndex+1] : null;
 const related = relatedEntries.map(id => allEntries.find(candidate => candidate.id === id)).filter(Boolean);
 const description = abstract;
+const articleStructuredData = {
+  '@context': 'https://schema.org',
+  '@type': 'TechArticle',
+  headline: title,
+  description,
+  keywords: tags,
+  mainEntityOfPage: Astro.url.href,
+  isPartOf: { '@type': 'WebSite', name: 'Chronos Aquarium Research Library', url: new URL(base, Astro.url).href },
+  ...(authorshipStatus === 'declared' && authors.length ? { author: authors.map(name => ({ '@type': 'Person', name })) } : {}),
+};
 ---
 <SiteLayout title={title} description={description} type="article">
   <article class="page-wrap">
@@ -23,6 +36,7 @@ const description = abstract;
       <h1 class="article-title">{title}</h1>
       <p class="page-lede">{abstract}</p>
       <ul class="tag-list" aria-label="Research topics">{tags.map(tag=><li>{tag}</li>)}</ul>
+      <p class="reading-position">MONOGRAPH {String(currentIndex+1).padStart(2,'0')} / {String(allEntries.length).padStart(2,'0')}</p>
     </header>
     <figure class="page-reference">
       <img src={base+'assets/images/chronos-aquarium-2026-12-11T23-35-07.png'} alt="Chronos Aquarium simulated underwater ecosystem accompanying the technical research monograph" loading="lazy" width="1600" height="900" />
@@ -34,6 +48,7 @@ const description = abstract;
         <dt>Authorship</dt><dd>{authorshipStatus === 'declared' ? authors.join(', ') : 'Not yet declared'}</dd>
         <dt>Implementation status</dt><dd>{implementationStatus}</dd>
         <dt>Evidence classification</dt><dd>{evidenceClass}</dd>
+        <dt>Last reviewed</dt><dd>{lastReviewed ?? 'Not yet reviewed'}</dd>
       </dl>
     </section>
     {headings.length > 1 && <nav class="article-toc" aria-label="On this page">
@@ -49,6 +64,11 @@ const description = abstract;
       <h2 id="related-title">Related monographs</h2>
       <ul>{related.map(item=><li><a href={base+'research/'+item.id+'/'}>{item.data.title}</a></li>)}</ul>
     </nav>}
-    <p style="margin-top:48px"><a class="button secondary" href={base+'research/'}>← All monographs</a></p>
+    <nav class="monograph-pagination" aria-label="Monograph reading progression">
+      {previous ? <a class="pagination-link pagination-previous" href={base+'research/'+previous.id+'/'}><span>Previous monograph</span><strong>{previous.data.title}</strong></a> : <span class="pagination-edge">Beginning of the library</span>}
+      {next ? <a class="pagination-link pagination-next" href={base+'research/'+next.id+'/'}><span>Next monograph</span><strong>{next.data.title}</strong></a> : <span class="pagination-edge">End of the library</span>}
+    </nav>
+    <p style="margin-top:32px"><a class="button secondary" href={base+'research/'}>← All monographs</a></p>
   </article>
+  <script type="application/ld+json" set:html={JSON.stringify(articleStructuredData)} />
 </SiteLayout>
