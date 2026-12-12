@@ -16,7 +16,7 @@ const description='Technical research monographs for Chronos Aquarium, covering 
     </figure>
     <div class="research-grid">
       {entries.map((entry,i)=>(
-        <a class="research-card" href={base+'research/'+entry.id+'/'} key={entry.id}>
+        <a class="research-card" href={base+'research/'+entry.id+'/'}>
           <div class="card-index">MONOGRAPH / {String(i+1).padStart(2,'0')} · {entry.data.domain.toUpperCase()}</div>
           <h2 class="card-title">{entry.data.title}</h2>
           <p class="card-description">{entry.data.abstract}</p>
