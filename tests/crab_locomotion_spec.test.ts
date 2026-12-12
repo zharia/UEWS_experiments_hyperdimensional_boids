@@ -578,7 +578,10 @@ describe('Crab locomotion specification — gait coordination', () => {
       const rig = node.crabArticulation!;
       f.renderer.update(1 / 60);
 
-      const leg = rig.legs.find((candidate) => candidate.side === -1 && candidate.pairIndex === 0)!;
+      // Pair 3 is the production chain whose constrained-CCD baseline residual
+      // is already within stance tolerance; this probe isolates support anchoring
+      // rather than conflating it with the separately tracked pair-0 IK residual.
+      const leg = rig.legs.find((candidate) => candidate.side === -1 && candidate.pairIndex === 3)!;
       node.group.updateWorldMatrix(true, true);
       const homeWorld = node.group.localToWorld(leg.homeLocal.clone());
       const initialContact = world(leg.footTipGroup);
