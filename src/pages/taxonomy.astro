@@ -15,17 +15,20 @@ const specimenId = (node: (typeof species)[number]) => node.speciesRegistryId ??
 const semanticHue = (label: string, index: number) => {
   const value = label.toLocaleLowerCase();
   const anchors: Array<[RegExp, number]> = [
-    [/predator|carnivore|scaveng|prey|coral|consumer/, 12],
-    [/plant|kelp|alga|flora|producer|photosynth/, 145],
+    [/animal|fauna|predator|carnivore|scaveng|prey|coral|consumer/, 12],
+    [/plant|kelp|alga|flora|producer|photosynth|vegetation/, 145],
     [/fung|mycel|spore/, 286],
-    [/sand|sediment|mineral|rock|substrate/, 42],
+    [/sand|sediment|mineral|rock|substrate|geosphere|geology/, 42],
     [/water|ocean|marine|pelagic|aqua|reef/, 192],
     [/air|atmosphere|cloud|gas/, 218],
-    [/bacteria|microbe|plankton|filter/, 174],
-    [/light|energy|thermal|abiotic/, 265],
+    [/bacteria|microbe|plankton|filter|biofilm/, 174],
+    [/light|energy|thermal|abiotic/, 42],
+    [/xeno|hybrid/, 286],
   ];
-  const anchor = anchors.find(([pattern]) => pattern.test(value))?.[1] ?? 202;
-  return (anchor + index * 137.508) % 360;
+  const match = anchors.find(([pattern]) => pattern.test(value));
+  const anchor = match?.[1] ?? 202;
+  // Semantic families stay recognisable; siblings receive a controlled hue separation.
+  return (anchor + index * (match ? 23 : 137.508)) % 360;
 };
 const hslToHex = (hue: number, saturation: number, lightness: number) => {
   const h = ((hue % 360) + 360) % 360 / 360;
@@ -49,7 +52,7 @@ const buildTree = (id: string, branchLabel = '', branchIndex = 0, depth = 0): Re
   const node = AquariumOntology.getNode(id);
   if (!node) throw new Error('Missing ontology node: ' + id);
   const children = AquariumOntology.getChildren(id).map((child, index) =>
-    buildTree(child.id, depth === 0 ? child.commonName : branchLabel, depth === 0 ? index : branchIndex, depth + 1));
+    buildTree(child.id, depth <= 1 ? child.commonName : branchLabel, depth <= 1 ? index : branchIndex, depth + 1));
   const color = depth === 0 ? '#286b64' : lineageColour(branchLabel, branchIndex, depth - 1);
   const complement = depth === 0 ? '#8be5cc' : complementaryColour(branchLabel, branchIndex);
   return {
