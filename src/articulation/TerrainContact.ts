@@ -95,6 +95,60 @@ export class TerrainContactIndex {
     return null;
   }
 
+  /**
+   * Search a fixed, deterministic neighbourhood for a reachable point on the
+   * exact same registered support mesh. This is intended for swing commitment
+   * only; it is not a per-frame terrain planner. The returned hit uses the
+   * index's reusable storage and must be consumed before another query.
+   */
+  public findReachablePointOnSupport(
+    x: number,
+    z: number,
+    support: THREE.Mesh,
+    anchor: THREE.Vector3,
+    maxReach: number,
+    searchRadius = 0.16
+  ): TerrainContactHit | null {
+    if (!this.meshes.includes(support) || !(maxReach > 0) || !(searchRadius > 0)) return null;
+    const queryOriginY = anchor.y + maxReach + 0.5;
+    const queryDistance = maxReach * 2 + 1;
+    const maxReachSq = maxReach * maxReach;
+    let bestX = 0;
+    let bestZ = 0;
+    let bestOffsetSq = Number.POSITIVE_INFINITY;
+
+    // Two fixed radii × eight directions: bounded work, stable tie-breaking,
+    // and no candidate-array allocation. The nearest reachable same-mesh
+    // point wins; adjacent meshes are never treated as interchangeable.
+    for (let ring = 1; ring <= 2; ring++) {
+      const radius = searchRadius * ring / 2;
+      for (let directionIndex = 0; directionIndex < 8; directionIndex++) {
+        const angle = directionIndex * Math.PI / 4;
+        const candidateX = x + Math.cos(angle) * radius;
+        const candidateZ = z + Math.sin(angle) * radius;
+        const hit = this.raycastDown(candidateX, queryOriginY, candidateZ, queryDistance);
+        if (!hit || hit.object !== support) continue;
+
+        const dx = hit.point.x - anchor.x;
+        const dy = hit.point.y - anchor.y;
+        const dz = hit.point.z - anchor.z;
+        if (dx * dx + dy * dy + dz * dz > maxReachSq) continue;
+        const offsetX = hit.point.x - x;
+        const offsetZ = hit.point.z - z;
+        const offsetSq = offsetX * offsetX + offsetZ * offsetZ;
+        if (offsetSq < bestOffsetSq) {
+          bestOffsetSq = offsetSq;
+          bestX = hit.point.x;
+          bestZ = hit.point.z;
+        }
+      }
+    }
+
+    return Number.isFinite(bestOffsetSq)
+      ? this.raycastDown(bestX, queryOriginY, bestZ, queryDistance)
+      : null;
+  }
+
   public dispose(): void {
     this.meshes.length = 0;
     for (const geometry of this.ownedGeometries) {
