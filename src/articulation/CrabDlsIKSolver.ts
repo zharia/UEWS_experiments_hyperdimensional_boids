@@ -70,6 +70,7 @@ export class CrabDlsIKSolver implements IKChainSolver {
     thresholdAngle?: number;
     thresholdIterSqDist?: number;
   }): void {
+    this.constraintsEnabler = options.constraintsEnabler ?? this.constraintsEnabler;
     this.iterations = Math.max(1, Math.floor(options.iterations ?? this.iterations));
     if (options.thresholdTargetSq !== undefined && options.thresholdTargetSq >= 0) {
       this.residualTolerance = Math.sqrt(options.thresholdTargetSq);
