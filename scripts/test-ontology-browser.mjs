@@ -66,7 +66,7 @@ try {
   assert.ok(hierarchyPalette.branches.every(branch => /^#[0-9a-f]{6}$/i.test(branch.complement || '')), 'Every major lineage must receive a calculated complementary hover colour');
   assert.ok(hierarchyPalette.branches.every(branch => Number.isFinite(branch.hue) && Number.isFinite(branch.complementaryHue)), 'Each lineage must expose its calculated OKLCH hue pair');
   assert.ok(hierarchyPalette.branches.every(branch => Math.abs((((branch.complementaryHue - branch.hue) % 360) + 360) % 360 - 180) < 0.001), 'Hover accents must be calculated at the complementary hue');
-  assert.ok(hierarchyPalette.complements.size >= Math.min(6, hierarchyPalette.branches.length), 'Complementary accents must be generated across the hierarchy rather than reused from a fixed swatch list');
+  assert.ok(hierarchyPalette.complements.length >= Math.min(6, hierarchyPalette.branches.length), 'Complementary accents must be generated across the hierarchy rather than reused from a fixed swatch list');
   assert.match(await page.locator('#chart-heading').innerText(), /RADIAL HIERARCHY/, 'Taxonomic hierarchy must use the sunburst representation');
   assert.match(await page.locator('#chart-help').innerText(), /drill into a lineage/i, 'Sunburst interaction guidance must be visible');
   assert.ok(await page.locator('#chart-reset').isVisible(), 'The hierarchy and network must expose a reset control');
