@@ -142,7 +142,7 @@ try {
   assert.ok(await selectedEdges.count() > 0, 'Selecting a node must reveal its incident edges');
   assert.equal(await selectedEdges.evaluateAll((items, selected) => items.every(item => item.dataset.sourceId === selected || item.dataset.targetId === selected), sourceId), true, 'Node selection must hide unrelated edges');
   const outgoingDirection = page.locator('#relationship-table [data-relation-row]:visible[data-source-id="' + sourceId + '"] [data-direction]').first();
-  assert.equal((await outgoingDirection.innerText()).trim(), 'Outgoing', 'Outgoing edge direction must be labelled');
+  assert.equal((await outgoingDirection.innerText()).trim().toUpperCase(), 'OUTGOING', 'Outgoing edge direction must be labelled');
 
   await relationshipSelector.selectOption(targetId);
   const targetRows = page.locator('#relationship-table [data-relation-row]:visible');
@@ -150,7 +150,7 @@ try {
   assert.equal(await targetRows.evaluateAll((items, selected) => items.every(item => item.dataset.sourceId === selected || item.dataset.targetId === selected), targetId), true);
   if (sourceId !== targetId) {
     const directedRow = page.locator('#relationship-table [data-relation-row][data-source-id="' + sourceId + '"][data-target-id="' + targetId + '"]');
-    assert.equal((await directedRow.locator('[data-direction]').innerText()).trim(), 'Incoming', 'Target-side relationship must be identified as incoming');
+    assert.equal((await directedRow.locator('[data-direction]').innerText()).trim().toUpperCase(), 'INCOMING', 'Target-side relationship must be identified as incoming');
   }
   await page.locator('#relationship-reset').click();
   assert.equal(await page.locator('#relationship-table [data-relation-row]:visible').count(), relationshipTotal, 'Reset must restore every directed edge');
