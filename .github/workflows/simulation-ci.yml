@@ -2,9 +2,7 @@ name: Simulation CI
 
 on:
   push:
-    branches: [main, master]
-  pull_request:
-    branches: [main, master]
+    branches: [main, master, 'workstream/research-publication']
   workflow_dispatch:
 
 permissions:
