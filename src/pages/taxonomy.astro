@@ -157,7 +157,7 @@ const description = 'Explore the Chronos Aquarium ontology through an interactiv
 <script>
   import * as echarts from 'echarts';
 
-  type AtlasNode = { id: string; name: string; rank: string; scientificName: string; description: string; color: string; symbolSize?: number; children?: AtlasNode[] };
+  type AtlasNode = { id: string; name: string; rank: string; scientificName: string; description: string; color: string; aliases?: string[]; guild?: string; locomotion?: string; habitats?: string; biomes?: string; domains?: string; symbolSize?: number; children?: AtlasNode[] };
   type AtlasEdge = { id: string; sourceId: string; targetId: string; type: string; label: string; weight: number; note: string; sourceName: string; targetName: string };
   const dataElement = document.querySelector<HTMLScriptElement>('#ontology-data');
   const chartElement = document.querySelector<HTMLElement>('#ontology-chart');
@@ -313,7 +313,7 @@ const description = 'Explore the Chronos Aquarium ontology through an interactiv
     const query = normalise(search.value);
     results.replaceChildren();
     if (!query) { results.hidden = true; return; }
-    const matches = nodes.filter((node) => normalise([node.name, node.scientificName, node.id, node.rank].join(' ')).includes(query)).slice(0, 10);
+    const matches = nodes.filter((node) => normalise([node.name, node.scientificName, node.id, node.rank, ...(node.aliases ?? [])].join(' ')).includes(query)).slice(0, 10);
     results.hidden = false;
     if (!matches.length) {
       const empty = document.createElement('p'); empty.textContent = 'No entities match that search.'; results.append(empty); return;
@@ -335,7 +335,7 @@ const description = 'Explore the Chronos Aquarium ontology through an interactiv
   document.querySelectorAll<HTMLButtonElement>('[data-index-node]').forEach((button) => button.addEventListener('click', () => { selectNode(button.dataset.indexNode || ''); document.getElementById('inspector-content')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }));
   chart?.on('click', (params: { dataType?: string; data?: AtlasNode }) => { if (params.dataType !== 'edge' && params.data?.id) selectNode(params.data.id); });
   setView('hierarchy');
-  if (chartStatus && chart) chartStatus.textContent = 'Interactive chart ready · ' + nodes.length + ' entities';
+  if (payload?.tree) selectNode(payload.tree.id);\n  if (chartStatus && chart) chartStatus.textContent = 'Interactive chart ready · ' + nodes.length + ' entities';
   const resizeObserver = chartElement ? new ResizeObserver(() => chart?.resize()) : null;
   if (chartElement && resizeObserver) resizeObserver.observe(chartElement);
   window.addEventListener('pagehide', () => { resizeObserver?.disconnect(); chart?.dispose(); }, { once: true });
