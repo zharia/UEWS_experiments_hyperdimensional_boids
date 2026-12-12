@@ -1,8 +1,7 @@
 ---
 import {getCollection} from 'astro:content';
 import SiteLayout from '../../layouts/SiteLayout.astro';
-const entries=(await getCollection('research')).filter(e=>e.id!=='README').sort((a,b)=>a.id.localeCompare(b.id));
-const summaries=['4D spacetime, periodic biomes and differential terrain.','Internal waves, underwater weather and volumetric ecology.','Procedural morphology, locomotion and biological oscillators.','GPU lava, HDR rendering and the visual pipeline.','Ecological ontology, cognition, succession and procedural sound.','A field-by-field reference to simulation state and environmental variables.','Skeletal articulation, inverse kinematics and terrain contact.','Crab anatomy, locomotion and biological plausibility audits.','Independent verification contracts for crab locomotion and morphology.','Literature-grounded specifications for crab locomotion research.'];
+const entries=(await getCollection('research')).sort((a,b)=>a.id.localeCompare(b.id));
 const base=import.meta.env.BASE_URL;
 const description='Technical research monographs for Chronos Aquarium, covering four-dimensional terrain, underwater hydrodynamics, procedural morphology, GPU rendering, cognitive ecology, skeletal articulation and biological locomotion.';
 ---
@@ -15,7 +14,18 @@ const description='Technical research monographs for Chronos Aquarium, covering 
       <img src={base+'assets/images/chronos-aquarium-2026-12-11T23-35-07.png'} alt="Chronos Aquarium's procedural reef ecosystem, the visual subject of the accompanying simulation research" loading="lazy" width="1600" height="900" />
       <figcaption>Research context · procedural aquatic environment</figcaption>
     </figure>
-    <div class="research-grid">{entries.map((entry,i)=>{const title=entry.id.replace(/^\\d+-/,'').replace(/-/g,' ').replace(/\\b\\w/g,c=>c.toUpperCase());return <a class="research-card" href={base+'research/'+entry.id+'/'}><div class="card-index">MONOGRAPH / {String(i+1).padStart(2,'0')}</div><h2 class="card-title">{title}</h2><p class="card-description">{summaries[i]||'Technical documentation and research notes for the Chronos Aquarium simulation.'}</p></a>;})}</div>
+    <div class="research-grid">
+      {entries.map((entry,i)=>(
+        <a class="research-card" href={base+'research/'+entry.id+'/'} key={entry.id}>
+          <div class="card-index">MONOGRAPH / {String(i+1).padStart(2,'0')} · {entry.data.domain.toUpperCase()}</div>
+          <h2 class="card-title">{entry.data.title}</h2>
+          <p class="card-description">{entry.data.abstract}</p>
+          <ul class="tag-list" aria-label="Research topics">
+            {entry.data.tags.map(tag=><li>{tag}</li>)}
+          </ul>
+        </a>
+      ))}
+    </div>
     <h2 class="section-heading">Explore the simulation</h2>
     <div class="feature-grid">
       <a class="feature-card" href={base+'locomotion/'}><div class="card-index">INTERACTIVE FIELD GUIDE</div><h3 class="card-title">Locomotion Lab</h3><p class="card-description">Explore fish propulsion, crab gait and inverse kinematics, jellyfish jet mechanics, appendage systems and environmental movement through simplified interactive demonstrations.</p></a>
