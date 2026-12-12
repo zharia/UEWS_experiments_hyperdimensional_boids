@@ -2,10 +2,13 @@ name: Simulation CI
 
 on:
   push:
-    branches: [main, master, simulation-development]
-  pull_request:
     branches: [main, master]
   workflow_dispatch:
+    inputs:
+      purpose:
+        description: "Milestone or candidate being verified"
+        required: false
+        type: string
 
 permissions:
   contents: read
