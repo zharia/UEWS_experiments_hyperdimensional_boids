@@ -86,6 +86,12 @@ try {
   await setRange('#hydro-amplitude', 2.0);
   const largerWave = await hydroPath.getAttribute('d');
   assert.notEqual(largerWave, linearWave, 'Changing amplitude must update the plotted displacement');
+  await setRange('#hydro-wavelength', 20);
+  const longerWave = await hydroPath.getAttribute('d');
+  assert.notEqual(longerWave, largerWave, 'Changing wavelength must alter the spatial wave profile');
+  await setRange('#hydro-speed', 1.1);
+  const fasterWave = await hydroPath.getAttribute('d');
+  assert.notEqual(fasterWave, longerWave, 'Changing phase speed must alter the snapshot phase');
   await page.setViewportSize({ width: 390, height: 844 });
   const hydroDimensions = await page.locator('.scientific-lab').evaluate(node => ({ width: node.clientWidth, scrollWidth: node.scrollWidth }));
   assert.ok(hydroDimensions.scrollWidth <= hydroDimensions.width + 1, 'Hydrodynamics laboratory must fit a narrow viewport');
