@@ -473,6 +473,7 @@ export class CrabArticulationRig {
           scratchLocal: new THREE.Vector3(),
           ...gaitProfile,
           swingClearance: this.swingHeight * gaitProfile.swingScale,
+          clearanceAdjustedThisFrame: false,
           chainName: `leg.${side}.${pairIndex}`,
         });
 
