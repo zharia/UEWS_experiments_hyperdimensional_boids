@@ -30,9 +30,9 @@ const specimens = [
   ['neon_tetra','Neon Tetra','fish'],
   ['golden_guppy','Golden Guppy','fish'],
   ['bioluminescent_tang','Bioluminescent Tang','fish'],
-  ['hermit_crab','Banded Hermit Crab','microfauna'],
-  ['shore_crab','Pacific Sand Shore Crab','microfauna'],
-  ['ghost_shrimp','Ghost Shrimp','microfauna'],
+  ['hermit_crab','Scarlet Hermit Crab','microfauna'],
+  ['shore_crab','Striped Shore Crab','microfauna'],
+  ['ghost_shrimp','Glass Ghost Shrimp','microfauna'],
   ['nerite_snail','Zebra Nerite Snail','microfauna'],
   ['mystery_snail','Golden Mystery Snail','microfauna'],
 ];
