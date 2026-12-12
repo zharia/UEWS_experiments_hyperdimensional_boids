@@ -15,7 +15,7 @@ try {
   assert.equal(await page.locator('#specimen-frame').count(), 1, 'Live taxonomy must expose its integrated specimen viewport');
   assert.equal(await page.locator('.entity-panel #integrated-specimen').count(), 0, 'The specimen observation bay must be independent of the taxonomy inspector');
   assert.equal(await page.locator('#integrated-specimen').isVisible(), true, 'A live specimen must be visible on the initial page load');
-  assert.match(await page.locator('#specimen-frame').getAttribute('src'), /neon_tetra\\/\\?embed=1$/, 'The initial observation bay must load the default Neon Tetra specimen');
+  assert.match(await page.locator('#specimen-frame').getAttribute('src'), /neon_tetra\/\?embed=1$/, 'The initial observation bay must load the default Neon Tetra specimen');
   assert.equal(await page.locator('.specimen-choice.is-active').getAttribute('data-specimen-node'), 'species:neon_tetra', 'The default specimen must be visibly selected in the specimen index');
   assert.match(await page.locator('.portal-boundary').innerText(), /SEALED/, 'The live renderer must declare its containment boundary');
   const profileBox = await page.locator('.entity-panel').boundingBox();
