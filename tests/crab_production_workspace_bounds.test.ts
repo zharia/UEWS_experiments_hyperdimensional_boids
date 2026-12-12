@@ -222,24 +222,27 @@ describe('production crab hinge workspace certificates', () => {
     const baselineLengths = segmentLengths();
     const baselineTip = worldPosition(leg.footTipGroup);
 
-    // TC: a 0.10 rad polar tilt about the bind-local X axis, inside the
-    // authored 0.34 rad polar cone. This is a kinematic perturbation, not a
-    // claim that the production gait controller currently actuates TC.
-    leg.coxaGroup.quaternion.copy(originalCoxa)
-      .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), 0.10));
-    const tcTip = worldPosition(leg.footTipGroup);
-    expect(tcTip.distanceTo(baselineTip)).toBeGreaterThan(1e-4);
-    segmentLengths().forEach((length, index) => expect(length).toBeCloseTo(baselineLengths[index]!, 5));
+    // TC: sample both signs of a 0.10 rad polar tilt about the bind-local
+    // X axis, inside the authored 0.34 rad polar cone. These are FK
+    // perturbations, not claims that the production gait controller actuates TC.
+    for (const angle of [-0.10, 0.10]) {
+      leg.coxaGroup.quaternion.copy(originalCoxa)
+        .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), angle));
+      const tcTip = worldPosition(leg.footTipGroup);
+      expect(tcTip.distanceTo(baselineTip)).toBeGreaterThan(1e-4);
+      segmentLengths().forEach((length, index) => expect(length).toBeCloseTo(baselineLengths[index]!, 5));
+    }
 
-    // Restore TC, then sample CB about its authored -X hinge axis. The
-    // operational CB interval is [-0.12, 0.12] rad; use +0.10 rad.
-    leg.coxaGroup.quaternion.copy(originalCoxa);
-    leg.basiischiumBone.quaternion.copy(originalCb)
-      .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(-1, 0, 0), 0.10));
-    const cbTip = worldPosition(leg.footTipGroup);
-    expect(cbTip.distanceTo(baselineTip)).toBeGreaterThan(1e-4);
-    const cbLengths = segmentLengths();
-    cbLengths.forEach((length, index) => expect(length).toBeCloseTo(baselineLengths[index]!, 5));
+    // CB is authored about local -X with an operational interval [-0.12,
+    // 0.12] rad. Sample both signs at 0.10 rad.
+    for (const angle of [-0.10, 0.10]) {
+      leg.coxaGroup.quaternion.copy(originalCoxa);
+      leg.basiischiumBone.quaternion.copy(originalCb)
+        .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(-1, 0, 0), angle));
+      const cbTip = worldPosition(leg.footTipGroup);
+      expect(cbTip.distanceTo(baselineTip)).toBeGreaterThan(1e-4);
+      segmentLengths().forEach((length, index) => expect(length).toBeCloseTo(baselineLengths[index]!, 5));
+    }
 
     // This verifies production hierarchy/FK sensitivity and rigid segment
     // preservation only. It does not establish joint-limit coverage,
