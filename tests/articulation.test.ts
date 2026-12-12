@@ -338,4 +338,50 @@ describe('Reusable skeletal articulation architecture', () => {
     geometry.dispose();
     material.dispose();
   });
+  it('finds a bounded reachable foothold only on the exact registered support mesh', () => {
+    const makeFloor = (width: number, depth: number, x = 0) => {
+      const geometry = new THREE.PlaneGeometry(width, depth);
+      geometry.rotateX(-Math.PI / 2);
+      const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial());
+      mesh.position.x = x;
+      mesh.userData.crabWalkableSurface = true;
+      mesh.updateMatrixWorld(true);
+      return mesh;
+    };
+
+    const support = makeFloor(4, 4);
+    const index = new TerrainContactIndex();
+    index.register(support);
+    const reachable = index.findReachablePointOnSupport(
+      0, 0, support, new THREE.Vector3(0.95, 0, 0), 0.9
+    );
+    expect(reachable).not.toBeNull();
+    expect(reachable!.object).toBe(support);
+    expect(reachable!.point.x).toBeCloseTo(0.08, 5);
+    expect(reachable!.point.distanceTo(new THREE.Vector3(0.95, 0, 0))).toBeLessThanOrEqual(0.9);
+    expect(index.findReachablePointOnSupport(
+      0, 0, support, new THREE.Vector3(5, 0, 0), 0.9
+    )).toBeNull();
+    index.dispose();
+    support.geometry.dispose();
+    (support.material as THREE.Material).dispose();
+
+    // The only geometrically nearby candidates towards the anchor belong to
+    // the adjacent mesh. Points remaining on the original narrow support are
+    // still outside reach, so the planner must reject rather than switch mesh.
+    const narrowSupport = makeFloor(0.3, 0.3);
+    const adjacent = makeFloor(4, 4, 2.15);
+    const adjacentIndex = new TerrainContactIndex();
+    adjacentIndex.register(narrowSupport);
+    adjacentIndex.register(adjacent);
+    expect(adjacentIndex.findReachablePointOnSupport(
+      0.14, 0, narrowSupport, new THREE.Vector3(1.2, 0, 0), 0.9
+    )).toBeNull();
+    adjacentIndex.dispose();
+    for (const mesh of [narrowSupport, adjacent]) {
+      mesh.geometry.dispose();
+      (mesh.material as THREE.Material).dispose();
+    }
+  });
+
 });
