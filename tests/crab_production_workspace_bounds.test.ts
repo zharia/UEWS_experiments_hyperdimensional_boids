@@ -229,7 +229,7 @@ describe('production crab hinge workspace certificates', () => {
       .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), 0.10));
     const tcTip = worldPosition(leg.footTipGroup);
     expect(tcTip.distanceTo(baselineTip)).toBeGreaterThan(1e-4);
-    expect(segmentLengths()).toEqual(expect.arrayContaining(baselineLengths.map((length) => expect.closeTo(length, 5))));
+    segmentLengths().forEach((length, index) => expect(length).toBeCloseTo(baselineLengths[index]!, 5));
 
     // Restore TC, then sample CB about its authored -X hinge axis. The
     // operational CB interval is [-0.12, 0.12] rad; use +0.10 rad.
