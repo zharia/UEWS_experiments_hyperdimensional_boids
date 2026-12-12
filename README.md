@@ -14,6 +14,12 @@ Chronos Aquarium is not a static 3D fishbowl or a scripted screensaver. It is a 
 ![Chronos Aquarium — latest reef and benthic ecosystem view, 11 December 2026](public/assets/images/chronos-aquarium-2026-12-11T23-35-07.png)
 *Latest simulation capture (11 December 2026), showing the evolving reef, benthic terrain, flora and marine life under the updated lighting and shadow pipeline.*
 
+## Development & Git Workflow
+
+The default branch is the normal working branch. Routine implementation, documentation, tests, and maintenance are committed directly to it.
+
+Feature branches and pull requests are **not the default workflow**. Create a short-lived branch only when explicitly requested or when a concrete technical/release constraint makes isolation necessary; explain that reason before creating it. Do not create branches or PRs merely to wrap ordinary work in extra process. Follow the repository's existing branch strategy, integrate temporary work promptly, and remove temporary branches after successful integration when possible.
+
 ### Recent Simulation Updates
 
 Recent work has concentrated on improving the visual depth and ecological readability of the benthic scene:
