@@ -524,11 +524,9 @@ export class CrabArticulationRig {
       leg.homeLocal.sub(coxaLocal).multiplyScalar(CRAB_DISTAL_REACH_FRACTION).add(coxaLocal);
     }
     this.skeleton = new THREE.Skeleton(this.bones);
-    // CCD is selected because the vendored FABRIK implementation applies
-    // hinge constraints only after its backward pass and fails the crab rig's
-    // contact/continuity gates. Keep FABRIK available for controlled tests,
-    // but do not ship it as the production crab solver until it passes them.
-    this.solver = createIKSolver(this.skeleton, 'ccd', {
+    // Production crab chains use bounded DLS in explicit hinge coordinates.
+    // CCD/FABRIK remain available through the solver factory for comparisons.
+    this.solver = createIKSolver(this.skeleton, 'dls', {
       iterations: 192,
       thresholdTargetSq: 0.0009,
       thresholdIterSqDist: 0.000001,
@@ -866,7 +864,7 @@ export class CrabArticulationRig {
     }
   }
 
-  public update(entity: MicroFaunaEntity, _deltaSeconds = 1 / 60): void {
+  public update(entity: MicroFaunaEntity, deltaSeconds = 1 / 60): void {
     const speed = Math.hypot(entity.vx, entity.vz);
     const isBurrowing = entity.state === 'burrowing';
     const isMoving = speed > 0.035 || isBurrowing;
@@ -993,22 +991,8 @@ export class CrabArticulationRig {
     // Do not post-edit joint quaternions: such edits invalidate the solved
     // terminal contact and create discontinuities on the next frame.
     this.root.updateWorldMatrix(true, true);
-    this.solver.update();
+    this.solver.update(deltaSeconds);
     this.root.updateWorldMatrix(true, true);
-
-    // Retry only when the actual dactyl effector remains outside contact
-    // tolerance. No quaternion smoothing or post-solve mutation is permitted.
-    for (let retry = 0; retry < 3; retry++) {
-      let maxContactError = 0;
-      for (const leg of this.legs) {
-        leg.footTipGroup.getWorldPosition(this._world);
-        leg.target.getWorldPosition(this._local);
-        maxContactError = Math.max(maxContactError, this._world.distanceTo(this._local));
-      }
-      if (maxContactError <= 0.035) break;
-      this.solver.update();
-      this.root.updateWorldMatrix(true, true);
-    }
 
     // A planted stance anchor is a world-space constraint. Never rewrite it
     // merely because the current pose solver has residual error: doing so
