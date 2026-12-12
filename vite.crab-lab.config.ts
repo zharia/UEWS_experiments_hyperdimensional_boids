@@ -1,0 +1,21 @@
+import { fileURLToPath } from 'node:url';
+import { dirname, resolve } from 'node:path';
+import react from '@vitejs/plugin-react';
+import { defineConfig } from 'vite';
+
+const root = dirname(fileURLToPath(import.meta.url));
+
+export default defineConfig({
+  root,
+  base: process.env.VITE_BASE_PATH || '/',
+  plugins: [react()],
+  resolve: {
+    alias: { '@': root },
+    dedupe: ['react', 'react-dom', 'three'],
+  },
+  build: {
+    rollupOptions: {
+      input: resolve(root, 'crab-lab.html'),
+    },
+  },
+});

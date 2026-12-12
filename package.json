@@ -22,7 +22,7 @@
     "test:observatory-browser": "node scripts/test-observatory-browser.mjs",
     "test:specimen-browser": "node scripts/test-specimen-browser.mjs",
     "test:crab": "vitest run tests/crab_behavior.test.ts tests/crab_hinge_coordinates.test.ts tests/crab_jacobian_qp.test.ts tests/crab_locomotion_spec.test.ts tests/crab_target_pipeline_diagnostic.test.ts tests/joint_limited_workspace.test.ts",
-    "build:crab-lab": "vite build crab-lab.html --outDir dist/crab-lab"
+    "build:crab-lab": "vite build --config vite.crab-lab.config.ts --outDir dist/crab-lab"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

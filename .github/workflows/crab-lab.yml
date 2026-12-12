@@ -9,6 +9,7 @@ on:
       - 'src/simulation/microFauna.ts'
       - 'src/crab-lab/**'
       - 'crab-lab.html'
+      - 'vite.crab-lab.config.ts'
       - 'tests/crab_*.test.ts'
       - 'tests/joint_limited_workspace.test.ts'
       - 'tests/helpers/crabSolverState.ts'
