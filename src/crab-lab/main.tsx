@@ -21,9 +21,10 @@ function createRuntime(canvas:HTMLCanvasElement):LabRuntime{
  const sim=new MicroFaunaSimulation(boid,flora);
  sim.setPopulationCounts({crabs:2,snails:0,shrimp:0,medusae:0});
  const entity=sim.entities.find(item=>item.species==='shore_crab')!;
- // The specimen is the first shore crab from the exact deterministic fixture
- // used by crab_locomotion_spec.test.ts. Keep one rendered specimen only.
- sim.entities=[entity];entity.state='foraging';entity.stateTimer=30;entity.vx=0.35;entity.vz=-0.16;
+ // The specimen is the first shore crab from the deterministic two-crab
+ // fixture used by crab_locomotion_spec.test.ts. Keep the second crab in the
+ // simulation so interactions match the harness, but hide its render node.
+ entity.state='foraging';entity.stateTimer=30;entity.vx=0.35;entity.vz=-0.16;
  const scene=new THREE.Scene();scene.background=new THREE.Color('#07131d');
  scene.add(new THREE.HemisphereLight(0xb9e8ff,0x15232b,2.1));
  const key=new THREE.DirectionalLight(0xffe0b2,3.2);key.position.set(3,6,5);scene.add(key);
@@ -32,6 +33,7 @@ function createRuntime(canvas:HTMLCanvasElement):LabRuntime{
  const grid=new THREE.GridHelper(12,24,0x41606a,0x263d45);grid.position.y=-6.575;scene.add(grid);
  const micro=new MicroFaunaRenderer(scene,sim);micro.update(1/60);
  const nodes=(micro as unknown as {nodes:Map<string,LabNode>}).nodes;
+ for(const other of sim.entities){if(other.id!==entity.id){const otherNode=nodes.get(other.id);if(otherNode)otherNode.group.visible=false;}}
  const node=nodes.get(entity.id);if(!node?.crabArticulation)throw new Error('Production crab renderer did not create a walking-leg rig.');
  micro.group.position.y=6.46;
  const rig=node.crabArticulation;
