@@ -425,8 +425,8 @@ The site should express the character of Chronos Aquarium without becoming a sec
 - Manual visual review across desktop/mobile breakpoints and assistive-technology checks remain part of W005 and are not inferred from the passing browser suite.
 
 **Implementation update — 2026-12-12**
-- Added `src/pages/hydrodynamics.astro`, using the shared scientific-lab wrapper and explicitly classifying the page as an educational visualisation independent of the live simulation.
-- Added interactive selection of the source-implemented linear, weakly nonlinear and soliton shapes, with amplitude, wavelength, phase-speed, nonlinearity and soliton-sharpness controls. The plotted profile is explanatory and is not presented as a full fluid solver.
+- Added `src/pages/hydrodynamics.astro`, using the shared scientific-lab wrapper and explicitly classifying the page as an educational visualisation independent of the live simulation; exposed it in primary navigation.
+- Added interactive selection of the source-implemented linear, weakly nonlinear and soliton shapes, with amplitude, wavelength, phase-speed, nonlinearity and soliton-sharpness controls. The plotted profile derives its phase from wavelength and phase speed at a documented illustrative snapshot; it is not presented as a full fluid solver.
 - Documented the Mode-1 vertical eigenfunction, source-derived kinematic relations, stationary irradiance versus along-isopycnal environmental sampling, and explicit limits on physical calibration and nonlinear fidelity.
 - Linked the explanatory page to `InternalWaveField.ts`, its regression tests, and the cited Garwood, Musgrave & Lucas (2020) paper.
 - Extended the production browser acceptance script to check route availability, educational-model disclosure, mode-dependent plot changes, amplitude response, narrow-screen layout and no-JavaScript explanatory content.
