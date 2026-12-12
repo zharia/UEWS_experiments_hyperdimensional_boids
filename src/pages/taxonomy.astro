@@ -134,6 +134,7 @@ const description = 'A source-derived guide to the Chronos Aquarium simulation o
               </summary>
               <div class="organism-detail">
                 <p class="organism-description">{node.description}</p>
+                {node.rank === 'species' && node.speciesRegistryId && <a class="specimen-link" href={base+'specimen/'+node.speciesRegistryId+'/'}>Open dedicated specimen record <span aria-hidden="true">↗</span></a>}
                 <div class="organism-facts">
                   <div><span>Parent</span><strong>{parent?.commonName ?? 'No parent recorded'}</strong></div>
                   <div><span>Trophic guild</span><strong>{AquariumOntology.getTrophicGuildLabel(node.trophicGuild)}</strong></div>
@@ -171,6 +172,7 @@ const description = 'A source-derived guide to the Chronos Aquarium simulation o
                   <h4>{node.commonName}</h4>
                   <p class="scientific-name">{node.scientificName}</p>
                   <p>{node.description}</p>
+                  {node.rank === 'species' && node.speciesRegistryId && <a class="specimen-link" href={base+'specimen/'+node.speciesRegistryId+'/'}>View specimen profile ↗</a>}
                   {parent && <div class="parent-line">Parent <strong>{parent.commonName}</strong></div>}
                 </article>
               );
@@ -384,6 +386,7 @@ const description = 'A source-derived guide to the Chronos Aquarium simulation o
   .organism-card summary code{overflow-wrap:anywhere;color:#688797;font-size:9px;text-align:right}
   .organism-detail{padding:0 16px 16px;border-top:1px solid var(--line)}
   .organism-description{color:var(--muted);font-size:12px;line-height:1.7}
+  .specimen-link{display:inline-flex;gap:8px;margin:4px 0 12px;padding:9px 11px;border:1px solid #3d7585;color:var(--cyan);font:10px 'DM Mono',monospace;text-decoration:none}.specimen-link:hover,.specimen-link:focus-visible{background:#123449;outline:2px solid var(--cyan);outline-offset:2px}
   .organism-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
   .organism-facts div{min-width:0}
   .organism-facts span,.organism-lineage>span{display:block;margin-bottom:3px;color:#7290a2;font:9px 'DM Mono',monospace;text-transform:uppercase}
