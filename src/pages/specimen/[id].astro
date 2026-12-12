@@ -126,6 +126,7 @@ const description = node.description + ' Dedicated specimen profile with a live 
       const clock = new THREE.Clock();
       const kind = stage.dataset.renderKind;
       let disposeExtra = () => {};
+      let animateSpecimen: (dt: number, elapsed: number) => void = () => {};
       if (kind === 'fish') {
         const [{ createFishGeometry }, { MorphologicalGrammar }, { generateMorphologicalSignature }, { PostureManager }, { SPECIES_CONFIGS }] = await Promise.all([
           import('../../rendering/fishShaders'), import('../../morphology/MorphologicalGrammar'), import('../../morphology/MorphologicalSignature'), import('../../morphology/PostureState'), import('../../simulation/species')
@@ -161,7 +162,7 @@ const description = node.description + ' Dedicated specimen profile with a live 
           mesh.rotation.z = Math.sin(elapsed * 0.35) * 0.035;
         };
         disposeExtra = () => { geometry.dispose(); material.dispose(); };
-        window.__specimenAnimate = animate;
+        animateSpecimen = animate;
       } else if (kind === 'microfauna') {
         const [{ BoidSimulation4D }, { ProceduralFloraSimulation }, { MicroFaunaSimulation }, { MicroFaunaRenderer }] = await Promise.all([
           import('../../simulation/boids4D'), import('../../simulation/flora'), import('../../simulation/microFauna'), import('../../rendering/microFaunaRender')
@@ -178,7 +179,7 @@ const description = node.description + ' Dedicated specimen profile with a live 
         microRenderer.group.position.set(0, -0.25, 0);
         microRenderer.group.scale.setScalar(1.65);
         disposeExtra = () => { microRenderer.dispose(); };
-        window.__specimenAnimate = (dt) => { sim.update(dt); microRenderer.update(dt); };
+        animateSpecimen = (dt) => { sim.update(dt); microRenderer.update(dt); };
       } else {
         throw new Error('No renderer is registered for this specimen.');
       }
@@ -189,7 +190,7 @@ const description = node.description + ' Dedicated specimen profile with a live 
       const loop = () => {
         const dt = Math.min(clock.getDelta(), 0.05);
         const elapsed = clock.elapsedTime;
-        window.__specimenAnimate?.(dt, elapsed);
+        animateSpecimen(dt, elapsed);
         renderer.render(scene,camera);
         frame = requestAnimationFrame(loop);
       };
