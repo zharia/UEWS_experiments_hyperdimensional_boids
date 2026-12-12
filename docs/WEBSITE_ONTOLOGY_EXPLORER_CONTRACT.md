@@ -42,6 +42,16 @@ The current `src/pages/taxonomy.astro` renders all nodes grouped by rank and lis
 
 The read models contain no copied organism facts. They resolve identifiers through `AquariumOntology` and throw if a relationship endpoint cannot be resolved. Focused Vitest coverage lives in `tests/website-ontology-explorer.test.ts`.
 
+## W002.2 catalogue implementation
+
+`src/pages/taxonomy.astro` now renders the source-derived organism catalogue before the full hierarchical reference. It includes only `species` and `lineage` rank entries, sorted by common name and stable ID. The search index is generated at build time from common name, scientific name, aliases and stable ID. Filter controls are generated from values actually present in those entries.
+
+The filter semantics are compositional: selected values within a dimension use OR; active dimensions combine with AND. The result count is announced through a polite live region. Reset clears search and every checkbox. Native `details` disclosures expose description, parent, ancestor chain, trophic guild, locomotion, habitat, biome, landscape domain and optional `preferredW` / `speciesRegistryId` values. The hierarchy cards are addressable so the lineage links resolve.
+
+All catalogue entries and native detail disclosures are present in the generated HTML. JavaScript only adds live search/filter behaviour; it does not fetch or construct ontology data at runtime.
+
+Production browser coverage is implemented in `scripts/test-ontology-browser.mjs` and wired into Website CI. It verifies search, OR/AND filter composition, empty/reset states, keyboard operation, a 390px mobile viewport and a no-JavaScript baseline.
+
 ## Accessibility and progressive enhancement
 
 The first relationship presentation will be a semantic list/table that works without a canvas or SVG. A graph may be added alongside it only if it offers keyboard-operable node selection and preserves equivalent edge details. Search and filter controls require explicit labels, a live result count, reset, and a no-results message. Core classification and detail content must remain readable without JavaScript.
@@ -52,4 +62,4 @@ The first relationship presentation will be a semantic list/table that works wit
 - [x] Detail and directed-edge read-model contracts use existing ontology fields only.
 - [x] Search/filter, empty-state and catalogue-scale behaviour specified.
 - [x] Graph/list equivalence and keyboard accessibility specified.
-- [ ] Current-head type-check, focused tests and production build pass.
+- [x] Current-head Astro check, focused read-model tests, production build and production browser acceptance pass (Website CI run 48954352004).

@@ -211,7 +211,7 @@ Milestones describe outcomes; sprints below are the execution sequence. Independ
 | W001.1 | Complete | Source inventory and page audit recorded. Pages run `48947182065` passed type-check, tests, Astro build, generated-site assertions, browser smoke test, artifact upload and deployment. |
 | W001.2 | Complete | Typed collection schema and controlled vocabularies applied to eleven public monographs; unknown values remain explicit. Validated by successful Pages runs `48947730841` and `48948856842`. |
 | W001.3 | Implemented; acceptance pending | Metadata-driven cards, search/domain filtering with no-JavaScript fallback, generated TOC, reading position, previous/next navigation, provenance, references, related entries and conditional TechArticle JSON-LD. Awaiting current-head CI and link/accessibility review. |
-| W002.1 | Implemented; acceptance pending | Canonical ontology API audited; website read-model contracts and focused tests added. See `docs/WEBSITE_ONTOLOGY_EXPLORER_CONTRACT.md`. |\n| W002.2 | Implemented; acceptance pending | Source-derived organism catalogue with searchable names/aliases/IDs, composable multi-value filters, expandable lineage/detail cards, no-results/reset states and no-JavaScript baseline. Production browser validation pending. |\n| W002.3–W005 | Not started | Execute in dependency order after W002.2 acceptance. |
+| W002.1 | Complete | Canonical ontology API audited; website read-model contracts, directed-edge resolution and focused tests added. Astro check and focused ontology contract tests pass. |\n| W002.2 | Complete | Source-derived organism catalogue with searchable names/aliases/IDs, composable multi-value filters, expandable lineage/detail cards, no-results/reset states and no-JavaScript baseline. Keyboard and narrow-screen acceptance passed. |\n| W002.3–W005 | Not started | Execute in dependency order after W002.2 acceptance. |
 
 ## Decisions
 
@@ -280,3 +280,11 @@ Required gates on the exact candidate SHA:
 - Expandable detail records expose the node description, parent, ancestor lineage, trophic guild, locomotion, habitats, native biomes, landscape domains and optional source fields only when present.
 - The complete catalogue and native details disclosures remain available without JavaScript. Interactive search/filter state adds progressive enhancement.
 - Added production-browser acceptance in `scripts/test-ontology-browser.mjs`; it verifies search, OR/AND filter semantics, no-results/reset, detail disclosure and no-JavaScript baseline.
+
+
+### W002.2 acceptance evidence
+
+- Final workstream head for this sprint: `d227e7aaf257ea2ea558ad0cad1aba84a449fd59`.
+- Website workflow [48954352004](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/48954352004) passed the Astro site check, focused ontology read-model tests, Astro-only production build, generated-site assertions, research browser suite, ontology catalogue browser suite and Pages artifact upload.
+- The ontology browser suite verified common-name and stable-ID search, multiple selected values within one dimension (OR), selections across dimensions (AND), empty/reset states, keyboard-driven search/filter/detail disclosure, narrow-screen layout and the no-JavaScript catalogue/detail baseline.
+- Simulation CI is not a requirement for this website-only sprint. The simulation artifact was reused from the latest successful run; no simulation source, tests or runtime were changed.
