@@ -39,7 +39,7 @@ These changes build on the existing procedural terrain, flora, organism and ligh
 
 ## Documentation Index
 
-- **[Development Roadmap](docs/DEVELOPMENT_ROADMAP.md)** — Eight general milestones and their implementation sprints.\n- **[Crab Locomotion Research Workstream](docs/CRAB_LOCOMOTION_RESEARCH_WORKSTREAM.md)** — Dedicated CRAB-0–CRAB-6 programme for literature-grounded anatomy, gait, contact mechanics, validation and algorithm provenance.
+- **[Development Roadmap](docs/DEVELOPMENT_ROADMAP.md)** — Eight general milestones and their implementation sprints.\n- **[Website Research Publication Workstream](docs/WEBSITE_RESEARCH_PUBLICATION_WORKSTREAM.md)** — Website-only W001–W005 milestones and sprints for the research library, taxonomy explorer, scientific laboratories, architecture and site-wide quality.\n- **[Crab Locomotion Research Workstream](docs/CRAB_LOCOMOTION_RESEARCH_WORKSTREAM.md)** — Dedicated CRAB-0–CRAB-6 programme for literature-grounded anatomy, gait, contact mechanics, validation and algorithm provenance.
 - **[Carcinus Kinematic Evidence Register](reference/literature/carcinus-kinematics-evidence-register.md)** — Measured anatomy/ROM, gait-trace provenance, load-dependent joint roles and contact-sensory evidence boundaries.
 - **[Crab Locomotion Verification Contract](docs/09-crab-locomotion-verification-contract.md)** — Separates implementation invariants from independent biological validation.
 - **[Gemini Development Instructions](GEMINI.md)** — Execution contract for Gemini in Google AI Studio; begin with the repository audit (M0.1).
