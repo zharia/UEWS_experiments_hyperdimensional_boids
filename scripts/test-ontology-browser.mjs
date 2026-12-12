@@ -138,6 +138,16 @@ try {
   assert.match(targetLink, /^#(organism|taxon)-/, 'Target nodes must link to their taxonomy detail');
   const relationshipSelector = page.getByLabel('Inspect relationships for an ontology entity');
   await relationshipSelector.selectOption(sourceId);
+  const relationshipDebug = await page.evaluate(() => ({
+    selected: document.querySelector('#relationship-node')?.value,
+    rows: [...document.querySelectorAll('[data-relation-row]')].slice(0, 4).map(row => ({
+      source: row.getAttribute('data-source-id'),
+      target: row.getAttribute('data-target-id'),
+      hidden: row.hidden,
+      direction: row.querySelector('[data-direction]')?.textContent,
+    })),
+  }));
+  console.log('Relationship explorer debug:', JSON.stringify({ sourceId, targetId, relationshipDebug }));
   let selectedEdges = page.locator('#relationship-table [data-relation-row]:visible');
   assert.ok(await selectedEdges.count() > 0, 'Selecting a node must reveal its incident edges');
   assert.equal(await selectedEdges.evaluateAll((items, selected) => items.every(item => item.dataset.sourceId === selected || item.dataset.targetId === selected), sourceId), true, 'Node selection must hide unrelated edges');
