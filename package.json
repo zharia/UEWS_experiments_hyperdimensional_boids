@@ -13,7 +13,8 @@
     "test:browser": "node scripts/smoke-browser.mjs",
     "benchmark": "node --expose-gc --import tsx scripts/benchmark-baseline.ts",
     "clean": "rm -rf dist site-dist server.js",
-    "lint": "astro sync && tsc --noEmit"
+    "lint": "astro sync && tsc --noEmit",
+    "test:research-browser": "node scripts/test-research-browser.mjs"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

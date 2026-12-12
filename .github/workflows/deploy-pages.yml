@@ -53,6 +53,10 @@ jobs:
         run: npm run test:browser
         env:
           VITE_BASE_PATH: ${{ steps.pages.outputs.base_path }}/simulation/
+      - name: Verify research publication in production browser
+        run: npm run test:research-browser
+        env:
+          ASTRO_BASE_PATH: ${{ steps.pages.outputs.base_path }}
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
