@@ -1,0 +1,219 @@
+---
+import ScientificLabPage from '../components/ScientificLabPage.astro';
+
+const description = 'An interactive, source-linked exploration of Gielis superformula morphology, species bauplan parameters and golden-angle branching in procedural marine and botanical forms.';
+const presets = [
+  { id: 'fusiform', label: 'Fusiform · Neon Tetra', m: 2, n1: 2.4, n2: 2.2, n3: 2.0, source: 'Neon Tetra prior: src/morphology/MorphologicalSignature.ts' },
+  { id: 'mobuliform', label: 'Mobuliform · Celestial Ray', m: 4, n1: 1.45, n2: 0.88, n3: 3.35, source: 'Celestial Ray prior: src/morphology/MorphologicalSignature.ts' },
+  { id: 'amiiform', label: 'Amiiform · Azure Discus', m: 4, n1: 1.65, n2: 2.85, n3: 1.15, source: 'Azure Discus prior: src/morphology/MorphologicalSignature.ts' },
+];
+function gielisPath(m: number, n1: number, n2: number, n3: number) {
+  const points = [];
+  for (let i = 0; i <= 240; i++) {
+    const theta = (i / 240) * Math.PI * 2;
+    const a = Math.pow(Math.abs(Math.cos(m * theta / 4)) + 1e-4, n2);
+    const b = Math.pow(Math.abs(Math.sin(m * theta / 4)) + 1e-4, n3);
+    const r = Math.max(0.58, Math.min(1.42, Math.pow(a + b, -1 / n1)));
+    points.push((360 + Math.cos(theta) * r * 126).toFixed(2) + ',' + (150 + Math.sin(theta) * r * 126).toFixed(2));
+  }
+  return 'M' + points.join(' L') + ' Z';
+}
+function branchPaths(depth: number) {
+  const paths: string[] = [];
+  function grow(x: number, y: number, angle: number, length: number, level: number, index: number) {
+    const x2 = x + Math.sin(angle) * length;
+    const y2 = y - Math.cos(angle) * length;
+    paths.push('M' + x.toFixed(2) + ',' + y.toFixed(2) + ' L' + x2.toFixed(2) + ',' + y2.toFixed(2));
+    if (level >= depth) return;
+    const children = level === 0 ? 3 : level % 2 === 1 ? 2 : 3;
+    for (let c = 0; c < children; c++) {
+      const childIndex = index * 3 + c + 1;
+      const spread = (c - (children - 1) / 2) * 0.62 + Math.sin(childIndex * 2.3999632297) * 0.12;
+      const childLength = length / 1.61803398875 * (0.9 + 0.18 * Math.sin(childIndex));
+      grow(x2, y2, angle + spread, childLength, level + 1, childIndex);
+    }
+  }
+  grow(360, 286, 0, 76, 0, 1);
+  return paths.join(' ');
+}
+const initialPreset = presets[0];
+const initialGielis = gielisPath(initialPreset.m, initialPreset.n1, initialPreset.n2, initialPreset.n3);
+const initialBranches = branchPaths(3);
+---
+<ScientificLabPage title="Morphogenesis Laboratory — Shape & Growth" description={description} kicker="Scientific demonstration laboratory / morphogenesis & procedural form" heading="Form is a grammar, not a mesh." lede="Explore how a small set of mathematical parameters can produce distinct organismal cross-sections and branching architectures. The controls expose source-derived rules; the pictures are explanatory projections, not biological simulations." objective="Relate Gielis superformula parameters to cross-sectional form, then inspect how golden-angle divergence and recursive taper produce a branching architecture." modelLabel="Source-mapped mathematical demonstrations · independent of the live simulation">
+  <nav class="lab-index" aria-label="Morphogenesis sections">
+    <a href="#cross-section">01 / Cross-sectional form</a>
+    <a href="#branching">02 / Branching growth</a>
+    <a href="#boundaries">03 / Model boundaries</a>
+  </nav>
+
+  <section class="lab-section" id="cross-section">
+    <div class="section-kicker">01 / Gielis superformula</div>
+    <h2 class="section-title">One radial rule. Many body plans.</h2>
+    <p class="section-copy">The simulation's morphological grammar uses a Gielis superformula to shape a cross-section around an organism's longitudinal axis. The four parameters below are drawn from the species bauplan priors in the source. Change them to see how symmetry, lobing and elongation respond.</p>
+    <div class="morph-panel">
+      <div class="morph-controls">
+        <label for="morph-preset">Source-derived bauplan</label>
+        <select id="morph-preset">
+          {presets.map((preset) => <option value={preset.id}>{preset.label}</option>)}
+        </select>
+        <label for="morph-m">Rotational parameter m <output id="morph-m-value">{initialPreset.m}</output></label>
+        <input id="morph-m" type="range" min="2" max="12" step="1" value={initialPreset.m} />
+        <label for="morph-n1">Radial exponent n₁ <output id="morph-n1-value">{initialPreset.n1}</output></label>
+        <input id="morph-n1" type="range" min="0.5" max="4" step="0.05" value={initialPreset.n1} />
+        <label for="morph-n2">Cosine exponent n₂ <output id="morph-n2-value">{initialPreset.n2}</output></label>
+        <input id="morph-n2" type="range" min="0.5" max="4" step="0.05" value={initialPreset.n2} />
+        <label for="morph-n3">Sine exponent n₃ <output id="morph-n3-value">{initialPreset.n3}</output></label>
+        <input id="morph-n3" type="range" min="0.5" max="4" step="0.05" value={initialPreset.n3} />
+        <p id="morph-preset-source" class="control-note" aria-live="polite">{initialPreset.source}</p>
+      </div>
+      <div class="morph-plot">
+        <svg viewBox="0 0 720 320" role="img" aria-labelledby="morph-shape-title morph-shape-desc">
+          <title id="morph-shape-title">Gielis superformula cross-section</title>
+          <desc id="morph-shape-desc">A radial cross-section generated from the four source-derived Gielis parameters.</desc>
+          <defs><pattern id="morph-grid" width="42" height="42" patternUnits="userSpaceOnUse"><path d="M42 0H0V42" fill="none" stroke="#284657" stroke-width="1"/></pattern></defs>
+          <rect x="0" y="0" width="720" height="320" fill="url(#morph-grid)"/>
+          <circle cx="360" cy="150" r="126" fill="none" stroke="#486477" stroke-dasharray="4 6"/>
+          <circle cx="360" cy="150" r="84" fill="none" stroke="#284657"/>
+          <path d="M360 12V288 M222 150H498" stroke="#486477" stroke-dasharray="3 5"/>
+          <path id="morph-shape-path" d={initialGielis} fill="rgba(91,215,202,.22)" stroke="#70e3e5" stroke-width="3" stroke-linejoin="round"/>
+          <circle cx="360" cy="150" r="3" fill="#d6f4ed"/>
+        </svg>
+        <div class="plot-caption"><span>Radial distance is normalised and gamut-clamped to the source implementation's 0.58–1.42 interval.</span><span id="morph-parameter-readout" aria-live="polite">m=2 · n₁=2.40 · n₂=2.20 · n₃=2.00</span></div>
+      </div>
+    </div>
+    <div class="equation-card">
+      <div class="formula">r(θ) = [ |cos(mθ/4)|ⁿ² + |sin(mθ/4)|ⁿ³ ]⁻¹/ⁿ¹</div>
+      <p>The plotted profile follows the same radial expression and exponent bounds used by <code>MorphologicalGrammar.evaluateVertex()</code>. It isolates the cross-section: axial profile, posture, fin flare, torsion and travelling-wave deformation are deliberately not applied here.</p>
+    </div>
+    <div class="morph-presets" aria-label="Source-derived examples">
+      <article><h3>Fusiform</h3><p>Neon Tetra prior. A comparatively streamlined section with a twofold rotational parameter.</p></article>
+      <article><h3>Wing disc</h3><p>Celestial Ray prior. A broader, anisotropic profile with a low n₂ and high n₃.</p></article>
+      <article><h3>Compressed disc</h3><p>Azure Discus prior. A deep-bodied section with a different balance of radial exponents.</p></article>
+    </div>
+  </section>
+
+  <section class="lab-section" id="branching">
+    <div class="section-kicker">02 / Recursive branching & phyllotaxis</div>
+    <h2 class="section-title">Growth leaves a geometric signature.</h2>
+    <p class="section-copy">The procedural Acropora tree uses golden-angle divergence to distribute child branches, a φ-based length taper, and a recursive branching schedule. This planar view makes the branching rule legible; it is not the production Three.js geometry or a time-evolving growth simulation.</p>
+    <div class="branch-panel">
+      <div class="branch-controls">
+        <label for="branch-depth">Branching depth <output id="branch-depth-value">3</output></label>
+        <input id="branch-depth" type="range" min="1" max="5" step="1" value="3"/>
+        <p class="control-note">Golden angle θ = 2.39996 rad · length ratio ≈ 1/φ · φ ≈ 1.61803</p>
+        <p class="branch-count" id="branch-count" aria-live="polite">Recursive branch segments: 10</p>
+      </div>
+      <svg viewBox="0 0 720 320" role="img" aria-labelledby="branch-title branch-desc">
+        <title id="branch-title">Planar projection of recursive golden-angle branching</title>
+        <desc id="branch-desc">A branching structure generated from a depth-limited recursive rule with golden-ratio length taper.</desc>
+        <path d={initialBranches} id="branch-geometry" fill="none" stroke="#70e3e5" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="360" cy="286" r="5" fill="#e7c58c"/>
+      </svg>
+    </div>
+    <div class="equation-card">
+      <div class="formula">Lₙ₊₁ ≈ Lₙ / φ &nbsp; · &nbsp; θₙ = n · 2π/φ²</div>
+      <p>The source also scales child radii by φ⁻⁰·⁶⁵ and flares branch collars near junctions. The two-dimensional projection omits those 3D geometric details and the polyp splat layer.</p>
+    </div>
+  </section>
+
+  <section class="lab-section" id="boundaries">
+    <div class="section-kicker">03 / Model contract</div>
+    <h2 class="section-title">A parameterised form is not a biological proof.</h2>
+    <div class="morph-presets">
+      <article><h3>Represented</h3><ul><li>Gielis cross-sectional radius and source bauplan presets.</li><li>Golden-angle branch divergence and φ-based recursive length taper.</li><li>Selected parameters are linked to production source files.</li></ul></article>
+      <article><h3>Not established</h3><ul><li>Developmental gene regulation or mechanistic morphogenesis.</li><li>Empirically fitted morphology or species-wide anatomical variation.</li><li>Growth dynamics, biomechanics or ecological fitness.</li></ul></article>
+    </div>
+    <div class="prose source-note">
+      <p>Fish morphology implementation: <a href="https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/blob/main/src/morphology/MorphologicalGrammar.ts">MorphologicalGrammar.ts</a> and <a href="https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/blob/main/src/morphology/MorphologicalSignature.ts">MorphologicalSignature.ts</a>. Branching implementation: <a href="https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/blob/main/src/rendering/plantMorphology.ts">plantMorphology.ts</a>.</p>
+      <p>Related reading: <a href="/research/">Research library</a> · <a href="/taxonomy/">Ontology & specimen atlas</a> · <a href="/locomotion/">Locomotion Laboratory</a>.</p>
+    </div>
+  </section>
+</ScientificLabPage>
+
+<script>
+const $ = (selector: string): HTMLElement => document.querySelector<HTMLElement>(selector)!;
+const presetData = {
+  fusiform: { m: 2, n1: 2.4, n2: 2.2, n3: 2.0, source: 'Neon Tetra prior: src/morphology/MorphologicalSignature.ts' },
+  mobuliform: { m: 4, n1: 1.45, n2: 0.88, n3: 3.35, source: 'Celestial Ray prior: src/morphology/MorphologicalSignature.ts' },
+  amiiform: { m: 4, n1: 1.65, n2: 2.85, n3: 1.15, source: 'Azure Discus prior: src/morphology/MorphologicalSignature.ts' },
+} as const;
+const preset = document.querySelector<HTMLSelectElement>('#morph-preset')!;
+const mInput = document.querySelector<HTMLInputElement>('#morph-m')!;
+const n1Input = document.querySelector<HTMLInputElement>('#morph-n1')!;
+const n2Input = document.querySelector<HTMLInputElement>('#morph-n2')!;
+const n3Input = document.querySelector<HTMLInputElement>('#morph-n3')!;
+const path = $('#morph-shape-path');
+function drawMorphology() {
+  const m = +mInput.value, n1 = +n1Input.value, n2 = +n2Input.value, n3 = +n3Input.value;
+  const points: string[] = [];
+  for (let i = 0; i <= 240; i++) {
+    const theta = i / 240 * Math.PI * 2;
+    const a = Math.pow(Math.abs(Math.cos(m * theta / 4)) + 1e-4, n2);
+    const b = Math.pow(Math.abs(Math.sin(m * theta / 4)) + 1e-4, n3);
+    const r = Math.max(.58, Math.min(1.42, Math.pow(a + b, -1 / n1)));
+    points.push((360 + Math.cos(theta) * r * 126).toFixed(2) + ',' + (150 + Math.sin(theta) * r * 126).toFixed(2));
+  }
+  path.setAttribute('d', 'M' + points.join(' L') + ' Z');
+  $('#morph-m-value').textContent = String(m);
+  $('#morph-n1-value').textContent = n1.toFixed(2);
+  $('#morph-n2-value').textContent = n2.toFixed(2);
+  $('#morph-n3-value').textContent = n3.toFixed(2);
+  $('#morph-parameter-readout').textContent = 'm=' + m + ' · n₁=' + n1.toFixed(2) + ' · n₂=' + n2.toFixed(2) + ' · n₃=' + n3.toFixed(2);
+}
+function loadPreset() {
+  const p = presetData[preset.value as keyof typeof presetData];
+  mInput.value = String(p.m); n1Input.value = String(p.n1); n2Input.value = String(p.n2); n3Input.value = String(p.n3);
+  $('#morph-preset-source').textContent = p.source;
+  drawMorphology();
+}
+preset.addEventListener('change', loadPreset);
+[mInput, n1Input, n2Input, n3Input].forEach(input => input.addEventListener('input', () => { preset.value = 'fusiform'; $('#morph-preset-source').textContent = 'Custom parameter set · source equation retained'; drawMorphology(); }));
+
+const depthInput = document.querySelector<HTMLInputElement>('#branch-depth')!;
+function drawBranches() {
+  const maxDepth = +depthInput.value;
+  const segments: string[] = [];
+  function grow(x: number, y: number, angle: number, length: number, level: number, index: number) {
+    const x2 = x + Math.sin(angle) * length, y2 = y - Math.cos(angle) * length;
+    segments.push('M' + x.toFixed(2) + ',' + y.toFixed(2) + ' L' + x2.toFixed(2) + ',' + y2.toFixed(2));
+    if (level >= maxDepth) return;
+    const children = level === 0 ? 3 : level % 2 === 1 ? 2 : 3;
+    for (let c = 0; c < children; c++) {
+      const childIndex = index * 3 + c + 1;
+      const spread = (c - (children - 1) / 2) * .62 + Math.sin(childIndex * 2.3999632297) * .12;
+      const childLength = length / 1.61803398875 * (.9 + .18 * Math.sin(childIndex));
+      grow(x2, y2, angle + spread, childLength, level + 1, childIndex);
+    }
+  }
+  grow(360, 286, 0, 76, 0, 1);
+  $('#branch-geometry').setAttribute('d', segments.join(' '));
+  $('#branch-depth-value').textContent = String(maxDepth);
+  $('#branch-count').textContent = 'Recursive branch segments: ' + segments.length;
+}
+depthInput.addEventListener('input', drawBranches);
+</script>
+
+<style>
+.morph-panel,.branch-panel{display:grid;grid-template-columns:minmax(220px,.72fr) minmax(0,1.5fr);gap:22px;padding:20px;border:1px solid var(--line);background:linear-gradient(145deg,rgba(10,34,48,.86),rgba(3,13,23,.96))}
+.morph-controls,.branch-controls{display:flex;flex-direction:column;gap:10px;min-width:0}
+.morph-controls label,.branch-controls label{display:flex;justify-content:space-between;gap:12px;color:#d4e6e6;font-size:12px}
+.morph-controls output,.branch-controls output{color:var(--plankton);font-family:'DM Mono',monospace}
+.morph-controls input[type=range],.branch-controls input[type=range]{width:100%;accent-color:var(--cyan)}
+.morph-controls select{width:100%;padding:10px;color:#d4e6e6;background:#071a27;border:1px solid var(--line);font:inherit}
+.control-note{color:#91aeb8;font-size:11px;line-height:1.6}
+.morph-plot svg,.branch-panel svg{display:block;width:100%;height:auto;min-width:0}
+.plot-caption{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-top:10px;color:#91aeb8;font-size:11px;line-height:1.6}
+.plot-caption span:last-child{color:var(--plankton);font-family:'DM Mono',monospace}
+.morph-presets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:16px}
+.morph-presets article{padding:16px;border-top:1px solid var(--line);background:rgba(7,24,36,.55)}
+.morph-presets h3{margin:0 0 8px;color:#d8efeb;font-size:14px}
+.morph-presets p,.morph-presets li{color:#a8c0c6;font-size:12px;line-height:1.7}
+.morph-presets ul{padding-left:18px}
+.branch-count{color:var(--plankton);font:12px 'DM Mono',monospace}
+.equation-card{margin-top:16px;padding:18px 20px;border-left:2px solid var(--cyan);background:rgba(8,31,43,.72)}
+.equation-card .formula{color:#d7f3ec;font-size:clamp(16px,2.2vw,22px);line-height:1.5}
+.equation-card p{margin:10px 0 0;color:#a9c1c8;font-size:12px;line-height:1.8}
+.source-note{margin-top:20px}
+@media(max-width:760px){.morph-panel,.branch-panel{grid-template-columns:1fr}.morph-presets{grid-template-columns:1fr}.plot-caption{display:block}.plot-caption span{display:block;margin-top:6px}}
+</style>
