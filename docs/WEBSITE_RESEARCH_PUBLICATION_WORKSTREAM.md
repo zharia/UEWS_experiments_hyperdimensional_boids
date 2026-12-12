@@ -85,6 +85,16 @@ Milestones describe outcomes; sprints below are the execution sequence. Independ
 
 **Acceptance:** search and filters compose correctly; results are deterministic; detail views expose only source-backed data; keyboard and narrow-screen use are verified.
 
+### Sprint W002.4 — Complete specimen atlas
+- [x] Generate a dedicated static profile route for every ontology node with rank `species`, using its registry identifier where available and its stable ontology suffix otherwise.
+- [x] Link every species from the organism catalogue, taxonomic hierarchy and relationship explorer to its dedicated profile.
+- [x] Reuse production fish morphology, microfauna, garden-eel, firefly and procedural-flora simulation/rendering systems for live examples.
+- [x] Include source-derived identity, scientific name, ecological description, parent taxon, lineage, trophic guild, locomotion, habitat, biome and relationship context.
+- [x] Expand browser acceptance from the eleven registered species to all eighteen species ontology nodes.
+- [ ] Pass Astro type-check/build and the production-browser specimen suite for all eighteen renderers; diagnose and resolve the existing Titan Leviathan renderer-initialisation failure before marking acceptance complete.
+
+**Acceptance:** all eighteen species nodes have working catalogue and hierarchy links; every dedicated route contains specimen information and a live, non-placeholder rendering advanced by its corresponding production simulation/rendering functions; browser checks verify each route and renderer; website-only CI passes without invoking the simulation build.
+
 ### Sprint W002.3 — Ecological relationship explorer
 - [x] Add an interactive view of typed, directed ontology relationships.
 - [x] Support selecting a node and inspecting incoming/outgoing edges.
@@ -214,6 +224,7 @@ Milestones describe outcomes; sprints below are the execution sequence. Independ
 | W002.1 | Complete | Canonical ontology API audited; website read-model contracts, directed-edge resolution and focused tests added. Astro check and focused ontology contract tests pass. |
 | W002.2 | Complete | Source-derived organism catalogue with searchable names/aliases/IDs, composable multi-value filters, expandable lineage/detail cards, no-results/reset states and no-JavaScript baseline. Keyboard and narrow-screen acceptance passed. |
 | W002.3 | Complete | Source-derived directed relationship table with selectable endpoints, incoming/outgoing distinction, optional edge metadata, specimen/catalogue cross-links, reset and no-JavaScript fallback. Focused read-model tests and the ontology browser step passed (Pages run 48956875707); the overall run subsequently failed in the separate specimen-renderer acceptance step. |
+| W002.4 | In progress | Dedicated profiles and production renderer paths are implemented for all 18 species ontology nodes; catalogue, hierarchy and relationship links are being extended to unregistered species. Browser acceptance now covers all 18, but renderer initialisation and the full Pages CI gate remain unresolved. |
 | W003–W005 | Not started | Execute in dependency order after W002 acceptance. |
 
 ## Decisions
@@ -303,3 +314,12 @@ Required gates on the exact candidate SHA:
 - The production ontology browser step passed in Website workflow [48956875707](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/48956875707). The overall workflow later failed in the separate specimen-renderer browser test; that failure does not invalidate the completed ontology browser step.
 - The suite verified all encoded edges are present by default, selecting a source exposes outgoing edges, selecting a target exposes incoming edges, unrelated edges are excluded, direction labels are explicit, reset restores the complete relation set, mobile layout remains contained and the no-JavaScript baseline exposes every edge.
 - Focused ontology explorer tests cover directed endpoint/type preservation, incident-edge selection and unknown identifiers. No graph-only interaction or duplicated ontology data was introduced.
+
+
+### W002.4 specimen atlas implementation record — 2026-12-12
+
+- Ontology inventory: 18 species nodes. Eleven have explicit `speciesRegistryId` values; seven do not. The profile route preserves all existing registered URLs and derives stable route IDs from the ontology ID suffix for the remaining seven.
+- Catalogue cards, hierarchy cards and relationship endpoints now link every species node to its specimen route.
+- Rendering dispatch: six fish use the species-conditioned `MorphologicalGrammar`/posture pipeline; five crustacean/mollusc specimens and four medusae use `MicroFaunaSimulation` plus `MicroFaunaRenderer`; the garden eel uses `BenthicAndPelagicNoveltiesManager`; ostracods use `BoidSimulation4D` plus `createFireflyMesh`; biofilm uses `ProceduralFloraSimulation` and its generated canvas texture.
+- Browser acceptance inventory expanded to all eighteen species. The prior Pages run [48956875707](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/48956875707) passed the other website checks but failed at the first specimen renderer (Titan Leviathan). Diagnostic output has been added to the stage and assertion to expose the underlying exception. The new eighteen-specimen browser suite has not yet passed; this sprint remains in progress.
+- No simulation source or simulation test was changed. This is website presentation work that calls existing production simulation/rendering APIs; website CI is the required gate.
