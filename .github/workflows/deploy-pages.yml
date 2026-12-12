@@ -23,7 +23,7 @@ on:
   workflow_run:
     workflows: ['Simulation CI']
     types: [completed]
-    branches: [main, master]
+    branches: [main, master, 'workstream/research-publication']
   workflow_dispatch:
 
 permissions:
@@ -43,7 +43,7 @@ jobs:
       - name: Check out website source
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          ref: ${{ github.event.workflow_run.head_branch || github.ref_name }}
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
