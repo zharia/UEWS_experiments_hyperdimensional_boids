@@ -54,11 +54,12 @@ try {
   const catalogue = await page.goto(new URL(basePath+'taxonomy/',origin).href,{waitUntil:'networkidle'});
   assert.equal(catalogue.status(),200,'Taxonomy catalogue must load');
   assert.equal(await page.locator('.specimen-card').count(),specimens.length,'Every specimen must be discoverable from the redesigned atlas');
+  const registry = await page.locator('.specimen-card').evaluateAll(cards => cards.map(card => ({ name: card.querySelector('h3')?.textContent?.trim(), href: card.querySelector('a[data-specimen-id]')?.getAttribute('href') })));
   for (const [id,name,kind] of specimens) {
     console.log('Checking specimen route and renderer:', name, id, kind);
-    const card = page.locator('.specimen-card').filter({hasText:name}).first();
-    assert.ok(await card.count(),name+' must have a specimen registry card');
-    const href = await card.locator('a[data-specimen-id]').getAttribute('href');
+    const card = registry.find(entry => entry.name === name);
+    assert.ok(card,name+' must have a specimen registry card');
+    const href = card.href;
     assert.equal(href,basePath+'specimen/'+id+'/',name+' registry card must use the exact generated static route');
     const response = await page.goto(new URL(href,origin).href,{waitUntil:'domcontentloaded'});
     assert.equal(response.status(),200,name+' specimen page must load');
@@ -67,11 +68,11 @@ try {
     try {
       await page.locator('#specimen-stage canvas').waitFor({state:'attached',timeout:20000});
       await page.waitForFunction(() => {
-        const canvas = document.querySelector<HTMLCanvasElement>('#specimen-stage canvas');
+        const canvas = document.querySelector('#specimen-stage canvas');
         const loading = document.querySelector('#stage-loading');
-        const error = document.querySelector<HTMLElement>('#stage-error');
+        const error = document.querySelector('#stage-error');
         return Boolean(canvas && canvas.width > 0 && canvas.height > 0 && !loading && error?.hidden);
-      },{timeout:10000});
+      },null,{timeout:10000});
     } catch (error) {
       const stageText = await page.locator('#specimen-stage').innerText().catch(() => 'stage unavailable');
       throw new Error(`${name} (${id}, ${kind}) did not finish rendering. Stage: ${stageText}. Browser errors: ${errors.join(' | ')}`, { cause: error });
