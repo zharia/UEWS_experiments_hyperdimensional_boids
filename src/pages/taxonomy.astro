@@ -56,10 +56,8 @@ const buildTree = (id: string, branchLabel = '', branchIndex = 0, depth = 0): Re
     id: node.id, name: node.commonName, rank: node.rank, scientificName: node.scientificName,
     description: node.description, color,
     value: children.reduce((sum, child) => sum + Number(child.value ?? 1), 0) || 1,
-    itemStyle: {
-      color, borderColor: '#071b29', borderWidth: 2.5, borderRadius: 4,
-      emphasis: { borderColor: complement, borderWidth: 3, shadowColor: complement, shadowBlur: 16 },
-    },
+    itemStyle: { color, borderColor: '#071b29', borderWidth: 2.5, borderRadius: 4 },
+    emphasis: { itemStyle: { borderColor: complement, borderWidth: 3, shadowColor: complement, shadowBlur: 16 } },
     children,
   };
 };
