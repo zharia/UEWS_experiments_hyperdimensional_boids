@@ -708,11 +708,23 @@ export class CrabArticulationRig {
           let nx: number;
           let nz: number;
           if (distance < 1e-4) {
-            // Deterministic outward separation for coincident feet.
-            nx = a.side === b.side ? a.side : (a.side > b.side ? 1 : -1);
-            nz = (a.pairIndex - b.pairIndex) * 0.25;
-            if (Math.abs(nx) + Math.abs(nz) < 1e-4) nz = i % 2 === 0 ? 1 : -1;
+            // Deterministic separation is authored in the crab's body frame.
+            // Treating side/pair identity as world X/Z made coincident-foot
+            // resolution change direction when the animal turned, violating
+            // rotational covariance and injecting a heading-dependent shove.
+            let localX = a.side === b.side ? a.side : (a.side > b.side ? 1 : -1);
+            let localZ = (a.pairIndex - b.pairIndex) * 0.25;
+            if (Math.abs(localX) + Math.abs(localZ) < 1e-4) localZ = i % 2 === 0 ? 1 : -1;
+            this.root.getWorldQuaternion(this._quaternion);
+            this._normal.set(localX, 0, localZ).applyQuaternion(this._quaternion);
+            nx = this._normal.x;
+            nz = this._normal.z;
             distance = Math.hypot(nx, nz);
+            if (distance < 1e-4) {
+              nx = localX;
+              nz = localZ;
+              distance = Math.hypot(nx, nz);
+            }
             nx /= distance;
             nz /= distance;
           } else {
