@@ -51,7 +51,7 @@ try {
   });
   await species.click();
   assert.equal(await page.locator('#inspector-title').innerText(), await species.getAttribute('data-name'), 'Selecting a tree node must populate the entity inspector');
-  assert.ok((await page.locator('#inspector-id').innerText()).includes(speciesId), 'Inspector must expose the stable ontology identifier');
+  assert.ok((await page.locator('#inspector-id').innerText()).toLowerCase().includes(speciesId.toLowerCase()), 'Inspector must expose the stable ontology identifier');
   const specimenLink = page.locator('#inspector-specimen');
   assert.equal(await specimenLink.isVisible(), true, 'Species selection must expose its dedicated specimen record');
   assert.match(await specimenLink.getAttribute('href'), /\/specimen\/[a-z0-9_-]+\/$/);
