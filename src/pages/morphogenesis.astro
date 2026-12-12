@@ -55,6 +55,7 @@ const initialBranches = branchPaths(3);
       <div class="morph-controls">
         <label for="morph-preset">Source-derived bauplan</label>
         <select id="morph-preset">
+          <option value="custom" disabled>Custom parameter set</option>
           {presets.map((preset) => <option value={preset.id}>{preset.label}</option>)}
         </select>
         <label for="morph-m">Rotational parameter m <output id="morph-m-value">{initialPreset.m}</output></label>
