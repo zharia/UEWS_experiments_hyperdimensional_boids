@@ -418,12 +418,12 @@ describe('Crab locomotion specification — morphology gates', () => {
 });
 
 describe('Crab locomotion specification — gait coordination', () => {
-  it('configures constrained DLS for the production distal chain', () => {
+  it('uses the full-chain bounded DLS solver in production', () => {
     const f = fixture();
     try {
       const crab = f.sim.entities.find((entity) => entity.species === 'shore_crab')!;
       const solver = f.nodes.get(crab.id)!.crabArticulation!.solver as { constructor: { name: string } };
-      expect(solver.constructor.name).toBe('CCDIKSolver');
+      expect(solver.constructor.name).toBe('CrabDlsIKSolver');
     } finally {
       f.dispose();
     }
