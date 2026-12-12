@@ -33,6 +33,9 @@ try {
   const response = await page.goto(url, { waitUntil: 'domcontentloaded' });
   assert.equal(response.status(), 200, 'Observatory route must load');
   assert.equal(await page.locator('h1').innerText(), 'A fourth dimension. Not a fourth wall.');
+  assert.ok(await page.getByRole('heading', { name: 'Learning objective' }).count(), 'The lab template must expose its learning objective');
+  assert.match(await page.locator('.lab-objective').innerText(), /periodic fourth spatial coordinate.*elapsed time/i, 'The Observatory objective must distinguish spatial w from elapsed time');
+  assert.match(await page.locator('.lab-model').innerText(), /Source-mapped educational model.*do not alter the live simulation/i, 'The lab must disclose its model classification and independence');
   assert.ok(await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: '4D Observatory' }).count());
 
   const setRange = async (selector, value) => page.locator(selector).evaluate((node, next) => { node.value = String(next); node.dispatchEvent(new Event('input', { bubbles: true })); }, value);
