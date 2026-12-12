@@ -7,6 +7,7 @@ import type { ProceduralFloraSimulation } from '../src/simulation/flora';
 import {
   hasUnitAngularSpeedSwingIntervalBound,
   hingeCoordinateAngularVelocityWorld,
+  writeCrabHingePose,
   type CrabHingeCoordinateFrame,
 } from '../src/articulation/CrabHingeCoordinates';
 
@@ -139,21 +140,41 @@ describe('production crab hinge workspace certificates', () => {
         const containsAntipode = firstEquivalent <= lastEquivalent;
         expect(certified).toBe(!containsAntipode);
 
-        // Angular-velocity magnitude is invariant under parent-world rotation;
-        // identity keeps this audit independent of presentation transforms.
-        const parentWorldRotation = new THREE.Quaternion();
+        // Exercise the coordinate derivative from several bind-relative
+        // swing/twist baselines and parent-world orientations. This is a
+        // pose-rotated coordinate-map audit, not a full-leg workspace proof.
+        const parentRotations = [
+          new THREE.Quaternion(),
+          new THREE.Quaternion().setFromEuler(new THREE.Euler(0.31, -0.47, 0.22)),
+          new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.62, 0.18, 0.51)),
+        ];
+        const baselineFractions = [0.2, 0.5, 0.8];
+        const twistBaselines = [-0.35, 0, 0.35];
 
-        for (let sample = 0; sample <= 8; sample++) {
-          const coordinate = THREE.MathUtils.lerp(lower, upper, sample / 8);
-          if (distanceToPeriodicAngle(coordinate, antipodal) < 0.02) continue;
-          const angularVelocity = hingeCoordinateAngularVelocityWorld(
-            frame.bindRotation,
-            frame,
-            coordinate,
-            parentWorldRotation,
-            1e-5,
-          );
-          expect(angularVelocity.length()).toBeCloseTo(1, 3);
+        for (const baselineFraction of baselineFractions) {
+          const baselineCoordinate = THREE.MathUtils.lerp(lower, upper, baselineFraction);
+          for (const twist of twistBaselines) {
+            const baselineRotation = writeCrabHingePose(
+              frame.bindRotation,
+              frame,
+              baselineCoordinate,
+              twist,
+            );
+            for (const parentWorldRotation of parentRotations) {
+              for (let sample = 0; sample <= 8; sample++) {
+                const coordinate = THREE.MathUtils.lerp(lower, upper, sample / 8);
+                if (distanceToPeriodicAngle(coordinate, antipodal) < 0.02) continue;
+                const angularVelocity = hingeCoordinateAngularVelocityWorld(
+                  baselineRotation,
+                  frame,
+                  coordinate,
+                  parentWorldRotation,
+                  1e-5,
+                );
+                expect(angularVelocity.length()).toBeCloseTo(1, 3);
+              }
+            }
+          }
         }
 
         reports.push({
