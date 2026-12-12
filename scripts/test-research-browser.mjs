@@ -58,6 +58,7 @@ try {
   assert.equal(response.status(), 200, 'Research library route must load');
   const cards = page.locator('#research-results .research-card');
   const cardCount = await cards.count();
+  console.log('Research route debug:', JSON.stringify({ url: page.url(), title: await page.title(), cardCount, body: (await page.locator('body').innerText()).slice(0, 700) }));
   assert.equal(cardCount, 11, 'All eleven public monographs must be listed');
   assert.equal(await page.locator('#research-results .research-card:visible').count(), 11, 'All cards must initially be visible');
 
