@@ -113,7 +113,7 @@ export const CRAB_LEG_LENGTH_SCALE = 0.92;
  */
 export const CRAB_RADIAL_FAN_ANGLE_PER_PAIR = 0.26;
 
-export const CRAB_REST_ANGLES = { coxa: 1.78, merus: 1.82, carpus: 0.78, dactylus: 0.55 } as const;
+export const CRAB_REST_ANGLES = { coxa: 1.68, merus: 1.72, carpus: 0.78, dactylus: 0.55 } as const;
 
 /** Stable per-animal/per-limb variation: organic, reproducible, and allocation-free at runtime. */
 function crabLegVariation(entityId: string, side: number, pairIndex: number, channel: string): number {
@@ -532,7 +532,7 @@ export class CrabArticulationRig {
     // The production solver now optimises all five hinge coordinates and both
     // thorax-coxa socket coordinates across the complete anatomical chain.
     this.solver = createIKSolver(this.skeleton, 'dls', {
-      iterations: 8,
+      iterations: 32,
       thresholdTargetSq: 0.0009,
       thresholdIterSqDist: 0.000001,
       constraintsEnabler: true,

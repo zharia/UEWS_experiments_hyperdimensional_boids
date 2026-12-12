@@ -14,7 +14,6 @@ import {
   readCrabHingeCoordinate,
   writeCrabHingeCoordinate,
   angularVelocityPositionJacobian,
-  finiteDifferencePositionJacobian,
 } from './CrabHingeCoordinates';
 import { buildDampedJacobianQP, solveBoxConstrainedQuadraticIterative } from './BoundedJacobianQP';
 import type { IKChainSolver } from './IKSolverFactory';
@@ -309,18 +308,6 @@ export class CrabDlsIKSolver implements IKChainSolver {
           upper,
         });
         const solved = solveBoxConstrainedQuadraticIterative(qp);
-        if (iteration === 0 && residual > 0.5 && chain.name === 'leg.1.3') {
-          const finiteDifference = finiteDifferencePositionJacobian(evaluate, coordinates, 1e-4);
-          evaluate(coordinates);
-          const jacobianError = Math.max(...jacobian.flatMap((row, rowIndex) =>
-            row.map((value, column) => Math.abs(value - finiteDifference[rowIndex][column]))
-          ));
-          console.log('[CRAB_DLS_STEP]', JSON.stringify({
-            residual, coordinates, error: error.toArray(), jacobian,
-            finiteDifference, jacobianError, lower, upper,
-            solution: solved.solution, kktResidual: solved.kktResidual,
-          }));
-        }
         let accepted = false;
         for (const alpha of [1, 0.5, 0.25, 0.125]) {
           const candidate = coordinates.map((value, index) => value + alpha * solved.solution[index]!);
