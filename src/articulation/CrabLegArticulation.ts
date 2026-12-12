@@ -290,6 +290,8 @@ export interface CrabLegRig {
   swingFraction: number;
   /** Per-step world-space lift selected from terrain sampled along the committed swing path. */
   swingClearance: number;
+  /** Set only when the inter-leg solver displaced this swing target this frame. */
+  clearanceAdjustedThisFrame: boolean;
   chainName: string;
 }
 
@@ -684,13 +686,17 @@ export class CrabArticulationRig {
     const minimumDistance = 0.19;
     const minimumDistanceSq = minimumDistance * minimumDistance;
 
-    // Jacobi-style pair resolution: read one immutable snapshot, accumulate
-    // symmetric corrections, then apply them together. The previous
-    // leg-by-leg relaxation read already-mutated neighbours, making the
-    // result dependent on iteration order and producing visible target chatter.
+    // Snapshot target positions once. Each bounded Jacobi pass then works
+    // from the preceding pass' corrected positions; reading the Object3D
+    // targets again inside every pass would discard prior corrections.
+    for (const leg of this.legs) {
+      leg.target.getWorldPosition(leg.scratchWorld);
+      leg.scratchLocal.set(0, 0, 0);
+      leg.clearanceAdjustedThisFrame = false;
+    }
+
     for (let pass = 0; pass < 3; pass++) {
       for (const leg of this.legs) {
-        leg.target.getWorldPosition(leg.scratchWorld);
         leg.scratchLocal.set(0, 0, 0);
       }
 
@@ -738,12 +744,16 @@ export class CrabArticulationRig {
             a.scratchLocal.z += nz * correction * 0.5;
             b.scratchLocal.x -= nx * correction * 0.5;
             b.scratchLocal.z -= nz * correction * 0.5;
+            a.clearanceAdjustedThisFrame = true;
+            b.clearanceAdjustedThisFrame = true;
           } else if (a.wasSwing) {
             a.scratchLocal.x += nx * correction;
             a.scratchLocal.z += nz * correction;
+            a.clearanceAdjustedThisFrame = true;
           } else {
             b.scratchLocal.x -= nx * correction;
             b.scratchLocal.z -= nz * correction;
+            b.clearanceAdjustedThisFrame = true;
           }
         }
       }
@@ -755,7 +765,10 @@ export class CrabArticulationRig {
     }
 
     for (const leg of this.legs) {
-      if (!leg.wasSwing) continue;
+      // Most swing targets are already well separated. Avoid a terrain BVH
+      // query and another reach projection unless this solver actually moved
+      // the foothold. This is the common path in uncongested terrain.
+      if (!leg.wasSwing || !leg.clearanceAdjustedThisFrame) continue;
       const groundY = this.groundHeight(leg.scratchWorld.x, leg.scratchWorld.z, leg.scratchWorld.y);
       const lift = Math.max(0, leg.scratchWorld.y - groundY - 0.025);
       leg.scratchWorld.y = groundY + 0.025 + lift;
