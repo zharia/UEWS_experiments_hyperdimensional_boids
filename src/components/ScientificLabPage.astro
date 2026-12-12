@@ -7,9 +7,18 @@ interface Props {
   kicker: string;
   heading: string;
   lede: string;
+  objective: string;
   modelLabel?: string;
 }
-const { title, description, kicker, heading, lede, modelLabel = 'Educational model · source-linked parameters' } = Astro.props;
+const {
+  title,
+  description,
+  kicker,
+  heading,
+  lede,
+  objective,
+  modelLabel = 'Educational model · source-linked parameters',
+} = Astro.props;
 ---
 <SiteLayout title={title} description={description}>
   <article class="page-wrap scientific-lab">
@@ -17,13 +26,27 @@ const { title, description, kicker, heading, lede, modelLabel = 'Educational mod
       <div class="page-kicker">{kicker}</div>
       <h1 class="page-title">{heading}</h1>
       <p class="page-lede">{lede}</p>
-      <p class="lab-model-label"><span aria-hidden="true">◈</span> {modelLabel}</p>
+      <section class="lab-brief" aria-label="Laboratory brief">
+        <div class="lab-objective">
+          <span class="lab-brief-label">Learning objective</span>
+          <p>{objective}</p>
+        </div>
+        <div class="lab-model">
+          <span class="lab-brief-label">Model classification</span>
+          <p><span class="lab-model-mark" aria-hidden="true">◈</span> {modelLabel}</p>
+        </div>
+      </section>
     </header>
     <slot />
   </article>
 </SiteLayout>
 <style>
-  .lab-model-label{display:inline-flex;align-items:center;gap:9px;margin:16px 0 0;padding:8px 11px;border:1px solid var(--line);color:#a9c0cc;font:10px 'DM Mono',monospace;letter-spacing:.04em}
-  .lab-model-label span{color:var(--cyan)}
   .lab-header{margin-bottom:48px}
+  .lab-brief{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(220px,1fr);gap:1px;margin-top:24px;border:1px solid var(--line);background:var(--line)}
+  .lab-objective,.lab-model{min-width:0;padding:16px 18px;background:linear-gradient(145deg,rgba(13,43,58,.82),rgba(3,13,23,.94))}
+  .lab-brief-label{color:var(--plankton);font:10px 'DM Mono',monospace;letter-spacing:.13em;text-transform:uppercase}
+  .lab-brief p{margin:9px 0 0;color:#b8d0d2;font-size:12px;line-height:1.7}
+  .lab-model p{display:flex;align-items:flex-start;gap:8px}
+  .lab-model-mark{flex:0 0 auto;color:var(--cyan)}
+  @media(max-width:680px){.lab-brief{grid-template-columns:1fr}}
 </style>
