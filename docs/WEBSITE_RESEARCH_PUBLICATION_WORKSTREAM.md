@@ -117,6 +117,13 @@ Milestones describe outcomes; sprints below are the execution sequence. Independ
 
 **Acceptance:** the observatory's mathematics and coordinate conventions are explicit; periodic boundary behaviour is tested; it is clearly labelled as an educational model rather than a live simulation control.
 
+**Implementation update — 2026-12-12**
+- The existing `ScientificLabPage` wrapper has been strengthened into a reusable laboratory brief with explicit learning objective and model-classification fields, responsive presentation and a consistent page header.
+- The 4D Observatory now declares its learning objective and states that its source-mapped controls do not alter the live simulation.
+- The production-browser suite now asserts the objective and model-boundary disclosure in addition to its existing periodic seam, biome anchor, toroidal metric, antipodal case, cross-section, mobile-width and no-JavaScript checks.
+- The canonical coordinate period, metric weight and shortest-arc convention were checked against `src/space/Metric4D.ts`; biome naming and interpolation were checked against `src/biome/BiomeField4D.ts`.
+- Validation is pending on the exact workstream head. Do not mark W003.1 complete until Website CI passes.
+
 ### Sprint W003.2 — Hydrodynamics Laboratory
 - [ ] Demonstrate internal-wave propagation, stratification, wave modes and relevant flow visualisations.
 - [ ] Explain the distinction between linear, weakly nonlinear and strongly nonlinear/solitary-wave approximations where represented.
