@@ -245,14 +245,12 @@ The public research collection is intentionally scoped to the eleven numbered, t
 
 ## Git and release promotion policy
 
-Effective 2026-12-12, all further work in this website workstream is developed on `workstream/research-publication`, branched from the then-current `main` head `c13b99edf653c5b0b37fa49be5ba09db016cb370`. Do not commit website implementation changes directly to `main` while work is in progress.
+Effective 2026-12-12, implementation is developed on `workstream/research-publication`. **No pull requests.** Routine changes and intermediate sprint commits remain on the workstream branch. Promote only significant, coherent developments that materially advance a milestone or deliver a complete user-facing capability. A promotion candidate must pass both required GitHub Actions workflows on the exact same SHA; `main` must be an ancestor of that SHA. Promotion is a fast-forward-only ref update (no force push). If `main` advances independently, integrate its new head into the workstream and rerun validation. Do not repeatedly reconcile branches or promote minor changes; batch them until the next meaningful release point.
 
-**No pull requests.** Work is committed to the working branch. After the exact branch head has passed both required GitHub Actions workflows, promote that verified commit to `main` by a fast-forward-only ref update (no force push). Before promotion, confirm that `main` is still an ancestor of the working-branch head and record the exact tested SHA. If `main` has advanced independently, rebase/merge its new head into the working branch, rerun both workflows, and promote only the newly validated head.
-
-Required gates on the exact working-branch SHA:
+Required gates on the exact candidate SHA:
 1. **Build and Deploy to GitHub Pages** must complete successfully, including type-check, simulation tests, Astro production build, generated-site assertions, production browser smoke test and artifact upload.
 2. **Simulation CI** must complete successfully, including its applicable type-check, regression tests, production build and browser runtime checks.
 3. Pending, cancelled, skipped, partially completed, or failed runs are not passes. Any new commit invalidates prior check results for promotion.
 4. Only when the change is significant and both checks pass, fast-forward `main` to the exact validated branch commit. Deployment then occurs from `main` only.
 
-**Scope clarification:** this policy takes effect from the branch point onward. Earlier workstream commits already present on `main` are not rewritten or force-pushed. The initial branch includes the then-current repository head and preserves parallel work already integrated into `main`.
+**Scope clarification:** earlier workstream commits already present on `main` are not rewritten or force-pushed.
