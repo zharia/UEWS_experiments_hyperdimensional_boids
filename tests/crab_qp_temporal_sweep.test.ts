@@ -5,6 +5,7 @@ import { BoidSimulation4D } from '../src/simulation/boids4D';
 import { MicroFaunaRenderer } from '../src/rendering/microFaunaRender';
 import type { ProceduralFloraSimulation } from '../src/simulation/flora';
 import { captureCrabSolverState } from './helpers/crabSolverState';
+import { readCrabHingeCoordinate } from '../src/articulation/CrabHingeCoordinates';
 import {
   applyCrabJointPose,
   captureCrabJointPose,
@@ -99,6 +100,43 @@ function runGaitSweep(mode: 'foraging' | 'seeking_food' | 'retreating', expected
       if (nextSample >= samplePhases.length || phase + 1e-9 < samplePhases[nextSample]) continue;
 
       node.group.updateWorldMatrix(true, true);
+
+      // Accept the production DLS update itself: compare the pose it produced
+      // this frame with the immediately preceding runtime pose, in canonical
+      // bind-relative hinge coordinates (not Euler components).
+      for (const leg of selectedLegs) {
+        const chain = solver.chains.find((entry) => entry.name === leg.chainName)!;
+        for (const jointIndex of [1, 2, 3, 4]) {
+          const constraint = chain.constraints[jointIndex];
+          expect(constraint?._limits).toBeTruthy();
+          const boneIndex = chain.chain[jointIndex];
+          const bone = rig.skeleton.bones[boneIndex];
+          const previousReference = previousPose.constraintAngles[
+            solver.chains.indexOf(chain)
+          ]?.[jointIndex] ?? 0;
+          const frame = {
+            boneDirection: constraint!._boneDir,
+            swingFront: constraint!._swingFront,
+            swingRight: constraint!._swingRight,
+            swingUp: constraint!._swingUp,
+            bindRotation: solver._bindQuats[boneIndex],
+            inverseBindRotation: solver._invBindQuats[boneIndex],
+          };
+          const previousCoordinate = readCrabHingeCoordinate(
+            previousPose.boneQuaternions[boneIndex], frame, previousReference
+          );
+          const currentCoordinate = readCrabHingeCoordinate(
+            bone.quaternion, frame, previousCoordinate
+          );
+          let lower = constraint!._limits![0];
+          let upper = constraint!._limits![1];
+          if (lower > upper) upper += Math.PI * 2;
+          expect(currentCoordinate).toBeGreaterThanOrEqual(lower - 1e-5);
+          expect(currentCoordinate).toBeLessThanOrEqual(upper + 1e-5);
+          expect(Math.abs(currentCoordinate - previousCoordinate)).toBeLessThanOrEqual(frameCap + 1e-5);
+        }
+      }
+
       const currentCcdResiduals = new Map(selectedLegs.map((leg) => [
         leg.chainName,
         leg.target.getWorldPosition(new THREE.Vector3())
