@@ -2,7 +2,7 @@ name: Simulation CI
 
 on:
   push:
-    branches: [main, master]
+    branches: [main, master, simulation-development]
   pull_request:
     branches: [main, master]
   workflow_dispatch:
