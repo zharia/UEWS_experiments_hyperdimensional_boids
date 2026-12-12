@@ -35,24 +35,25 @@ try {
   assert.equal(await page.locator('h1').innerText(), 'A fourth dimension. Not a fourth wall.');
   assert.ok(await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: '4D Observatory' }).count());
 
+  const setRange = async (selector, value) => page.locator(selector).evaluate((node, next) => { node.value = String(next); node.dispatchEvent(new Event('input', { bubbles: true })); }, value);
   const w = page.locator('#observatory-w');
-  await w.fill('100');
+  await setRange('#observatory-w', 100);
   assert.match(await page.locator('#observatory-w-value').innerText(), /w = 0\.0 \(≡ 0\)/, 'The period endpoint must wrap to the origin');
-  await w.fill('25');
+  await setRange('#observatory-w', 25);
   assert.match(await page.locator('#observatory-biome').innerText(), /Tropical Reef Crest/, 'The w=25 biome anchor must be identified');
 
   assert.equal((await page.locator('#metric-dw').innerText()).trim(), '8.0', '96 to 4 must use the shorter toroidal arc');
   assert.equal((await page.locator('#metric-linear-dw').innerText()).trim(), '92.0', 'The comparison must expose naive linear separation');
   assert.equal((await page.locator('#metric-distance').innerText()).trim(), '8.07', 'Weighted distance must follow the canonical metric');
-  await page.locator('#metric-wa').fill('0');
-  await page.locator('#metric-wb').fill('50');
+  await setRange('#metric-wa', 0);
+  await setRange('#metric-wb', 50);
   assert.equal((await page.locator('#metric-dw').innerText()).trim(), '50.0', 'Antipodal separation must resolve deterministically to 50');
 
   assert.equal((await page.locator('#slice-result-label').innerText()).trim(), '3D slice radius: 17.89 units');
-  await page.locator('#slice-offset').fill('50');
+  await setRange('#slice-offset', 50);
   assert.match(await page.locator('#slice-result-label').innerText(), /No intersection/, 'A slice outside the 4D ball must report no intersection');
   assert.equal(await page.locator('#slice-result').evaluate(node => getComputedStyle(node).display), 'none');
-  await page.locator('#slice-offset').fill('10');
+  await setRange('#slice-offset', 10);
   assert.equal(await page.locator('#slice-result').evaluate(node => getComputedStyle(node).display), 'inline');
 
   await page.setViewportSize({ width: 390, height: 844 });
