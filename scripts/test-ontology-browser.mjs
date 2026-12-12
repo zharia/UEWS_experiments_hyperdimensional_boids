@@ -66,8 +66,9 @@ try {
   const commonName = (await first.locator('summary strong').innerText()).trim();
   const identifier = (await first.locator('summary code').innerText()).trim();
   const search = page.locator('#organism-search');
-  await search.fill(commonName);
-  assert.equal(await first.isVisible(), true, 'Common-name search must retain the matching entry');
+  await page.getByLabel('Search by common name, scientific name, alias or ontology ID').focus();
+  await page.keyboard.type(commonName);
+  assert.equal(await first.isVisible(), true, 'Keyboard-driven common-name search must retain the matching entry');
   await search.fill(identifier);
   assert.equal(await first.isVisible(), true, 'Stable ontology ID must be searchable');
 
@@ -77,7 +78,9 @@ try {
   assert.ok(guildCount > 0, 'Trophic guild filters must be derived from organism entries');
   const firstGuild = guildFilters.nth(0);
   const firstGuildValue = await firstGuild.getAttribute('value');
-  await firstGuild.check();
+  await firstGuild.focus();
+  await page.keyboard.press('Space');
+  assert.equal(await firstGuild.isChecked(), true, 'Filter checkboxes must be keyboard operable');
   let visible = page.locator('#organism-results .organism-card:visible');
   assert.ok(await visible.count() > 0, 'A source-backed guild filter must return entries');
   assert.equal(await visible.evaluateAll((items, expected) => items.every(item => item.dataset.guild === expected), firstGuildValue), true);
@@ -112,9 +115,14 @@ try {
   await page.locator('#organism-reset').click();
   assert.equal(await page.locator('#organism-results .organism-card:visible').count(), total, 'Reset must clear query and every filter');
 
-  await cards.first().locator('summary').click();
-  assert.equal(await cards.first().locator('.organism-detail').isVisible(), true, 'Organism detail must expand');
+  await cards.first().locator('summary').focus();
+  await page.keyboard.press('Enter');
+  assert.equal(await cards.first().locator('.organism-detail').isVisible(), true, 'Organism detail must expand by keyboard');
   assert.ok(await cards.first().locator('.organism-lineage li').count() > 0, 'Detail must expose the source hierarchy');
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  const catalogueDimensions = await page.locator('.organism-catalogue').evaluate(element => ({ width: element.clientWidth, scrollWidth: element.scrollWidth }));
+  assert.ok(catalogueDimensions.scrollWidth <= catalogueDimensions.width + 1, 'Catalogue must fit a narrow mobile viewport without horizontal overflow');
 
   const noJs = await browser.newPage({ javaScriptEnabled: false });
   const noJsResponse = await noJs.goto(catalogueUrl, { waitUntil: 'domcontentloaded' });
