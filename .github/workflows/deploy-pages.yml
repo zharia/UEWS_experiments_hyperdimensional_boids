@@ -83,8 +83,23 @@ jobs:
         env:
           ASTRO_BASE_PATH: ${{ steps.pages.outputs.base_path }}
 
-      - name: Build simulation from the deployment commit
-        run: npm run build:simulation
+      - name: Locate latest successful general simulation build
+        id: simulation-run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run_id=$(gh run list --workflow simulation-ci.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+          test -n "$run_id"
+          echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
+
+      - name: Reuse the independently built simulation artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: simulation-dist
+          path: dist/simulation
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          run-id: ${{ steps.simulation-run.outputs.run_id }}
 
       - name: Assemble Pages output
         run: npm run assemble:pages
