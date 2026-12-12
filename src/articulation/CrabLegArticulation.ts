@@ -622,21 +622,47 @@ export class CrabArticulationRig {
    * leg length here can therefore issue targets that the active chain cannot
    * reach even though they lie inside the complete anatomical limb envelope.
    */
-  private constrainTargetToActiveChain(leg: CrabLegRig, lift: number): void {
+  private constrainTargetToActiveChain(leg: CrabLegRig, lift: number, allowSupportSearch = false): void {
     leg.merusBone.getWorldPosition(this._normal);
     const activeChainLength =
       (0.32 + 0.09 + 0.23 + 0.26) *
       this.root.scale.x *
       CRAB_LEG_LENGTH_SCALE;
     const maximumReach = activeChainLength * CRAB_DISTAL_REACH_FRACTION;
-    // A registered elevated support is an explicit landing surface. Do not
-    // silently project its contact elsewhere merely to satisfy the active
-    // distal-chain envelope; an unreachable target must remain diagnosable.
+    // A registered elevated support is an explicit landing surface. During
+    // swing commitment only, permit a small deterministic search on that
+    // exact mesh. Ordinary stance and per-frame swing updates never enumerate
+    // candidates, and an unsuccessful search leaves the residual visible.
     const queryMatchesTarget =
       Math.abs(this._lastGroundQueryX - this._world.x) <= 1e-6 &&
       Math.abs(this._lastGroundQueryZ - this._world.z) <= 1e-6 &&
       Math.abs(this._lastGroundQueryHeight - (this._world.y - 0.025 - lift)) <= 0.06;
-    if (queryMatchesTarget && this._lastGroundQueryIsWalkableSupport) return;
+    if (queryMatchesTarget && this._lastGroundQueryIsWalkableSupport) {
+      if (!allowSupportSearch || !this.terrainContact || !this._lastGroundQueryObject) return;
+      const vertical = this._world.y - this._normal.y;
+      const horizontalReachSq = Math.max(0, maximumReach * maximumReach - vertical * vertical);
+      const dx = this._world.x - this._normal.x;
+      const dz = this._world.z - this._normal.z;
+      if (dx * dx + dz * dz <= horizontalReachSq) return;
+
+      const candidate = this.terrainContact.findReachablePointOnSupport(
+        this._world.x,
+        this._world.z,
+        this._lastGroundQueryObject,
+        this._normal,
+        maximumReach
+      );
+      if (candidate?.object) {
+        this._world.copy(candidate.point);
+        this._world.y += 0.025 + lift;
+        this._lastGroundQueryX = candidate.point.x;
+        this._lastGroundQueryZ = candidate.point.z;
+        this._lastGroundQueryHeight = candidate.point.y;
+        this._lastGroundQueryObject = candidate.object;
+        this._lastGroundQueryIsWalkableSupport = candidate.object.userData.crabWalkableSurface === true;
+      }
+      return;
+    }
     const originalX = this._world.x;
     const originalY = this._world.y;
     const originalZ = this._world.z;
@@ -660,7 +686,7 @@ export class CrabArticulationRig {
     }
   }
 
-  private setGroundTarget(leg: CrabLegRig, localX: number, localZ: number, lift: number): void {
+  private setGroundTarget(leg: CrabLegRig, localX: number, localZ: number, lift: number, allowSupportSearch = false): void {
     this._local.set(localX, leg.homeLocal.y, localZ);
     this.root.localToWorld(this._world.copy(this._local));
     const initialX = this._world.x;
@@ -706,7 +732,7 @@ export class CrabArticulationRig {
           originalSupport.userData.crabWalkableSurface === true;
       }
     }
-    this.constrainTargetToActiveChain(leg, lift);
+    this.constrainTargetToActiveChain(leg, lift, allowSupportSearch);
     leg.scratchWorld.copy(this._world);
     leg.scratchLocal.copy(this._world);
     this.root.worldToLocal(leg.scratchLocal);
@@ -888,7 +914,7 @@ export class CrabArticulationRig {
             );
             this.root.localToWorld(leg.swingStartWorld.copy(this._local));
           }
-          this.setGroundTarget(leg, endX, endZ, 0);
+          this.setGroundTarget(leg, endX, endZ, 0, true);
           leg.swingEndWorld.copy(leg.scratchWorld);
           // Sample the committed world-space path before lift-off. The
           // resulting arc clears low registered rock tops without globally
