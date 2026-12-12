@@ -841,6 +841,16 @@ describe('production crab hinge workspace certificates', () => {
       }
     }
     expect(reports).toHaveLength(legs.length * pathOffsets.length);
+    const warmWins = reports.filter((report) => report.warmResidual + 1e-9 < report.coldResidual).length;
+    const coldWins = reports.filter((report) => report.coldResidual + 1e-9 < report.warmResidual).length;
+    const warmResidualTotal = reports.reduce((sum, report) => sum + report.warmResidual, 0);
+    const coldResidualTotal = reports.reduce((sum, report) => sum + report.coldResidual, 0);
+    const warmEvaluationTotal = reports.reduce((sum, report) => sum + report.warmEvaluations, 0);
+    const coldEvaluationTotal = reports.reduce((sum, report) => sum + report.coldEvaluations, 0);
+    expect(warmWins).toBeGreaterThan(coldWins);
+    expect(warmResidualTotal).toBeLessThan(coldResidualTotal);
+    expect(warmEvaluationTotal).toBeLessThan(coldEvaluationTotal);
+
     process.stdout.write('[CRAB_DLS_WARM_START_TRAJECTORY] ' + JSON.stringify({
       deltaTime, frameCap, reports,
     }) + '\\n');
