@@ -8,164 +8,98 @@ const host = '127.0.0.1';
 const port = 4175;
 const origin = 'http://' + host + ':' + port;
 const basePath = (process.env.ASTRO_BASE_PATH || '/').replace(/\/$/, '') + '/';
-const mimeTypes = {
-  '.html': 'text/html; charset=utf-8',
-  '.js': 'text/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.json': 'application/json; charset=utf-8',
-  '.svg': 'image/svg+xml',
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.webp': 'image/webp',
-  '.woff2': 'font/woff2',
-};
+const mimeTypes = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.woff2': 'font/woff2' };
 const root = resolve('dist');
 const server = createServer(async (request, response) => {
   try {
     const pathname = decodeURIComponent(new URL(request.url || '/', origin).pathname);
     const relative = pathname.startsWith(basePath) ? pathname.slice(basePath.length) : pathname.slice(1);
     const candidate = resolve(root, relative || 'index.html');
-    if (candidate !== root && !candidate.startsWith(root + sep)) {
-      response.writeHead(400).end('Bad path');
-      return;
-    }
+    if (candidate !== root && !candidate.startsWith(root + sep)) return response.writeHead(400).end('Bad path');
     let filePath = candidate;
-    try {
-      const info = await stat(filePath);
-      if (info.isDirectory()) filePath = resolve(filePath, 'index.html');
-    } catch {
-      response.writeHead(404).end('Not found');
-      return;
-    }
+    try { const info = await stat(filePath); if (info.isDirectory()) filePath = resolve(filePath, 'index.html'); }
+    catch { return response.writeHead(404).end('Not found'); }
     response.writeHead(200, { 'Content-Type': mimeTypes[extname(filePath)] || 'application/octet-stream' });
     response.end(await readFile(filePath));
-  } catch (error) {
-    response.writeHead(500).end(error instanceof Error ? error.message : 'Server error');
-  }
+  } catch (error) { response.writeHead(500).end(error instanceof Error ? error.message : 'Server error'); }
 });
 
 let browser;
 try {
-  await new Promise((resolveListen, reject) => {
-    server.once('error', reject);
-    server.listen(port, host, resolveListen);
-  });
+  await new Promise((resolveListen, reject) => { server.once('error', reject); server.listen(port, host, resolveListen); });
   browser = await chromium.launch({ headless: true });
-  const page = await browser.newPage({ viewport: { width: 1280, height: 1000 } });
-  const catalogueUrl = new URL(basePath + 'taxonomy/', origin).href;
-  const response = await page.goto(catalogueUrl, { waitUntil: 'domcontentloaded' });
-  assert.equal(response.status(), 200, 'Taxonomy route must load');
+  const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  const url = new URL(basePath + 'taxonomy/', origin).href;
+  const response = await page.goto(url, { waitUntil: 'domcontentloaded' });
+  assert.equal(response.status(), 200, 'Taxonomy atlas must load');
+  const treeNodes = page.locator('.taxonomy-tree-root .tree-select');
+  const total = await treeNodes.count();
+  assert.ok(total > 0, 'Canonical ontology nodes must populate the hierarchical tree');
+  assert.equal(await page.locator('.taxonomy-tree-root [data-tree-node]').count(), total, 'Every ontology node must appear exactly once in the tree');
+  assert.equal(await page.locator('#atlas-count').innerText(), total + ' entities mapped');
 
-  const cards = page.locator('#organism-results .organism-card');
-  const total = await cards.count();
-  assert.ok(total > 0, 'The source ontology must populate organism entries');
-  assert.equal(await page.locator('#organism-results .organism-card:visible').count(), total, 'All entries must be visible before filtering');
+  const species = page.locator('.tree-select[data-node-id^="species:"]').first();
+  assert.ok(await species.count(), 'Species nodes must be present in the tree');
+  const speciesId = await species.getAttribute('data-node-id');
+  await species.evaluate(element => {
+    let parent = element.parentElement;
+    while (parent) { if (parent instanceof HTMLDetailsElement) parent.open = true; parent = parent.parentElement; }
+  });
+  await species.click();
+  assert.equal(await page.locator('#inspector-title').innerText(), await species.getAttribute('data-name'), 'Selecting a tree node must populate the entity inspector');
+  assert.ok((await page.locator('#inspector-id').innerText()).includes(speciesId), 'Inspector must expose the stable ontology identifier');
+  const specimenLink = page.locator('#inspector-specimen');
+  assert.equal(await specimenLink.isVisible(), true, 'Species selection must expose its dedicated specimen record');
+  assert.match(await specimenLink.getAttribute('href'), /\/specimen\/[a-z0-9_-]+\/$/);
 
-  const first = cards.first();
-  const commonName = (await first.locator('summary strong').innerText()).trim();
-  const identifier = (await first.locator('summary code').innerText()).trim();
-  const search = page.locator('#organism-search');
-  await page.getByLabel('Search by common name, scientific name, alias or ontology ID').focus();
-  await page.keyboard.type(commonName);
-  assert.equal(await first.isVisible(), true, 'Keyboard-driven common-name search must retain the matching entry');
-  await search.fill(identifier);
-  assert.equal(await first.isVisible(), true, 'Stable ontology ID must be searchable');
-
+  const scientific = await species.getAttribute('data-scientific');
+  const search = page.locator('#atlas-search');
+  await search.fill(scientific);
+  assert.equal(await species.isVisible(), true, 'Scientific names must be searchable');
+  assert.ok((await page.locator('#atlas-count').innerText()).includes('matching entities'));
+  await search.fill('no-such-ontology-entry');
+  assert.equal(await page.locator('.taxonomy-tree-root .tree-node:visible').count(), 0, 'An unmatched query must hide every branch');
+  assert.ok((await page.locator('#atlas-count').innerText()).startsWith('0 matching'));
   await search.fill('');
-  const guildFilters = page.locator('[data-catalogue-filter="guild"]');
-  const guildCount = await guildFilters.count();
-  assert.ok(guildCount > 0, 'Trophic guild filters must be derived from organism entries');
-  const firstGuild = guildFilters.nth(0);
-  const firstGuildValue = await firstGuild.getAttribute('value');
-  await firstGuild.focus();
-  await page.keyboard.press('Space');
-  assert.equal(await firstGuild.isChecked(), true, 'Filter checkboxes must be keyboard operable');
-  let visible = page.locator('#organism-results .organism-card:visible');
-  assert.ok(await visible.count() > 0, 'A source-backed guild filter must return entries');
-  assert.equal(await visible.evaluateAll((items, expected) => items.every(item => item.dataset.guild === expected), firstGuildValue), true);
+  assert.equal(await page.locator('.taxonomy-tree-root [data-tree-node]:visible').count(), total, 'Clearing search must restore the complete hierarchy');
 
-  const selectedGuilds = [firstGuildValue];
-  if (guildCount > 1) {
-    const secondGuild = guildFilters.nth(1);
-    selectedGuilds.push(await secondGuild.getAttribute('value'));
-    await secondGuild.check();
-    visible = page.locator('#organism-results .organism-card:visible');
-    assert.ok(await visible.count() > 0, 'Multiple values within one dimension must combine with OR');
-    assert.equal(await visible.evaluateAll((items, values) => items.every(item => values.includes(item.dataset.guild)), selectedGuilds), true);
-  }
+  await page.getByRole('button', { name: /Relationship graph/ }).click();
+  assert.equal(await page.locator('#graph-view').isVisible(), true, 'Graph mode must replace the tree view');
+  assert.equal(await page.locator('#ecology-graph .graph-node').count(), total, 'Graph must represent every canonical ontology node');
+  const edges = page.locator('#ecology-graph .graph-edges line');
+  const edgeTotal = await edges.count();
+  assert.ok(edgeTotal > 0, 'Directed ecological relationships must be drawn as graph edges');
+  assert.equal(await page.locator('.graph-edge-list [data-relation-row]:visible').count(), edgeTotal, 'Accessible relationship list must preserve every graph edge');
 
-  const firstVisible = visible.first();
-  const habitatValues = (await firstVisible.getAttribute('data-habitat')).split(/\s+/).filter(Boolean);
-  assert.ok(habitatValues.length > 0, 'The selected organism must expose source habitat data');
-  const habitatValue = habitatValues[0];
-  await page.locator('[data-catalogue-filter="habitat"]').evaluateAll((inputs, value) => {
-    const target = inputs.find(input => input.value === value);
-    if (!target) throw new Error('No checkbox for source habitat ' + value);
-    target.checked = true;
-    target.dispatchEvent(new Event('change', { bubbles: true }));
-  }, habitatValue);
-  visible = page.locator('#organism-results .organism-card:visible');
-  assert.ok(await visible.count() > 0, 'Cross-dimensional AND filtering must retain matching entries');
-  assert.equal(await visible.evaluateAll((items, expected) => items.every(item => item.dataset.habitat.split(/\s+/).includes(expected)), habitatValue), true);
-
-  await search.fill('no-such-organism-should-match');
-  assert.equal(await page.locator('#organism-results .organism-card:visible').count(), 0, 'Unmatched query must hide every entry');
-  assert.equal(await page.locator('#organism-no-results').isVisible(), true, 'No-results state must be announced');
-  await page.locator('#organism-reset').click();
-  assert.equal(await page.locator('#organism-results .organism-card:visible').count(), total, 'Reset must clear query and every filter');
-
-  await cards.first().locator('summary').focus();
+  const sourceId = await edges.first().getAttribute('data-source-id');
+  const targetId = await edges.first().getAttribute('data-target-id');
+  const graphSource = page.locator('.graph-node[data-node-id="' + sourceId + '"]');
+  await graphSource.focus();
   await page.keyboard.press('Enter');
-  assert.equal(await cards.first().locator('.organism-detail').isVisible(), true, 'Organism detail must expand by keyboard');
-  assert.ok(await cards.first().locator('.organism-lineage li').count() > 0, 'Detail must expose the source hierarchy');
+  assert.equal(await page.locator('#inspector-id').innerText(), sourceId, 'Graph nodes must be keyboard operable and select the inspector entity');
+  const scopedEdges = page.locator('.graph-edge-list [data-relation-row]:visible');
+  assert.ok(await scopedEdges.count() > 0, 'Selecting a graph node must reveal incident edges');
+  assert.equal(await scopedEdges.evaluateAll((items, selected) => items.every(item => item.dataset.sourceId === selected || item.dataset.targetId === selected), sourceId), true, 'Graph edge list must scope to incoming and outgoing edges');
+  assert.ok((await page.locator('#inspector-relation-count').innerText()).includes('incoming'));
 
+  await page.locator('[data-mode="tree"]').click();
+  assert.equal(await page.locator('#tree-view').isVisible(), true, 'Tree mode must remain reachable after graph inspection');
   await page.setViewportSize({ width: 390, height: 844 });
-  const catalogueDimensions = await page.locator('.organism-catalogue').evaluate(element => ({ width: element.clientWidth, scrollWidth: element.scrollWidth }));
-  assert.ok(catalogueDimensions.scrollWidth <= catalogueDimensions.width + 1, 'Catalogue must fit a narrow mobile viewport without horizontal overflow');
-
-  const relationshipRows = page.locator('#relationship-table [data-relation-row]');
-  const relationshipTotal = await relationshipRows.count();
-  assert.ok(relationshipTotal > 0, 'The ontology must expose directed ecological relationships');
-  assert.equal(await page.locator('#relationship-table [data-relation-row]:visible').count(), relationshipTotal, 'All encoded edges must be visible without a selection');
-
-  const firstEdge = relationshipRows.first();
-  const sourceId = await firstEdge.getAttribute('data-source-id');
-  const targetId = await firstEdge.getAttribute('data-target-id');
-  const sourceLink = await firstEdge.locator('td').nth(1).locator('a').getAttribute('href');
-  const targetLink = await firstEdge.locator('td').nth(3).locator('a').getAttribute('href');
-  assert.ok(/^#(organism|taxon)-/.test(sourceLink) || /\/specimen\/[a-z0-9_-]+\/$/.test(sourceLink), 'Source nodes must link to taxonomy anchors or dedicated specimen records');
-  assert.ok(/^#(organism|taxon)-/.test(targetLink) || /\/specimen\/[a-z0-9_-]+\/$/.test(targetLink), 'Target nodes must link to taxonomy anchors or dedicated specimen records');
-  const relationshipSelector = page.getByLabel('Inspect relationships for an ontology entity');
-  await relationshipSelector.selectOption(sourceId);
-  let selectedEdges = page.locator('#relationship-table [data-relation-row]:visible');
-  assert.ok(await selectedEdges.count() > 0, 'Selecting a node must reveal its incident edges');
-  assert.equal(await selectedEdges.evaluateAll((items, selected) => items.every(item => item.dataset.sourceId === selected || item.dataset.targetId === selected), sourceId), true, 'Node selection must hide unrelated edges');
-  const outgoingDirection = page.locator('#relationship-table [data-relation-row]:visible[data-source-id="' + sourceId + '"] [data-direction]').first();
-  assert.equal((await outgoingDirection.innerText()).trim().toUpperCase(), 'OUTGOING', 'Outgoing edge direction must be labelled');
-
-  await relationshipSelector.selectOption(targetId);
-  const targetRows = page.locator('#relationship-table [data-relation-row]:visible');
-  assert.ok(await targetRows.count() > 0, 'Target selection must reveal incoming edges');
-  assert.equal(await targetRows.evaluateAll((items, selected) => items.every(item => item.dataset.sourceId === selected || item.dataset.targetId === selected), targetId), true);
-  if (sourceId !== targetId) {
-    const directedRow = page.locator('#relationship-table [data-relation-row][data-source-id="' + sourceId + '"][data-target-id="' + targetId + '"]');
-    assert.equal((await directedRow.locator('[data-direction]').innerText()).trim().toUpperCase(), 'INCOMING', 'Target-side relationship must be identified as incoming');
+  for (const selector of ['.atlas-workspace', '#tree-view', '.entity-inspector']) {
+    const dimensions = await page.locator(selector).evaluate(element => ({ width: element.clientWidth, scrollWidth: element.scrollWidth }));
+    assert.ok(dimensions.scrollWidth <= dimensions.width + 1, selector + ' must not overflow a narrow mobile viewport');
   }
-  await page.locator('#relationship-reset').click();
-  assert.equal(await page.locator('#relationship-table [data-relation-row]:visible').count(), relationshipTotal, 'Reset must restore every directed edge');
-
-  const relationMobile = await page.locator('.relationship-explorer').evaluate(element => ({ width: element.clientWidth, scrollWidth: element.scrollWidth }));
-  assert.ok(relationMobile.scrollWidth <= relationMobile.width + 1, 'Relationship explorer must not overflow its mobile container');
 
   const noJs = await browser.newPage({ javaScriptEnabled: false });
-  const noJsResponse = await noJs.goto(catalogueUrl, { waitUntil: 'domcontentloaded' });
+  const noJsResponse = await noJs.goto(url, { waitUntil: 'domcontentloaded' });
   assert.equal(noJsResponse.status(), 200);
-  assert.equal(await noJs.locator('#organism-results .organism-card:visible').count(), total, 'No-JavaScript baseline must show the full catalogue');
-  assert.ok(await noJs.locator('.organism-card details summary').count() > 0, 'No-JavaScript detail disclosure must remain available');
-  assert.equal(await noJs.locator('#relationship-table [data-relation-row]:visible').count(), relationshipTotal, 'No-JavaScript baseline must expose every directed edge');
-
-  console.log('Ontology catalogue browser checks passed: ' + total + ' entries; search, OR/AND filters, empty/reset, detail and no-JavaScript baseline.');
+  assert.equal(await noJs.locator('.taxonomy-tree-root [data-tree-node]').count(), total, 'No-JavaScript baseline must retain the complete hierarchy');
+  assert.equal(await noJs.locator('.graph-edge-list [data-relation-row]').count(), edgeTotal, 'No-JavaScript baseline must retain the complete semantic edge list');
+  assert.ok(await noJs.locator('.taxonomy-tree-root details summary').count() > 0, 'Native tree branches must remain expandable without JavaScript');
+  assert.deepEqual(errors, [], 'Taxonomy page must not raise browser runtime errors');
+  console.log('Ontology atlas browser checks passed: ' + total + ' tree nodes, ' + edgeTotal + ' directed edges; inspector, search, graph, keyboard and mobile acceptance.');
   await noJs.close();
 } finally {
   if (browser) await browser.close();
