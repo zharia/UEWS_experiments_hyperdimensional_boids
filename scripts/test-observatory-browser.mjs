@@ -1,0 +1,75 @@
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { readFile, stat } from 'node:fs/promises';
+import { extname, resolve, sep } from 'node:path';
+import { chromium } from 'playwright';
+
+const host = '127.0.0.1';
+const port = 4176;
+const origin = 'http://' + host + ':' + port;
+const basePath = (process.env.ASTRO_BASE_PATH || '/').replace(/\/$/, '') + '/';
+const mimeTypes = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.woff2': 'font/woff2' };
+const root = resolve('dist');
+const server = createServer(async (request, response) => {
+  try {
+    const pathname = decodeURIComponent(new URL(request.url || '/', origin).pathname);
+    const relative = pathname.startsWith(basePath) ? pathname.slice(basePath.length) : pathname.slice(1);
+    const candidate = resolve(root, relative || 'index.html');
+    if (candidate !== root && !candidate.startsWith(root + sep)) return response.writeHead(400).end('Bad path');
+    let filePath = candidate;
+    try { if ((await stat(filePath)).isDirectory()) filePath = resolve(filePath, 'index.html'); }
+    catch { return response.writeHead(404).end('Not found'); }
+    response.writeHead(200, { 'Content-Type': mimeTypes[extname(filePath)] || 'application/octet-stream' });
+    response.end(await readFile(filePath));
+  } catch (error) { response.writeHead(500).end(error instanceof Error ? error.message : 'Server error'); }
+});
+
+let browser;
+try {
+  await new Promise((resolveListen, reject) => { server.once('error', reject); server.listen(port, host, resolveListen); });
+  browser = await chromium.launch({ headless: true });
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  const url = new URL(basePath + 'observatory/', origin).href;
+  const response = await page.goto(url, { waitUntil: 'domcontentloaded' });
+  assert.equal(response.status(), 200, 'Observatory route must load');
+  assert.equal(await page.locator('h1').innerText(), 'A fourth dimension. Not a fourth wall.');
+  assert.ok(await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: '4D Observatory' }).count());
+
+  const w = page.locator('#observatory-w');
+  await w.fill('100');
+  assert.match(await page.locator('#observatory-w-value').innerText(), /w = 0\.0 \(≡ 0\)/, 'The period endpoint must wrap to the origin');
+  await w.fill('25');
+  assert.match(await page.locator('#observatory-biome').innerText(), /Tropical Reef Crest/, 'The w=25 biome anchor must be identified');
+
+  assert.equal((await page.locator('#metric-dw').innerText()).trim(), '8.0', '96 to 4 must use the shorter toroidal arc');
+  assert.equal((await page.locator('#metric-linear-dw').innerText()).trim(), '92.0', 'The comparison must expose naive linear separation');
+  assert.equal((await page.locator('#metric-distance').innerText()).trim(), '8.07', 'Weighted distance must follow the canonical metric');
+  await page.locator('#metric-wa').fill('0');
+  await page.locator('#metric-wb').fill('50');
+  assert.equal((await page.locator('#metric-dw').innerText()).trim(), '50.0', 'Antipodal separation must resolve deterministically to 50');
+
+  assert.equal((await page.locator('#slice-result-label').innerText()).trim(), '3D slice radius: 17.89 units');
+  await page.locator('#slice-offset').fill('50');
+  assert.match(await page.locator('#slice-result-label').innerText(), /No intersection/, 'A slice outside the 4D ball must report no intersection');
+  assert.equal(await page.locator('#slice-result').evaluate(node => getComputedStyle(node).display), 'none');
+  await page.locator('#slice-offset').fill('10');
+  assert.equal(await page.locator('#slice-result').evaluate(node => getComputedStyle(node).display), 'inline');
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  const dimensions = await page.locator('.scientific-lab').evaluate(node => ({ width: node.clientWidth, scrollWidth: node.scrollWidth }));
+  assert.ok(dimensions.scrollWidth <= dimensions.width + 1, 'Observatory must fit a narrow viewport without horizontal overflow');
+
+  const noJs = await browser.newPage({ javaScriptEnabled: false });
+  const noJsResponse = await noJs.goto(url, { waitUntil: 'domcontentloaded' });
+  assert.equal(noJsResponse.status(), 200);
+  assert.ok(await noJs.getByRole('heading', { name: 'Three clocks. One easily confused symbol.' }).count(), 'Core explanations must remain available without JavaScript');
+  assert.equal(await noJs.locator('#observatory-w').getAttribute('value'), '0', 'The static control baseline must be meaningful');
+  assert.ok(await noJs.locator('#metric-distance').innerText(), 'Static metric output must remain present');
+  assert.ok(await noJs.locator('.lab-boundaries li').count() >= 4, 'Model limitations must remain readable without JavaScript');
+
+  console.log('4D Observatory browser checks passed: periodic seam, biome anchor, toroidal metric, antipodal case, slice intersection, mobile layout and no-JavaScript content.');
+  await noJs.close();
+} finally {
+  if (browser) await browser.close();
+  await new Promise(resolveClose => server.close(resolveClose));
+}
