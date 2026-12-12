@@ -335,7 +335,7 @@ Required gates on the exact candidate SHA:
 - This milestone changes website pages, tests and workflow configuration only. The simulation source, runtime and simulation tests were not modified; Simulation CI was therefore not required under the website/simulation separation policy.
 
 
-### W002.5 living taxonomy atlas — implementation in progress
+### W002.5 living taxonomy atlas — implementation and automated acceptance complete
 
 The catalogue-first taxonomy layout is being replaced by a relationship-centred scientific atlas. This is a material information-architecture change, not a cosmetic restyle.
 
@@ -358,15 +358,17 @@ The catalogue-first taxonomy layout is being replaced by a relationship-centred 
 
 **Validation status**
 - Website-only change; no simulation source or simulation build is altered.
-- Website CI is the required gate. The new Astro check, focused contract tests, production build and production browser suite must pass on the exact workstream head before this milestone is considered complete.
-- No promotion to `main` until the new atlas passes all applicable Website CI stages. The existing W002.2/W002.3/W002.4 acceptance records remain historical evidence for the previous implementation, not evidence for this redesign.
+- Website workflow [48965781353](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/48965781353) passed on candidate SHA `c71a324f2e58f47cfd41e9ae4f821c6cea42299e`. Astro checks, focused website contracts, Astro-only production build, simulation-artifact assembly, generated-site assertions, research browser suite, ontology atlas browser suite, 4D Observatory browser suite, all eighteen specimen renderer checks and Pages artifact upload passed.
+- The run was originally triggered from `workstream/site-biological-identity`; that branch and the intended `workstream/research-publication` ref both pointed to the exact same validated SHA. The intended workstream head has been independently verified at that SHA.
+- The deployment job was correctly skipped because this is a workstream branch. The artifact was produced and uploaded; no production deployment or promotion to `main` is claimed.
+- The existing W002.2/W002.3/W002.4 acceptance records remain historical evidence for their respective earlier implementations.
 
 
 ---
 
 # Site visual identity refresh — pelagic / bioluminescent direction
 
-**Status:** implementation in progress on `workstream/site-biological-identity`.
+**Status:** implementation and automated website acceptance passed on `workstream/research-publication`; manual visual review remains outstanding.
 
 ## Design intent
 
@@ -412,4 +414,5 @@ The site should express the character of Chronos Aquarium without becoming a sec
 - Rebuilt `src/pages/index.astro` around a research-led hero, concise ecological framing, a lazy-loaded live exhibit and three navigation pathways.
 - Added focused taxonomy styling in `src/pages/taxonomy.astro`; the ontology, graph data and interaction logic are unchanged.
 - Extended the Pages workflow to run on all `workstream/*` branches, added generated-homepage assertions, and made website-only push builds reuse the latest successful `main` simulation artifact. A `workflow_run` triggered by Simulation CI still consumes the artifact from that simulation workstream.
-- Validation and visual review remain outstanding until the production website checks have run against the final candidate commit.
+- Automated validation passed on candidate SHA `c71a324f2e58f47cfd41e9ae4f821c6cea42299e` in Website workflow [48965781353](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/48965781353): Astro checks, focused website contracts, Astro-only build, generated homepage assertions, research publication browser checks, ontology atlas browser checks, 4D Observatory checks, all eighteen specimen renderer checks, and Pages artifact upload. The workflow was triggered from the temporary branch name, but the intended `workstream/research-publication` ref was verified at the identical SHA. Deployment was skipped because the run was on a workstream branch; no Pages deployment is claimed.
+- Manual visual review across desktop/mobile breakpoints and assistive-technology checks remain part of W005 and are not inferred from the passing browser suite.
