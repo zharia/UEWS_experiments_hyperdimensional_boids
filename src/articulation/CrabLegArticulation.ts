@@ -695,6 +695,15 @@ export class CrabArticulationRig {
       this._world.y = this.groundHeight(this._world.x, this._world.z, this._world.y) + 0.025 + lift;
       if (this._lastGroundQueryObject !== originalSupport) {
         this._world.copy(this._originalContact);
+        // Restore the single-query support cache as well: the active-chain
+        // guard immediately below must classify the retained original point,
+        // not the rejected projection's last ray hit.
+        this._lastGroundQueryX = this._world.x;
+        this._lastGroundQueryZ = this._world.z;
+        this._lastGroundQueryHeight = this._world.y - 0.025 - lift;
+        this._lastGroundQueryObject = originalSupport;
+        this._lastGroundQueryIsWalkableSupport = !!originalSupport &&
+          originalSupport.userData.crabWalkableSurface === true;
       }
     }
     this.constrainTargetToActiveChain(leg, lift);
