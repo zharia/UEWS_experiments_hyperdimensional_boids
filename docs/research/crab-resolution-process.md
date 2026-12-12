@@ -33,6 +33,16 @@ The restored CCD correction composition is at `6d4d9cbb`. CI for that commit com
 
 The same-pose frame-52 counterfactual remains important but limited: full constrained CCD residual 0.214736; CP-only 0.013511; PD-only 0.020434; MC+CP 0.010228. The reduced cases omit constraints and therefore are not anatomically admissible solutions. They show that simultaneous joint constraints interact with the current CCD update; they do not establish that the full-chain target is unreachable.
 
+### Latest stance-probe result — CI #586
+
+Workflow run [#586](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/48952641163), candidate `e2e0077613871a010da37444813516849a8d6456`:
+- TypeScript typecheck passed; production build passed.
+- Vitest: **1 failed, 592 passed, 10 skipped (603 total)**.
+- The elevated registered-support probe still measured a dactyl-tip/committed-anchor residual of **0.2352555**, above its 0.08 assertion. Reducing platform elevation from 0.12 to 0.02 and selecting pair 3 did not make this a valid contact-convergence fixture.
+- The failure demonstrates that the probe was conflating stance-anchor lifecycle with constrained-CCD effector convergence. The anchor and target are distinct from the actual solved tip; a committed world-space anchor is not evidence that the tip has converged to it.
+- Follow-up commits `da0fee5` and `1d351de` narrow this exploratory test to support classification, anchor commitment, and preservation of the world-space target during body translation. The test no longer claims to validate tip convergence. This correction is **not yet CI-verified**.
+- Gate D remains blocked. The 0.08 contact criterion remains in the Gate D acceptance contract; it has not been waived or relaxed. A separate solver/contact experiment must establish actual tip-to-anchor convergence before Gate D can advance.
+
 ## Gated execution plan
 
 ### Gate A — Freeze the acceptance fixture
