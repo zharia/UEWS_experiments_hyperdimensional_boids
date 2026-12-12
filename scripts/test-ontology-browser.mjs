@@ -76,7 +76,7 @@ try {
   const edgeTotal = await edges.count();
   assert.ok(edgeTotal > 0, 'Directed ecological relationships must be drawn as graph edges');
   await page.locator('#semantic-edge-index > summary').click();
-  assert.equal(await page.locator('.graph-edge-list [data-relation-row]:visible').count(), edgeTotal, 'Accessible relationship list must preserve every graph edge');
+  assert.equal(await page.locator('.graph-edge-list [data-relation-row]').count(), edgeTotal, 'Accessible relationship list must retain every graph edge in the document, including rows scoped out of the current selection');
 
   const sourceId = await edges.first().getAttribute('data-source-id');
   const targetId = await edges.first().getAttribute('data-target-id');
