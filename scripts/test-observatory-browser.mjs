@@ -103,7 +103,40 @@ try {
   assert.ok(await hydroNoJs.getByRole('heading', { name: 'What this laboratory does—and does not—claim.' }).count());
   await hydroNoJs.close();
 
-  console.log('4D Observatory and Hydrodynamics browser checks passed: observatory geometry, wave modes, amplitude response, mobile layout and no-JavaScript content.');
+  const morphUrl = new URL(basePath + 'morphogenesis/', origin).href;
+  const morphResponse = await page.goto(morphUrl, { waitUntil: 'domcontentloaded' });
+  assert.equal(morphResponse.status(), 200, 'Morphogenesis laboratory route must load');
+  assert.ok(await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Morphogenesis' }).count(), 'Morphogenesis laboratory must be discoverable from primary navigation');
+  assert.match(await page.locator('.lab-objective').innerText(), /Gielis superformula parameters.*golden-angle divergence/i);
+  assert.match(await page.locator('.lab-model').innerText(), /independent of the live simulation/i);
+  const morphPath = page.locator('#morph-shape-path');
+  const fusiformPath = await morphPath.getAttribute('d');
+  await page.locator('#morph-preset').selectOption('mobuliform');
+  const rayPath = await morphPath.getAttribute('d');
+  assert.notEqual(rayPath, fusiformPath, 'Selecting the ray bauplan must change the superformula profile');
+  await page.locator('#morph-preset').selectOption('amiiform');
+  const discusPath = await morphPath.getAttribute('d');
+  assert.notEqual(discusPath, rayPath, 'Selecting the discus bauplan must change the superformula profile');
+  await setRange('#morph-n1', 3.4);
+  const adjustedPath = await morphPath.getAttribute('d');
+  assert.notEqual(adjustedPath, discusPath, 'Changing a Gielis exponent must update the cross-section');
+  const shallowBranches = await page.locator('#branch-geometry').getAttribute('d');
+  await setRange('#branch-depth', 5);
+  const deepBranches = await page.locator('#branch-geometry').getAttribute('d');
+  assert.notEqual(deepBranches, shallowBranches, 'Branch depth must change the recursive geometry');
+  assert.match(await page.locator('#branch-count').innerText(), /Recursive branch segments: [1-9][0-9]+/);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const morphDimensions = await page.locator('.scientific-lab').evaluate(node => ({ width: node.clientWidth, scrollWidth: node.scrollWidth }));
+  assert.ok(morphDimensions.scrollWidth <= morphDimensions.width + 1, 'Morphogenesis laboratory must fit a narrow viewport');
+  const morphNoJs = await browser.newPage({ javaScriptEnabled: false });
+  const morphNoJsResponse = await morphNoJs.goto(morphUrl, { waitUntil: 'domcontentloaded' });
+  assert.equal(morphNoJsResponse.status(), 200);
+  assert.ok(await morphNoJs.getByRole('heading', { name: 'One radial rule. Many body plans.' }).count(), 'Morphology explanation must remain readable without JavaScript');
+  assert.ok(await morphNoJs.getByRole('heading', { name: 'Growth leaves a geometric signature.' }).count(), 'Branching explanation must remain readable without JavaScript');
+  assert.ok((await morphNoJs.locator('#morph-shape-path').getAttribute('d')).startsWith('M'), 'Static cross-section must be present without JavaScript');
+  await morphNoJs.close();
+
+  console.log('Scientific laboratory browser checks passed: 4D Observatory, Hydrodynamics and Morphogenesis routes, parameter response, mobile layout and no-JavaScript content.');
   await noJs.close();
 } finally {
   if (browser) await browser.close();
