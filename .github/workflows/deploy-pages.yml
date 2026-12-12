@@ -112,6 +112,11 @@ jobs:
         env:
           ASTRO_BASE_PATH: ${{ steps.pages.outputs.base_path }}
 
+      - name: Verify 4D Observatory in production browser
+        run: npm run test:observatory-browser
+        env:
+          ASTRO_BASE_PATH: ${{ steps.pages.outputs.base_path }}
+
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
