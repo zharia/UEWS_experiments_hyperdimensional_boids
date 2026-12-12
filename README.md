@@ -16,9 +16,23 @@ Chronos Aquarium is not a static 3D fishbowl or a scripted screensaver. It is a 
 
 ## Development & Git Workflow
 
-The default branch is the normal working branch. Routine implementation, documentation, tests, and maintenance are committed directly to it.
+The repository uses long-lived, purpose-specific workstream branches for substantial parallel or independently scoped development. Routine incremental commits stay on their owning workstream branch; they are not individually merged or promoted to `main`.
 
-Feature branches and pull requests are **not the default workflow**. Create a short-lived branch only when explicitly requested or when a concrete technical/release constraint makes isolation necessary; explain that reason before creating it. Do not create branches or PRs merely to wrap ordinary work in extra process. Follow the repository's existing branch strategy, integrate temporary work promptly, and remove temporary branches after successful integration when possible.
+**Promote to `main` only at significant integration points**: a completed milestone, a coherent feature with its acceptance criteria met, a material bug-fix batch, or a release-ready improvement. Do not promote every small commit, documentation adjustment, refactor slice, or intermediate test fix. Batch related work so that integration and full-suite verification happen at meaningful milestones rather than repeatedly.
+
+Each workstream owns its implementation and keeps its branch current through normal commits. Run focused tests during development; run the full required CI suite against the exact candidate commit before promotion. Promote a passing candidate directly to `main` without opening a pull request. Never promote a failing or unverified candidate.
+
+Do **not** routinely merge or rebase `main` into every workstream branch, nor reconcile branches after each small update. Reconcile only when a significant promotion is being prepared and the intervening `main` changes are relevant, conflicting, or required by the candidate. If branches have diverged, perform one deliberate reconciliation at that integration point, rerun the required CI against the reconciled commit, then promote only if the result is a safe fast-forward. Never force-update `main` or overwrite another workstream's changes.
+
+Avoid unnecessary branch churn and repeated merge testing. Preserve the owning workstream branch after promotion when further work remains; close or delete it only when the workstream is genuinely complete and no longer needed. Pull requests are not part of this workflow unless the user explicitly asks for them.
+
+**Simulation CI cadence:** `.github/workflows/simulation-ci.yml` runs automatically when `main` or `master` changes. Workstream pushes do not trigger the expensive full browser/test pipeline. During development, run focused checks locally; when a significant milestone is ready, manually dispatch **Simulation CI** from the Actions tab and select the workstream branch. Verify the run's exact commit SHA before promotion. From the CLI:
+
+```bash
+gh workflow run simulation-ci.yml --ref <workstream-branch> -f purpose="<milestone>"
+```
+
+If the branch advances after the run, dispatch a new run before promoting the newer revision.
 
 ### Recent Simulation Updates
 
