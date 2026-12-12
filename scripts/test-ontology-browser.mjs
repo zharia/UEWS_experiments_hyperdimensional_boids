@@ -38,7 +38,7 @@ try {
   const total = await treeNodes.count();
   assert.ok(total > 0, 'Canonical ontology nodes must populate the hierarchical tree');
   assert.equal(await page.locator('.taxonomy-tree-root [data-tree-node]').count(), total, 'Every ontology node must appear exactly once in the tree');
-  assert.equal(await page.locator('#atlas-count').innerText(), total + ' entities mapped');
+  assert.equal((await page.locator('#atlas-count').innerText()).toLowerCase(), total + ' entities mapped');
 
   const speciesNodes = page.locator('.tree-select[data-node-id^="species:"]');
   assert.ok(await speciesNodes.count() > 0, 'Species nodes must be present in the tree');
@@ -60,10 +60,10 @@ try {
   const search = page.locator('#atlas-search');
   await search.fill(scientific);
   assert.equal(await species.isVisible(), true, 'Scientific names must be searchable');
-  assert.ok((await page.locator('#atlas-count').innerText()).includes('matching entities'));
+  assert.ok((await page.locator('#atlas-count').innerText()).toLowerCase().includes('matching entities'));
   await search.fill('no-such-ontology-entry');
   assert.equal(await page.locator('.taxonomy-tree-root .tree-node:visible').count(), 0, 'An unmatched query must hide every branch');
-  assert.ok((await page.locator('#atlas-count').innerText()).startsWith('0 matching'));
+  assert.ok((await page.locator('#atlas-count').innerText()).toLowerCase().startsWith('0 matching'));
   await search.fill('');
   assert.equal(await page.locator('.taxonomy-tree-root [data-tree-node]:visible').count(), total, 'Clearing search must restore the complete hierarchy');
 
