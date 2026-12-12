@@ -2,7 +2,7 @@ name: Build and Deploy to GitHub Pages
 
 on:
   push:
-    branches: [main, master, 'workstream/research-publication']
+    branches: [main, master, 'workstream/*']
     paths:
       - 'src/pages/**'
       - 'src/rendering/fishShaders.ts'
@@ -114,6 +114,9 @@ jobs:
           test -s dist/site.webmanifest
           grep -q 'rel="canonical"' dist/index.html
           grep -q 'og:image' dist/index.html
+          grep -q 'A world that' dist/index.html
+          grep -q 'home-pathway' dist/index.html
+          grep -q 'home-simulation-frame' dist/index.html
           touch dist/.nojekyll
 
       - name: Verify research publication in production browser
