@@ -49,7 +49,7 @@ jobs:
         run: npm run build:simulation
 
       - name: Smoke-test production browser runtime
-        if: always() && steps.production-build.outcome == 'success'
+        if: success() && steps.production-build.outcome == 'success'
         run: npm run test:browser
 
       - name: Preserve browser render for visual inspection
