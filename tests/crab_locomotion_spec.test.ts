@@ -170,7 +170,7 @@ describe('Crab locomotion specification — morphology gates', () => {
       expect(jointAxes.get(jointId)).toEqual(anatomyAxes.get(articulationId));
     }
     for (const side of [-1, 1] as const) {
-      const expectedHorizontal: [number, number, number] = [0, side, 0];
+      const expectedHorizontal: [number, number, number] = [0, -side, 0];
       const expectedVertical: [number, number, number] = [-1, 0, 0];
       expect(getCrabHingeConstraint('basiischium', side).axis).toEqual(expectedVertical);
       expect(getCrabHingeConstraint('merus', side).axis).toEqual(expectedHorizontal);
@@ -294,7 +294,7 @@ describe('Crab locomotion specification — morphology gates', () => {
             Math.sin(neutral - expectedNeutral[index - 1]),
             Math.cos(neutral - expectedNeutral[index - 1]),
           );
-          const sideNeutral = (chain.name.includes('leg.-1.') && (index === 2 || index === 4))
+          const sideNeutral = (chain.name.includes('leg.1.') && (index === 2 || index === 4))
             ? Math.PI * 0.5
             : expectedNeutral[index - 1];
           const sideNeutralError = Math.atan2(
