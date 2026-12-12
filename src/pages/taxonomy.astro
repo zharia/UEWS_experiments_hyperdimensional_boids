@@ -247,9 +247,10 @@ const description = 'Explore the Chronos Aquarium ontology through an interactiv
     }));
     const categories = [...new Set(graphData.map((node) => node.rank))].sort();
     const relationPalette: Record<string, string> = {
-      'preys-on': '#f28b75', 'grazes-on': '#e8bf70', 'filters': '#69c9db',
-      'symbiosis': '#bd9be8', 'shelters-in': '#85d6b4', 'occupies': '#8ea8ee',
-      'couples-to': '#e58fb3',
+      'preys-on': '#f28b75', 'grazes-on': '#e8bf70', 'filter-feeds-on': '#69c9db',
+      'scavenges-on': '#c99c70', 'hosts-symbiont': '#bd9be8', 'chemosynthesizes-from': '#d58ab5',
+      'cleans': '#75d9c1', 'shelters-in': '#85d6b4', 'anchors-on': '#8ea8ee',
+      'inhabits-biome': '#7da7d8', 'couples-to-landscape': '#e58fb3',
     };
     return {
       animationDuration: 900,
