@@ -224,8 +224,8 @@ const description = 'Explore the Chronos Aquarium ontology through an interactiv
         force: { repulsion: 250, gravity: 0.08, edgeLength: [90, 190], friction: 0.72, layoutAnimation: true },
         edgeSymbol: ['none', 'arrow'], edgeSymbolSize: [0, 8],
         lineStyle: { color: '#77b9b0', opacity: 0.5, curveness: 0.18 },
-        label: { show: true, position: 'right', color: '#c9ded9', fontFamily: 'DM Mono, monospace', fontSize: 9, formatter: (params: { data: AtlasNode }) => params.data.name },
-        emphasis: { focus: 'adjacency', lineStyle: { width: 2.5, opacity: 0.95 }, itemStyle: { borderColor: '#ffffff', borderWidth: 2 } },
+        label: { show: false, position: 'right', color: '#c9ded9', fontFamily: 'DM Mono, monospace', fontSize: 9, formatter: (params: { data: AtlasNode }) => params.data.name },
+        emphasis: { focus: 'adjacency', label: { show: true }, lineStyle: { width: 2.5, opacity: 0.95 }, itemStyle: { borderColor: '#ffffff', borderWidth: 2 } },
         scaleLimit: { min: 0.3, max: 4 },
       }],
     };
