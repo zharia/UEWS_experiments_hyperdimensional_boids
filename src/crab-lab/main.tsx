@@ -11,7 +11,7 @@ import './style.css';
 type LabLeg={side:number;pairIndex:number;chainName:string;target:THREE.Object3D;footTipGroup:THREE.Object3D};
 type LabRig={legs:LabLeg[];solver:{lastFrameTelemetry:CrabSolverChainTelemetry[]}};
 type LabNode={group:THREE.Group;crabArticulation?:LabRig};
-type LabRuntime={scene:THREE.Scene;camera:THREE.PerspectiveCamera;webgl:THREE.WebGLRenderer;micro:MicroFaunaRenderer;sim:MicroFaunaSimulation;entity:MicroFaunaEntity;rig:LabRig;nodes:Map<string,LabNode>;targetMark:THREE.Mesh;tipMark:THREE.Mesh;errorLine:THREE.Line;};
+type LabRuntime={scene:THREE.Scene;camera:THREE.PerspectiveCamera;webgl:THREE.WebGLRenderer;micro:MicroFaunaRenderer;sim:MicroFaunaSimulation;entity:MicroFaunaEntity;rig:LabRig;nodes:Map<string,LabNode>;targetMark:THREE.Mesh;tipMark:THREE.Mesh;errorLine:THREE.Line;restoreRandom:()=>void;};
 
 function createRuntime(canvas:HTMLCanvasElement):LabRuntime{
  const originalRandom=Math.random;let seed=41027;
@@ -19,10 +19,11 @@ function createRuntime(canvas:HTMLCanvasElement):LabRuntime{
  const boid=new BoidSimulation4D(41027);boid.obstacles=[];boid.extraObstacles=[];boid.boids.length=0;boid.foodPellets.length=0;
  const flora={width:512,height:256,cleanRadius:()=>undefined} as never;
  const sim=new MicroFaunaSimulation(boid,flora);
- sim.setPopulationCounts({crabs:1,snails:0,shrimp:0,medusae:0});
- Math.random=originalRandom;
- const entity=sim.entities[0];entity.x=0;entity.z=0;entity.y=-6.46;entity.rotationY=0;entity.vx=0.34;entity.vz=0;entity.state='foraging';entity.stateTimer=3600;entity.crabGaitPhase=0;entity.crabMoveDirSign=1;
- sim.crabFootingHeightResolver=()=>-6.6;
+ sim.setPopulationCounts({crabs:2,snails:0,shrimp:0,medusae:0});
+ const entity=sim.entities.find(item=>item.species==='shore_crab')!;
+ // The specimen is the first shore crab from the exact deterministic fixture
+ // used by crab_locomotion_spec.test.ts. Keep one rendered specimen only.
+ sim.entities=[entity];entity.state='foraging';entity.stateTimer=30;entity.vx=0.35;entity.vz=-0.16;
  const scene=new THREE.Scene();scene.background=new THREE.Color('#07131d');
  scene.add(new THREE.HemisphereLight(0xb9e8ff,0x15232b,2.1));
  const key=new THREE.DirectionalLight(0xffe0b2,3.2);key.position.set(3,6,5);scene.add(key);
@@ -40,7 +41,7 @@ function createRuntime(canvas:HTMLCanvasElement):LabRuntime{
  const targetMark=new THREE.Mesh(markerGeo,new THREE.MeshBasicMaterial({color:0x56e6b0}));scene.add(targetMark);
  const tipMark=new THREE.Mesh(markerGeo,new THREE.MeshBasicMaterial({color:0xffb45d}));scene.add(tipMark);
  const errorLine=new THREE.Line(new THREE.BufferGeometry(),new THREE.LineBasicMaterial({color:0xffb45d}));scene.add(errorLine);
- return {scene,camera,webgl,micro,sim,entity,rig,nodes,targetMark,tipMark,errorLine};
+ return {scene,camera,webgl,micro,sim,entity,rig,nodes,targetMark,tipMark,errorLine,restoreRandom:()=>{Math.random=originalRandom;}};
 }
 
 function Lab(){
@@ -53,7 +54,7 @@ function Lab(){
    rt.scene.updateMatrixWorld(true);const leg=rt.rig.legs.find(x=>x.chainName===selectedRef.current)??rt.rig.legs[0];if(leg){const target=leg.target.getWorldPosition(new THREE.Vector3());const tip=leg.footTipGroup.getWorldPosition(new THREE.Vector3());rt.targetMark.position.copy(target);rt.tipMark.position.copy(tip);rt.errorLine.geometry.dispose();rt.errorLine.geometry=new THREE.BufferGeometry().setFromPoints([target,tip]);const record=rt.rig.solver.lastFrameTelemetry.find(x=>x.name===leg.chainName);if(record&&Math.floor(now/60)%3===0){setSnapshot(record);setFrame(v=>v+1);setTestFrame(replayFrameRef.current);setLegMetrics(rt.rig.legs.map(item=>{const actual=item.footTipGroup.getWorldPosition(new THREE.Vector3());const requested=item.target.getWorldPosition(new THREE.Vector3());const trace=rt.rig.solver.lastFrameTelemetry.find(x=>x.name===item.chainName);return{name:item.chainName,residual:actual.distanceTo(requested),solverResidual:trace?.finalResidual??null};}));if(replayRef.current&&replayFrameRef.current>=120){setReplayMode(false);replayRef.current=false;}}}
    rt.webgl.render(rt.scene,rt.camera);raf=requestAnimationFrame(draw);
   };raf=requestAnimationFrame(draw);
-  return()=>{cancelAnimationFrame(raf);observer.disconnect();rt.webgl.dispose();rt.micro.destroy();runtimeRef.current=null;};
+  return()=>{cancelAnimationFrame(raf);observer.disconnect();rt.webgl.dispose();rt.micro.destroy();rt.restoreRandom();runtimeRef.current=null;};
  },[]);
  const currentLeg=legs.find(x=>x.chainName===selected);const current= snapshot;
  const fmt=(n:number)=>Number.isFinite(n)?n.toFixed(4):'—';
