@@ -95,6 +95,7 @@ function coordinateAngularVelocityWorld(
   entry: JointFrame,
   coordinate: number,
   value: number,
+  otherCoordinateValue: number,
   parentWorldRotation: THREE.Quaternion,
   step = 1e-4
 ): THREE.Vector3 {
@@ -109,8 +110,8 @@ function coordinateAngularVelocityWorld(
         inverseBindRotation: entry.inverseBindRotation,
       }, sample);
     }
-    const polar = coordinate === entry.offset ? sample : value;
-    const azimuth = coordinate === entry.offset + 1 ? sample : value;
+    const polar = coordinate === entry.offset ? sample : otherCoordinateValue;
+    const azimuth = coordinate === entry.offset + 1 ? sample : otherCoordinateValue;
     return writeSocketCoordinates(entry, polar, azimuth);
   };
   const positive = rotationAt(value + step);
@@ -273,7 +274,9 @@ export class CrabDlsIKSolver implements IKChainSolver {
             const coordinate = entry.offset + local;
             pivots.push(pivot.clone());
             angularVelocities.push(coordinateAngularVelocityWorld(
-              entry, coordinate, coordinates[coordinate]!, parentRotation,
+              entry, coordinate, coordinates[coordinate]!,
+              entry.kind === 'socket' ? coordinates[entry.offset + (local === 0 ? 1 : 0)]! : coordinates[coordinate]!,
+              parentRotation,
             ));
           }
         }
