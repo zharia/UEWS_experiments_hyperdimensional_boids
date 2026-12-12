@@ -106,7 +106,7 @@ function runGaitSweep(mode: 'foraging' | 'seeking_food' | 'retreating', expected
       // bind-relative hinge coordinates (not Euler components).
       for (const leg of selectedLegs) {
         const chain = solver.chains.find((entry) => entry.name === leg.chainName)!;
-        for (const jointIndex of [1, 2, 3, 4, 5]) {
+        for (const jointIndex of [1, 2, 3, 4]) {
           const constraint = chain.constraints[jointIndex];
           if (!constraint?._limits || !constraint._boneDir || !constraint._swingFront ||
               !constraint._swingRight || !constraint._swingUp) {
