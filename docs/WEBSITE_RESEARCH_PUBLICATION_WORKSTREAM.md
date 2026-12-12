@@ -241,3 +241,18 @@ Record each sprint's exact commands, environment, result, relevant commit, and u
 ### W001.2 metadata model
 
 The public research collection is intentionally scoped to the eleven numbered, top-level monographs. Internal workstreams, repository readmes and nested operational research notes remain repository documentation rather than automatically published monographs. Every public monograph carries an explicit title, abstract, domain and tags. Authorship, implementation status, evidence class, review date, related entries and references are represented with controlled fields; values not independently assessed remain explicitly unknown or not assessed.
+
+
+## Git and release promotion policy
+
+Effective 2026-12-12, all further work in this website workstream is developed on `workstream/research-publication`, branched from the then-current `main` head `c13b99edf653c5b0b37fa49be5ba09db016cb370`. Do not commit website implementation changes directly to `main`.
+
+Promotion to `main` is gated by GitHub Actions on the exact branch head proposed for integration:
+
+1. Commit focused changes to `workstream/research-publication` only.
+2. Require the **Build and Deploy to GitHub Pages** workflow to complete successfully, including type-check, simulation tests, Astro production build, generated-site assertions, production browser smoke test and artifact upload. A pending, cancelled, skipped, or partially completed run is not a pass.
+3. Require **Simulation CI** to complete successfully as well, including its applicable type-check, regression tests, production build and browser runtime checks. A failed or cancelled run is not a pass. If a workflow is intentionally not applicable, document the explicit reason and obtain confirmation before promotion; do not silently waive it.
+4. Open or update a pull request from this branch to `main`; inspect the diff and ensure both required checks are green for the exact PR head SHA.
+5. Merge only after those conditions are met. Never push or merge an unverified commit to `main`. If a new commit lands on the branch, previous green checks no longer authorise promotion; wait for checks on the new head.
+
+**Scope clarification:** this policy takes effect from the branch point onward. Earlier workstream commits already present on `main` are not rewritten or force-pushed. The initial branch includes the current repository head and therefore preserves parallel work already integrated into `main`.
