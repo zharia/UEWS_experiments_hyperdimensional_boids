@@ -55,10 +55,12 @@ try {
   assert.equal(catalogue.status(),200,'Taxonomy catalogue must load');
   for (const [id,name,kind] of specimens) {
     await page.goto(new URL(basePath+'taxonomy/',origin).href,{waitUntil:'domcontentloaded'});
-    const card = page.locator('#organism-results .organism-card').filter({hasText:name}).first();
-    const link = card.locator('.specimen-link').first();
-    assert.ok(await link.count(), name+' must link from the organism catalogue');
-    assert.equal(await link.getAttribute('href'),basePath+'specimen/'+id+'/');
+    const node = page.locator('.tree-select').filter({has:page.getByText(name,{exact:true})}).first();
+    assert.ok(await node.count(), name+' must be present in the ontology hierarchy');
+    await node.click();
+    const link = page.locator('#inspector-specimen');
+    await link.waitFor({state:'visible'});
+    assert.equal(await link.getAttribute('href'),basePath+'specimen/'+id+'/',name+' must link to its live specimen record from the entity inspector');
     const response = await page.goto(new URL(basePath+'specimen/'+id+'/',origin).href,{waitUntil:'domcontentloaded'});
     assert.equal(response.status(),200,name+' specimen page must load');
     assert.equal((await page.locator('h1').innerText()).trim(),name);
