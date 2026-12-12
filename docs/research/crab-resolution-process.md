@@ -275,3 +275,19 @@ CI: TypeScript typecheck, production build, browser runtime smoke and screenshot
 ## Test-oracle audit gate — biological reference validity
 
 Before a failing assertion is treated as evidence of a biological defect, identify the provenance of its oracle. Current terminal targets originate from the authored bind-pose foot location, an 0.88 reach contraction, procedural stride offsets, terrain/obstacle projection and runtime anchoring. The stance anchor is latched from that generated landing target. These tests measure implementation consistency, not measured animal foot placement. The 0.08-unit contact and 0.30-radian/frame continuity limits are provisional software gates without a published biological derivation. The mixed-species descending-leg test also applies a shared criterion to brachyuran and anomuran rigs. Keep these regressions visible, but do not describe them as biological validation. A versioned, independent, taxon-specific 3D contact/joint reference corpus with calibration transforms, uncertainty and held-out trials is required before biological claims. See `docs/research/crab-test-oracle-audit.md`.
+
+## 2026-12-12 update — production-rig swing-coordinate interval audit
+
+The next Gate C experiment is implemented in `tests/crab_production_workspace_bounds.test.ts`. It constructs the renderer-owned shore-crab rig, inspects all eight active distal chains, and extracts the actual vendored hinge frames, bind rotations and operational hinge intervals. For each of the 32 active PD/CP/MC/BM coordinates it:
+
+- verifies unit basis vectors and the required orthogonality relations;
+- unwraps the actual operational interval, including wrapped intervals across zero;
+- checks whether the interval contains the antipodal minimal-swing singularity;
+- compares the analytical interval certificate with that singularity test; and
+- samples the reconstructed production hinge angular velocity away from the singularity to check the unit-speed result.
+
+This is a production-rig geometric audit, not yet a workspace infeasibility certificate. The classifier remains scoped to the distal active chain at fixed proximal pose. It still needs verified treatment of omitted motion, proximal-joint inclusion and multi-pose workspace coverage before any production target can be called infeasible.
+
+A source review of the vendored `JCHinge` basis construction also confirms that the existing predicate's orthonormality checks and bone-direction/swing-front perpendicularity are sufficient to establish that the bone direction lies in the swingRight/swingUp plane. No predicate change is warranted on the evidence reviewed.
+
+**Execution status:** test authored and committed, but not executed. The simulation CI workflow previously listened only to pushes on `main` and `master`, so workstream commits did not trigger it. The workflow is now configured to run on `simulation-development` as well. The Pages deployment workflow remains restricted to its existing branches. The next acceptance step is to inspect the CI run for the exact workstream head, including typecheck and the full simulation suite; no certificate or Gate C completion is claimed before that run.
