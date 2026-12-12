@@ -57,9 +57,14 @@ export function getCrabHingeConstraint(joint: CrabHingeJoint, _side: -1 | 1, ope
   // vertical-plane neutral angle 0; +Y makes the horizontal-plane neutral
   // angle 3PI/2. Express the authored limits as excursions from those poses.
   const axis: [number, number, number] = isHorizontalPlane
-    ? [0, 1, 0]
+    ? [0, _side, 0]
     : [-1, 0, 0];
-  const neutralAngle = isHorizontalPlane ? Math.PI * 1.5 : 0;
+  // A hinge axis is an axial vector: reflecting the limb across the sagittal
+  // plane reverses its Y component. The corresponding neutral swing coordinate
+  // changes from 3π/2 to π/2 on the opposite side, preserving the same bind pose.
+  const neutralAngle = isHorizontalPlane
+    ? (_side > 0 ? Math.PI * 1.5 : Math.PI * 0.5)
+    : 0;
   const rawMin = neutralAngle + minimum;
   const rawMax = neutralAngle + maximum;
   // IK-threejs expects hinge angles in [0, 2π). A vertical-plane range
