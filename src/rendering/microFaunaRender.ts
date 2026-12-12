@@ -1291,8 +1291,8 @@ export class MicroFaunaRenderer {
     const left = buildClaw(true, isHermit ? 0.58 : 1.15);
     const right = buildClaw(false, isHermit ? 0.86 : 1.15);
 
-    // 4. Skeletal walking-leg articulation. FABRIK solves each anatomical
-    // chain; gait and contact policy remain project-owned.
+    // 4. Skeletal walking-leg articulation. Constrained full-chain CCD solves
+    // footholds; gait and contact policy remain project-owned.
     const scale = entity.sizeScale * 1.55;
     root.scale.setScalar(scale);
     const crabArticulation = new CrabArticulationRig(
