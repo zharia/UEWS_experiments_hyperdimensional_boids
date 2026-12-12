@@ -19,7 +19,8 @@ const relationEntries = relations.map((relation) => {
   if (!source || !target) throw new Error('Unresolved ontology relationship endpoint: ' + relation.sourceId + ' → ' + relation.targetId);
   return { relation, source, target };
 });
-const graphNodes = nodes.map((node, index) => {
+const graphNodeIds = new Set(relations.flatMap((relation) => [relation.sourceId, relation.targetId]));
+const graphNodes = nodes.filter((node) => graphNodeIds.has(node.id)).map((node, index) => {
   const angle = (index / nodes.length) * Math.PI * 2 - Math.PI / 2;
   const radius = node.rank === 'root' ? 0 : 285;
   return { node, x: 500 + Math.cos(angle) * radius, y: 370 + Math.sin(angle) * radius };
@@ -76,7 +77,7 @@ const description = 'Explore the Chronos Aquarium ontology as a living hierarchy
                 {graphNodes.map(({ node, x, y }) => (
                   <g class="graph-node" transform={`translate(${x} ${y})`} data-node-id={node.id} tabindex="0" role="button" aria-label={node.commonName + ', ' + humanize(node.rank)}>
                     <circle r={node.rank === 'root' ? 12 : node.rank === 'species' ? 7 : 5} fill={node.colorHex}/>
-                    <text x="12" y="4">{node.commonName}</text>
+                    <text x={x < 500 ? -12 : 12} y="4" text-anchor={x < 500 ? 'end' : 'start'}>{node.commonName}</text>
                   </g>
                 ))}
               </g>
