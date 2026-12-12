@@ -150,21 +150,24 @@ function generateDlsWorkspaceCandidates(
   let acceptedSteps = 0;
   let damping = 0.025;
   for (let iteration = 0; iteration < 8 && evaluations < evaluationBudget; iteration++) {
-    const base = residualAt(current);
-    if (!Number.isFinite(base) || base <= 0.015) break;
+    if (evaluations >= evaluationBudget) break;
     const point = evaluate(current);
     evaluations++;
+    const base = Math.hypot(point[0] - target[0], point[1] - target[1], point[2] - target[2]);
+    bestResidual = Math.min(bestResidual, base);
+    if (!Number.isFinite(base) || base <= 0.015) break;
     if (evaluations + 2 * current.length >= evaluationBudget) break;
     const jacobian = Array.from({ length: 3 }, () => new Array<number>(current.length).fill(0));
     const step = 1e-4;
     for (let column = 0; column < current.length; column++) {
       const plus = current.slice(), minus = current.slice();
-      plus[column] += step;
-      minus[column] -= step;
+      plus[column] = Math.min(upper[column]!, current[column]! + step);
+      minus[column] = Math.max(lower[column]!, current[column]! - step);
       const positive = evaluate(plus), negative = evaluate(minus);
       evaluations += 2;
+      const span = plus[column]! - minus[column]!;
       for (let axis = 0; axis < 3; axis++) {
-        jacobian[axis]![column] = (positive[axis]! - negative[axis]!) / (2 * step);
+        jacobian[axis]![column] = span > 1e-12 ? (positive[axis]! - negative[axis]!) / span : 0;
       }
     }
     const error = [target[0] - point[0], target[1] - point[1], target[2] - point[2]];
