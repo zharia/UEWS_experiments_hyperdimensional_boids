@@ -30,34 +30,50 @@ const semanticHue = (label: string, index: number) => {
   // Semantic families stay recognisable; siblings receive a controlled hue separation.
   return (anchor + index * (match ? 23 : 137.508)) % 360;
 };
-const hslToHex = (hue: number, saturation: number, lightness: number) => {
-  const h = ((hue % 360) + 360) % 360 / 360;
-  const s = saturation / 100;
-  const l = lightness / 100;
-  const channel = (n: number) => {
-    const k = (n + h * 12) % 12;
-    const a = s * Math.min(l, 1 - l);
-    const value = l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1));
-    return Math.round(value * 255).toString(16).padStart(2, '0');
+// OKLCH gives more even perceived lightness and chroma than HSL. Reduce chroma
+// only when a requested hue/lightness falls outside the sRGB gamut.
+const oklchToHex = (lightness: number, requestedChroma: number, hue: number) => {
+  const radians = hue * Math.PI / 180;
+  const a = requestedChroma * Math.cos(radians);
+  const b = requestedChroma * Math.sin(radians);
+  let chroma = requestedChroma;
+  let rgb: number[] = [];
+  do {
+    const lRoot = lightness + 0.3963377774 * a * (chroma / requestedChroma) + 0.2158037573 * b * (chroma / requestedChroma);
+    const mRoot = lightness - 0.1055613458 * a * (chroma / requestedChroma) - 0.0638541728 * b * (chroma / requestedChroma);
+    const sRoot = lightness - 0.0894841775 * a * (chroma / requestedChroma) - 1.2914855480 * b * (chroma / requestedChroma);
+    const l = lRoot ** 3, m = mRoot ** 3, s = sRoot ** 3;
+    rgb = [
+      4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+      -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+      -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s,
+    ];
+    if (rgb.every(channel => channel >= 0 && channel <= 1) || chroma <= 0.001) break;
+    chroma *= 0.9;
+  } while (chroma > 0.001);
+  const encode = (channel: number) => {
+    const bounded = Math.max(0, Math.min(1, channel));
+    const srgb = bounded <= 0.0031308 ? 12.92 * bounded : 1.055 * bounded ** (1 / 2.4) - 0.055;
+    return Math.round(srgb * 255).toString(16).padStart(2, '0');
   };
-  return '#' + [0, 8, 4].map(channel).join('');
+  return '#' + rgb.map(encode).join('');
 };
-const lineageColour = (label: string, index: number, depth = 0) => {
-  const hue = semanticHue(label, index);
-  return hslToHex(hue, Math.max(38, 66 - depth * 5), Math.min(76, 47 + depth * 8));
-};
+const lineageColour = (label: string, index: number, depth = 0) =>
+  oklchToHex(Math.min(0.78, 0.58 + depth * 0.055), Math.max(0.085, 0.16 - depth * 0.014), semanticHue(label, index));
 const complementaryColour = (label: string, index: number) =>
-  hslToHex((semanticHue(label, index) + 180) % 360, 72, 62);
+  oklchToHex(0.68, 0.17, (semanticHue(label, index) + 180) % 360);
 const buildTree = (id: string, branchLabel = '', branchIndex = 0, depth = 0): Record<string, unknown> => {
   const node = AquariumOntology.getNode(id);
   if (!node) throw new Error('Missing ontology node: ' + id);
   const children = AquariumOntology.getChildren(id).map((child, index) =>
     buildTree(child.id, depth <= 1 ? child.commonName : branchLabel, depth <= 1 ? index : branchIndex, depth + 1));
+  const paletteHue = depth === 0 ? null : semanticHue(branchLabel, branchIndex);
+  const complementaryHue = paletteHue === null ? null : (paletteHue + 180) % 360;
   const color = depth === 0 ? '#286b64' : lineageColour(branchLabel, branchIndex, depth - 1);
   const complement = depth === 0 ? '#8be5cc' : complementaryColour(branchLabel, branchIndex);
   return {
     id: node.id, name: node.commonName, rank: node.rank, scientificName: node.scientificName,
-    description: node.description, color,
+    description: node.description, color, paletteHue, complementaryHue,
     value: children.reduce((sum, child) => sum + Number(child.value ?? 1), 0) || 1,
     itemStyle: { color, borderColor: '#071b29', borderWidth: 2.5, borderRadius: 4 },
     emphasis: { itemStyle: { borderColor: complement, borderWidth: 3, shadowColor: complement, shadowBlur: 16 } },
