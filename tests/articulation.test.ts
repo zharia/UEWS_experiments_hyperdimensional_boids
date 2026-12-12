@@ -370,7 +370,7 @@ describe('Reusable skeletal articulation architecture', () => {
     // the adjacent mesh. Points remaining on the original narrow support are
     // still outside reach, so the planner must reject rather than switch mesh.
     const narrowSupport = makeFloor(0.3, 0.3);
-    const adjacent = makeFloor(4, 4, 2.15);
+    const adjacent = makeFloor(0.8, 4, 0.55);
     const adjacentIndex = new TerrainContactIndex();
     adjacentIndex.register(narrowSupport);
     adjacentIndex.register(adjacent);
