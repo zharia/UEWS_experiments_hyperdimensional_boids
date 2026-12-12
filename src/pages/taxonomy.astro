@@ -1,0 +1,177 @@
+---
+import SiteLayout from '../../layouts/SiteLayout.astro';
+import { AquariumOntology } from '../../ontology/AquariumOntology';
+
+const base = import.meta.env.BASE_URL;
+const nodes = AquariumOntology.getAllNodes();
+const relations = AquariumOntology.getAllRelations();
+const rankOrder = ['root', 'domain', 'abiotic_domain', 'kingdom', 'phylum', 'class', 'order', 'family', 'genus', 'species', 'lineage', 'morphology', 'biome'];
+const rankLabels = {
+  root: 'Biosphere root',
+  domain: 'Biological domains',
+  abiotic_domain: 'Abiotic domain',
+  kingdom: 'Kingdoms',
+  phylum: 'Phyla',
+  class: 'Classes',
+  order: 'Orders',
+  family: 'Families',
+  genus: 'Genera',
+  species: 'Species and organism entries',
+  lineage: 'Procedural lineages',
+  morphology: 'Morphological forms',
+  biome: '4D biomes',
+};
+const populatedRanks = rankOrder
+  .map((rank) => ({ rank, label: rankLabels[rank], entries: nodes.filter((node) => node.rank === rank) }))
+  .filter((group) => group.entries.length > 0);
+const guilds = [...new Set(nodes.map((node) => node.trophicGuild))].sort();
+const locomotions = [...new Set(nodes.map((node) => node.locomotion))].sort();
+const habitats = [...new Set(nodes.flatMap((node) => node.habitats))].sort();
+const biomes = [...new Set(nodes.flatMap((node) => node.nativeBiomes))].sort();
+const landscapeDomains = [...new Set(nodes.flatMap((node) => node.landscapeDomains))].sort();
+const relationTypes = [...new Set(relations.map((relation) => relation.type))].sort();
+const humanize = (value) => value.replaceAll('_', ' ').replace(/\\b\\w/g, (letter) => letter.toUpperCase());
+const description = 'A source-derived guide to the Chronos Aquarium simulation ontology: biological and abiotic classification, trophic guilds, locomotion regimes, habitats, 4D biomes and ecological relationships.';
+---
+<SiteLayout title="Simulation Taxonomy & Ontology" description={description}>
+  <article class="page-wrap taxonomy-page">
+    <div class="page-kicker">Simulation reference / domain ontology</div>
+    <h1 class="page-title">The taxonomy of<br/>a living world.</h1>
+    <p class="page-lede">A navigable account of the entities and relationships that constitute Chronos Aquarium: organisms, microbial systems, procedural lineages, habitats, four-dimensional biomes and the abiotic geosphere.</p>
+    <figure class="page-reference">
+      <img src={base+'assets/images/chronos-aquarium-2026-12-11T23-35-07.png'} alt="Chronos Aquarium's diverse marine organisms and reef habitats" loading="lazy" width="1600" height="900" />
+      <figcaption>The ontology describes the simulated world behind the rendered ecosystem.</figcaption>
+    </figure>
+
+    <div class="taxonomy-stats" aria-label="Ontology inventory">
+      <div><strong>{nodes.length}</strong><span>ontology nodes</span></div>
+      <div><strong>{relations.length}</strong><span>typed relationships</span></div>
+      <div><strong>{populatedRanks.length}</strong><span>populated ranks</span></div>
+      <div><strong>{guilds.length}</strong><span>trophic guilds</span></div>
+    </div>
+
+    <div class="prose taxonomy-intro">
+      <h2>How to read this classification</h2>
+      <p>The ontology has a hierarchical backbone, but the ecology is not a single tree. An organism has a taxonomic position and also participates in several cross-cutting classifications: what it consumes, how it moves, where it lives, which 4D biomes it occupies and which environmental domains it couples to.</p>
+      <p>The hierarchy records <code>parentId</code> relationships. Ecological interactions are represented separately as typed, directed edges. This separation matters: a predator is not a taxonomic rank, a habitat is not a lineage, and a biome is not a biological kingdom.</p>
+      <p><strong>Scope note:</strong> this is the simulation's operational ontology, not a claim that every procedural organism, synthetic lineage or project-specific scientific name is an accepted real-world taxon. Conventional biological ranks are used where appropriate; explicitly constructed entries remain part of the model's vocabulary.</p>
+    </div>
+
+    <section class="taxonomy-section" aria-labelledby="hierarchy-title">
+      <div class="section-kicker">01 / Hierarchical classification</div>
+      <h2 id="hierarchy-title" class="section-title">The taxonomic backbone</h2>
+      <p class="section-copy">Entries below are read from the ontology at build time. Parent labels show the immediate hierarchical relationship; they are not inferred from common-name similarity.</p>
+      {populatedRanks.map((group) => (
+        <section class="rank-group">
+          <div class="rank-heading"><h3>{group.label}</h3><span>{group.entries.length.toString().padStart(2, '0')} entries</span></div>
+          <div class="taxon-grid">
+            {group.entries.map((node) => {
+              const parent = node.parentId ? AquariumOntology.getNode(node.parentId) : undefined;
+              return (
+                <article class="taxon-card">
+                  <div class="taxon-meta"><span>{node.rank.replaceAll('_', ' ')}</span><code>{node.id}</code></div>
+                  <h4>{node.commonName}</h4>
+                  <p class="scientific-name">{node.scientificName}</p>
+                  <p>{node.description}</p>
+                  {parent && <div class="parent-line">Parent <strong>{parent.commonName}</strong></div>}
+                </article>
+              );
+            })}
+          </div>
+        </section>
+      ))}
+    </section>
+
+    <section class="taxonomy-section" aria-labelledby="functional-title">
+      <div class="section-kicker">02 / Cross-cutting ecological dimensions</div>
+      <h2 id="functional-title" class="section-title">Functional classification</h2>
+      <p class="section-copy">These dimensions describe ecological role and physical behaviour. They apply across taxonomic branches rather than replacing the biological hierarchy.</p>
+      <div class="dimension-grid">
+        <article class="dimension-card">
+          <h3>Trophic guilds</h3>
+          <p>Feeding strategy and energetic role represented by the ontology's <code>trophicGuild</code> field.</p>
+          <ul>{guilds.map((guild) => <li>{AquariumOntology.getTrophicGuildLabel(guild)}</li>)}</ul>
+        </article>
+        <article class="dimension-card">
+          <h3>Locomotion regimes</h3>
+          <p>Movement or attachment mode represented by <code>locomotion</code>; this is a functional descriptor, not a taxonomic rank.</p>
+          <ul>{locomotions.map((mode) => <li>{humanize(mode)}</li>)}</ul>
+        </article>
+        <article class="dimension-card">
+          <h3>Habitat zones</h3>
+          <p>Spatial habitat associations represented by <code>habitats</code>.</p>
+          <ul>{habitats.map((habitat) => <li>{humanize(habitat)}</li>)}</ul>
+        </article>
+        <article class="dimension-card">
+          <h3>Four-dimensional biomes</h3>
+          <p>Biome membership varies across the periodic fourth coordinate, <code>w</code>.</p>
+          <ul>{biomes.map((biome) => <li>{humanize(biome)}</li>)}</ul>
+        </article>
+        <article class="dimension-card">
+          <h3>Landscape domains</h3>
+          <p>Geometric and environmental domains with which an entity is associated.</p>
+          <ul>{landscapeDomains.map((domain) => <li>{humanize(domain)}</li>)}</ul>
+        </article>
+      </div>
+    </section>
+
+    <section class="taxonomy-section" aria-labelledby="relations-title">
+      <div class="section-kicker">03 / Directed ecological edges</div>
+      <h2 id="relations-title" class="section-title">Relationships that make an ecosystem</h2>
+      <p class="section-copy">Each edge has a source entity, target entity and relation type. Some edges may also carry a weight or explanatory note. Direction is significant: <em>A preys on B</em> is not equivalent to <em>B preys on A</em>.</p>
+      <div class="relation-list">
+        {relationTypes.map((type) => (
+          <div class="relation-row">
+            <strong>{AquariumOntology.getRelationLabel(type)}</strong>
+            <span>{relations.filter((relation) => relation.type === type).length} encoded edges</span>
+          </div>
+        ))}
+      </div>
+    </section>
+
+    <section class="taxonomy-section" aria-labelledby="implementation-title">
+      <div class="section-kicker">04 / Implementation and inspection</div>
+      <h2 id="implementation-title" class="section-title">One ontology, several views</h2>
+      <div class="prose">
+        <p><code>src/ontology/AquariumOntology.ts</code> is the canonical source for this page. It defines node and relation types, resolves names and aliases, exposes parent/ancestor traversal, supports biome and trophic-guild queries, and validates dangling references and cycles in the hierarchical backbone.</p>
+        <p>In the running simulation, the same domain model is exposed through the <strong>Ecosystem Inspector → Domain Ontology</strong> tab and organism dossiers. This page is a readable reference to that model; it is not a second ontology or a hand-maintained duplicate.</p>
+        <p>For the implementation and its validation rules, inspect the <a href="https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/blob/main/src/ontology/AquariumOntology.ts">ontology source</a> and the <a href={base+'research/'}>technical research library</a>.</p>
+      </div>
+    </section>
+  </article>
+</SiteLayout>
+
+<style>
+  .taxonomy-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:34px 0 46px}
+  .taxonomy-stats div{padding:18px;border:1px solid var(--line);background:#0b2233}
+  .taxonomy-stats strong{display:block;color:var(--cyan);font:500 30px 'DM Mono',monospace}
+  .taxonomy-stats span{display:block;margin-top:5px;color:var(--muted);font-size:11px}
+  .taxonomy-intro{margin-bottom:60px}
+  .taxonomy-section{margin:68px 0}
+  .section-kicker{color:var(--cyan);font:11px 'DM Mono',monospace;letter-spacing:.12em;text-transform:uppercase}
+  .section-title{margin:12px 0;font-size:clamp(27px,4vw,40px);letter-spacing:-.045em}
+  .section-copy{max-width:780px;color:var(--muted);font-size:14px;line-height:1.8}
+  .rank-group{margin:38px 0}
+  .rank-heading{display:flex;justify-content:space-between;align-items:baseline;gap:14px;border-bottom:1px solid var(--line);padding-bottom:10px;margin-bottom:14px}
+  .rank-heading h3{margin:0;font-size:20px}
+  .rank-heading span{color:var(--muted);font:10px 'DM Mono',monospace}
+  .taxon-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .taxon-card,.dimension-card{min-width:0;padding:18px;border:1px solid var(--line);background:linear-gradient(145deg,#0e273b99,#06131f99)}
+  .taxon-meta{display:flex;justify-content:space-between;gap:10px;color:var(--cyan);font:9px 'DM Mono',monospace;text-transform:uppercase}
+  .taxon-meta code{color:#688797;overflow-wrap:anywhere;text-align:right}
+  .taxon-card h4{margin:12px 0 2px;font-size:16px}
+  .scientific-name{margin:0 0 10px!important;color:#9bb5c2!important;font-family:Georgia,serif;font-style:italic}
+  .taxon-card>p:not(.scientific-name){margin:0;color:var(--muted);font-size:12px;line-height:1.7}
+  .parent-line{margin-top:12px;padding-top:9px;border-top:1px solid var(--line);color:#7893a4;font-size:10px}
+  .parent-line strong{color:#c6dce5}
+  .dimension-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:24px}
+  .dimension-card h3{margin:0 0 8px;font-size:18px}
+  .dimension-card p{color:var(--muted);font-size:12px;line-height:1.7}
+  .dimension-card ul{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px 18px;padding-left:18px;color:#c5d9e2;font-size:12px;line-height:1.5}
+  .dimension-card code,.taxonomy-intro code{color:var(--cyan);font: .9em 'DM Mono',monospace}
+  .relation-list{max-width:780px;margin-top:24px;border-top:1px solid var(--line)}
+  .relation-row{display:flex;justify-content:space-between;gap:16px;padding:13px 4px;border-bottom:1px solid var(--line);font-size:13px}
+  .relation-row strong{font-weight:700}
+  .relation-row span{color:var(--muted);font:10px 'DM Mono',monospace;white-space:nowrap}
+  @media(max-width:760px){.taxonomy-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.taxon-grid,.dimension-grid{grid-template-columns:1fr}.dimension-card ul{grid-template-columns:1fr}.taxon-meta{flex-wrap:wrap}.relation-row{align-items:flex-start;flex-direction:column;gap:5px}}
+</style>
