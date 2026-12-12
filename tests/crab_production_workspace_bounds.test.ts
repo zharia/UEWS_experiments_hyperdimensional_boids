@@ -223,15 +223,30 @@ describe('production crab hinge workspace certificates', () => {
     const baselineLengths = segmentLengths();
     const baselineTip = worldPosition(leg.footTipGroup);
 
-    // TC: sample both signs of a 0.10 rad polar tilt about the bind-local
-    // X axis, inside the authored 0.34 rad polar cone. These are FK
-    // perturbations, not claims that the production gait controller actuates TC.
-    for (const angle of [-0.10, 0.10]) {
-      leg.coxaGroup.quaternion.copy(originalCoxa)
-        .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), angle));
-      const tcTip = worldPosition(leg.footTipGroup);
-      expect(tcTip.distanceTo(baselineTip)).toBeGreaterThan(1e-4);
-      segmentLengths().forEach((length, index) => expect(length).toBeCloseTo(baselineLengths[index]!, 5));
+    // TC is a two-DOF socket whose authored polar axis is bind-local +Z.
+    // Sample both signs about two orthogonal polar directions plus a diagonal
+    // direction. Each 0.10 rad excursion remains inside the 0.34 rad cone.
+    // These are FK perturbations, not claims that the gait controller actuates TC.
+    const tcPolarAxis = new THREE.Vector3(0, 0, 1);
+    const tcPolarDirections = [
+      new THREE.Vector3(1, 0, 0),
+      new THREE.Vector3(0, 1, 0),
+      new THREE.Vector3(1, 1, 0).normalize(),
+    ];
+    for (const direction of tcPolarDirections) {
+      for (const angle of [-0.10, 0.10]) {
+        const candidateRotation = originalCoxa.clone().multiply(
+          new THREE.Quaternion().setFromAxisAngle(direction, angle),
+        );
+        const candidatePolarAxis = tcPolarAxis.clone().applyQuaternion(
+          originalCoxa.clone().invert().multiply(candidateRotation),
+        );
+        expect(candidatePolarAxis.angleTo(tcPolarAxis)).toBeLessThanOrEqual(0.34);
+        leg.coxaGroup.quaternion.copy(candidateRotation);
+        const tcTip = worldPosition(leg.footTipGroup);
+        expect(tcTip.distanceTo(baselineTip)).toBeGreaterThan(1e-4);
+        segmentLengths().forEach((length, index) => expect(length).toBeCloseTo(baselineLengths[index]!, 5));
+      }
     }
 
     // CB is authored about local -X with an operational interval [-0.12,
