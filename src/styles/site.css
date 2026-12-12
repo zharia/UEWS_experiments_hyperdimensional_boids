@@ -16,3 +16,7 @@
 .page-reference img{display:block;width:100%;max-height:440px;object-fit:cover}
 .page-reference figcaption{padding:10px 14px;color:var(--muted);font:10px 'DM Mono',monospace;letter-spacing:.06em}
 @media(max-width:760px){.sim-reference{flex-basis:100px}.sim-reference figcaption{font-size:8px}}
+
+
+/* Research publication metadata and navigation */
+.tag-list{display:flex;flex-wrap:wrap;gap:7px;list-style:none;margin:16px 0 0;padding:0}.tag-list li{border:1px solid var(--line, #31505f);padding:4px 8px;color:var(--muted, #a8bec8);font:10px 'DM Mono',monospace;letter-spacing:.02em}.publication-record,.article-toc,.article-references,.related-monographs{margin:34px 0;padding:22px;border:1px solid var(--line, #31505f);background:linear-gradient(145deg,#0e273b88,#06131f55)}.publication-record h2,.article-toc h2,.article-references h2,.related-monographs h2{margin:0 0 16px;font-size:17px}.publication-record dl{display:grid;grid-template-columns:minmax(150px, .7fr) 1.3fr;gap:10px 18px;margin:0}.publication-record dt{color:var(--muted, #a8bec8);font:11px 'DM Mono',monospace;text-transform:uppercase}.publication-record dd{margin:0}.article-toc ol,.article-references ol,.related-monographs ul{margin:0;padding-left:22px}.article-toc li,.article-references li,.related-monographs li{margin:7px 0}.article-toc .toc-subsection{margin-left:18px;font-size:.94em}.article-header .page-lede{max-width:850px}.research-card .tag-list{margin-top:18px}@media(max-width:600px){.publication-record dl{grid-template-columns:1fr;gap:5px}.publication-record dd{margin-bottom:12px}}
