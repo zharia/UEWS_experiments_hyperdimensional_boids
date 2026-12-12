@@ -485,18 +485,18 @@ export class CrabArticulationRig {
           chainName: `leg.${side}.${pairIndex}`,
         });
 
-        // Solve the terminal dactyl chain through PD/CP/MC and the horizontal BM
-        // merus joint. CB and TC remain fixed so the elevated support thigh
-        // cannot collapse while the merus can yaw to reach lateral footholds.
+        // Solve the complete anatomical leg: PD/CP/MC/BM/CB/TC.
+        // The proximal socket and basiischium are necessary to place the
+        // dactyl on the seabed without forcing the distal joints out of ROM.
         this.pendingChains.push({
-          // Include the horizontal merus/BM joint as the chain root. This permits
-          // lateral knee repositioning without allowing CB/TC to lower the thigh.
           indices: [
             baseIndex + 6, // terminal dactyl tip (effector)
             baseIndex + 5, // dactylus / PD
             baseIndex + 4, // propodus / CP
             baseIndex + 3, // carpus / MC
-            baseIndex + 2, // merus / BM; horizontal yaw root, knee height preserved
+            baseIndex + 2, // merus / BM
+            baseIndex + 1, // basiischium / CB
+            baseIndex,     // coxa / TC
           ],
           name: `leg.${side}.${pairIndex}`,
           side: side as -1 | 1,
@@ -524,10 +524,11 @@ export class CrabArticulationRig {
       leg.homeLocal.sub(coxaLocal).multiplyScalar(CRAB_DISTAL_REACH_FRACTION).add(coxaLocal);
     }
     this.skeleton = new THREE.Skeleton(this.bones);
-    // Production crab chains use bounded DLS in explicit hinge coordinates.
-    // CCD/FABRIK remain available through the solver factory for comparisons.
-    this.solver = createIKSolver(this.skeleton, 'dls', {
-      iterations: 4,
+    // Use the constrained full-chain CCD solver for production foothold
+    // realisation. DLS remains available through the factory, but its current
+    // distal-only chain cannot reach the crab's commanded seabed contacts.
+    this.solver = createIKSolver(this.skeleton, 'ccd', {
+      iterations: 32,
       thresholdTargetSq: 0.0009,
       thresholdIterSqDist: 0.000001,
       constraintsEnabler: true,
@@ -542,6 +543,8 @@ export class CrabArticulationRig {
           getCrabHingeConstraint('propodus', chain.side, true),
           getCrabHingeConstraint('carpus', chain.side, true),
           getCrabHingeConstraint('merus', chain.side, true),
+          getCrabHingeConstraint('basiischium', chain.side, true),
+          getCrabCoxaConstraint(),
         ],
         this.legs.find((leg) => leg.chainName === chain.name)!.target,
         chain.name
@@ -620,9 +623,9 @@ export class CrabArticulationRig {
    * reach even though they lie inside the complete anatomical limb envelope.
    */
   private constrainTargetToActiveChain(leg: CrabLegRig, lift: number, allowSupportSearch = false): void {
-    leg.merusBone.getWorldPosition(this._normal);
+    leg.coxaGroup.getWorldPosition(this._normal);
     const activeChainLength =
-      (0.32 + 0.09 + 0.23 + 0.26) *
+      (0.14 + 0.11 + 0.32 + 0.09 + 0.23 + 0.26) *
       this.root.scale.x *
       CRAB_LEG_LENGTH_SCALE;
     const maximumReach = activeChainLength * CRAB_DISTAL_REACH_FRACTION;
