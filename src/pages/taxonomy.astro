@@ -320,7 +320,7 @@ const description = 'Explore the Chronos Aquarium ontology through an interactiv
     if (heading) heading.textContent = view === 'hierarchy' ? 'CLASSIFICATION / PARENT–CHILD STRUCTURE' : 'ECOLOGY / DIRECTED INTERACTION NETWORK';
     if (chart) {
       chart.clear();
-      chart.setOption((view === 'hierarchy' ? treeOption() : networkOption()) as unknown as echarts.EChartsOption, true);
+      chart.setOption((view === 'hierarchy' ? treeOption() : networkOption()) as unknown as echarts.EChartsCoreOption, true);
     }
     if (chartElement) chartElement.setAttribute('aria-label', view === 'hierarchy' ? 'Interactive parent-child ontology hierarchy' : 'Interactive directed ecological relationship network');
     if (chartStatus) chartStatus.textContent = view === 'hierarchy'
