@@ -120,7 +120,9 @@ try {
   await setRange('#morph-n1', 3.4);
   const adjustedPath = await morphPath.getAttribute('d');
   assert.notEqual(adjustedPath, discusPath, 'Changing a Gielis exponent must update the cross-section');
+  assert.match(await page.locator('#branching .equation-card .formula').innerText(), /Lₙ₊₁ = Lₙ φ⁻¹.*αᵢ = i\(2π\/φ²\)/);
   const shallowBranches = await page.locator('#branch-geometry').getAttribute('d');
+  assert.ok(shallowBranches.includes('Q'), 'Branch paths must retain the source-derived golden-spiral curvature projection');
   await setRange('#branch-depth', 5);
   const deepBranches = await page.locator('#branch-geometry').getAttribute('d');
   assert.notEqual(deepBranches, shallowBranches, 'Branch depth must change the recursive geometry');
