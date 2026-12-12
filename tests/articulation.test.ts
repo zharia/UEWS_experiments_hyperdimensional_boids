@@ -357,6 +357,37 @@ describe('Reusable skeletal articulation architecture', () => {
     geometry.dispose();
     material.dispose();
   });
+  it('accepts walkable inclines and rejects surfaces beyond the support-normal limit', () => {
+    const makeIncline = (angle: number) => {
+      const geometry = new THREE.PlaneGeometry(4, 4);
+      geometry.rotateX(-Math.PI / 2);
+      const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial());
+      mesh.rotation.z = angle;
+      mesh.userData.crabWalkableSurface = true;
+      mesh.updateMatrixWorld(true);
+      return mesh;
+    };
+
+    const walkable = makeIncline(Math.PI / 6);
+    const index = new TerrainContactIndex();
+    index.register(walkable);
+    const hit = index.raycastDown(0, 2, 0, 4);
+    expect(hit).not.toBeNull();
+    expect(hit!.normal.y).toBeGreaterThan(0.55);
+    expect(hit!.object).toBe(walkable);
+    index.dispose();
+    walkable.geometry.dispose();
+    (walkable.material as THREE.Material).dispose();
+
+    const tooSteep = makeIncline(Math.PI / 3);
+    const steepIndex = new TerrainContactIndex();
+    steepIndex.register(tooSteep);
+    expect(steepIndex.raycastDown(0, 2, 0, 4)).toBeNull();
+    steepIndex.dispose();
+    tooSteep.geometry.dispose();
+    (tooSteep.material as THREE.Material).dispose();
+  });
+
   it('finds a bounded reachable foothold only on the exact registered support mesh', () => {
     const makeFloor = (width: number, depth: number, x = 0) => {
       const geometry = new THREE.PlaneGeometry(width, depth);
