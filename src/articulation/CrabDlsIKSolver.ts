@@ -105,7 +105,7 @@ export class CrabDlsIKSolver implements IKChainSolver {
     const temporalLimit = Math.min(0.30, 18 * dt);
 
     for (const chain of this.frames.chains) {
-      if (!chain.enabler || chain.chain.length !== 5) continue;
+      if (!chain.enabler || chain.chain.length < 5 || chain.chain.length > 9) continue;
       const entries: Array<{
         bone: THREE.Bone;
         constraint: HingeConstraint;
@@ -147,7 +147,7 @@ export class CrabDlsIKSolver implements IKChainSolver {
           lower, upper,
         });
       }
-      if (entries.length !== 4) continue;
+      if (entries.length !== chain.chain.length - 1) continue;
 
       const initial = entries.map((entry) =>
         THREE.MathUtils.clamp(entry.coordinate, entry.lower, entry.upper)
@@ -167,7 +167,7 @@ export class CrabDlsIKSolver implements IKChainSolver {
 
       let tip = evaluate(coordinates);
       let residual = tip.distanceTo(target);
-      let previousStep = [0, 0, 0, 0];
+      let previousStep = new Array<number>(entries.length).fill(0);
 
       for (let iteration = 0; iteration < this.iterations && residual > this.residualTolerance; iteration++) {
         tip = evaluate(coordinates);
