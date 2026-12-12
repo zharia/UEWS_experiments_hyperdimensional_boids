@@ -63,7 +63,7 @@ export function getCrabHingeConstraint(joint: CrabHingeJoint, _side: -1 | 1, ope
   // plane reverses its Y component. The corresponding neutral swing coordinate
   // changes from 3π/2 to π/2 on the opposite side, preserving the same bind pose.
   const neutralAngle = isHorizontalPlane
-    ? (_side < 0 ? Math.PI * 1.5 : Math.PI * 0.5)
+    ? (_side > 0 ? Math.PI * 1.5 : Math.PI * 0.5)
     : 0;
   const rawMin = neutralAngle + minimum;
   const rawMax = neutralAngle + maximum;
