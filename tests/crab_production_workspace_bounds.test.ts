@@ -4,10 +4,13 @@ import { BoidSimulation4D } from '../src/simulation/boids4D';
 import { MicroFaunaSimulation } from '../src/simulation/microFauna';
 import { MicroFaunaRenderer } from '../src/rendering/microFaunaRender';
 import type { ProceduralFloraSimulation } from '../src/simulation/flora';
+import { classifyJointLimitedWorkspaceTarget } from '../src/articulation/JointLimitedWorkspace';
 import {
   hasUnitAngularSpeedSwingIntervalBound,
   hingeCoordinateAngularVelocityWorld,
   writeCrabHingePose,
+  readCrabHingeCoordinate,
+  readCrabHingeTwistCoordinate,
   type CrabHingeCoordinateFrame,
 } from '../src/articulation/CrabHingeCoordinates';
 
@@ -38,7 +41,7 @@ afterEach(() => {
   disposeFixture = undefined;
 });
 
-function makeProductionRig(): { solver: ProductionSolver; legs: Array<{ coxaGroup: THREE.Bone; basiischiumBone: THREE.Bone; merusBone: THREE.Bone; kneeGroup: THREE.Bone; propodusBone: THREE.Bone; ankleGroup: THREE.Bone; footTipGroup: THREE.Bone }> } {
+function makeProductionRig(): { solver: ProductionSolver; skeleton: THREE.Skeleton; legs: Array<{ coxaGroup: THREE.Bone; basiischiumBone: THREE.Bone; merusBone: THREE.Bone; kneeGroup: THREE.Bone; propodusBone: THREE.Bone; ankleGroup: THREE.Bone; footTipGroup: THREE.Bone }> } {
   const originalRandom = Math.random;
   let randomState = 41027;
   Math.random = () => {
@@ -68,13 +71,13 @@ function makeProductionRig(): { solver: ProductionSolver; legs: Array<{ coxaGrou
     Math.random = originalRandom;
     throw new Error('Production shore-crab articulation rig was not constructed');
   }
-  const articulation = node.crabArticulation as unknown as { solver: ProductionSolver; legs: Array<{ coxaGroup: THREE.Bone; basiischiumBone: THREE.Bone; merusBone: THREE.Bone; kneeGroup: THREE.Bone; propodusBone: THREE.Bone; ankleGroup: THREE.Bone; footTipGroup: THREE.Bone }> };
+  const articulation = node.crabArticulation as unknown as { solver: ProductionSolver; skeleton: THREE.Skeleton; legs: Array<{ coxaGroup: THREE.Bone; basiischiumBone: THREE.Bone; merusBone: THREE.Bone; kneeGroup: THREE.Bone; propodusBone: THREE.Bone; ankleGroup: THREE.Bone; footTipGroup: THREE.Bone }> };
   const solver = articulation.solver;
   disposeFixture = () => {
     renderer.destroy();
     Math.random = originalRandom;
   };
-  return { solver, legs: articulation.legs };
+  return { solver, skeleton: articulation.skeleton, legs: articulation.legs };
 }
 
 function intervalFor(limits: [number, number]): [number, number] {
@@ -263,6 +266,75 @@ describe('production crab hinge workspace certificates', () => {
     // This verifies production hierarchy/FK sensitivity and rigid segment
     // preservation only. It does not establish joint-limit coverage,
     // target reachability, solver actuation, or global infeasibility.
+  });
+
+  it('screens distal reachability independently at representative production TC/CB poses', () => {
+    const { solver, skeleton, legs } = makeProductionRig();
+    const leg = legs.find((candidate) => candidate.coxaGroup.name.includes('.leg.-1.1.'))!;
+    expect(leg).toBeDefined();
+    const chain = solver.chains.find((candidate) => candidate.name === leg.chainName)!;
+    expect(chain).toBeDefined();
+    expect(chain.chain).toHaveLength(5);
+    const originalCoxa = leg.coxaGroup.quaternion.clone();
+    const originalCb = leg.basiischiumBone.quaternion.clone();
+    const distalBones = chain.chain.slice(1).map((index) => skeleton.bones[index]!);
+    const originalDistal = distalBones.map((bone) => bone.quaternion.clone());
+    const worldPosition = (bone: THREE.Bone) => { bone.updateWorldMatrix(true, true); return bone.getWorldPosition(new THREE.Vector3()); };
+    const baselineTip = worldPosition(leg.footTipGroup);
+    const target = baselineTip.clone().add(new THREE.Vector3(0.018, 0.012, -0.009));
+    const frames: CrabHingeCoordinateFrame[] = [];
+    const lower: number[] = [], upper: number[] = [], leverArms: number[] = [], seed: number[] = [], twists: number[] = [];
+    for (let index = 1; index < chain.chain.length; index++) {
+      const constraint = chain.constraints[index];
+      if (!constraint?._limits) throw new Error(chain.name + ' coordinate ' + index + ' lacks hinge limits');
+      const boneIndex = chain.chain[index]!;
+      const frame: CrabHingeCoordinateFrame = { boneDirection: constraint._boneDir.clone(), swingFront: constraint._swingFront.clone(), swingRight: constraint._swingRight.clone(), swingUp: constraint._swingUp.clone(), bindRotation: solver._bindQuats[boneIndex]!.clone(), inverseBindRotation: solver._invBindQuats[boneIndex]!.clone() };
+      const [lo, hi] = intervalFor(constraint._limits), bone = skeleton.bones[boneIndex]!;
+      frames.push(frame); lower.push(lo); upper.push(hi);
+      seed.push(readCrabHingeCoordinate(bone.quaternion, frame, (lo + hi) * 0.5));
+      twists.push(readCrabHingeTwistCoordinate(bone.quaternion, frame, 0));
+      leverArms.push(worldPosition(leg.footTipGroup).distanceTo(worldPosition(bone)));
+    }
+    const proximalSamples = [
+      { name: 'bind', axis: null as THREE.Vector3 | null, tc: 0, cb: 0 },
+      { name: 'TC+x', axis: new THREE.Vector3(1, 0, 0), tc: 0.10, cb: 0 },
+      { name: 'TC-x', axis: new THREE.Vector3(1, 0, 0), tc: -0.10, cb: 0 },
+      { name: 'TC+y', axis: new THREE.Vector3(0, 1, 0), tc: 0.10, cb: 0 },
+      { name: 'TC-y', axis: new THREE.Vector3(0, 1, 0), tc: -0.10, cb: 0 },
+      { name: 'CB+', axis: null, tc: 0, cb: 0.10 },
+      { name: 'CB-', axis: null, tc: 0, cb: -0.10 },
+      { name: 'TC+x/CB+', axis: new THREE.Vector3(1, 0, 0), tc: 0.10, cb: 0.10 },
+    ];
+    const reports: Array<{ pose: string; status: string; residual: number; evaluations: number; boxes: number }> = [];
+    try {
+      for (const pose of proximalSamples) {
+        leg.coxaGroup.quaternion.copy(originalCoxa);
+        if (pose.axis) leg.coxaGroup.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(pose.axis, pose.tc));
+        leg.basiischiumBone.quaternion.copy(originalCb).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(-1, 0, 0), pose.cb));
+        leg.coxaGroup.updateWorldMatrix(true, true);
+        const result = classifyJointLimitedWorkspaceTarget({
+          target: [target.x, target.y, target.z], lower, upper, leverArms,
+          coordinateSpeedBounds: [1, 1, 1, 1], certificationBoundsVerified: false,
+          omittedMotionBound: 0, tolerance: 0.015, maxBoxes: 32, seedCoordinates: [seed],
+          evaluate: (coordinates) => {
+            for (let i = 0; i < distalBones.length; i++) distalBones[i]!.quaternion.copy(writeCrabHingePose(frames[i]!.bindRotation, frames[i]!, coordinates[i]!, twists[i]!));
+            leg.coxaGroup.updateWorldMatrix(true, true);
+            const point = worldPosition(leg.footTipGroup); return [point.x, point.y, point.z];
+          },
+        });
+        expect(result.scope).toBe('distal-active-chain-at-fixed-proximal-pose');
+        expect(result.status).not.toBe('certified-infeasible');
+        expect(Number.isFinite(result.bestSampleResidual)).toBe(true);
+        reports.push({ pose: pose.name, status: result.status, residual: Number(result.bestSampleResidual.toFixed(6)), evaluations: result.forwardEvaluations, boxes: result.boxesVisited });
+        distalBones.forEach((bone, index) => bone.quaternion.copy(originalDistal[index]!));
+      }
+    } finally {
+      leg.coxaGroup.quaternion.copy(originalCoxa); leg.basiischiumBone.quaternion.copy(originalCb);
+      distalBones.forEach((bone, index) => bone.quaternion.copy(originalDistal[index]!));
+      leg.coxaGroup.updateWorldMatrix(true, true);
+    }
+    expect(reports).toHaveLength(proximalSamples.length);
+    process.stdout.write('[CRAB_PROXIMAL_POSE_WORKSPACE_SCREEN] ' + JSON.stringify(reports) + '\n');
   });
 
 });
