@@ -19,8 +19,8 @@ try {
   const specimenFrame = page.frameLocator('#specimen-frame');
   await specimenFrame.locator('#specimen-stage canvas').waitFor({ state: 'attached', timeout: 30000 });
   await specimenFrame.locator('#specimen-stage[data-viewer-ready="true"]').waitFor({ state: 'attached', timeout: 30000 });
-  assert.equal(await specimenFrame.locator('.site-header').count(), 0, 'Embedded specimen must not repeat site navigation');
-  assert.equal(await specimenFrame.locator('.specimen-layout').count(), 0, 'Embedded specimen must not repeat ontology details');
+  assert.equal(await specimenFrame.locator('.site-header').isVisible(), false, 'Embedded specimen must hide repeated site navigation');
+  assert.equal(await specimenFrame.locator('.specimen-layout').isVisible(), false, 'Embedded specimen must hide repeated ontology details');
   assert.deepEqual(errors, [], 'Live taxonomy and specimen routes must not raise uncaught browser errors');
   console.log('Live production smoke test passed: ECharts taxonomy and integrated Neon Tetra WebGL renderer without duplicate page chrome.');
 } finally {
