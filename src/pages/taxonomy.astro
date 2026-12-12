@@ -6,7 +6,7 @@ const base = import.meta.env.BASE_URL;
 const nodes = AquariumOntology.getAllNodes();
 const relations = AquariumOntology.getAllRelations();
 const rankOrder = ['root', 'domain', 'abiotic_domain', 'kingdom', 'phylum', 'class', 'order', 'family', 'genus', 'species', 'lineage', 'morphology', 'biome'];
-const rankLabels = {
+const rankLabels: Record<string, string> = {
   root: 'Biosphere root',
   domain: 'Biological domains',
   abiotic_domain: 'Abiotic domain',
@@ -30,7 +30,7 @@ const habitats = [...new Set(nodes.flatMap((node) => node.habitats))].sort();
 const biomes = [...new Set(nodes.flatMap((node) => node.nativeBiomes))].sort();
 const landscapeDomains = [...new Set(nodes.flatMap((node) => node.landscapeDomains))].sort();
 const relationTypes = [...new Set(relations.map((relation) => relation.type))].sort();
-const humanize = (value) => value.replaceAll('_', ' ').replace(/\\b\\w/g, (letter) => letter.toUpperCase());
+const humanize = (value: string) => value.replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
 const description = 'A source-derived guide to the Chronos Aquarium simulation ontology: biological and abiotic classification, trophic guilds, locomotion regimes, habitats, 4D biomes and ecological relationships.';
 ---
 <SiteLayout title="Simulation Taxonomy & Ontology" description={description}>
