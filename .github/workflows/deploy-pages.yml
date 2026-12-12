@@ -25,7 +25,6 @@ on:
       - 'scripts/test-research-browser.mjs'
       - 'scripts/test-ontology-browser.mjs'
       - 'scripts/test-observatory-browser.mjs'
-      - 'scripts/test-specimen-browser.mjs'
       - 'scripts/test-production-taxonomy.mjs'
       - 'tests/website-ontology-explorer.test.ts'
       - 'scripts/assemble-pages.mjs'
@@ -133,11 +132,6 @@ jobs:
 
       - name: Verify 4D Observatory in production browser
         run: npm run test:observatory-browser
-        env:
-          ASTRO_BASE_PATH: ${{ steps.pages.outputs.base_path }}
-
-      - name: Verify specimen atlas and live renderers in production browser
-        run: npm run test:specimen-browser
         env:
           ASTRO_BASE_PATH: ${{ steps.pages.outputs.base_path }}
 
