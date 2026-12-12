@@ -30,11 +30,18 @@ const specimens = [
   ['neon_tetra','Neon Tetra','fish'],
   ['golden_guppy','Golden Guppy','fish'],
   ['bioluminescent_tang','Bioluminescent Tang','fish'],
+  ['garden_eel','Spotted Garden Eel','garden-eel'],
   ['hermit_crab','Scarlet Hermit Crab','microfauna'],
   ['shore_crab','Striped Shore Crab','microfauna'],
   ['ghost_shrimp','Glass Ghost Shrimp','microfauna'],
+  ['firefly_ostracod','Micro-Firefly Ostracods','firefly'],
   ['nerite_snail','Zebra Nerite Snail','microfauna'],
   ['mystery_snail','Golden Mystery Snail','microfauna'],
+  ['hydromedusa','Crystal Hydromedusa','microfauna'],
+  ['moon_jelly','Moon Jelly','microfauna'],
+  ['sea_nettle','Pacific Sea Nettle','microfauna'],
+  ['crown_jelly','Atolla Crown Jelly','microfauna'],
+  ['biofilm_periphyton','Benthic & Glass Biofilm Matrix','biofilm'],
 ];
 let browser;
 try {
@@ -62,7 +69,7 @@ try {
     await page.waitForTimeout(250);
   }
   assert.deepEqual(errors,[],'Specimen routes must not emit browser errors');
-  console.log('Specimen atlas browser checks passed for all 11 registered species: catalogue links, profile content, live fish morphology and microfauna renderers.');
+  console.log('Specimen atlas browser checks passed for all 18 ontology species: catalogue links, profile content, and fish, benthic, planktonic, medusa and microbial renderers.');
 } finally {
   if(browser) await browser.close();
   await new Promise(resolveClose=>server.close(resolveClose));
