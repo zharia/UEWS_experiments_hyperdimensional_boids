@@ -458,8 +458,21 @@ const description = 'Explore the Chronos Aquarium ontology and inspect live proc
     document.getElementById('inspector-content')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }));
   chart?.on('click', (params) => {
-    const event = params as unknown as { dataType?: string; data?: AtlasNode };
-    if (event.dataType !== 'edge' && event.data?.id) selectNode(event.data.id);
+    // ECharts sunburst payloads differ between node and drill-down events.
+    // Resolve the deepest clicked taxonomy node rather than assuming data.id
+    // is always present on the top-level event.
+    const event = params as unknown as {
+      dataType?: string;
+      data?: AtlasNode;
+      name?: string;
+      treePathInfo?: Array<{ data?: AtlasNode; name?: string }>;
+    };
+    if (event.dataType === 'edge') return;
+    const pathNode = event.treePathInfo?.[event.treePathInfo.length - 1]?.data;
+    const clicked = event.data?.id ? event.data
+      : pathNode?.id ? pathNode
+      : nodes.find((candidate) => candidate.name === (event.data?.name || event.name));
+    if (clicked?.id) selectNode(clicked.id);
   });
   setView('hierarchy');
   const requestedSpecimen = new URLSearchParams(window.location.search).get('specimen');
