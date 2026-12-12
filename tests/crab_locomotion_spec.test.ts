@@ -287,7 +287,13 @@ describe('Crab locomotion specification — morphology gates', () => {
           expect(Math.abs(front.dot(right))).toBeLessThan(1e-6);
           expect(Math.abs(front.dot(up))).toBeLessThan(1e-6);
           expect(Math.abs(right.dot(up))).toBeLessThan(1e-6);
-          expect(neutral).toBeCloseTo(expectedNeutral[index - 1], 5);
+          // Solver hinge coordinates are circular: 0 and 2π are the
+          // same bind-neutral pose, so compare wrapped angular distance.
+          const neutralError = Math.atan2(
+            Math.sin(neutral - expectedNeutral[index - 1]),
+            Math.cos(neutral - expectedNeutral[index - 1]),
+          );
+          expect(Math.abs(neutralError)).toBeLessThan(5e-6);
         }
       }
     } finally {
