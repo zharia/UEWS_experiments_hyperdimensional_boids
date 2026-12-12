@@ -43,6 +43,7 @@ Known gaps to carry into the programme:
 - dactyl contact/load is not yet a sensory state that modulates the leg's own phase and neighbouring legs; 1986 *Carcinus* evidence also links contact-sensitive afferents in the last walking-leg pair to walking/swimming mode selection;
 - gait trajectories and duty factors are not calibrated against digitised empirical time series;
 - terrain response is predominantly kinematic, not force/torque resolved;
+- rock traversal has only a deliberately narrow first vertical slice: two low travertine stone bodies are registered as candidate support surfaces and swing lift samples their height; arbitrary rock selection, continuous foothold search, support stability and contact-force modelling remain absent;
 - hermit-crab locomotion is not validated by brachyuran evidence;
 - anatomical joint count versus gait-active DOFs (especially BM), joint ROM, neutral-pose allocation and solver coordinate convention need one canonical machine-readable source; current directional endpoint splits are provisional heuristics where the cited literature reports only total ROM;
 - the production IK chain currently solves BM/MC/CP/PD and holds TC/CB fixed, whereas Dewell & Belanger (2008) identify TC/CB/MC/CP/PD as joints contributing to walking output and assign gait-specific motor/strut roles; solver participation is not muscle actuation, and this discrepancy blocks biological solver acceptance;
