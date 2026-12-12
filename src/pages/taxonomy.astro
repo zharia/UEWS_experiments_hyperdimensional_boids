@@ -53,7 +53,7 @@ const description = 'Explore the Chronos Aquarium ontology as a living hierarchy
           <div class="panel-heading"><span>THE HIERARCHY</span><span>SELECT A NODE ↘</span></div>
           <div class="tree-scroll">
             <ul class="taxonomy-tree taxonomy-tree-root" role="tree" aria-label="Chronos Aquarium ontology">
-              {roots.map((root) => <TaxonomyTreeNode {...root} specimenHref={specimenHref(root.node)} lineage="" />)}
+              {roots.map((root) => <TaxonomyTreeNode {...root} base={base} lineage="" />)}
             </ul>
           </div>
           <p class="tree-legend"><span class="legend-dot bio"></span> Biological <span class="legend-dot geo"></span> Abiotic <span class="legend-dot other"></span> Procedural / environmental</p>
@@ -197,7 +197,7 @@ const description = 'Explore the Chronos Aquarium ontology as a living hierarchy
   search?.addEventListener('input', () => {
     const query = normalise(search.value);
     let matches = 0;
-    treeItems.forEach((item) => {
+    [...treeItems].reverse().forEach((item) => {
       const button = item.querySelector<HTMLButtonElement>(':scope > details > summary > .tree-select, :scope > .tree-select');
       const ownMatch = !query || normalise(button?.textContent + ' ' + button?.dataset.nodeId).includes(query);
       const childMatch = Boolean(item.querySelector('.tree-node.is-search-match'));
