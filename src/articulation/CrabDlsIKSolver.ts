@@ -286,16 +286,33 @@ export class CrabDlsIKSolver implements IKChainSolver {
         for (const entry of entries) {
           for (let local = 0; local < entry.lower.length; local++) {
             const i = entry.offset + local;
+            const jointLower = this.constraintsEnabler
+              ? entry.lower[local]! - coordinates[i]!
+              : -Math.PI;
+            const jointUpper = this.constraintsEnabler
+              ? entry.upper[local]! - coordinates[i]!
+              : Math.PI;
             lower[i] = Math.max(
-              this.constraintsEnabler ? entry.lower[local]! - coordinates[i]! : -Math.PI,
+              jointLower,
               -this.trustRadius,
               initial[i]! - temporalLimit - coordinates[i]!,
             );
             upper[i] = Math.min(
-              this.constraintsEnabler ? entry.upper[local]! - coordinates[i]! : Math.PI,
+              jointUpper,
               this.trustRadius,
               initial[i]! + temporalLimit - coordinates[i]!,
             );
+            // A bind pose can begin outside the active gait envelope (notably
+            // when switching from the unconstrained anatomical pose). In that
+            // case the temporal/trust window may not intersect the legal joint
+            // interval. Do not hand an inverted box to the QP: take the
+            // smallest direct corrective step to the nearest legal boundary.
+            // Anatomical limits outrank the soft temporal and trust bounds.
+            if (lower[i]! > upper[i]!) {
+              const correction = THREE.MathUtils.clamp(0, jointLower, jointUpper);
+              lower[i] = correction;
+              upper[i] = correction;
+            }
           }
         }
         const qp = buildDampedJacobianQP({
