@@ -1,3 +1,17 @@
+---
+title: "GPU Bingham Lava Solver, HDR Post-Processing & Procedural Rendering"
+abstract: "This monograph explains the GPU-accelerated submarine volcanic lava model, volumetric raymarching, HDR post-processing, and camera-coupled rendering effects."
+domain: rendering
+tags: ["GPU simulation", "lava", "volumetrics", "HDR"]
+authors: []
+authorshipStatus: unknown
+implementationStatus: not-assessed
+evidenceClass: not-assessed
+lastReviewed: null
+relatedEntries: []
+references: []
+---
+
 # GPU Bingham Lava Solver, HDR Post-Processing & Procedural Rendering
 
 This document explains the GPU-accelerated submarine volcanic lava simulation, real-time volumetric raymarching, HDR bloom sanitization, and camera-coupled optical post-processing pipeline.
