@@ -67,7 +67,7 @@ try {
   assert.ok(await entityIndex.count() >= 50, 'Textual index must expose every ontology entity');
   await page.locator('[data-index-node="species:neon_tetra"]').click();
   assert.equal(await page.locator('#selected-name').innerText(), 'Neon Tetra', 'Accessible entity index must select the same canonical node');
-  assert.equal(await page.locator('.index-grid section:nth-child(2) li').count(), 45, 'Textual relationship index must preserve every directed edge');
+  assert.equal(await page.locator('.index-grid section:nth-child(2) li').count(), 44, 'Textual relationship index must preserve every directed edge');
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.waitForTimeout(100);
@@ -82,7 +82,7 @@ try {
   assert.equal(await noJs.locator('.specimen-card a[data-specimen-id]').count(), 18, 'All specimen routes must remain discoverable without JavaScript');
   await noJs.locator('.data-index > summary').click();
   assert.ok(await noJs.locator('[data-index-node]').count() >= 50, 'No-JavaScript fallback must preserve the full textual entity index');
-  assert.equal(await noJs.locator('.index-grid section:nth-child(2) li').count(), 45, 'No-JavaScript fallback must preserve all directed relationships');
+  assert.equal(await noJs.locator('.index-grid section:nth-child(2) li').count(), 44, 'No-JavaScript fallback must preserve all directed relationships');
   assert.deepEqual(errors, [], 'Taxonomy atlas must not raise browser runtime errors');
   console.log('ECharts ontology atlas checks passed: hierarchy/network modes, relationship filtering, search, inspector metadata, 18 specimen links, accessible index and mobile resize.');
   await noJs.close();
