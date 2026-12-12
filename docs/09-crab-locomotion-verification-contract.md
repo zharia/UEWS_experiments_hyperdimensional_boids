@@ -1,3 +1,17 @@
+---
+title: "Crab Locomotion Verification Contract"
+abstract: "This document defines executable acceptance criteria for crab anatomy and locomotion, including podomere topology, joint planes, mirrored limb axes, and evidence requirements beyond isolated unit tests."
+domain: biomechanics
+tags: ["crab locomotion", "verification", "acceptance criteria", "anatomy"]
+authors: []
+authorshipStatus: unknown
+implementationStatus: not-assessed
+evidenceClass: not-assessed
+lastReviewed: null
+relatedEntries: []
+references: []
+---
+
 # Crab Locomotion Verification Contract
 
 **Purpose:** make anatomical and locomotor acceptance executable. This document defines the gates exercised by `tests/crab_locomotion_spec.test.ts`. A passing articulation unit test or a visually plausible bind pose is not sufficient evidence of a functioning crab. The current source/CI snapshot and unresolved failures are recorded in [CRAB-0.1 runtime baseline](research/crab-runtime-baseline.md).
