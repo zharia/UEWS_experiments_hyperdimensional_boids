@@ -6,7 +6,6 @@ import { AquariumOntology } from '../ontology/AquariumOntology';
 const base = import.meta.env.BASE_URL;
 const nodes = AquariumOntology.getAllNodes();
 const relations = AquariumOntology.getAllRelations();
-const specimenHref = (node: (typeof nodes)[number]) => base + 'specimen/' + (node.speciesRegistryId ?? node.id.slice('species:'.length)) + '/';
 const humanize = (value: string) => value.replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
 const buildTree = (id: string): { node: (typeof nodes)[number]; children: ReturnType<typeof buildTree>[] } => ({
   node: AquariumOntology.getNode(id)!,
@@ -135,12 +134,10 @@ const description = 'Explore the Chronos Aquarium ontology as a living hierarchy
   const normalise = (value: string) => value.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase().trim();
   const field = (id: string) => document.querySelector<HTMLElement>('#' + id);
   const setText = (id: string, value: string) => { const target = field(id); if (target) target.textContent = value || 'Not recorded'; };
-  let selectedId = '';
 
   const selectNode = (id: string) => {
     const button = nodeButtons.find((item) => item.dataset.nodeId === id);
     if (!button) return;
-    selectedId = id;
     nodeButtons.forEach((item) => {
       const active = item.dataset.nodeId === id;
       item.classList.toggle('is-selected', active);
