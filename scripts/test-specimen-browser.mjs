@@ -78,12 +78,31 @@ try {
       throw new Error(`${name} (${id}, ${kind}) did not finish rendering. Stage: ${stageText}. Browser errors: ${errors.join(' | ')}`, { cause: error });
     }
     assert.equal(await page.locator('#stage-error').isVisible(),false,name+' renderer must initialise: '+(await page.locator('#stage-error').innerText())+'; browser errors: '+errors.join(' | '));
+    assert.equal(await page.locator('#specimen-stage').getAttribute('data-viewer-ready'),'true',name+' camera must fit the specimen into the visible stage');
+    const initialDistance=Number(await page.locator('#specimen-stage').getAttribute('data-camera-distance'));
+    assert.ok(initialDistance>0,name+' camera must expose a valid fitted distance');
+    await page.locator('#specimen-zoom-in').click();
+    const zoomedIn=Number(await page.locator('#specimen-stage').getAttribute('data-camera-distance'));
+    assert.ok(zoomedIn<initialDistance,name+' zoom-in control must move the camera closer');
+    await page.locator('#specimen-zoom-out').click();
+    const zoomedOut=Number(await page.locator('#specimen-stage').getAttribute('data-camera-distance'));
+    assert.ok(zoomedOut>zoomedIn,name+' zoom-out control must move the camera farther away');
+    await page.locator('#specimen-reset-view').click();
+    assert.ok(Math.abs(Number(await page.locator('#specimen-stage').getAttribute('data-camera-distance'))-initialDistance)<0.01,name+' reset control must restore the fitted view');
     assert.ok(await page.locator('.specimen-facts').count()>0,name+' profile must expose specimen facts');
     assert.ok(await page.locator('.lineage-list li').count()>0,name+' profile must expose its ontology lineage');
     await page.waitForTimeout(180);
   }
+  await page.setViewportSize({width:390,height:844});
+  const ghost=await page.goto(new URL(basePath+'specimen/ghost_shrimp/',origin).href,{waitUntil:'domcontentloaded'});
+  assert.equal(ghost.status(),200,'Ghost shrimp must remain available at mobile dimensions');
+  await page.locator('#specimen-stage canvas').waitFor({state:'attached',timeout:20000});
+  await page.waitForFunction(()=>document.querySelector('#specimen-stage')?.dataset.viewerReady==='true',null,{timeout:15000});
+  const mobileStage=await page.locator('#specimen-stage').evaluate(element=>({height:element.getBoundingClientRect().height,viewport:window.innerHeight}));
+  assert.ok(mobileStage.height<=mobileStage.viewport*0.62+2,'Specimen stage must remain within the visible mobile viewport');
+  assert.ok(await page.locator('#specimen-zoom-in').isVisible() && await page.locator('#specimen-zoom-out').isVisible(),'Mobile specimen zoom controls must remain visible');
   assert.deepEqual(errors,[],'Specimen routes must not emit browser runtime errors');
-  console.log('Specimen browser checks passed for all 18 records: atlas navigation, generated routes, renderer canvas initialisation and completed loading state.');
+  console.log('Specimen browser checks passed for all 18 records: generated routes, fitted camera, zoom in/out/reset, completed renderer initialisation and mobile ghost-shrimp framing.');
 } finally {
   if(browser) await browser.close();
   await new Promise(resolveClose=>server.close(resolveClose));
