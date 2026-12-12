@@ -7,8 +7,8 @@ import { SPECIES_BAUPLAN_PRIORS } from '../../morphology/MorphologicalSignature'
 
 const slug = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 export async function getStaticPaths() {
-  const specimens = AquariumOntology.getAllNodes().filter((node) => node.rank === 'species' && node.speciesRegistryId);
-  return specimens.map((node) => ({ params: { id: node.speciesRegistryId }, props: { node } }));
+  const specimens = AquariumOntology.getAllNodes().filter((node) => node.rank === 'species');
+  return specimens.map((node) => ({ params: { id: node.speciesRegistryId ?? node.id.slice('species:'.length) }, props: { node } }));
 }
 const { node } = Astro.props;
 const parent = node.parentId ? AquariumOntology.getNode(node.parentId) : undefined;
@@ -18,7 +18,13 @@ const outgoing = AquariumOntology.getOutgoingRelations(node.id);
 const related = (relation: typeof incoming[number], endpoint: 'sourceId' | 'targetId') => AquariumOntology.getNode(relation[endpoint]);
 const fishIndex = SPECIES_CONFIGS.findIndex((species) => species.name.toLowerCase() === node.commonName.toLowerCase());
 const isFish = fishIndex >= 0;
-const isMicrofauna = ['hermit_crab','shore_crab','ghost_shrimp','nerite_snail','mystery_snail'].includes(node.speciesRegistryId ?? '');
+const specimenId = node.speciesRegistryId ?? node.id.slice('species:'.length);
+const isMicrofauna = ['hermit_crab','shore_crab','ghost_shrimp','nerite_snail','mystery_snail'].includes(specimenId);
+const isMedusa = ['hydromedusa','moon_jelly','sea_nettle','crown_jelly'].includes(specimenId);
+const isGardenEel = specimenId === 'garden_eel';
+const isFirefly = specimenId === 'firefly_ostracod';
+const isBiofilm = specimenId === 'biofilm_periphyton';
+const renderKind = isFish ? 'fish' : isMicrofauna || isMedusa ? 'microfauna' : isGardenEel ? 'garden-eel' : isFirefly ? 'firefly' : isBiofilm ? 'biofilm' : 'unmapped';
 const prior = isFish ? SPECIES_BAUPLAN_PRIORS[fishIndex] : undefined;
 const speciesConfig = isFish ? SPECIES_CONFIGS[fishIndex] : undefined;
 const base = import.meta.env.BASE_URL;
@@ -28,7 +34,7 @@ const description = node.description + ' Dedicated specimen profile with a live 
   <article class="page-wrap specimen-page">
     <nav class="specimen-breadcrumb" aria-label="Breadcrumb"><a href={base+'taxonomy/'}>Taxonomy</a><span>/</span><span>{node.commonName}</span></nav>
     <header class="specimen-header">
-      <div class="page-kicker">Specimen atlas / {node.rank} / {node.speciesRegistryId}</div>
+      <div class="page-kicker">Specimen atlas / {node.rank} / {specimenId}</div>
       <h1 class="page-title">{node.commonName}</h1>
       <p class="specimen-scientific"><em>{node.scientificName}</em></p>
       <p class="page-lede">{node.description}</p>
@@ -36,11 +42,11 @@ const description = node.description + ' Dedicated specimen profile with a live 
 
     <section class="specimen-render-section" aria-labelledby="render-title">
       <div class="render-heading"><div><div class="section-kicker">Live simulation specimen</div><h2 id="render-title">The organism, rendered.</h2></div><span class="render-status"><i></i> PROCEDURAL RENDER</span></div>
-      <div class="specimen-stage" id="specimen-stage" data-render-kind={isFish ? 'fish' : isMicrofauna ? 'microfauna' : 'unmapped'} data-species-index={fishIndex} data-species-id={node.speciesRegistryId}>
+      <div class="specimen-stage" id="specimen-stage" data-render-kind={renderKind} data-species-index={fishIndex} data-species-id={specimenId}>
         <div class="stage-loading" id="stage-loading">Initialising the simulation renderer…</div>
         <div class="stage-error" id="stage-error" hidden>Renderer could not be initialised in this browser.</div>
       </div>
-      <p class="render-caption">{isFish ? 'Rendered with the simulation’s canonical fusiform manifold, species-conditioned MorphologicalSignature, and CPU MorphologicalGrammar deformation. The posture and travelling wave are advanced continuously.' : isMicrofauna ? 'Rendered with the production MicroFaunaSimulation and MicroFaunaRenderer geometry, articulation and animation pipeline.' : 'The ontology record is available; a dedicated runtime renderer has not yet been connected to this specimen.'}</p>
+      <p class="render-caption">{isFish ? 'Rendered with the simulation’s canonical fusiform manifold, species-conditioned MorphologicalSignature, and CPU MorphologicalGrammar deformation. The posture and travelling wave are advanced continuously.' : isMicrofauna || isMedusa ? 'Rendered with the production MicroFaunaSimulation and MicroFaunaRenderer geometry, articulation and animation pipeline.' : isGardenEel ? 'Rendered with the production BenthicAndPelagicNoveltiesManager garden-eel instancing, shader deformation and retraction animation.' : isFirefly ? 'Rendered with the production 4D boid firefly population and instanced bioluminescent shader.' : isBiofilm ? 'Rendered with the production ProceduralFloraSimulation growth, colony and glass-patina pipeline.' : 'No runtime renderer is registered for this ontology entry.'}</p>
     </section>
 
     <div class="specimen-layout">
@@ -171,16 +177,72 @@ const description = node.description + ' Dedicated specimen profile with a live 
         const flora = new ProceduralFloraSimulation(16, 16);
         const sim = new MicroFaunaSimulation(boids, flora);
         const id = stage.dataset.speciesId;
-        sim.config = { crabs: id === 'shore_crab' ? 1 : id === 'hermit_crab' ? 2 : 0, snails: id === 'nerite_snail' ? 1 : id === 'mystery_snail' ? 2 : 0, shrimp: id === 'ghost_shrimp' ? 1 : 0, medusae: 0 };
+        sim.config = { crabs: id === 'shore_crab' ? 1 : id === 'hermit_crab' ? 2 : 0, snails: id === 'nerite_snail' ? 1 : id === 'mystery_snail' ? 2 : 0, shrimp: id === 'ghost_shrimp' ? 1 : 0, medusae: ['hydromedusa','moon_jelly','sea_nettle','crown_jelly'].includes(id ?? '') ? 4 : 0 };
         sim.initPopulation();
         const match = sim.entities.find((entity) => entity.species === id) ?? sim.entities[0];
         sim.entities = match ? [match] : [];
         if (match) { match.x = 0; match.z = 0; match.y = -6.5; match.targetX = 0; match.targetZ = 0; match.targetY = -6.5; }
         const microRenderer = new MicroFaunaRenderer(scene, sim);
-        microRenderer.group.position.set(0, 6.5, 0);
-        microRenderer.group.scale.setScalar(1.65);
+        microRenderer.group.position.set(0, match?.category === 'medusa' ? 0 : 6.5, 0);
+        microRenderer.group.scale.setScalar(match?.category === 'medusa' ? 1.45 : 1.65);
         disposeExtra = () => { microRenderer.destroy(); };
         animateSpecimen = (dt: number) => { sim.update(dt); microRenderer.update(dt); };
+      } else if (kind === 'garden-eel') {
+        const [{ BoidSimulation4D }, { BenthicAndPelagicNoveltiesManager }] = await Promise.all([
+          import('../../simulation/boids4D'), import('../../rendering/benthicNovelties')
+        ]);
+        const boids = new BoidSimulation4D(0, 0, 0, 5005);
+        const manager = new BenthicAndPelagicNoveltiesManager(scene);
+        const eelMesh = (manager as unknown as { gardenEelMesh: THREE.InstancedMesh }).gardenEelMesh;
+        manager.group.children.forEach((child) => { child.visible = child === eelMesh; });
+        manager.group.position.set(0, 6.65, 0);
+        manager.group.scale.setScalar(1.35);
+        animateSpecimen = (dt, elapsed) => { boids.update(dt); manager.update(dt, elapsed, boids); };
+        disposeExtra = () => manager.dispose();
+      } else if (kind === 'firefly') {
+        const [{ BoidSimulation4D }, { createFireflyMesh }] = await Promise.all([
+          import('../../simulation/boids4D'), import('../../rendering/fireflyShaders')
+        ]);
+        const count = 96;
+        const boids = new BoidSimulation4D(0, 0, count, 5005);
+        const swarm = createFireflyMesh(count);
+        scene.add(swarm.mesh);
+        const dummy = new THREE.Object3D();
+        animateSpecimen = (dt, elapsed) => {
+          boids.update(dt);
+          const agents = boids.fireflies;
+          for (let i = 0; i < count; i++) {
+            const agent = agents[i];
+            if (!agent) { dummy.position.set(0, -100, 0); dummy.scale.setScalar(0); }
+            else { dummy.position.set(agent.x, agent.y, agent.z); dummy.scale.setScalar(agent.scale); }
+            dummy.updateMatrix();
+            swarm.mesh.setMatrixAt(i, dummy.matrix);
+            swarm.attrFlashIntensity.array[i] = agent?.flashIntensity ?? 0;
+            swarm.attrTemporalAlpha.array[i] = agent?.temporalAlpha ?? 0;
+            swarm.attrColorType.array[i] = agent?.colorType ?? 0;
+            swarm.attrProjectionCue.array[i] = agent?.projectionCue ?? 0;
+          }
+          swarm.mesh.instanceMatrix.needsUpdate = true;
+          swarm.attrFlashIntensity.needsUpdate = true;
+          swarm.attrTemporalAlpha.needsUpdate = true;
+          swarm.attrColorType.needsUpdate = true;
+          swarm.attrProjectionCue.needsUpdate = true;
+          swarm.material.uniforms.uTime.value = elapsed;
+        };
+        disposeExtra = () => { swarm.mesh.geometry.dispose(); swarm.material.dispose(); };
+      } else if (kind === 'biofilm') {
+        const { ProceduralFloraSimulation } = await import('../../simulation/flora');
+        const flora = new ProceduralFloraSimulation(512, 256);
+        flora.setGrowthSpeed(10);
+        flora.simulationTime = 3.5;
+        flora.update(0.05);
+        const texture = new THREE.CanvasTexture(flora.canvas);
+        texture.colorSpace = THREE.SRGBColorSpace;
+        const material = new THREE.MeshBasicMaterial({ map: texture, transparent: true, side: THREE.DoubleSide, depthWrite: false });
+        const plane = new THREE.Mesh(new THREE.PlaneGeometry(3.8, 1.9), material);
+        scene.add(plane);
+        animateSpecimen = (dt) => { flora.update(dt); texture.needsUpdate = true; };
+        disposeExtra = () => { plane.geometry.dispose(); material.dispose(); texture.dispose(); };
       } else {
         throw new Error('No renderer is registered for this specimen.');
       }
