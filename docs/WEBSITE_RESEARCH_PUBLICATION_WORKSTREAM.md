@@ -110,19 +110,19 @@ Milestones describe outcomes; sprints below are the execution sequence. Independ
 **Goal:** extend the Locomotion Lab pattern into explanatory, scientifically literate demonstrations.
 
 ### Sprint W003.1 — Demonstration framework and 4D Observatory
-- [ ] Define a reusable lab-page pattern for objectives, concepts, controls, equations, assumptions, limitations, references and related implementation.
-- [ ] Build the 4D Observatory: fourth-coordinate geometry, periodicity, metric distance, cross-sections and 4D-to-3D projection.
-- [ ] Distinguish the fourth spatial coordinate from simulation time and wall-clock time.
-- [ ] Include explanatory static diagrams or fallback content and keyboard-accessible controls.
+- [x] Define a reusable lab-page pattern for objectives, concepts, controls, equations, assumptions, limitations, references and related implementation.
+- [x] Build the 4D Observatory: fourth-coordinate geometry, periodicity, metric distance, cross-sections and 4D-to-3D projection.
+- [x] Distinguish the fourth spatial coordinate from simulation time and wall-clock time.
+- [x] Include explanatory static diagrams or fallback content and keyboard-accessible controls.
 
 **Acceptance:** the observatory's mathematics and coordinate conventions are explicit; periodic boundary behaviour is tested; it is clearly labelled as an educational model rather than a live simulation control.
 
 **Implementation update — 2026-12-12**
 - The existing `ScientificLabPage` wrapper has been strengthened into a reusable laboratory brief with explicit learning objective and model-classification fields, responsive presentation and a consistent page header.
 - The 4D Observatory now declares its learning objective and states that its source-mapped controls do not alter the live simulation.
-- The production-browser suite now asserts the objective and model-boundary disclosure in addition to its existing periodic seam, biome anchor, toroidal metric, antipodal case, cross-section, mobile-width and no-JavaScript checks.
+- The production-browser suite asserts the objective and model-boundary disclosure in addition to periodic seam, biome anchor, toroidal metric, antipodal case, cross-section, mobile-width and no-JavaScript checks.
 - The canonical coordinate period, metric weight and shortest-arc convention were checked against `src/space/Metric4D.ts`; biome naming and interpolation were checked against `src/biome/BiomeField4D.ts`.
-- Validation is pending on the exact workstream head. Do not mark W003.1 complete until Website CI passes.
+- Website CI passed on exact candidate `0de39bc6058e5e92110bdb24830b8a2856ab1aef` in run `48967301223` (Build and Verify Website: success; Deploy to GitHub Pages: skipped, as expected for a workstream branch). W003.1 implementation acceptance is complete; manual visual review remains part of the wider W005 quality work.
 
 ### Sprint W003.2 — Hydrodynamics Laboratory
 - [ ] Demonstrate internal-wave propagation, stratification, wave modes and relevant flow visualisations.
@@ -423,3 +423,11 @@ The site should express the character of Chronos Aquarium without becoming a sec
 - Extended the Pages workflow to run on all `workstream/*` branches, added generated-homepage assertions, and made website-only push builds reuse the latest successful `main` simulation artifact. A `workflow_run` triggered by Simulation CI still consumes the artifact from that simulation workstream.
 - Automated validation passed on candidate SHA `c71a324f2e58f47cfd41e9ae4f821c6cea42299e` in Website workflow [48965781353](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/48965781353): Astro checks, focused website contracts, Astro-only build, generated homepage assertions, research publication browser checks, ontology atlas browser checks, 4D Observatory checks, all eighteen specimen renderer checks, and Pages artifact upload. The workflow was triggered from the temporary branch name, but the intended `workstream/research-publication` ref was verified at the identical SHA. Deployment was skipped because the run was on a workstream branch; no Pages deployment is claimed.
 - Manual visual review across desktop/mobile breakpoints and assistive-technology checks remain part of W005 and are not inferred from the passing browser suite.
+
+**Implementation update — 2026-12-12**
+- Added `src/pages/hydrodynamics.astro`, using the shared scientific-lab wrapper and explicitly classifying the page as an educational visualisation independent of the live simulation.
+- Added interactive selection of the source-implemented linear, weakly nonlinear and soliton shapes, with amplitude, wavelength, phase-speed, nonlinearity and soliton-sharpness controls. The plotted profile is explanatory and is not presented as a full fluid solver.
+- Documented the Mode-1 vertical eigenfunction, source-derived kinematic relations, stationary irradiance versus along-isopycnal environmental sampling, and explicit limits on physical calibration and nonlinear fidelity.
+- Linked the explanatory page to `InternalWaveField.ts`, its regression tests, and the cited Garwood, Musgrave & Lucas (2020) paper.
+- Extended the production browser acceptance script to check route availability, educational-model disclosure, mode-dependent plot changes, amplitude response, narrow-screen layout and no-JavaScript explanatory content.
+- Validation is pending on the exact workstream head. Do not mark W003.2 complete until Website CI passes.
