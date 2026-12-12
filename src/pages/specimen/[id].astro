@@ -269,20 +269,26 @@ const description = node.description + ' Dedicated specimen profile with a live 
         throw new Error('No renderer is registered for this specimen.');
       }
       const syncCameraDistance = () => { stage.dataset.cameraDistance = camera.position.distanceTo(controls.target).toFixed(3); };
+      let fittedCenter: import('three').Vector3 | null = null;
+      let fittedRadius = 0;
       const fitSpecimen = () => {
         if (!specimenObject) return;
-        specimenObject.updateMatrixWorld(true);
-        const bounds = new THREE.Box3().setFromObject(specimenObject);
-        if (bounds.isEmpty()) bounds.setFromCenterAndSize(new THREE.Vector3(0, 0, 0), new THREE.Vector3(1, 1, 1));
-        const sphere = bounds.getBoundingSphere(new THREE.Sphere());
-        const radius = Math.max(sphere.radius, 0.35);
+        if (!fittedCenter) {
+          specimenObject.updateMatrixWorld(true);
+          const bounds = new THREE.Box3().setFromObject(specimenObject);
+          if (bounds.isEmpty()) bounds.setFromCenterAndSize(new THREE.Vector3(0, 0, 0), new THREE.Vector3(1, 1, 1));
+          const sphere = bounds.getBoundingSphere(new THREE.Sphere());
+          fittedCenter = sphere.center.clone();
+          fittedRadius = Math.max(sphere.radius, 0.35);
+        }
+        const radius = fittedRadius;
         const verticalFov = THREE.MathUtils.degToRad(camera.fov);
         const horizontalFov = 2 * Math.atan(Math.tan(verticalFov / 2) * camera.aspect);
         const distance = radius / Math.sin(Math.min(verticalFov, horizontalFov) / 2) * 1.38;
         const damping = controls.enableDamping;
         controls.enableDamping = false;
-        controls.target.copy(sphere.center);
-        camera.position.copy(sphere.center).add(new THREE.Vector3(0.14, 0.1, 1).normalize().multiplyScalar(distance));
+        controls.target.copy(fittedCenter);
+        camera.position.copy(fittedCenter).add(new THREE.Vector3(0.14, 0.1, 1).normalize().multiplyScalar(distance));
         camera.near = Math.max(0.01, radius / 120);
         camera.far = Math.max(100, distance + radius * 16);
         controls.minDistance = radius * 1.05;
