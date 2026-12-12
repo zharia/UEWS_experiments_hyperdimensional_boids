@@ -265,3 +265,77 @@ export function buildDampedJacobianQP(input: DampedJacobianQPInput): BoxQPProble
   }
   return { hessian, linear, lower: input.lower.slice(), upper: input.upper.slice() };
 }
+
+
+/**
+ * Fast projected Gauss-Seidel box-QP solve for real-time articulated chains.
+ * The exact enumerator above remains the reference solver for acceptance
+ * checks; this bounded iterative variant avoids enumerating 3^n faces every
+ * frame. Strict convexity follows from the damped Jacobian Hessian.
+ */
+export function solveBoxConstrainedQuadraticIterative(
+  problem: BoxQPProblem,
+  maxSweeps = 96,
+): BoxQPResult {
+  const n = problem.linear.length;
+  if (n < 1 || n > 8) throw new RangeError('QP dimension must be between 1 and 8');
+  assertFiniteVector('linear', problem.linear, n);
+  assertFiniteVector('lower', problem.lower, n);
+  assertFiniteVector('upper', problem.upper, n);
+  if (problem.hessian.length !== n) throw new RangeError('Hessian must be square and match the linear term');
+  const tolerance = problem.tolerance ?? 1e-8;
+  const scale = Math.max(1, ...problem.linear.map(Math.abs), ...problem.lower.map(Math.abs), ...problem.upper.map(Math.abs));
+  for (let i = 0; i < n; i++) {
+    assertFiniteVector(`hessian[${i}]`, problem.hessian[i], n);
+    if (problem.lower[i] > problem.upper[i]) throw new RangeError('Each lower bound must be <= its upper bound');
+    for (let j = 0; j < n; j++) {
+      if (Math.abs(problem.hessian[i][j] - problem.hessian[j][i]) > tolerance * scale) {
+        throw new RangeError('Hessian must be symmetric');
+      }
+    }
+    if (!(problem.hessian[i][i] > 0)) throw new RangeError('Hessian diagonal must be positive');
+  }
+  const x = new Array<number>(n).fill(0).map((value, i) =>
+    Math.max(problem.lower[i], Math.min(problem.upper[i], value))
+  );
+  let sweeps = 0;
+  let kktResidual = Number.POSITIVE_INFINITY;
+  for (; sweeps < maxSweeps; sweeps++) {
+    let maximumChange = 0;
+    for (let i = 0; i < n; i++) {
+      let numerator = problem.linear[i];
+      for (let j = 0; j < n; j++) if (j !== i) numerator -= problem.hessian[i][j] * x[j];
+      const next = Math.max(problem.lower[i], Math.min(problem.upper[i], numerator / problem.hessian[i][i]));
+      maximumChange = Math.max(maximumChange, Math.abs(next - x[i]));
+      x[i] = next;
+    }
+    const gradient = problem.hessian.map((row, i) =>
+      row.reduce((sum, coefficient, j) => sum + coefficient * x[j], -problem.linear[i])
+    );
+    kktResidual = 0;
+    for (let i = 0; i < n; i++) {
+      const fixed = Math.abs(problem.upper[i] - problem.lower[i]) <= tolerance * scale;
+      if (fixed) continue;
+      if (x[i] <= problem.lower[i] + tolerance * scale) kktResidual = Math.max(kktResidual, Math.max(0, -gradient[i]));
+      else if (x[i] >= problem.upper[i] - tolerance * scale) kktResidual = Math.max(kktResidual, Math.max(0, gradient[i]));
+      else kktResidual = Math.max(kktResidual, Math.abs(gradient[i]));
+    }
+    if (maximumChange <= tolerance * scale && kktResidual <= tolerance * scale) {
+      sweeps++;
+      break;
+    }
+  }
+  const gradient = problem.hessian.map((row, i) =>
+    row.reduce((sum, coefficient, j) => sum + coefficient * x[j], -problem.linear[i])
+  );
+  const objective = 0.5 * x.reduce((sum, value, i) =>
+    sum + value * problem.hessian[i].reduce((inner, coefficient, j) => inner + coefficient * x[j], 0), 0
+  ) - x.reduce((sum, value, i) => sum + value * problem.linear[i], 0);
+  const activeSet = x.map((value, i) =>
+    Math.abs(problem.upper[i] - problem.lower[i]) <= tolerance * scale ? 'fixed' as const
+      : value <= problem.lower[i] + tolerance * scale ? 'lower' as const
+      : value >= problem.upper[i] - tolerance * scale ? 'upper' as const
+      : 'free' as const
+  );
+  return { solution: x, objective, gradient, activeSet, kktResidual, enumeratedActiveSets: sweeps };
+}
