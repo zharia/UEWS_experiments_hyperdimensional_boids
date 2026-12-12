@@ -62,6 +62,20 @@ try {
   assert.ok(hierarchyPalette.branches.length >= 6, 'The ontology must expose enough major branches to validate palette diversity');
   assert.ok(new Set(hierarchyPalette.branches.map(branch => branch.colour)).size >= Math.min(6, hierarchyPalette.branches.length), 'Major lineages must receive distinct generated hues');
   assert.ok(hierarchyPalette.branches.every(branch => /^#[0-9a-f]{6}$/i.test(branch.complement || '')), 'Every major lineage must receive a calculated complementary hover colour');
+  const hueOf = hex => {
+    const [r, g, b] = hex.slice(1).match(/../g).map(channel => parseInt(channel, 16) / 255);
+    const max = Math.max(r, g, b), min = Math.min(r, g, b), delta = max - min;
+    if (!delta) return 0;
+    const hue = max === r ? 60 * (((g - b) / delta) % 6)
+      : max === g ? 60 * ((b - r) / delta + 2)
+      : 60 * ((r - g) / delta + 4);
+    return (hue + 360) % 360;
+  };
+  const hueDistance = (a, b) => {
+    const delta = Math.abs(hueOf(a) - hueOf(b));
+    return Math.min(delta, 360 - delta);
+  };
+  assert.ok(hierarchyPalette.branches.every(branch => Math.abs(hueDistance(branch.colour, branch.complement) - 180) < 2), 'Hover accents must be true calculated hue complements');
   assert.ok(hierarchyPalette.complements.size >= Math.min(6, hierarchyPalette.branches.length), 'Complementary accents must be generated across the hierarchy rather than reused from a fixed swatch list');
   assert.match(await page.locator('#chart-heading').innerText(), /RADIAL HIERARCHY/, 'Taxonomic hierarchy must use the sunburst representation');
   assert.match(await page.locator('#chart-help').innerText(), /drill into a lineage/i, 'Sunburst interaction guidance must be visible');
