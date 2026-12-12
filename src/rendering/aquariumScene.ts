@@ -460,6 +460,10 @@ export class AquariumSceneManager {
   private firstPersonRenderScale = 1;
   private firstPersonCameraPosition = new THREE.Vector3();
   private firstPersonCameraQuaternion = new THREE.Quaternion();
+  private firstPersonTransitionStartPosition = new THREE.Vector3();
+  private firstPersonTransitionStartOrientation = new THREE.Quaternion();
+  private firstPersonTransitionDirection = new THREE.Vector3();
+  private firstPersonTransitionBlend = 1;
   public onOrganismSelect?: (organism: InspectedOrganism | null) => void;
   private currentLookAt: THREE.Vector3 = new THREE.Vector3(0, -0.2, 0);
   private targetLookAt: THREE.Vector3 = new THREE.Vector3(0, -0.2, 0);
@@ -2178,8 +2182,15 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
         this.firstPersonPitch,
         this.firstPersonCameraQuaternion
       );
-      this.camera.position.copy(this.firstPersonCameraPosition);
-      this.camera.quaternion.copy(this.firstPersonCameraQuaternion);
+      if (this.firstPersonTransitionBlend < 1) {
+        this.firstPersonTransitionBlend = Math.min(1, this.firstPersonTransitionBlend + dt / 0.65);
+        const blend = this.firstPersonTransitionBlend * this.firstPersonTransitionBlend * (3 - 2 * this.firstPersonTransitionBlend);
+        this.camera.position.copy(this.firstPersonTransitionStartPosition).lerp(this.firstPersonCameraPosition, blend);
+        this.camera.quaternion.copy(this.firstPersonTransitionStartOrientation).slerp(this.firstPersonCameraQuaternion, blend);
+      } else {
+        this.camera.position.copy(this.firstPersonCameraPosition);
+        this.camera.quaternion.copy(this.firstPersonCameraQuaternion);
+      }
       this.camera.updateMatrixWorld();
     } else if (this.isFirstPersonCamera) {
       this.setFirstPersonCamera(false);
@@ -3685,7 +3696,17 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
   }
 
   public selectOrganism(org: InspectedOrganism | null) {
-    if (org?.type !== 'boid') this.setFirstPersonCamera(false);
+    if (org?.type !== 'boid') {
+      this.setFirstPersonCamera(false);
+    } else if (this.isFirstPersonCamera && this.trackedOrganism?.id !== org.id) {
+      this.firstPersonTransitionStartPosition.copy(this.camera.position);
+      this.firstPersonTransitionStartOrientation.copy(this.camera.quaternion);
+      this.firstPersonTransitionBlend = 0;
+      this.firstPersonTargetYaw = 0;
+      this.firstPersonTargetPitch = 0;
+      this.firstPersonYaw = 0;
+      this.firstPersonPitch = 0;
+    }
     this.trackedOrganism = org;
     this.updateTrackedOrganismTrajectory();
     if (org) {
@@ -4003,11 +4024,19 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
   }
 
   public setFirstPersonCamera(enabled: boolean): boolean {
-    this.isFirstPersonCamera = Boolean(enabled && this.trackedOrganism?.type === 'boid');
-    if (this.isFirstPersonCamera) {
+    const shouldEnable = Boolean(enabled && this.trackedOrganism?.type === 'boid');
+    if (shouldEnable && !this.isFirstPersonCamera) {
+      this.firstPersonTransitionStartPosition.copy(this.camera.position);
+      this.firstPersonTransitionStartOrientation.copy(this.camera.quaternion);
+      this.firstPersonTransitionBlend = 0;
       this.isZenTour = false;
       this.isPassiveMode = false;
+    } else if (!shouldEnable && this.isFirstPersonCamera) {
+      this.camera.getWorldDirection(this.firstPersonTransitionDirection);
+      this.currentLookAt.copy(this.camera.position).addScaledVector(this.firstPersonTransitionDirection, 10);
+      this.firstPersonTransitionBlend = 1;
     }
+    this.isFirstPersonCamera = shouldEnable;
     this.firstPersonTargetYaw = 0;
     this.firstPersonTargetPitch = 0;
     this.firstPersonYaw = 0;
