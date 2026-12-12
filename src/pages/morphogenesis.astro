@@ -20,17 +20,24 @@ function gielisPath(m: number, n1: number, n2: number, n3: number) {
 }
 function branchPaths(depth: number) {
   const paths: string[] = [];
+  const phi = 1.618033988749895;
+  const goldenAngle = 2.399963229728653;
+  const goldenDivergence = Math.PI / (2 * phi);
   function grow(x: number, y: number, angle: number, length: number, level: number, index: number) {
     const x2 = x + Math.sin(angle) * length;
     const y2 = y - Math.cos(angle) * length;
-    paths.push('M' + x.toFixed(2) + ',' + y.toFixed(2) + ' L' + x2.toFixed(2) + ',' + y2.toFixed(2));
+    const midX = x + Math.sin(index * goldenAngle) * (length * 0.16);
+    const midY = y - length * 0.5;
+    paths.push('M' + x.toFixed(2) + ',' + y.toFixed(2) + ' Q' + midX.toFixed(2) + ',' + midY.toFixed(2) + ' ' + x2.toFixed(2) + ',' + y2.toFixed(2));
     if (level >= depth) return;
     const children = level === 0 ? 3 : level % 2 === 1 ? 2 : 3;
     for (let c = 0; c < children; c++) {
       const childIndex = index * 3 + c + 1;
-      const spread = (c - (children - 1) / 2) * 0.62 + Math.sin(childIndex * 2.3999632297) * 0.12;
-      const childLength = length / 1.61803398875 * (0.9 + 0.18 * Math.sin(childIndex));
-      grow(x2, y2, angle + spread, childLength, level + 1, childIndex);
+      const azimuth = childIndex * goldenAngle + Math.sin(childIndex * 5.7) * 0.12;
+      const pitch = goldenDivergence * Math.pow(phi, -level * 0.22) * (0.8 + 0.35 * Math.cos(c * goldenAngle));
+      const projectedSpread = Math.sin(azimuth) * pitch;
+      const childLength = length * (1 / phi) * (0.9 + 0.18 * Math.sin(childIndex));
+      grow(x2, y2, angle + projectedSpread, childLength, level + 1, childIndex);
     }
   }
   grow(360, 286, 0, 76, 0, 1);
@@ -97,7 +104,7 @@ const initialBranches = branchPaths(3);
   <section class="lab-section" id="branching">
     <div class="section-kicker">02 / Recursive branching & phyllotaxis</div>
     <h2 class="section-title">Growth leaves a geometric signature.</h2>
-    <p class="section-copy">The procedural Acropora tree uses golden-angle divergence to distribute child branches, a φ-based length taper, and a recursive branching schedule. This planar view makes the branching rule legible; it is not the production Three.js geometry or a time-evolving growth simulation.</p>
+    <p class="section-copy">The procedural Acropora tree uses golden-angle azimuths, depth-conditioned pitch, a φ-based length taper and golden-spiral branch curvature. This planar projection maps the production 3D orientation rule into one view; it is explanatory, not the production Three.js geometry or a time-evolving growth simulation.</p>
     <div class="branch-panel">
       <div class="branch-controls">
         <label for="branch-depth">Branching depth <output id="branch-depth-value">3</output></label>
@@ -113,8 +120,8 @@ const initialBranches = branchPaths(3);
       </svg>
     </div>
     <div class="equation-card">
-      <div class="formula">Lₙ₊₁ ≈ Lₙ / φ &nbsp; · &nbsp; θₙ = n · 2π/φ²</div>
-      <p>The source also scales child radii by φ⁻⁰·⁶⁵ and flares branch collars near junctions. The two-dimensional projection omits those 3D geometric details and the polyp splat layer.</p>
+      <div class="formula">Lₙ₊₁ = Lₙ φ⁻¹(0.9 + 0.18 sin i) &nbsp; · &nbsp; αᵢ = i(2π/φ²) + 0.12 sin(5.7i)</div>
+      <p>The source additionally sets child radius to rₙ₊₁ = rₙφ⁻⁰·⁶⁵, conditions pitch on depth, bends each branch with a golden-angle mid-offset, and flares branch collars near junctions. The planar projection omits the full 3D frame rotation, tube radii, collar geometry and polyp splat layer.</p>
     </div>
   </section>
 
@@ -175,16 +182,22 @@ const depthInput = document.querySelector<HTMLInputElement>('#branch-depth')!;
 function drawBranches() {
   const maxDepth = +depthInput.value;
   const segments: string[] = [];
+  const phi = 1.618033988749895;
+  const goldenAngle = 2.399963229728653;
+  const goldenDivergence = Math.PI / (2 * phi);
   function grow(x: number, y: number, angle: number, length: number, level: number, index: number) {
     const x2 = x + Math.sin(angle) * length, y2 = y - Math.cos(angle) * length;
-    segments.push('M' + x.toFixed(2) + ',' + y.toFixed(2) + ' L' + x2.toFixed(2) + ',' + y2.toFixed(2));
+    const midX = x + Math.sin(index * goldenAngle) * (length * .16), midY = y - length * .5;
+    segments.push('M' + x.toFixed(2) + ',' + y.toFixed(2) + ' Q' + midX.toFixed(2) + ',' + midY.toFixed(2) + ' ' + x2.toFixed(2) + ',' + y2.toFixed(2));
     if (level >= maxDepth) return;
     const children = level === 0 ? 3 : level % 2 === 1 ? 2 : 3;
     for (let c = 0; c < children; c++) {
       const childIndex = index * 3 + c + 1;
-      const spread = (c - (children - 1) / 2) * .62 + Math.sin(childIndex * 2.3999632297) * .12;
-      const childLength = length / 1.61803398875 * (.9 + .18 * Math.sin(childIndex));
-      grow(x2, y2, angle + spread, childLength, level + 1, childIndex);
+      const azimuth = childIndex * goldenAngle + Math.sin(childIndex * 5.7) * .12;
+      const pitch = goldenDivergence * Math.pow(phi, -level * .22) * (.8 + .35 * Math.cos(c * goldenAngle));
+      const projectedSpread = Math.sin(azimuth) * pitch;
+      const childLength = length * (1 / phi) * (.9 + .18 * Math.sin(childIndex));
+      grow(x2, y2, angle + projectedSpread, childLength, level + 1, childIndex);
     }
   }
   grow(360, 286, 0, 76, 0, 1);
