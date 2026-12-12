@@ -1,3 +1,17 @@
+---
+title: "4D Spacetime Continuum, Biomes & Differential Terrain Projection"
+abstract: "Chronos Aquarium treats its fourth coordinate w as a periodic spatial dimension, interpolates ecological biomes across that coordinate, evaluates analytical four-dimensional topography and curvature, and projects dynamic terrain into Three.js."
+domain: spacetime
+tags: ["4D geometry", "periodic coordinates", "terrain", "biomes"]
+authors: []
+authorshipStatus: unknown
+implementationStatus: not-assessed
+evidenceClass: not-assessed
+lastReviewed: null
+relatedEntries: []
+references: []
+---
+
 # 4D Spacetime Continuum, Biomes & Differential Terrain Projection
 
 This document details how Chronos Aquarium treats time ($w$) as a periodic fourth spatial dimension, interpolates ecological biomes smoothly across $w$, evaluates analytical 4D topography and curvature tensors, and projects dynamic terrain to Three.js at 60 FPS with zero per-frame allocations.
