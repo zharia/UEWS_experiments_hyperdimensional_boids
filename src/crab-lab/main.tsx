@@ -44,16 +44,17 @@ function createRuntime(canvas:HTMLCanvasElement):LabRuntime{
 }
 
 function Lab(){
- const canvasRef=useRef<HTMLCanvasElement>(null);const runtimeRef=useRef<LabRuntime|null>(null);const [running,setRunning]=useState(true);const [speed,setSpeed]=useState(0.34);const [selected,setSelected]=useState('');const [frame,setFrame]=useState(0);const [snapshot,setSnapshot]=useState<CrabSolverChainTelemetry|null>(null);const [legs,setLegs]=useState<LabLeg[]>([]);
+ const canvasRef=useRef<HTMLCanvasElement>(null);const runtimeRef=useRef<LabRuntime|null>(null);const [running,setRunning]=useState(true);const [speed,setSpeed]=useState(0.34);const [selected,setSelected]=useState('');const [frame,setFrame]=useState(0);const [snapshot,setSnapshot]=useState<CrabSolverChainTelemetry|null>(null);const [legs,setLegs]=useState<LabLeg[]>([]);const runningRef=useRef(running);const speedRef=useRef(speed);const selectedRef=useRef(selected);
+ useEffect(()=>{runningRef.current=running;speedRef.current=speed;selectedRef.current=selected;},[running,speed,selected]);
  useEffect(()=>{const canvas=canvasRef.current;if(!canvas)return;let raf=0;let last=performance.now();let elapsed=0;
   const rt=createRuntime(canvas);runtimeRef.current=rt;setLegs(rt.rig.legs);setSelected(rt.rig.legs[0]?.chainName??'');
   const resize=()=>{const w=canvas.clientWidth,h=canvas.clientHeight;rt.webgl.setSize(w,h,false);rt.camera.aspect=w/Math.max(1,h);rt.camera.updateProjectionMatrix();};resize();const observer=new ResizeObserver(resize);observer.observe(canvas);
-  const draw=(now:number)=>{const dt=Math.min(0.033,(now-last)/1000);last=now;if(running){elapsed+=dt;rt.entity.vx=speed;rt.entity.vz=0;rt.entity.crabGaitPhase=(rt.entity.crabGaitPhase??0)+speed*dt*17.5;rt.entity.animCycle+=dt*3.5;rt.micro.update(dt);setFrame(v=>v+1);}
-   rt.scene.updateMatrixWorld(true);const leg=rt.rig.legs.find(x=>x.chainName===selected)??rt.rig.legs[0];if(leg){const target=leg.target.getWorldPosition(new THREE.Vector3());const tip=leg.footTipGroup.getWorldPosition(new THREE.Vector3());rt.targetMark.position.copy(target);rt.tipMark.position.copy(tip);rt.errorLine.geometry.dispose();rt.errorLine.geometry=new THREE.BufferGeometry().setFromPoints([target,tip]);const record=rt.rig.solver.lastFrameTelemetry.find(x=>x.name===leg.chainName);if(record)setSnapshot(record);}
+  const draw=(now:number)=>{const dt=Math.min(0.033,(now-last)/1000);last=now;if(runningRef.current){elapsed+=dt;rt.entity.vx=speedRef.current;rt.entity.vz=0;rt.entity.crabGaitPhase=(rt.entity.crabGaitPhase??0)+speedRef.current*dt*17.5;rt.entity.animCycle+=dt*3.5;rt.micro.update(dt);}
+   rt.scene.updateMatrixWorld(true);const leg=rt.rig.legs.find(x=>x.chainName===selectedRef.current)??rt.rig.legs[0];if(leg){const target=leg.target.getWorldPosition(new THREE.Vector3());const tip=leg.footTipGroup.getWorldPosition(new THREE.Vector3());rt.targetMark.position.copy(target);rt.tipMark.position.copy(tip);rt.errorLine.geometry.dispose();rt.errorLine.geometry=new THREE.BufferGeometry().setFromPoints([target,tip]);const record=rt.rig.solver.lastFrameTelemetry.find(x=>x.name===leg.chainName);if(record&&Math.floor(now/60)%3===0){setSnapshot(record);setFrame(v=>v+1);}}
    rt.webgl.render(rt.scene,rt.camera);raf=requestAnimationFrame(draw);
   };raf=requestAnimationFrame(draw);
   return()=>{cancelAnimationFrame(raf);observer.disconnect();rt.webgl.dispose();rt.micro.destroy();runtimeRef.current=null;};
- },[running,speed,selected]);
+ },[]);
  const currentLeg=legs.find(x=>x.chainName===selected);const current= snapshot;
  const fmt=(n:number)=>Number.isFinite(n)?n.toFixed(4):'—';
  return <main className="lab-shell">

@@ -21,7 +21,6 @@ on:
       - 'docs/**'
       - 'public/**'
       - 'astro.config.mjs'
-      - 'package.json'
       - 'tsconfig.json'
       - 'scripts/test-research-browser.mjs'
       - 'scripts/test-ontology-browser.mjs'

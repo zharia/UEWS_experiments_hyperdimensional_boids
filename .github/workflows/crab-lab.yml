@@ -35,7 +35,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
       - run: npm install --no-package-lock
       - name: Run crab-only algorithm suite
         run: npm run test:crab
@@ -50,7 +49,7 @@ jobs:
         run: |
           test -s dist/crab-lab/index.html
           test -s dist/crab-lab/assets
-          grep -R -q 'Crab locomotion laboratory' dist/crab-lab
+          grep -R -qi 'Crab Locomotion Laboratory' dist/crab-lab
       - name: Build site shell
         run: npm run build:site
         env:
