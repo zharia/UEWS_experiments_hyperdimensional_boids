@@ -33,6 +33,7 @@ on:
       - 'scripts/test-ontology-browser.mjs'
       - 'scripts/test-observatory-browser.mjs'
       - 'scripts/test-specimen-browser.mjs'
+      - 'scripts/test-production-taxonomy.mjs'
       - 'scripts/assemble-pages.mjs'
       - '.github/workflows/deploy-pages.yml'
   workflow_run:
@@ -163,3 +164,22 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+
+      - name: Check out production smoke-test script
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js for production smoke test
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install browser smoke-test runner
+        run: npm install --no-save --no-package-lock playwright
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Verify live taxonomy and specimen renderer
+        run: node scripts/test-production-taxonomy.mjs
+        env:
+          PRODUCTION_BASE_URL: ${{ steps.deployment.outputs.page_url }}
