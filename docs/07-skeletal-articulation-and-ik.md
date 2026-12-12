@@ -278,3 +278,9 @@ The bind-neutral coordinate is a solver-frame reference, not an assumed midpoint
 The runtime also has narrower operational bounds for CB and BM. These must remain distinct from full anatomical ROM. CRAB_REST_ANGLES are geometric rig-construction parameters, not a complete measured preferred-angle profile. The production CCD solver currently has no independent context-conditioned preferred-posture objective; it solves foot targets subject to hard joint constraints.
 
 The calibration contract is documented in [Crab Joint-Angle Calibration](research/crab-joint-angle-calibration.md). Do not centre intervals around zero, infer endpoints from total ROM, or use interval midpoints as neutral/preferred angles by default.
+
+### Bounded terrain-query and inter-leg-clearance work
+
+The crab swing controller caches the walkable-support classification from the terrain-height raycast and reuses it for the immediately following obstacle-clearance decision. This avoids issuing a second downward BVH ray at the same coordinates during each swing update. The cache is deliberately single-query and coordinate/height matched; it is not a long-lived terrain cache and therefore does not assume that deforming geometry remains unchanged across frames.
+
+Inter-leg clearance now snapshots target positions once, performs three bounded Jacobi correction passes against the progressively corrected working positions, and reprojects only swing feet that were actually displaced. Uncontested swing feet therefore incur no extra terrain raycast or reach projection in the clearance stage. Scratch quaternion state is reused rather than cloned per swinging leg. These are constant-bounded operations; no whole-body IK search, dynamic rigid-body simulation or per-frame workspace subdivision has been added. The correction solver preserves planted stance targets.
