@@ -107,7 +107,7 @@ describe('Multi-Morphology Reef Coral Ecosystem', () => {
         const a = catalog[i];
         const b = catalog[j];
         const dist = Math.hypot(a.anchorX - b.anchorX, a.anchorZ - b.anchorZ);
-        expect(dist).toBeGreaterThan(a.hullRadiusXZ + b.hullRadiusXZ + 0.15);
+        expect(dist, `${a.id} / ${b.id} coral footprints must remain disjoint (distance ${dist.toFixed(3)}m)`).toBeGreaterThan(a.hullRadiusXZ + b.hullRadiusXZ + 0.15);
       }
     }
 
@@ -132,12 +132,12 @@ describe('Multi-Morphology Reef Coral Ecosystem', () => {
     for (const c of catalog) {
       for (const obs of staticObstacles) {
         const gap = Math.hypot(c.anchorX - obs.x, c.anchorZ - obs.z) - (c.hullRadiusXZ + obs.r);
-        expect(gap).toBeGreaterThan(0.05);
+        expect(gap, `${c.id} must clear ${obs.id} by 0.05m; measured ${gap.toFixed(3)}m`).toBeGreaterThan(0.05);
       }
       for (const anem of buildAnemonePhenotypeCatalog()) {
         const anemRad = 0.25 * anem.sizeScale;
         const gap = Math.hypot(c.anchorX - anem.anchorX, c.anchorZ - anem.anchorZ) - (c.hullRadiusXZ + anemRad);
-        expect(gap).toBeGreaterThan(0.05);
+        expect(gap, `${c.id} must clear anemone ${anem.id} by 0.05m; measured ${gap.toFixed(3)}m`).toBeGreaterThan(0.05);
       }
     }
 

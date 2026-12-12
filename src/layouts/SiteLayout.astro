@@ -13,7 +13,7 @@ const {
 const base = import.meta.env.BASE_URL;
 const routePath = Astro.url.pathname.startsWith(base)
   ? Astro.url.pathname.slice(base.length)
-  : Astro.url.pathname.replace(/^\\/+/, '');
+  : Astro.url.pathname.replace(/^\/+/, '');
 const current = base + routePath;
 const canonical = new URL(current, Astro.site);
 const imageUrl = new URL(base + image.replace(/^\//, ''), Astro.site);

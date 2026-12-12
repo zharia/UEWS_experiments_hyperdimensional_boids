@@ -124,7 +124,7 @@ describe('Multi-Species Seaweed, Kelp, Sea-Grass & Sea-Moss Ecosystem', () => {
         const a = catalog[i];
         const b = catalog[j];
         const dist = Math.hypot(a.anchorX - b.anchorX, a.anchorZ - b.anchorZ);
-        expect(dist).toBeGreaterThan(a.footprintRadius + b.footprintRadius + 0.1);
+        expect(dist, `${a.id} / ${b.id} seaweed footprints must remain disjoint (distance ${dist.toFixed(3)}m)`).toBeGreaterThan(a.footprintRadius + b.footprintRadius + 0.1);
       }
     }
 
@@ -148,18 +148,18 @@ describe('Multi-Species Seaweed, Kelp, Sea-Grass & Sea-Moss Ecosystem', () => {
     for (const s of catalog) {
       for (const obs of staticObstacles) {
         const gap = Math.hypot(s.anchorX - obs.x, s.anchorZ - obs.z) - (s.footprintRadius + obs.r);
-        expect(gap).toBeGreaterThan(0.05);
+        expect(gap, `${s.id} must clear ${obs.id} by 0.05m; measured ${gap.toFixed(3)}m`).toBeGreaterThan(0.05);
       }
       for (const anem of buildAnemonePhenotypeCatalog()) {
         const anemRad = 0.25 * anem.sizeScale;
         const gap = Math.hypot(s.anchorX - anem.anchorX, s.anchorZ - anem.anchorZ) - (s.footprintRadius + anemRad);
-        expect(gap).toBeGreaterThan(0.05);
+        expect(gap, `${s.id} must clear anemone ${anem.id} by 0.05m; measured ${gap.toFixed(3)}m`).toBeGreaterThan(0.05);
       }
       for (const coral of buildCoralColonyCatalog()) {
         const gap =
           Math.hypot(s.anchorX - coral.anchorX, s.anchorZ - coral.anchorZ) -
           (s.footprintRadius + coral.hullRadiusXZ);
-        expect(gap).toBeGreaterThan(0.05);
+        expect(gap, `${s.id} must clear coral ${coral.id} by 0.05m; measured ${gap.toFixed(3)}m`).toBeGreaterThan(0.05);
       }
     }
 

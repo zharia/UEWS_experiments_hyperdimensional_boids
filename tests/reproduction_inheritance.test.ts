@@ -269,20 +269,24 @@ describe('Sprint M3.3 — Reproduction, inheritance, and population dynamics', (
       sim.dropFood(0, 0, 0, 3.0);
       advanceSeconds(sim, 20);
 
-      // Phase 2 (20 -> 50s): Nourish growing F1s cleanly through resource system so they mature (~t=47s)
+      // Phase 2 (20 -> 62s): Give the first-generation guppies their full 30s juvenile interval,
+      // while nourishing them through the resource system before the next breeding window.
       sim.dropFood(0, 0, 0, 5.0);
       for (const a of sim.agents) {
         a.position.multiplyScalar(0.1);
       }
-      advanceSeconds(sim, 30);
+      advanceSeconds(sim, 42);
 
-      // Phase 3 (50 -> 72s): Mature F1s pair up with mutual affinity and abundant food to spawn F2 (Gen 2)
+      // Phase 3 (62 -> 85s): Prepare a well-fed, co-located F1 cohort and let the lifecycle
+      // scheduler register maturity before testing the second-generation courtship chain.
       sim.dropFood(0, 0, 0, 5.0);
-      const matureF1s = sim.agents.filter((a) => a.generation >= 1 && a.lifecycle === 'mature');
       for (const a of sim.agents) {
         a.position.multiplyScalar(0.05);
         a.energy = Math.max(a.energy, 90);
       }
+      advanceSeconds(sim, 1);
+      const matureF1s = sim.agents.filter((a) => a.generation >= 1 && a.lifecycle === 'mature');
+      expect(matureF1s.length).toBeGreaterThanOrEqual(2);
       for (let i = 0; i < matureF1s.length; i++) {
         for (let j = i + 1; j < matureF1s.length; j++) {
           matureF1s[i].relationships.modifyRelationship(matureF1s[j].id, 0.85, 0.8, 0, sim.clock.simulationTime);
