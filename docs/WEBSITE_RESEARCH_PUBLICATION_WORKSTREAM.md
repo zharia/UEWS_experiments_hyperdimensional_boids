@@ -78,10 +78,10 @@ Milestones describe outcomes; sprints below are the execution sequence. Independ
 **Acceptance:** every displayed field maps to an existing ontology field; no inferred taxonomy or relationships are added; interaction and accessibility contracts are documented.
 
 ### Sprint W002.2 — Searchable organism catalogue
-- [ ] Add search across common name, scientific name and stable ontology identifier.
-- [ ] Add filters for trophic guild, locomotion, habitat, biome and landscape domain.
-- [ ] Add organism detail views with classification, functional dimensions and linked entities.
-- [ ] Add clear filter state, result counts, reset and no-results handling.
+- [x] Add search across common name, scientific name, aliases and stable ontology identifier.
+- [x] Add composable multi-value filters for trophic guild, locomotion, habitat, biome and landscape domain.
+- [x] Add expandable organism details with source-backed classification, functional dimensions and taxonomic lineage.
+- [x] Add clear filter state, live result counts, reset and no-results handling.
 
 **Acceptance:** search and filters compose correctly; results are deterministic; detail views expose only source-backed data; keyboard and narrow-screen use are verified.
 
@@ -211,7 +211,7 @@ Milestones describe outcomes; sprints below are the execution sequence. Independ
 | W001.1 | Complete | Source inventory and page audit recorded. Pages run `48947182065` passed type-check, tests, Astro build, generated-site assertions, browser smoke test, artifact upload and deployment. |
 | W001.2 | Complete | Typed collection schema and controlled vocabularies applied to eleven public monographs; unknown values remain explicit. Validated by successful Pages runs `48947730841` and `48948856842`. |
 | W001.3 | Implemented; acceptance pending | Metadata-driven cards, search/domain filtering with no-JavaScript fallback, generated TOC, reading position, previous/next navigation, provenance, references, related entries and conditional TechArticle JSON-LD. Awaiting current-head CI and link/accessibility review. |
-| W002.1 | Implemented; acceptance pending | Canonical ontology API audited; website read-model contracts and focused tests added. See `docs/WEBSITE_ONTOLOGY_EXPLORER_CONTRACT.md`. |\n| W002.2–W005 | Not started | Execute in dependency order after W001 acceptance. |
+| W002.1 | Implemented; acceptance pending | Canonical ontology API audited; website read-model contracts and focused tests added. See `docs/WEBSITE_ONTOLOGY_EXPLORER_CONTRACT.md`. |\n| W002.2 | Implemented; acceptance pending | Source-derived organism catalogue with searchable names/aliases/IDs, composable multi-value filters, expandable lineage/detail cards, no-results/reset states and no-JavaScript baseline. Production browser validation pending. |\n| W002.3–W005 | Not started | Execute in dependency order after W002.2 acceptance. |
 
 ## Decisions
 
@@ -270,3 +270,13 @@ Required gates on the exact candidate SHA:
 - Simulation validation: [Simulation CI run 48952744157](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/48952744157) passed on `a7f83489660c48481e0bff476bd1a77301088c2e`. It passed simulation TypeScript checking, the full regression suite, production simulation build, browser runtime smoke test and reusable `simulation-dist` artifact upload.
 - The later website-only commits that advanced the branch to `d02343d6a311b26521db56b986ad1a3084810417` changed only Astro page typing and the Pages workflow; they did not change simulation source, tests, build configuration or shared simulation contracts. Thus the simulation run above validates the simulation-affecting portion of this release, while the Pages run validates the final website head.
 - The Pages pipeline no longer executes `npm test`, `tsc` across the simulation project, `build:simulation`, or `test:browser`. Those remain in Simulation CI. A successful simulation run on a publication branch can also trigger a website validation after its reusable artifact exists; main-branch simulation runs trigger publication after completion.
+
+
+### W002.2 implementation record
+
+- The catalogue is rendered from canonical `AquariumOntology.getAllNodes()` entries with rank `species` or `lineage`; no taxonomic or ecological records are copied into website content.
+- Search covers common name, scientific name, aliases and stable ontology ID. Filter options are derived from the catalogue's actual trophic guild, locomotion, habitat, native biome and landscape-domain fields.
+- Multi-value selections within one dimension use OR; selected dimensions combine with AND. Results are sorted deterministically by common name and ID.
+- Expandable detail records expose the node description, parent, ancestor lineage, trophic guild, locomotion, habitats, native biomes, landscape domains and optional source fields only when present.
+- The complete catalogue and native details disclosures remain available without JavaScript. Interactive search/filter state adds progressive enhancement.
+- Added production-browser acceptance in `scripts/test-ontology-browser.mjs`; it verifies search, OR/AND filter semantics, no-results/reset, detail disclosure and no-JavaScript baseline.
