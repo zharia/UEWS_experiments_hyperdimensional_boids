@@ -22,7 +22,10 @@ Do not start by implementing a feature. Begin with M0.1 and establish what exist
 - Do not add dependencies, replace frameworks, migrate rendering, or introduce GPU/worker complexity without evidence.
 - OpenVDB is native sparse-volume technology. Do not assume it can be imported into the browser runtime; evaluate browser-native sparse representations first.
 - Avoid broad refactors and unrelated cleanup.
-- Do not create feature branches or pull requests unless explicitly requested. Respect the repository's branch strategy.
+- **Default branch policy:** Routine implementation, documentation, test, and maintenance work is performed directly on the repository's default branch. Do not create a feature branch or pull request for ordinary work, and never create branches merely to make a small change appear formally isolated.
+- Create a short-lived branch only when the user explicitly requests one, or when a concrete technical/release constraint genuinely requires isolation (for example, parallel incompatible work or a protected release candidate). State the reason before creating it.
+- When temporary isolation is necessary, use the existing repository branch strategy; do not invent additional long-lived branch tiers. Keep the branch focused and short-lived, integrate it promptly, and delete it after successful integration when permissions allow.
+- Do not leave completed work stranded in an unnecessary branch. If a branch was created without a genuine need, integrate its useful changes into the default branch and close/delete the temporary branch rather than perpetuating the pattern.
 - Never weaken/delete tests merely to make a sprint pass. Replace obsolete contracts with stronger tests and explain why.
 - Never commit secrets, API keys, or personal data.
 
