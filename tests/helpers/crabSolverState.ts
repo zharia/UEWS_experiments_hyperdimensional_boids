@@ -4,6 +4,10 @@ type HingeState = {
   _limits?: number[] | null;
   _twist?: number[] | null;
   _lastConstrainedAngle?: number | null;
+  _boneDir?: THREE.Vector3;
+  _swingFront?: THREE.Vector3;
+  _swingRight?: THREE.Vector3;
+  _swingUp?: THREE.Vector3;
 };
 
 type ChainState = {
@@ -59,11 +63,16 @@ export function captureCrabSolverState(
   const transforms = [...objects].map(captureTransform);
   const chainSnapshots = (solver.chains ?? []).map((chain) => ({
     chain,
+    enabler: chain.enabler,
     constraints: chain.constraints.slice(),
     hingeStates: chain.constraints.map((constraint) => constraint ? {
       limits: constraint._limits?.slice() ?? null,
       twist: constraint._twist?.slice() ?? null,
       lastAngle: constraint._lastConstrainedAngle ?? null,
+      boneDir: constraint._boneDir?.clone() ?? null,
+      swingFront: constraint._swingFront?.clone() ?? null,
+      swingRight: constraint._swingRight?.clone() ?? null,
+      swingUp: constraint._swingUp?.clone() ?? null,
     } : null),
   }));
   const configuration = {
@@ -82,6 +91,7 @@ export function captureCrabSolverState(
         state.object.scale.copy(state.scale);
       }
       for (const snapshot of chainSnapshots) {
+        snapshot.chain.enabler = snapshot.enabler;
         snapshot.chain.constraints = snapshot.constraints.slice();
         snapshot.chain.constraints.forEach((constraint, index) => {
           const hinge = snapshot.hingeStates[index];
@@ -89,6 +99,10 @@ export function captureCrabSolverState(
           constraint._limits = hinge.limits?.slice() ?? null;
           constraint._twist = hinge.twist?.slice() ?? null;
           constraint._lastConstrainedAngle = hinge.lastAngle;
+          if (hinge.boneDir && constraint._boneDir) constraint._boneDir.copy(hinge.boneDir);
+          if (hinge.swingFront && constraint._swingFront) constraint._swingFront.copy(hinge.swingFront);
+          if (hinge.swingRight && constraint._swingRight) constraint._swingRight.copy(hinge.swingRight);
+          if (hinge.swingUp && constraint._swingUp) constraint._swingUp.copy(hinge.swingUp);
         });
       }
       solver.constraintsEnabler = constraintsEnabler;
