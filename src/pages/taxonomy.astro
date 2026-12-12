@@ -13,15 +13,17 @@ const specimenId = (node: (typeof species)[number]) => node.speciesRegistryId ??
 // Semantic anchors keep ecological families legible; a golden-angle fallback separates
 // unclassified branches when the ontology grows.
 const semanticHue = (label: string, index: number) => {
-  const value = label.toLocaleLowerCase();
+  const value = label.toLowerCase();
   const anchors: Array<[RegExp, number]> = [
     [/animal|fauna|predator|carnivore|scaveng|prey|coral|consumer/, 12],
+    [/chromista|brown macroalgae|phaeophyte/, 50],
     [/plant|kelp|alga|flora|producer|photosynth|vegetation/, 145],
     [/fung|mycel|spore/, 286],
     [/sand|sediment|mineral|rock|substrate|geosphere|geology/, 42],
+    [/eukarya|eukaryote/, 230],
     [/water|ocean|marine|pelagic|aqua|reef/, 192],
     [/air|atmosphere|cloud|gas/, 218],
-    [/bacteria|microbe|plankton|filter|biofilm/, 174],
+    [/bacteria|microbe|plankton|filter|biofilm/, 158],
     [/light|energy|thermal|abiotic/, 42],
     [/xeno|hybrid/, 286],
   ];
