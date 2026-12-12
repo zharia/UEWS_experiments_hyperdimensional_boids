@@ -897,6 +897,12 @@ describe('Crab locomotion specification — kinematic integrity', () => {
       let maximumFootResidual = 0;
       let worstFootResidual: { frame: number; side: number; pairIndex: number; root: number[]; socket: number[]; target: number[]; tip: number[]; targetFromSocket: number; tipFromSocket: number } | null = null;
       for (let frame = 0; frame <= 120; frame++) {
+        // Advance authoritative benthic body-height and terrain-slope state
+        // before solving world-space footholds. Rendering alone does not run
+        // MicroFaunaSimulation.update().
+        f.sim.update(1 / 60);
+        crab.vx = 0.35;
+        crab.vz = -0.16;
         crab.crabGaitPhase = frame * Math.PI * 2 / 120;
         f.renderer.update(1 / 60);
         const node = f.nodes.get(crab.id)!;
