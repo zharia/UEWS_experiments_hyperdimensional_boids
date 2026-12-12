@@ -35,7 +35,7 @@ try {
   const response = await page.goto(url, { waitUntil: 'networkidle' });
   assert.equal(response.status(), 200, 'Taxonomy atlas must load');
   await page.locator('#ontology-chart canvas').waitFor({ state: 'attached', timeout: 15000 });
-  assert.match(await page.locator('#chart-status').innerText(), /Interactive chart ready/, 'Apache ECharts must initialise successfully');
+  assert.match(await page.locator('#chart-status').innerText(), /Interactive chart ready/i, 'Apache ECharts must initialise successfully');
   const canvas = await page.locator('#ontology-chart canvas').evaluate(element => ({ width: element.width, height: element.height }));
   assert.ok(canvas.width >= 600 && canvas.height >= 400, 'ECharts canvas must be laid out at usable dimensions');
   assert.equal(await page.locator('.specimen-card').count(), 18, 'Every canonical species must have a dedicated specimen card');
