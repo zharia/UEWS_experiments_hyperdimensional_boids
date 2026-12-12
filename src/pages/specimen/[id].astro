@@ -194,7 +194,7 @@ const description = node.description + ' Dedicated specimen profile with a live 
         ]);
         const boids = new BoidSimulation4D(0, 0, 0, 5005);
         const manager = new BenthicAndPelagicNoveltiesManager(scene);
-        const eelMesh = (manager as unknown as { gardenEelMesh: THREE.InstancedMesh }).gardenEelMesh;
+        const eelMesh = (manager as unknown as { gardenEelMesh: InstanceType<typeof THREE.InstancedMesh> }).gardenEelMesh;
         manager.group.children.forEach((child) => { child.visible = child === eelMesh; });
         manager.group.position.set(0, 6.65, 0);
         manager.group.scale.setScalar(1.35);
