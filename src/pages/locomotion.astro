@@ -327,7 +327,7 @@ const description = 'Explore the locomotion systems of Chronos Aquarium: fish un
   };
 
   const bindRange = (id, outputId, format) => {
-    const input = document.getElementById(id);
+    const input = document.getElementById(id) as HTMLInputElement | null;
     const output = document.getElementById(outputId);
     const update = () => { if (output) output.textContent = format(Number(input.value)); };
     input?.addEventListener('input', update);
