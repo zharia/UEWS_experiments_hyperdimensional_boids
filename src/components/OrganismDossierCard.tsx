@@ -6,7 +6,9 @@
 import React, { useEffect, useState } from 'react';
 import {
   Activity,
+  Camera,
   Compass,
+  Crosshair,
   Eye,
   FastForward,
   Fish,
@@ -64,6 +66,9 @@ export const OrganismDossierCard: React.FC<OrganismDossierCardProps> = ({
       DEFAULT_TRAJECTORY_CAPACITY
   );
   const [, setLocalActionTick] = useState<number>(0);
+  const [isFirstPersonCamera, setIsFirstPersonCamera] = useState<boolean>(
+    () => sceneManager?.isFirstPersonCamera ?? false
+  );
 
   useEffect(() => {
     if (!sceneManager) return;
@@ -71,6 +76,7 @@ export const OrganismDossierCard: React.FC<OrganismDossierCardProps> = ({
     setPerceptionLinksVisible(sceneManager.showPerceptionLinks);
     setSampleInterval(sceneManager.trajectoryInspector.getSampleIntervalSeconds());
     setBufferCapacity(sceneManager.trajectoryInspector.getCapacity());
+    setIsFirstPersonCamera(sceneManager.isFirstPersonCamera);
   }, [sceneManager, organism?.id]);
 
   if (!organism) return null;
@@ -79,6 +85,16 @@ export const OrganismDossierCard: React.FC<OrganismDossierCardProps> = ({
   const trajectorySamples: TrajectorySample[] =
     sceneManager?.trajectoryInspector?.getSamples(organism.id) ?? [];
   const perceptionGraph = sceneManager?.getTrackedPerceptionGraph?.(organism.id) ?? null;
+
+  const handleToggleFirstPersonCamera = () => {
+    if (!sceneManager) return;
+    const enabled = sceneManager.setFirstPersonCamera(!sceneManager.isFirstPersonCamera);
+    setIsFirstPersonCamera(enabled);
+  };
+
+  const handleRecenterFirstPersonCamera = () => {
+    sceneManager?.recenterFirstPersonCamera();
+  };
 
   const handleToggleTrail = () => {
     if (!sceneManager) return;
@@ -1074,9 +1090,39 @@ export const OrganismDossierCard: React.FC<OrganismDossierCardProps> = ({
       )}
 
       {/* Interactive controls */}
-      <div className="flex items-center gap-1.5 pt-1">
+      <div className="flex items-center gap-1.5 pt-1 flex-wrap">
+        {organism.type === 'boid' && (
+          <button
+            onClick={handleToggleFirstPersonCamera}
+            className={`flex-1 min-w-[104px] flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-xl text-xs font-medium border transition-all cursor-pointer ${
+              isFirstPersonCamera
+                ? 'bg-violet-950 text-violet-300 border-violet-600 shadow-[0_0_12px_rgba(139,92,246,0.25)]'
+                : 'bg-slate-800/80 text-slate-400 border-slate-700 hover:text-slate-200 hover:bg-slate-800'
+            }`}
+            title={isFirstPersonCamera ? 'Exit organism first-person view' : 'Enter first-person view from this fish'}
+          >
+            <Camera className="w-3.5 h-3.5" />
+            <span>{isFirstPersonCamera ? 'Immersed' : 'First Person'}</span>
+          </button>
+        )}
+        {isFirstPersonCamera && (
+          <button
+            onClick={handleRecenterFirstPersonCamera}
+            className="flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-xl text-xs font-medium bg-slate-800/80 text-slate-300 border border-slate-700 hover:bg-slate-700 transition-all cursor-pointer"
+            title="Return gaze to the fish's forward direction"
+          >
+            <Crosshair className="w-3.5 h-3.5" />
+            <span>Recenter</span>
+          </button>
+        )}
         <button
-          onClick={onToggleTrackingCamera}
+          onClick={() => {
+            if (isFirstPersonCamera) {
+              sceneManager?.setFirstPersonCamera(false);
+              setIsFirstPersonCamera(false);
+            }
+            onToggleTrackingCamera();
+          }}
           className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-xl text-xs font-medium border transition-all cursor-pointer ${
             isTrackingCamera
               ? 'bg-cyan-950 text-cyan-300 border-cyan-600 shadow-[0_0_12px_rgba(6,182,212,0.3)]'

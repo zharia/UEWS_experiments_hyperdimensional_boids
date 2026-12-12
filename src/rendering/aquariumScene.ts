@@ -88,6 +88,11 @@ import {
   FieldDiagnosticOverlay,
   FieldOverlayConfig,
 } from './fieldDiagnosticOverlay';
+import {
+  composeFirstPersonCameraQuaternion,
+  setFirstPersonCameraPosition,
+  FIRST_PERSON_CAMERA_LIMITS,
+} from './firstPersonCamera';
 
 interface CircadianKeyframe {
   phase: number;
@@ -397,6 +402,7 @@ export class AquariumSceneManager {
   private readonly aquariumStepAccumulator = new FixedStepAccumulator(1 / 60, 16);
   private weatherSimulationTime = 0;
   private boidRenderPrevious = new WeakMap<Boid4D, Float32Array>();
+  private boidRenderOrientation = new WeakMap<Boid4D, THREE.Quaternion>();
   private boidInterpolationAlpha = 1;
   private wasSimulationPaused = false;
   private ecologyDisturbanceStrength: number = 0;
@@ -443,6 +449,16 @@ export class AquariumSceneManager {
   private passiveEddyCooldown: number = 16.0;
   public trackedOrganism: InspectedOrganism | null = null;
   public isTrackingCamera: boolean = true;
+  public isFirstPersonCamera: boolean = false;
+  private firstPersonTargetYaw = 0;
+  private firstPersonTargetPitch = 0;
+  private firstPersonYaw = 0;
+  private firstPersonPitch = 0;
+  private firstPersonRenderTransformValid = false;
+  private firstPersonRenderPosition = new THREE.Vector3();
+  private firstPersonRenderOrientation = new THREE.Quaternion();
+  private firstPersonCameraPosition = new THREE.Vector3();
+  private firstPersonCameraQuaternion = new THREE.Quaternion();
   public onOrganismSelect?: (organism: InspectedOrganism | null) => void;
   private currentLookAt: THREE.Vector3 = new THREE.Vector3(0, -0.2, 0);
   private targetLookAt: THREE.Vector3 = new THREE.Vector3(0, -0.2, 0);
@@ -923,6 +939,7 @@ export class AquariumSceneManager {
     // 5. Event listeners for 2.5D optical parallax, resize, and tab visibility gating
     window.addEventListener('resize', this.onResize);
     window.addEventListener('pointermove', this.onPointerMove);
+    this.renderer.domElement.addEventListener('pointerleave', this.onFirstPersonPointerLeave);
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', this.onVisibilityChange);
     }
@@ -2035,6 +2052,8 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
     this.morphologyManager.update(boids, simDt, flowVec, biome.abyssalGlow);
 
     const stateArr = this.attrBoidState.array as Float32Array;
+    const inspectedBoidId = this.trackedOrganism?.type === 'boid' ? this.trackedOrganism.id : null;
+    this.firstPersonRenderTransformValid = false;
     const clampedOrientDt = Math.max(0.001, Math.min(0.05, simDt));
     const mesoHeadingAlpha = 1.0 - Math.exp(-6.8 * clampedOrientDt);
     const macroHeadingAlpha = 1.0 - Math.exp(-4.2 * clampedOrientDt);
@@ -2052,8 +2071,10 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
         this.dummyObj.position
       );
 
-      // Exponentially smoothed visual heading vector aligned with velocity
+      // Exponentially smoothed visual heading vector aligned with velocity.
+      // At low speed, retain the last valid rendered orientation instead of snapping to identity.
       const vSq = b.vx * b.vx + b.vy * b.vy + b.vz * b.vz;
+      let orientationUpdated = false;
       if (vSq > 0.0001) {
         const invV = 1.0 / Math.sqrt(vSq);
         const dirX = b.vx * invV;
@@ -2078,23 +2099,32 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
           b.headingY = this.tmpHeading.y;
           b.headingZ = this.tmpHeading.z;
 
-          // Up-stabilized orthonormal look basis (+X = forward, +Y = dorsal up, +Z = lateral right)
-          // Eliminates setFromUnitVectors gimbal flips when swimming near -X or pitching steeply
+          // Up-stabilized orthonormal look basis (+X = forward, +Y = dorsal up, +Z = lateral right).
           const refUp = Math.abs(this.tmpHeading.y) < 0.985 ? this.upVec : this.tmpAltUp;
           this.tmpRight.crossVectors(this.tmpHeading, refUp).normalize();
           this.tmpLookUp.crossVectors(this.tmpRight, this.tmpHeading).normalize();
           this.tmpRotMat.makeBasis(this.tmpHeading, this.tmpLookUp, this.tmpRight);
           this.targetQuat.setFromRotationMatrix(this.tmpRotMat);
 
-          // Centripetal hydrodynamic turn banking into the turn around local forward (+X) axis
+          // Centripetal hydrodynamic turn banking into the turn around local forward (+X) axis.
           const bank = Math.max(-0.68, Math.min(0.68, -(b.smoothBank ?? 0) * 0.85));
           if (Math.abs(bank) > 0.0005) {
             this.tmpBankQuat.setFromAxisAngle(this.xAxis, bank);
             this.targetQuat.multiply(this.tmpBankQuat);
           }
-        } else {
-          this.targetQuat.identity();
+          orientationUpdated = true;
         }
+      }
+
+      let retainedOrientation = this.boidRenderOrientation.get(b);
+      if (orientationUpdated) {
+        if (!retainedOrientation) {
+          retainedOrientation = new THREE.Quaternion();
+          this.boidRenderOrientation.set(b, retainedOrientation);
+        }
+        retainedOrientation.copy(this.targetQuat);
+      } else if (retainedOrientation) {
+        this.targetQuat.copy(retainedOrientation);
       } else {
         this.targetQuat.identity();
       }
@@ -2104,6 +2134,15 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
       this.dummyObj.updateMatrix();
 
       this.fishMesh.setMatrixAt(i, this.dummyObj.matrix);
+
+      if (
+        inspectedBoidId &&
+        (b.id === inspectedBoidId || (!b.id && inspectedBoidId === `boid_${i}`))
+      ) {
+        this.firstPersonRenderPosition.copy(this.dummyObj.position);
+        this.firstPersonRenderOrientation.copy(this.dummyObj.quaternion);
+        this.firstPersonRenderTransformValid = true;
+      }
 
       // Packed attributes for GPU shader
       const i4 = i * 4;
@@ -2118,6 +2157,31 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
 
     this.fishMesh.instanceMatrix.needsUpdate = true;
     this.attrBoidState.needsUpdate = true;
+
+    // Consume the exact interpolated position and banked quaternion used by the fish instance.
+    // Mouse-look remains strictly in the presentation layer and never mutates Boid4D state.
+    if (this.isFirstPersonCamera && this.firstPersonRenderTransformValid) {
+      const lookAlpha = 1.0 - Math.exp(-12.0 * dt);
+      this.firstPersonYaw += (this.firstPersonTargetYaw - this.firstPersonYaw) * lookAlpha;
+      this.firstPersonPitch += (this.firstPersonTargetPitch - this.firstPersonPitch) * lookAlpha;
+      setFirstPersonCameraPosition(
+        this.firstPersonRenderPosition,
+        this.firstPersonRenderOrientation,
+        this.trackedOrganism?.scale ?? 1,
+        this.firstPersonCameraPosition
+      );
+      composeFirstPersonCameraQuaternion(
+        this.firstPersonRenderOrientation,
+        this.firstPersonYaw,
+        this.firstPersonPitch,
+        this.firstPersonCameraQuaternion
+      );
+      this.camera.position.copy(this.firstPersonCameraPosition);
+      this.camera.quaternion.copy(this.firstPersonCameraQuaternion);
+      this.camera.updateMatrixWorld();
+    } else if (this.isFirstPersonCamera) {
+      this.setFirstPersonCamera(false);
+    }
 
     // Morphological & Option 3 attributes update
     this.attrMorphology.needsUpdate = true;
@@ -3619,6 +3683,7 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
   }
 
   public selectOrganism(org: InspectedOrganism | null) {
+    if (org?.type !== 'boid') this.setFirstPersonCamera(false);
     this.trackedOrganism = org;
     this.updateTrackedOrganismTrajectory();
     if (org) {
@@ -3891,6 +3956,7 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
   }
 
   public clearInspectedOrganism() {
+    this.setFirstPersonCamera(false);
     this.trackedOrganism = null;
     this.perceptionLinkLastAgentId = null;
     this.perceptionLinkLastEvalTime = -1;
@@ -3931,6 +3997,21 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
 
   public setTrackingCamera(enabled: boolean) {
     this.isTrackingCamera = enabled;
+    if (enabled) this.setFirstPersonCamera(false);
+  }
+
+  public setFirstPersonCamera(enabled: boolean): boolean {
+    this.isFirstPersonCamera = Boolean(enabled && this.trackedOrganism?.type === 'boid');
+    this.firstPersonTargetYaw = 0;
+    this.firstPersonTargetPitch = 0;
+    this.firstPersonYaw = 0;
+    this.firstPersonPitch = 0;
+    return this.isFirstPersonCamera;
+  }
+
+  public recenterFirstPersonCamera(): void {
+    this.firstPersonTargetYaw = 0;
+    this.firstPersonTargetPitch = 0;
   }
 
   public addWaterRipple(worldX: number, worldZ: number, strength: number = 0.5): void {
@@ -4062,12 +4143,27 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
 
   private onPointerMove = (e: PointerEvent) => {
     if (this.isDestroyed) return;
+    if (this.isFirstPersonCamera) {
+      const canvas = this.renderer?.domElement;
+      if (canvas && e.target instanceof Node && canvas.contains(e.target)) {
+        const rect = canvas.getBoundingClientRect();
+        const nx = rect.width > 0 ? THREE.MathUtils.clamp(((e.clientX - rect.left) / rect.width) * 2 - 1, -1, 1) : 0;
+        const ny = rect.height > 0 ? THREE.MathUtils.clamp(1 - ((e.clientY - rect.top) / rect.height) * 2, -1, 1) : 0;
+        this.firstPersonTargetYaw = nx * FIRST_PERSON_CAMERA_LIMITS.maxYaw;
+        this.firstPersonTargetPitch = ny * FIRST_PERSON_CAMERA_LIMITS.maxPitch;
+      }
+      return;
+    }
     const w = window.innerWidth || 1;
     const h = window.innerHeight || 1;
     const nx = (e.clientX / w) * 2 - 1;
     const ny = -(e.clientY / h) * 2 + 1;
     this.targetCameraOffset.x = nx * 2.2;
     this.targetCameraOffset.y = ny * 1.3;
+  };
+
+  private onFirstPersonPointerLeave = () => {
+    if (this.isFirstPersonCamera) this.recenterFirstPersonCamera();
   };
 
   private onResize = () => {
@@ -4096,6 +4192,7 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
     cancelAnimationFrame(this.animFrameId);
     window.removeEventListener('resize', this.onResize);
     window.removeEventListener('pointermove', this.onPointerMove);
+    this.renderer?.domElement?.removeEventListener('pointerleave', this.onFirstPersonPointerLeave);
     if (typeof document !== 'undefined') {
       document.removeEventListener('visibilitychange', this.onVisibilityChange);
     }
