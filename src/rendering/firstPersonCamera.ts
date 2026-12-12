@@ -36,7 +36,8 @@ export function composeFirstPersonCameraQuaternion(
   target: THREE.Quaternion = new THREE.Quaternion()
 ): THREE.Quaternion {
   const look = clampFirstPersonLook(yaw, pitch);
-  LOOK_EULER.set(look.pitch, look.yaw, 0, 'YXZ');
+  // Positive yaw means looking to the fish's lateral-right (+Z) side.
+  LOOK_EULER.set(look.pitch, -look.yaw, 0, 'YXZ');
   LOOK_OFFSET.setFromEuler(LOOK_EULER);
   return target.copy(fishOrientation).multiply(FISH_TO_CAMERA_FRAME).multiply(LOOK_OFFSET).normalize();
 }

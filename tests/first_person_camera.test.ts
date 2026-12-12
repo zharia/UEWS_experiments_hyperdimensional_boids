@@ -44,6 +44,11 @@ describe('organism-attached first-person camera frame', () => {
     );
     const pitchForward = new THREE.Vector3(0, 0, -1).applyQuaternion(pitchOnly);
     expect(pitchForward.angleTo(fishForward)).toBeCloseTo(FIRST_PERSON_CAMERA_LIMITS.maxPitch, 6);
+
+    const fishRight = new THREE.Vector3(0, 0, 1).applyQuaternion(fishOrientation);
+    expect(yawForward.clone().sub(fishForward).dot(fishRight)).toBeGreaterThan(0);
+    const fishUp = new THREE.Vector3(0, 1, 0).applyQuaternion(fishOrientation);
+    expect(pitchForward.clone().sub(fishForward).dot(fishUp)).toBeGreaterThan(0);
     expect(Number.isFinite(pitchOnly.x + pitchOnly.y + pitchOnly.z + pitchOnly.w)).toBe(true);
   });
 
