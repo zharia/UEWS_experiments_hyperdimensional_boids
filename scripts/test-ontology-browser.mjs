@@ -48,7 +48,7 @@ try {
   const result = page.locator('.search-result').filter({ hasText: 'Neon Tetra' }).first();
   await result.click();
   assert.equal(await page.locator('#selected-name').innerText(), 'Neon Tetra', 'Search result selection must populate the inspector');
-  assert.equal(await page.locator('#selected-id').innerText(), 'species:neon_tetra');
+  assert.equal(await page.locator('#selected-id').innerText(), 'SPECIES:NEON_TETRA');
   assert.equal(await page.locator('#selected-guild').innerText(), 'meso omnivore', 'Inspector metadata must come from the canonical ontology node');
   assert.equal(await page.locator('#selected-specimen').getAttribute('href'), specimenHrefs.find(href => href.endsWith('/neon_tetra/')), 'Species inspector must link to the matching specimen record');
 
