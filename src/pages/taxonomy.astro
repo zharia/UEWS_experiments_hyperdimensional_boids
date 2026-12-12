@@ -178,12 +178,12 @@ const description = 'Explore the Chronos Aquarium ontology through an interactiv
   let filteredRelations = relations;
 
   const byId = new Map(nodes.map((node) => [node.id, node]));
-  const rankLabel = (rank: string) => rank.replaceAll('_', ' ').replace(/\\b\\w/g, (letter) => letter.toUpperCase());
+  const rankLabel = (rank: string) => rank.replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
   const setText = (id: string, value: string) => {
     const element = document.getElementById(id);
     if (element) element.textContent = value || 'Not recorded';
   };
-  const normalise = (value: string) => value.normalize('NFKD').replace(/[\\u0300-\\u036f]/g, '').toLocaleLowerCase().trim();
+  const normalise = (value: string) => value.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase().trim();
   const getNode = (id: string) => byId.get(id);
   const treeOption = () => ({
     animationDuration: 650,
