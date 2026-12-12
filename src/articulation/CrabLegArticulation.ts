@@ -138,6 +138,8 @@ export interface CrabLegGaitProfile {
   strideScale: number;
   swingScale: number;
   swingFraction: number;
+  /** Per-step world-space lift selected from terrain sampled along the committed swing path. */
+  swingClearance: number;
 }
 
 /**
@@ -145,6 +147,28 @@ export interface CrabLegGaitProfile {
  * through the arc, with a subtle hesitation before touchdown, while preserving
  * exact lift-off and landing endpoints.
  */
+/**
+ * Required amplitude for a sine-shaped swing arc to clear sampled terrain.
+ * Samples are interior path points; start and touchdown remain exact anchors.
+ */
+export function computeObstacleAwareSwingClearance(
+  startY: number,
+  endY: number,
+  samples: ReadonlyArray<{ progress: number; surfaceY: number }>,
+  baseClearance: number,
+  margin = 0.07
+): number {
+  let clearance = Math.max(0, baseClearance);
+  for (const sample of samples) {
+    const t = THREE.MathUtils.clamp(sample.progress, 0, 1);
+    const arc = Math.pow(Math.sin(t * Math.PI), 0.85);
+    if (arc < 1e-4 || !Number.isFinite(sample.surfaceY)) continue;
+    const baseline = THREE.MathUtils.lerp(startY, endY, t);
+    clearance = Math.max(clearance, (sample.surfaceY + margin - baseline) / arc);
+  }
+  return clearance;
+}
+
 export function getCautiousSwingProgress(progress: number): number {
   const t = THREE.MathUtils.clamp(progress, 0, 1);
   const hesitation = 0.024 * Math.sin(t * Math.PI * 2) * Math.sin(t * Math.PI) ** 2;
@@ -445,6 +469,7 @@ export class CrabArticulationRig {
           scratchWorld: new THREE.Vector3(),
           scratchLocal: new THREE.Vector3(),
           ...gaitProfile,
+          swingClearance: this.swingHeight * gaitProfile.swingScale,
           chainName: `leg.${side}.${pairIndex}`,
         });
 
@@ -551,6 +576,14 @@ export class CrabArticulationRig {
 
   private clearFootTarget(x: number, z: number, y: number, side: number): void {
     this._world.set(x, y, z);
+    // A contact on an explicitly registered elevated support surface is a
+    // legitimate foothold, not a collision to repel horizontally around.
+    // Keep ordinary seabed contacts subject to the existing obstacle hulls.
+    const support = this.terrainContact?.raycastDown(x, y + 0.08, z, 0.16, 0.58);
+    const isElevatedSupport = !!support &&
+      support.point.y > getSandBedHeight(x, z) + 0.08 &&
+      Math.abs(support.point.y - y) <= 0.06;
+    if (isElevatedSupport) return;
     this.pushOutsideObstacles(this.sim.boidSim.obstacles, side);
     this.pushOutsideObstacles(this.sim.boidSim.extraObstacles, side);
   }
@@ -772,6 +805,26 @@ export class CrabArticulationRig {
           }
           this.setGroundTarget(leg, endX, endZ, 0);
           leg.swingEndWorld.copy(leg.scratchWorld);
+          // Sample the committed world-space path before lift-off. The
+          // resulting arc clears low registered rock tops without globally
+          // exaggerating every step or changing the gait duty factor.
+          const terrainSamples: Array<{ progress: number; surfaceY: number }> = [];
+          for (let sampleIndex = 1; sampleIndex <= 5; sampleIndex++) {
+            const sampleProgress = sampleIndex / 6;
+            const sampleX = THREE.MathUtils.lerp(leg.swingStartWorld.x, leg.swingEndWorld.x, sampleProgress);
+            const sampleZ = THREE.MathUtils.lerp(leg.swingStartWorld.z, leg.swingEndWorld.z, sampleProgress);
+            const referenceY = THREE.MathUtils.lerp(leg.swingStartWorld.y, leg.swingEndWorld.y, sampleProgress);
+            terrainSamples.push({
+              progress: sampleProgress,
+              surfaceY: this.groundHeight(sampleX, sampleZ, referenceY),
+            });
+          }
+          leg.swingClearance = computeObstacleAwareSwingClearance(
+            leg.swingStartWorld.y,
+            leg.swingEndWorld.y,
+            terrainSamples,
+            this.swingHeight * leg.swingScale * this.root.scale.y
+          );
           this.root.getWorldQuaternion(leg.swingReferenceQuaternion);
           this.root.getWorldPosition(leg.swingReferencePosition);
           leg.swingStartValid = true;
@@ -794,7 +847,7 @@ export class CrabArticulationRig {
         const targetX = THREE.MathUtils.lerp(startX, this._local.x, easedProgress);
         const targetZ = THREE.MathUtils.lerp(startZ, this._local.z, easedProgress);
         const referenceY = THREE.MathUtils.lerp(startY, this._local.y, easedProgress);
-        const lift = Math.pow(Math.sin(progress * Math.PI), 0.85) * this.swingHeight * leg.swingScale * this.root.scale.y;
+        const lift = Math.pow(Math.sin(progress * Math.PI), 0.85) * leg.swingClearance;
         this.setSwingWorldTarget(leg, targetX, targetZ, lift, referenceY);
         leg.wasSwing = true;
       } else {
