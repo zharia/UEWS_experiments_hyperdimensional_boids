@@ -333,3 +333,30 @@ Required gates on the exact candidate SHA:
 - The first renderer assertion defect was caused by CSS overriding the native `hidden` attribute on the error overlay. The subsequent test also exposed a test-harness navigation defect: after opening one specimen route, the next catalogue lookup was attempted without returning to the taxonomy page. Both were corrected, and the complete eighteen-specimen browser suite passed.
 - The Pages workflow now checks out the exact triggering commit (`github.sha` for push events, `workflow_run.head_sha` for simulation-artifact events), preventing validation against a moving branch head.
 - This milestone changes website pages, tests and workflow configuration only. The simulation source, runtime and simulation tests were not modified; Simulation CI was therefore not required under the website/simulation separation policy.
+
+
+### W002.5 living taxonomy atlas — implementation in progress
+
+The catalogue-first taxonomy layout is being replaced by a relationship-centred scientific atlas. This is a material information-architecture change, not a cosmetic restyle.
+
+**Design decisions**
+- The canonical parent/child ontology is the primary navigation surface, rendered as a recursive, nested disclosure tree.
+- A contextual inspector presents the selected entity's canonical identity, lineage, description and ecological dimensions. Species entries link to their dedicated specimen records.
+- A distinct ecological graph mode visualises the ontology's directed edges with explicit source-to-target arrowheads. Selecting a graph node selects the same inspector entity as the tree.
+- A semantic relationship list remains available alongside the graph so edge direction and endpoint identity are not dependent on SVG, colour or pointer interaction.
+- Search covers stable IDs, common names, scientific names and canonical aliases; matching descendants retain and open their ancestor path.
+- The complete tree and edge list are server-rendered. JavaScript provides selection, search and graph interactions as progressive enhancement.
+- The visual language is an abyssal scientific atlas: editorial typography, luminous but restrained accents, clear branching structure and responsive inspector layout. Cards are no longer the principal navigation metaphor.
+
+**Implementation started**
+- Replaced the rank-group and organism-card page with the living atlas interface in `src/pages/taxonomy.astro`.
+- Added recursive `src/components/TaxonomyTreeNode.astro`, deriving children from `AquariumOntology.getChildren()`.
+- Added the directed SVG relationship graph and keyboard-operable node selection.
+- Added a shared entity inspector, source-derived specimen links and canonical search metadata.
+- Replaced the prior catalogue-focused production browser suite with atlas acceptance checks in `scripts/test-ontology-browser.mjs`.
+- Updated `docs/WEBSITE_ONTOLOGY_EXPLORER_CONTRACT.md` to make the tree and graph first-class, and to specify progressive enhancement, accessibility, mobile behaviour and acceptance requirements.
+
+**Validation status**
+- Website-only change; no simulation source or simulation build is altered.
+- Website CI is the required gate. The new Astro check, focused contract tests, production build and production browser suite must pass on the exact workstream head before this milestone is considered complete.
+- No promotion to `main` until the new atlas passes all applicable Website CI stages. The existing W002.2/W002.3/W002.4 acceptance records remain historical evidence for the previous implementation, not evidence for this redesign.
