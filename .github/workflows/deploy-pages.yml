@@ -2,13 +2,11 @@ name: Build and Deploy to GitHub Pages
 on:
   push:
     branches: [main, master, 'workstream/research-publication']
-  pull_request:
-    branches: [main, master]
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: pages-${{ github.event.pull_request.number || github.ref }}
+  group: pages-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   build:
