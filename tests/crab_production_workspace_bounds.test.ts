@@ -315,7 +315,7 @@ describe('production crab hinge workspace certificates', () => {
         const result = classifyJointLimitedWorkspaceTarget({
           target: [target.x, target.y, target.z], lower, upper, leverArms,
           coordinateSpeedBounds: [1, 1, 1, 1], certificationBoundsVerified: false,
-          omittedMotionBound: 0, tolerance: 0.015, maxBoxes: 32, seedCoordinates: [seed],
+          omittedMotionBound: 0, tolerance: 0.015, maxBoxes: 256, seedCoordinates: [seed],
           evaluate: (coordinates) => {
             for (let i = 0; i < distalBones.length; i++) distalBones[i]!.quaternion.copy(writeCrabHingePose(frames[i]!.bindRotation, frames[i]!, coordinates[i]!, twists[i]!));
             leg.coxaGroup.updateWorldMatrix(true, true);
