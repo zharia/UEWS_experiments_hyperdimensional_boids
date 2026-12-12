@@ -27,86 +27,64 @@ const server = createServer(async (request, response) => {
 let browser;
 try {
   await new Promise((resolveListen, reject) => { server.once('error', reject); server.listen(port, host, resolveListen); });
-  browser = await chromium.launch({ headless: true });
+  browser = await chromium.launch({ headless: true, args: ['--enable-webgl', '--use-gl=angle', '--use-angle=swiftshader'] });
   const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   const url = new URL(basePath + 'taxonomy/', origin).href;
-  const response = await page.goto(url, { waitUntil: 'domcontentloaded' });
+  const response = await page.goto(url, { waitUntil: 'networkidle' });
   assert.equal(response.status(), 200, 'Taxonomy atlas must load');
-  const treeNodes = page.locator('.taxonomy-tree-root .tree-select');
-  const total = await treeNodes.count();
-  assert.ok(total > 0, 'Canonical ontology nodes must populate the hierarchical tree');
-  assert.equal(await page.locator('.taxonomy-tree-root [data-tree-node]').count(), total, 'Every ontology node must appear exactly once in the tree');
-  assert.equal((await page.locator('#atlas-count').innerText()).toLowerCase(), total + ' entities mapped');
+  await page.locator('#ontology-chart canvas').waitFor({ state: 'attached', timeout: 15000 });
+  assert.match(await page.locator('#chart-status').innerText(), /Interactive chart ready/, 'Apache ECharts must initialise successfully');
+  const canvas = await page.locator('#ontology-chart canvas').evaluate(element => ({ width: element.width, height: element.height }));
+  assert.ok(canvas.width >= 600 && canvas.height >= 400, 'ECharts canvas must be laid out at usable dimensions');
+  assert.equal(await page.locator('.specimen-card').count(), 18, 'Every canonical species must have a dedicated specimen card');
+  assert.equal(await page.locator('.specimen-card a[data-specimen-id]').count(), 18, 'Every specimen card must expose its dedicated record link');
+  const specimenHrefs = await page.locator('.specimen-card a[data-specimen-id]').evaluateAll(items => items.map(item => item.getAttribute('href')));
+  assert.equal(new Set(specimenHrefs).size, 18, 'Specimen registry URLs must be unique');
+  assert.ok(specimenHrefs.every(href => /^\/UEWS_experiments_hyperdimensional_boids\/specimen\/[a-z0-9_-]+\/$/.test(href) || /^\/specimen\/[a-z0-9_-]+\/$/.test(href)), 'Specimen URLs must resolve through the configured Pages base path');
 
-  const speciesNodes = page.locator('.tree-select[data-node-id^="species:"]');
-  assert.ok(await speciesNodes.count() > 0, 'Species nodes must be present in the tree');
-  assert.equal(await speciesNodes.evaluateAll(items => items.every(item => /^.*\/specimen\/[a-z0-9_-]+\/$/.test(item.getAttribute('data-specimen') || ''))), true, 'Every species node must link to its dedicated specimen route');
-  const species = speciesNodes.first();
-  const speciesId = await species.getAttribute('data-node-id');
-  await species.evaluate(element => {
-    let parent = element.parentElement;
-    while (parent) { if (parent instanceof HTMLDetailsElement) parent.open = true; parent = parent.parentElement; }
-  });
-  await species.click();
-  assert.equal(await page.locator('#inspector-title').innerText(), await species.getAttribute('data-name'), 'Selecting a tree node must populate the entity inspector');
-  assert.ok((await page.locator('#inspector-id').innerText()).toLowerCase().includes(speciesId.toLowerCase()), 'Inspector must expose the stable ontology identifier');
-  const specimenLink = page.locator('#inspector-specimen');
-  assert.equal(await specimenLink.isVisible(), true, 'Species selection must expose its dedicated specimen record');
-  assert.match(await specimenLink.getAttribute('href'), /\/specimen\/[a-z0-9_-]+\/$/);
+  await page.locator('#ontology-search').fill('Neon Tetra');
+  const result = page.locator('.search-result').filter({ hasText: 'Neon Tetra' }).first();
+  await result.click();
+  assert.equal(await page.locator('#selected-name').innerText(), 'Neon Tetra', 'Search result selection must populate the inspector');
+  assert.equal(await page.locator('#selected-id').innerText(), 'species:neon_tetra');
+  assert.equal(await page.locator('#selected-guild').innerText(), 'meso omnivore', 'Inspector metadata must come from the canonical ontology node');
+  assert.equal(await page.locator('#selected-specimen').getAttribute('href'), specimenHrefs.find(href => href.endsWith('/neon_tetra/')), 'Species inspector must link to the matching specimen record');
 
-  const scientific = await species.getAttribute('data-scientific');
-  const search = page.locator('#atlas-search');
-  await search.fill(scientific);
-  assert.equal(await species.isVisible(), true, 'Scientific names must be searchable');
-  assert.ok((await page.locator('#atlas-count').innerText()).toLowerCase().includes('matching entities'));
-  await search.fill('no-such-ontology-entry');
-  assert.equal(await page.locator('.taxonomy-tree-root .tree-node:visible').count(), 0, 'An unmatched query must hide every branch');
-  assert.ok((await page.locator('#atlas-count').innerText()).toLowerCase().startsWith('0 matching'));
-  await search.fill('');
-  assert.equal(await page.locator('.taxonomy-tree-root [data-tree-node]').count(), total, 'Clearing search must restore the complete hierarchy');
+  await page.getByRole('button', { name: /Ecology network/ }).click();
+  assert.equal(await page.locator('#relation-filter-wrap').isVisible(), true, 'Relationship filter must appear in network mode');
+  assert.match(await page.locator('#chart-heading').innerText(), /DIRECTED INTERACTION NETWORK/);
+  const allNetworkStatus = await page.locator('#chart-status').innerText();
+  assert.match(allNetworkStatus, /directed edges/);
+  await page.locator('#relation-filter').selectOption('preys-on');
+  assert.match(await page.locator('#chart-status').innerText(), /directed edges/);
+  await page.getByRole('button', { name: /Hierarchy/ }).click();
+  assert.equal(await page.locator('#relation-filter-wrap').isVisible(), false, 'Relationship filter must be hidden in hierarchy mode');
 
-  await page.getByRole('button', { name: /Relationship graph/ }).click();
-  assert.equal(await page.locator('#graph-view').isVisible(), true, 'Graph mode must replace the tree view');
-  const graphNodeCount = await page.locator('#ecology-graph .graph-node').count();
-  const graphEndpointCount = await page.locator('#ecology-graph .graph-edges line').evaluateAll(lines => new Set(lines.flatMap(line => [line.getAttribute('data-source-id'), line.getAttribute('data-target-id')])).size);
-  assert.equal(graphNodeCount, graphEndpointCount, 'Graph must represent every entity participating in a directed relationship');
-  const edges = page.locator('#ecology-graph .graph-edges line');
-  const edgeTotal = await edges.count();
-  assert.ok(edgeTotal > 0, 'Directed ecological relationships must be drawn as graph edges');
-  await page.locator('#semantic-edge-index > summary').click();
-  assert.equal(await page.locator('.graph-edge-list [data-relation-row]').count(), edgeTotal, 'Accessible relationship list must retain every graph edge in the document, including rows scoped out of the current selection');
+  await page.locator('.data-index > summary').click();
+  const entityIndex = page.locator('[data-index-node]');
+  assert.ok(await entityIndex.count() >= 50, 'Textual index must expose every ontology entity');
+  await page.locator('[data-index-node="species:neon_tetra"]').click();
+  assert.equal(await page.locator('#selected-name').innerText(), 'Neon Tetra', 'Accessible entity index must select the same canonical node');
+  assert.equal(await page.locator('.index-grid section:nth-child(2) li').count(), 45, 'Textual relationship index must preserve every directed edge');
 
-  const sourceId = await edges.first().getAttribute('data-source-id');
-  const targetId = await edges.first().getAttribute('data-target-id');
-  const graphSource = page.locator('.graph-node[data-node-id="' + sourceId + '"]');
-  await graphSource.focus();
-  await page.keyboard.press('Enter');
-  assert.equal(await page.locator('#inspector-id').textContent(), sourceId, 'Graph nodes must be keyboard operable and select the inspector entity');
-  const scopedEdges = page.locator('.graph-edge-list [data-relation-row]:visible');
-  assert.ok(await scopedEdges.count() > 0, 'Selecting a graph node must reveal incident edges');
-  assert.equal(await scopedEdges.evaluateAll((items, selected) => items.every(item => item.dataset.sourceId === selected || item.dataset.targetId === selected), sourceId), true, 'Graph edge list must scope to incoming and outgoing edges');
-  assert.ok((await page.locator('#inspector-relation-count').innerText()).includes('incoming'));
-
-  await page.locator('[data-mode="tree"]').click();
-  assert.equal(await page.locator('#tree-view').isVisible(), true, 'Tree mode must remain reachable after graph inspection');
   await page.setViewportSize({ width: 390, height: 844 });
-  for (const selector of ['.atlas-workspace', '#tree-view', '.entity-inspector']) {
-    const dimensions = await page.locator(selector).evaluate(element => ({ width: element.clientWidth, scrollWidth: element.scrollWidth }));
-    assert.ok(dimensions.scrollWidth <= dimensions.width + 1, selector + ' must not overflow a narrow mobile viewport');
-  }
+  await page.waitForTimeout(100);
+  const dimensions = await page.evaluate(() => ({ width: document.documentElement.clientWidth, scrollWidth: document.documentElement.scrollWidth }));
+  assert.ok(dimensions.scrollWidth <= dimensions.width + 1, 'Atlas must not introduce horizontal page overflow on mobile');
+  const mobileCanvas = await page.locator('#ontology-chart canvas').evaluate(element => ({ width: element.width, height: element.height }));
+  assert.ok(mobileCanvas.width > 0 && mobileCanvas.height > 0, 'ECharts must resize to the mobile viewport');
 
   const noJs = await browser.newPage({ javaScriptEnabled: false });
   const noJsResponse = await noJs.goto(url, { waitUntil: 'domcontentloaded' });
   assert.equal(noJsResponse.status(), 200);
-  assert.equal(await noJs.locator('.taxonomy-tree-root [data-tree-node]').count(), total, 'No-JavaScript baseline must retain the complete hierarchy');
-  assert.equal(await noJs.locator('.graph-edge-list [data-relation-row]').count(), edgeTotal, 'No-JavaScript baseline must retain the complete semantic edge list');
-  await noJs.locator('#semantic-edge-index > summary').click();
-  assert.equal(await noJs.locator('.graph-edge-list [data-relation-row]:visible').count(), edgeTotal, 'No-JavaScript users must be able to expand and inspect every semantic edge');
-  assert.ok(await noJs.locator('.taxonomy-tree-root details summary').count() > 0, 'Native tree branches must remain expandable without JavaScript');
-  assert.deepEqual(errors, [], 'Taxonomy page must not raise browser runtime errors');
-  console.log('Ontology atlas browser checks passed: ' + total + ' tree nodes, ' + edgeTotal + ' directed edges; inspector, search, graph, keyboard and mobile acceptance.');
+  assert.equal(await noJs.locator('.specimen-card a[data-specimen-id]').count(), 18, 'All specimen routes must remain discoverable without JavaScript');
+  await noJs.locator('.data-index > summary').click();
+  assert.ok(await noJs.locator('[data-index-node]').count() >= 50, 'No-JavaScript fallback must preserve the full textual entity index');
+  assert.equal(await noJs.locator('.index-grid section:nth-child(2) li').count(), 45, 'No-JavaScript fallback must preserve all directed relationships');
+  assert.deepEqual(errors, [], 'Taxonomy atlas must not raise browser runtime errors');
+  console.log('ECharts ontology atlas checks passed: hierarchy/network modes, relationship filtering, search, inspector metadata, 18 specimen links, accessible index and mobile resize.');
   await noJs.close();
 } finally {
   if (browser) await browser.close();
