@@ -411,4 +411,5 @@ The site should express the character of Chronos Aquarium without becoming a sec
 - Added the shared pelagic visual system to `src/styles/site.css`: abyssal gradients, restrained plankton-like texture, bioluminescent accent hierarchy, organic surface geometry and reduced-motion handling.
 - Rebuilt `src/pages/index.astro` around a research-led hero, concise ecological framing, a lazy-loaded live exhibit and three navigation pathways.
 - Added focused taxonomy styling in `src/pages/taxonomy.astro`; the ontology, graph data and interaction logic are unchanged.
+- Extended the Pages workflow to run on all `workstream/*` branches, added generated-homepage assertions, and made website-only push builds reuse the latest successful `main` simulation artifact. A `workflow_run` triggered by Simulation CI still consumes the artifact from that simulation workstream.
 - Validation and visual review remain outstanding until the production website checks have run against the final candidate commit.
