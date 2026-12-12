@@ -132,17 +132,19 @@ try {
   const firstEdge = relationshipRows.first();
   const sourceId = await firstEdge.getAttribute('data-source-id');
   const targetId = await firstEdge.getAttribute('data-target-id');
+  const sourceLink = await firstEdge.locator('td').nth(1).locator('a').getAttribute('href');
+  const targetLink = await firstEdge.locator('td').nth(3).locator('a').getAttribute('href');
+  assert.match(sourceLink, /^#(organism|taxon)-/, 'Source nodes must link to their taxonomy detail');
+  assert.match(targetLink, /^#(organism|taxon)-/, 'Target nodes must link to their taxonomy detail');
   const relationshipSelector = page.getByLabel('Inspect relationships for an ontology entity');
   await relationshipSelector.selectOption(sourceId);
   let selectedEdges = page.locator('#relationship-table [data-relation-row]:visible');
   assert.ok(await selectedEdges.count() > 0, 'Selecting a node must reveal its incident edges');
   assert.equal(await selectedEdges.evaluateAll((items, selected) => items.every(item => item.dataset.sourceId === selected || item.dataset.targetId === selected), sourceId), true, 'Node selection must hide unrelated edges');
-  const outgoingRow = page.locator('#relationship-table [data-relation-row]:visible').filter({ has: page.locator('[data-direction]') }).first();
+  const outgoingRow = page.locator('#relationship-table [data-relation-row]:visible').first();
   assert.ok(['Outgoing', 'Incoming + outgoing'].includes((await outgoingRow.locator('[data-direction]').innerText()).trim()), 'Outgoing edge direction must be labelled');
 
   await relationshipSelector.selectOption(targetId);
-  const selectedEdge = page.locator('#relationship-table [data-relation-row]').filter({ has: page.locator('td') }).first();
-  const matchingEdge = page.locator('#relationship-table [data-relation-row]').locator('xpath=..').locator('tr').filter({ has: page.locator('td') });
   const targetRows = page.locator('#relationship-table [data-relation-row]:visible');
   assert.ok(await targetRows.count() > 0, 'Target selection must reveal incoming edges');
   assert.equal(await targetRows.evaluateAll((items, selected) => items.every(item => item.dataset.sourceId === selected || item.dataset.targetId === selected), targetId), true);
