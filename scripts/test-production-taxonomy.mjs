@@ -12,6 +12,18 @@ try {
   assert.equal(response.status(), 200, 'Live taxonomy route must return HTTP 200');
   await page.locator('#ontology-chart canvas').waitFor({ state: 'attached', timeout: 90000 });
   assert.match(await page.locator('#chart-status').innerText(), /Interactive chart ready/i, 'Live Apache ECharts bundle must initialise');
+  assert.equal(await page.locator('#specimen-frame').count(), 1, 'Live taxonomy must expose its integrated specimen viewport');
+  assert.equal(await page.locator('.entity-panel #integrated-specimen').count(), 0, 'The specimen observation bay must be independent of the taxonomy inspector');
+  assert.equal(await page.locator('#integrated-specimen').isVisible(), true, 'A live specimen must be visible on the initial page load');
+  assert.match(await page.locator('#specimen-frame').getAttribute('src'), /neon_tetra\/\?embed=1$/, 'The initial observation bay must load the default Neon Tetra specimen');
+  assert.equal(await page.locator('.specimen-choice.is-active').getAttribute('data-specimen-node'), 'species:neon_tetra', 'The default specimen must be visibly selected in the specimen index');
+  assert.match(await page.locator('.portal-boundary').innerText(), /SEALED/, 'The live renderer must declare its containment boundary');
+  const profileBox = await page.locator('.entity-panel').boundingBox();
+  const portalBox = await page.locator('.specimen-portal').boundingBox();
+  assert.ok(profileBox && portalBox && portalBox.width > profileBox.width, 'The specimen must dominate the secondary taxonomy inspector');
+  const specimenFrame = page.frameLocator('#specimen-frame');
+  await specimenFrame.locator('#specimen-stage canvas').waitFor({ state: 'attached', timeout: 30000 });
+  await specimenFrame.locator('#specimen-stage[data-viewer-ready="true"]').waitFor({ state: 'attached', timeout: 30000 });
   // Exercise the actual sunburst hit targets, not the search box or specimen shortcut.
   // Species occupy the outer ring; sample its circumference until a species segment is hit.
   await page.locator('#ontology-chart').scrollIntoViewIfNeeded();
@@ -37,18 +49,7 @@ try {
   }
 
 
-  assert.equal(await page.locator('#specimen-frame').count(), 1, 'Live taxonomy must expose its integrated specimen viewport');
-  assert.equal(await page.locator('.entity-panel #integrated-specimen').count(), 0, 'The specimen observation bay must be independent of the taxonomy inspector');
-  assert.equal(await page.locator('#integrated-specimen').isVisible(), true, 'A live specimen must be visible on the initial page load');
-  assert.match(await page.locator('#specimen-frame').getAttribute('src'), /neon_tetra\/\?embed=1$/, 'The initial observation bay must load the default Neon Tetra specimen');
-  assert.equal(await page.locator('.specimen-choice.is-active').getAttribute('data-specimen-node'), 'species:neon_tetra', 'The default specimen must be visibly selected in the specimen index');
-  assert.match(await page.locator('.portal-boundary').innerText(), /SEALED/, 'The live renderer must declare its containment boundary');
-  const profileBox = await page.locator('.entity-panel').boundingBox();
-  const portalBox = await page.locator('.specimen-portal').boundingBox();
-  assert.ok(profileBox && portalBox && portalBox.width > profileBox.width, 'The specimen must dominate the secondary taxonomy inspector');
-  const specimenFrame = page.frameLocator('#specimen-frame');
-  await specimenFrame.locator('#specimen-stage canvas').waitFor({ state: 'attached', timeout: 30000 });
-  await specimenFrame.locator('#specimen-stage[data-viewer-ready="true"]').waitFor({ state: 'attached', timeout: 30000 });
+
   await page.locator('#ontology-search').fill('Neon Tetra');
   await page.locator('.search-result').filter({ hasText: 'Neon Tetra' }).first().click();
   assert.equal(await page.locator('#integrated-specimen').isVisible(), true, 'Selecting a species must retain the always-visible specimen observation bay');
