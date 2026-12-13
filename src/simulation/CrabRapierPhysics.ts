@@ -225,6 +225,43 @@ export class CrabRapierPhysics {
     if (this.disposed) return;
 
     for (const group of this.legSegments) {
+      // Rapier's JS spherical joint has no angular motor. Leaving the coxa
+      // socket completely passive lets gravity rotate the entire appendage
+      // around the thorax, even while every distal hinge is holding its own
+      // angle. Servo the two rotational degrees of freedom with a bounded
+      // world-space PD torque, tracking the production IK coxa pose.
+      const coxa = group.segments[0];
+      if (coxa) {
+        const targetRotation = worldPose(group.leg.coxaGroup).rotation;
+        const currentRotation = coxa.body.rotation();
+        const currentQuaternion = new THREE.Quaternion(
+          currentRotation.x, currentRotation.y, currentRotation.z, currentRotation.w
+        );
+        const error = targetRotation.clone().multiply(currentQuaternion.invert()).normalize();
+        if (error.w < 0) {
+          error.x = -error.x;
+          error.y = -error.y;
+          error.z = -error.z;
+          error.w = -error.w;
+        }
+        const halfSin = Math.hypot(error.x, error.y, error.z);
+        const angle = 2 * Math.atan2(halfSin, Math.max(0, error.w));
+        const targetTorque = new THREE.Vector3();
+        if (halfSin > 1e-8) {
+          targetTorque.set(error.x, error.y, error.z).multiplyScalar(angle / halfSin * 18);
+        }
+        const coxaAngular = coxa.body.angvel();
+        const thoraxAngular = this.thorax.angvel();
+        targetTorque.add(new THREE.Vector3(
+          coxaAngular.x - thoraxAngular.x,
+          coxaAngular.y - thoraxAngular.y,
+          coxaAngular.z - thoraxAngular.z
+        ).multiplyScalar(-4.5));
+        const torqueMagnitude = targetTorque.length();
+        if (torqueMagnitude > 12) targetTorque.multiplyScalar(12 / torqueMagnitude);
+        coxa.body.applyTorque(asVector(targetTorque), true);
+      }
+
       for (let i = 0; i < group.segments.length; i++) {
         const segment = group.segments[i];
         // The coxa socket is a passive spherical constraint in the current
