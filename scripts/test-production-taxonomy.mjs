@@ -12,6 +12,23 @@ try {
   assert.equal(response.status(), 200, 'Live taxonomy route must return HTTP 200');
   await page.locator('#ontology-chart canvas').waitFor({ state: 'attached', timeout: 90000 });
   assert.match(await page.locator('#chart-status').innerText(), /Interactive chart ready/i, 'Live Apache ECharts bundle must initialise');
+  // Exercise the actual sunburst hit targets, not the search box or specimen shortcut.
+  // Species occupy the outer ring; sample its circumference until a species segment is hit.
+  const chartBox = await page.locator('#ontology-chart').boundingBox();
+  assert.ok(chartBox, 'The taxonomy chart must have a measurable hit area');
+  let chartSelectedSpecies = false;
+  for (let angle = 0; angle < 360 && !chartSelectedSpecies; angle += 5) {
+    const radians = angle * Math.PI / 180;
+    const radius = Math.min(chartBox.width, chartBox.height) * 0.415;
+    await page.mouse.click(chartBox.x + chartBox.width / 2 + Math.cos(radians) * radius,
+      chartBox.y + chartBox.height / 2 + Math.sin(radians) * radius);
+    chartSelectedSpecies = (await page.locator('#selected-rank').innerText()).trim() === 'SPECIES';
+  }
+  assert.ok(chartSelectedSpecies, 'Clicking a species segment in the radial taxonomy chart must select its species profile');
+  const chartSpeciesId = (await page.locator('#selected-id').innerText()).trim();
+  await page.waitForFunction((id) => document.querySelector('#specimen-frame')?.getAttribute('src')?.includes('/' + id.replace(/^species:/, '') + '/?embed=1'), chartSpeciesId, { timeout: 30000 });
+  assert.equal(await page.locator('#integrated-specimen').getAttribute('data-selected-species-id'), chartSpeciesId.replace(/^species:/, ''), 'A chart selection must synchronise the live specimen identity');
+
   assert.equal(await page.locator('#specimen-frame').count(), 1, 'Live taxonomy must expose its integrated specimen viewport');
   assert.equal(await page.locator('.entity-panel #integrated-specimen').count(), 0, 'The specimen observation bay must be independent of the taxonomy inspector');
   assert.equal(await page.locator('#integrated-specimen').isVisible(), true, 'A live specimen must be visible on the initial page load');
