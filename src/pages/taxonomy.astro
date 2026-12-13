@@ -195,7 +195,7 @@ const description = 'Explore the Chronos Aquarium ontology and inspect live proc
             </div>
             <a id="selected-specimen" class="specimen-link" href="#integrated-specimen" hidden>VIEW LIVE SPECIMEN <span>↓</span></a>
             <div class="connected-block">
-              <div class="connected-heading"><span>CONNECTED ECOLOGY</span><span id="selected-edge-count">0 EDGES</span></div>
+              <div class="connected-heading"><span>ECOLOGICAL CONNECTIONS</span><span id="selected-edge-count">0 LINKS</span></div>
               <div id="selected-edges" class="connected-list"><p>No directed relationships recorded.</p></div>
             </div>
           </div>
@@ -276,7 +276,7 @@ const description = 'Explore the Chronos Aquarium ontology and inspect live proc
     series: [{
       type: 'sunburst', data: payload ? [payload.tree] : [],
       center: ['50%', '50%'], radius: ['13%', '89%'],
-      sort: null, nodeClick: 'rootToNode',
+      sort: null, nodeClick: false,
       minAngle: 4, stillShowZeroSum: false,
       itemStyle: { borderColor: '#061722', borderWidth: 3, borderRadius: 5 },
       emphasis: { focus: 'ancestor', itemStyle: { borderColor: '#e5fff5', borderWidth: 3, shadowBlur: 22, shadowColor: '#65dfe066' } },
@@ -377,9 +377,16 @@ const description = 'Explore the Chronos Aquarium ontology and inspect live proc
     // Keep the observation bay alive while users browse non-species ontology nodes.
     if (node.specimenId && specimenFrame) {
       const nextSource = specimenBase + encodeURIComponent(node.specimenId) + '/?embed=1';
-      if (specimenFrame.getAttribute('src') !== nextSource) specimenFrame.src = nextSource;
+      const portal = document.getElementById('integrated-specimen');
+      if (portal) portal.dataset.selectedSpeciesId = node.specimenId;
+      specimenFrame.title = 'Live ' + node.name + ' (' + node.scientificName + ') interactive specimen simulation';
+      if (specimenFrame.getAttribute('src') !== nextSource) {
+        specimenFrame.setAttribute('aria-busy', 'true');
+        specimenFrame.onload = () => specimenFrame.removeAttribute('aria-busy');
+        specimenFrame.src = nextSource;
+      }
       setText('integrated-specimen-title', node.name + ' — ' + node.scientificName);
-      setText('integrated-specimen-meta', node.scientificName + ' · ' + node.id + ' · Production simulation renderer');
+      setText('integrated-specimen-meta', node.scientificName + ' · ' + node.id + ' · Live production simulation');
       document.querySelectorAll<HTMLButtonElement>('[data-specimen-node]').forEach((button) => {
         const active = button.dataset.specimenNode === node.id;
         button.classList.toggle('is-active', active);
@@ -398,11 +405,14 @@ const description = 'Explore the Chronos Aquarium ontology and inspect live proc
           const outgoing = edge.sourceId === id;
           const otherId = outgoing ? edge.targetId : edge.sourceId;
           const other = getNode(otherId);
-          const row = document.createElement('div'); row.className = 'connected-edge';
-          const direction = document.createElement('span'); direction.className = 'edge-direction'; direction.textContent = outgoing ? 'OUT' : 'IN';
+              const row = document.createElement('div'); row.className = 'connected-edge';
+          const direction = document.createElement('span'); direction.className = outgoing ? 'edge-direction edge-out' : 'edge-direction edge-in';
+          direction.textContent = outgoing ? '→' : '←';
+          direction.title = outgoing ? 'Outgoing relationship' : 'Incoming relationship';
+          direction.setAttribute('aria-label', direction.title);
           const name = document.createElement('button'); name.type = 'button'; name.textContent = other?.name || otherId;
           name.addEventListener('click', () => selectNode(otherId));
-          const type = document.createElement('small'); type.textContent = edge.label;
+          const type = document.createElement('small'); type.className = 'connected-relation'; type.textContent = edge.label;
           row.append(direction, name, type); list.append(row);
         });
       }
@@ -480,10 +490,14 @@ const description = 'Explore the Chronos Aquarium ontology and inspect live proc
     };
     if (event.dataType === 'edge') return;
     const pathNode = event.treePathInfo?.[event.treePathInfo.length - 1]?.data;
-    const clicked = event.data?.id ? event.data
-      : pathNode?.id ? pathNode
+    const clickedId = event.data?.id || pathNode?.id;
+    const clicked = clickedId ? getNode(clickedId)
       : nodes.find((candidate) => candidate.name === (event.data?.name || event.name));
-    if (clicked?.id) selectNode(clicked.id);
+    if (clicked?.id) {
+      selectNode(clicked.id);
+      if (search) search.value = clicked.name;
+      if (results) results.hidden = true;
+    }
   });
   setView('hierarchy');
   const requestedSpecimen = new URLSearchParams(window.location.search).get('specimen');
@@ -527,7 +541,7 @@ const description = 'Explore the Chronos Aquarium ontology and inspect live proc
   .search-results{display:flex;flex-wrap:wrap;gap:7px;padding:12px 20px;border-bottom:1px solid #244453;background:#09212e}.search-results[hidden]{display:none}.search-results>p{margin:5px;color:#a7c1c3;font-size:12px}.search-result{display:flex;min-width:150px;flex-direction:column;gap:4px;padding:9px 12px;border:1px solid #315563;background:#0c2b36;color:#d8e9e2;text-align:left;cursor:pointer}.search-result small{color:#7fa9a9;font:9px 'DM Mono',monospace}
   .explorer-meta{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:13px 20px;border-bottom:1px solid #1d3a48;color:#8acbbd;font-size:9px}.explorer-meta span:nth-child(2){margin-left:auto;color:#73979d;text-align:right}.chart-reset{display:flex;align-items:center;gap:10px;padding:8px 11px;border:1px solid #426c73;background:#0b2833;color:#c5e8dc;font:9px 'DM Mono',monospace;letter-spacing:.1em;cursor:pointer}.chart-reset span{font-size:15px}.chart-reset:hover{border-color:#8be5cc;background:#123b3d;color:#fff}.chart-reset:focus-visible{outline:2px solid #83e7d0;outline-offset:3px}
   .explorer-main{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(310px,.75fr);min-height:700px}.chart-shell{display:flex;min-width:0;flex-direction:column;border-right:1px solid #254451;background:radial-gradient(ellipse at 50% 46%,rgba(57,137,126,.19),rgba(8,34,45,.42) 42%,#061722 76%)}#ontology-chart{width:100%;height:660px;min-width:0;background:radial-gradient(circle at 50% 50%,rgba(101,223,224,.045),transparent 53%)}#ontology-chart canvas{outline:none}.chart-fallback{padding:30px;color:#a8c3c4;font-size:13px}.chart-key{display:flex;flex-wrap:wrap;gap:11px 18px;padding:14px 18px;border-top:1px solid #1d3b49;color:#9bb9c2;font:9px 'DM Mono',monospace}.chart-key span{display:flex;align-items:center;gap:7px}.chart-key i{width:8px;height:8px;border-radius:50%;box-shadow:0 0 10px currentColor}.key-root{background:#286b64;color:#286b64}.key-biological{background:#d45b54;color:#d45b54}.key-kelp{background:#67b77d;color:#67b77d}.key-coral{background:#a18ad0;color:#a18ad0}.chart-key .key-note{color:#6f929c;flex-basis:100%;padding-top:2px}.chart-key #chart-help{color:#b7f8d5}
-  .entity-panel{min-width:0;background:radial-gradient(ellipse at 100% 0,rgba(47,149,130,.13),transparent 50%),linear-gradient(145deg,#09212d,#061722)}.panel-topline{display:flex;justify-content:space-between;gap:10px;padding:17px 18px;border-bottom:1px solid #244453;color:#8ed9c3;font-size:9px}.panel-topline span:last-child{color:#789da2}.inspector-empty{display:flex;min-height:570px;flex-direction:column;justify-content:center;padding:clamp(22px,3vw,38px)}.empty-glyph{color:#8be5cc;font-size:58px;text-shadow:0 0 28px #70e4c866}.inspector-empty h2,.entity-panel h2{margin:18px 0 7px;color:#e9f5ef;font-size:clamp(26px,2.7vw,38px);line-height:1.04;letter-spacing:-.055em}.inspector-empty p{max-width:340px;color:#9db9bd;font-size:12px;line-height:1.8}#inspector-content{padding:22px 20px 28px}#inspector-content[hidden]{display:none}.entity-id{color:#6da5a9;font-size:9px;overflow-wrap:anywhere}.entity-panel h2{margin:12px 0 5px;font-size:clamp(25px,2.5vw,36px)}.entity-scientific{margin:0;color:#8bdccf;font:italic 15px Georgia,serif}.entity-description{margin:20px 0;color:#a9c2c3;font-size:12px;line-height:1.8}.entity-lineage{padding:13px 0;border-top:1px solid #254653;border-bottom:1px solid #254653}.entity-lineage>span,.entity-facts span,.connected-heading{color:#78a6a8;font-size:9px}.entity-lineage p{margin:7px 0 0;color:#d0e4dc;font-size:10px;line-height:1.8}.entity-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px 12px;margin:20px 0}.entity-facts>div{min-width:0}.entity-facts .fact-wide{grid-column:1/-1}.entity-facts strong{display:block;margin-top:5px;color:#c5d9d4;font-size:10px;font-weight:500;line-height:1.6;overflow-wrap:anywhere}.specimen-link{display:flex;justify-content:space-between;gap:12px;margin:18px 0;padding:14px;border:1px solid #70cdb5;background:#103b3b;color:#c3f5e3;font:9px 'DM Mono',monospace;text-decoration:none}.specimen-link:hover{background:#174b49}.specimen-link[hidden]{display:none}.connected-block{margin-top:22px;padding-top:15px;border-top:1px solid #254653}.connected-heading{display:flex;justify-content:space-between;gap:8px}.connected-list{margin-top:10px}.connected-list>p{color:#91aeb1;font-size:11px}.connected-edge{display:grid;grid-template-columns:28px minmax(0,1fr);gap:5px 8px;padding:9px 0;border-bottom:1px solid #1a3945}.edge-direction{grid-row:span 2;color:#65b9a9;font:9px 'DM Mono',monospace}.connected-edge button{padding:0;border:0;background:none;color:#d1e5dd;text-align:left;font-size:11px;cursor:pointer}.connected-edge button:hover{color:#8be5cc}.connected-edge small{color:#83a6a7;font:9px 'DM Mono',monospace}
+  .entity-panel{min-width:0;background:radial-gradient(ellipse at 100% 0,rgba(47,149,130,.13),transparent 50%),linear-gradient(145deg,#09212d,#061722)}.panel-topline{display:flex;justify-content:space-between;gap:10px;padding:17px 18px;border-bottom:1px solid #244453;color:#8ed9c3;font-size:9px}.panel-topline span:last-child{color:#789da2}.inspector-empty{display:flex;min-height:570px;flex-direction:column;justify-content:center;padding:clamp(22px,3vw,38px)}.empty-glyph{color:#8be5cc;font-size:58px;text-shadow:0 0 28px #70e4c866}.inspector-empty h2,.entity-panel h2{margin:18px 0 7px;color:#e9f5ef;font-size:clamp(26px,2.7vw,38px);line-height:1.04;letter-spacing:-.055em}.inspector-empty p{max-width:340px;color:#9db9bd;font-size:12px;line-height:1.8}#inspector-content{padding:22px 20px 28px}#inspector-content[hidden]{display:none}.entity-id{color:#6da5a9;font-size:9px;overflow-wrap:anywhere}.entity-panel h2{margin:12px 0 5px;font-size:clamp(25px,2.5vw,36px)}.entity-scientific{margin:0;color:#8bdccf;font:italic 15px Georgia,serif}.entity-description{margin:20px 0;color:#a9c2c3;font-size:12px;line-height:1.8}.entity-lineage{padding:13px 0;border-top:1px solid #254653;border-bottom:1px solid #254653}.entity-lineage>span,.entity-facts span,.connected-heading{color:#78a6a8;font-size:9px}.entity-lineage p{margin:7px 0 0;color:#d0e4dc;font-size:10px;line-height:1.8}.entity-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px 12px;margin:20px 0}.entity-facts>div{min-width:0}.entity-facts .fact-wide{grid-column:1/-1}.entity-facts strong{display:block;margin-top:5px;color:#c5d9d4;font-size:10px;font-weight:500;line-height:1.6;overflow-wrap:anywhere}.specimen-link{display:flex;justify-content:space-between;gap:12px;margin:18px 0;padding:14px;border:1px solid #70cdb5;background:#103b3b;color:#c3f5e3;font:9px 'DM Mono',monospace;text-decoration:none}.specimen-link:hover{background:#174b49}.specimen-link[hidden]{display:none}.connected-block{margin-top:24px;padding-top:17px;border-top:1px solid #2a4a54}.connected-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;color:#9acfc0;font-size:9px}.connected-heading span:last-child{color:#71969a;font-size:8px}.connected-list{display:grid;gap:6px;margin-top:12px}.connected-list>p{margin:0;padding:12px;border-left:2px solid #31535b;background:#0a202a;color:#91aeb1;font-size:11px;line-height:1.6}.connected-edge{display:grid;grid-template-columns:28px minmax(0,1fr) auto;align-items:center;gap:8px;min-width:0;padding:9px 8px;border:1px solid #1c3b46;border-left:2px solid #3d8178;background:linear-gradient(100deg,#0d2933,#091e29);transition:border-color .16s ease,background .16s ease}.connected-edge:hover{border-color:#4b8e82;background:linear-gradient(100deg,#12343b,#0b2630)}.edge-direction{display:grid;width:25px;height:25px;place-items:center;border:1px solid #356c63;background:#103a38;color:#9cebd1;font:17px 'DM Mono',monospace}.edge-in{border-color:#526c8c;background:#182d43;color:#a9c9f0}.connected-edge button{min-width:0;padding:0;border:0;background:none;color:#e0eee8;text-align:left;font-size:11px;font-weight:600;line-height:1.35;cursor:pointer;overflow-wrap:anywhere}.connected-edge button:hover{color:#9af0d3}.connected-relation{max-width:112px;padding:5px 6px;border:1px solid #31535b;background:#102b34;color:#86b9b3;font:8px 'DM Mono',monospace;line-height:1.25;text-align:right;text-transform:uppercase;overflow-wrap:anywhere}
   .data-index{border-top:1px solid #254451;background:#081c28}.data-index summary{display:flex;justify-content:space-between;gap:15px;padding:16px 20px;color:#a6dcca;cursor:pointer}.data-index summary span{color:#6f999d;font-size:9px}.index-grid{display:grid;grid-template-columns:1fr 1fr;gap:28px;padding:10px 20px 24px;border-top:1px solid #1e3d49}.index-grid h3{color:#d5e8df;font-size:15px}.index-grid ul{max-height:360px;overflow:auto;margin:0;padding:0;list-style:none}.index-grid li{padding:7px 0;border-bottom:1px solid #183542;color:#c4d9d4;font-size:11px}.index-grid li button{display:flex;width:100%;flex-direction:column;gap:4px;padding:0;border:0;background:none;color:#cce2d9;text-align:left;cursor:pointer}.index-grid li button:hover{color:#8be5cc}.index-grid small{color:#72999e;font-size:8px}
   .integrated-specimen{position:relative;isolation:isolate;grid-column:1;margin:0;padding:18px;border:1px solid #376b70;background:radial-gradient(ellipse at 50% 0,rgba(73,205,174,.12),transparent 48%),linear-gradient(155deg,#0a2734,#04121d 72%);box-shadow:inset 0 0 70px #020b12aa,0 24px 70px #0005;overflow:hidden}
   .integrated-specimen[hidden]{display:none}
