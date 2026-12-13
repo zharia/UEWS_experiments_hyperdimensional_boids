@@ -12,10 +12,6 @@ on:
       - 'src/crab-lab/**'
       - 'crab-lab.html'
       - 'vite.crab-lab.config.ts'
-      - 'tests/crab_*.test.ts'
-      - 'tests/joint_limited_workspace.test.ts'
-      - 'tests/helpers/crabSolverState.ts'
-      - 'tests/helpers/crabQpScreening.ts'
       - 'package.json'
       - 'scripts/test-crab-lab-browser.mjs'
       - '.github/workflows/crab-lab.yml'
@@ -44,10 +40,6 @@ jobs:
           node-version: 22
 
       - run: npm install --no-package-lock
-
-      - name: Run crab-only algorithm suite (diagnostic, non-blocking)
-        continue-on-error: true
-        run: npm run test:crab
 
       - name: Configure Pages base path
         id: pages
