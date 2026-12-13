@@ -37,6 +37,14 @@ try {
   const renderedName = await specimenFrame.locator('#specimen-stage').getAttribute('data-species-name');
   assert.equal(renderedName, alternateName, 'Choosing another specimen must load that species in the production renderer');
   assert.equal(await alternateChoice.getAttribute('aria-pressed'), 'true', 'The active specimen choice must be visually and accessibly selected');
+  assert.equal((await page.locator('#selected-name').innerText()).trim(), alternateName, 'The taxonomy profile must identify the specimen selected in the live specimen bay');
+  assert.equal(await page.locator('#integrated-specimen').getAttribute('data-selected-species-id'), await alternateChoice.getAttribute('data-specimen-node').then(value => value?.replace(/^species:/, '') ?? ''), 'The observation bay must expose the currently selected species identity');
+  const relationshipRows = page.locator('#selected-edges .connected-edge');
+  if (await relationshipRows.count()) {
+    assert.ok(await relationshipRows.first().locator('.connected-relation').count(), 'Ecological connections must present relationship types as distinct labels');
+    assert.ok(await relationshipRows.first().locator('.edge-direction').count(), 'Ecological connections must preserve incoming/outgoing direction');
+  }
+
   assert.equal(await specimenFrame.locator('.site-header').isVisible(), false, 'Embedded specimen must hide repeated site navigation');
   assert.equal(await specimenFrame.locator('.specimen-layout').isVisible(), false, 'Embedded specimen must hide repeated ontology details');
   const stageBox = await specimenFrame.locator('#specimen-stage').boundingBox();
