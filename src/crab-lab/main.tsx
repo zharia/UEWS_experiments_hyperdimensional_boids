@@ -27,7 +27,7 @@ function createRuntime(canvas:HTMLCanvasElement):LabRuntime{
  // population's distributed spawn coordinates: all lab measurements are in
  // the simulation's unmodified world frame, with the specimen centred at XZ=0.
  const substrateY=getSandBedHeight(0,0);
- entity.x=0;entity.z=0;entity.y=substrateY+0.25;
+ entity.x=0;entity.z=0;entity.y=substrateY+0.78;
  // The aquarium population assigns a random heading at spawn. The lab's
  // target layout is expressed in the specimen's anatomical frame, so pin the
  // specimen to the canonical +Z-forward pose instead of letting that random
