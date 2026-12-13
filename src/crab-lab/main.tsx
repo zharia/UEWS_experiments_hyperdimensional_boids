@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import {OrbitControls} from 'three/examples/jsm/controls/OrbitControls.js';
 import {BoidSimulation4D} from '../simulation/boids4D';
 import {MicroFaunaSimulation,getSandBedHeight} from '../simulation/microFauna';
+import {CRAB_GAIT_CONFIG,getCrabGaitDistanceCoefficient} from '../simulation/crabGait';
 import {MicroFaunaRenderer} from '../rendering/microFaunaRender';
 import type {MicroFaunaEntity} from '../types';
 import type {CrabSolverChainTelemetry} from '../articulation/CrabDlsIKSolver';
@@ -26,14 +27,14 @@ function createRuntime(canvas:HTMLCanvasElement):LabRuntime{
  // population's distributed spawn coordinates: all lab measurements are in
  // the simulation's unmodified world frame, with the specimen centred at XZ=0.
  const substrateY=getSandBedHeight(0,0);
- entity.x=0;entity.z=0;entity.y=substrateY+0.14;
+ entity.x=0;entity.z=0;entity.y=substrateY+0.25;
  // The aquarium population assigns a random heading at spawn. The lab's
  // target layout is expressed in the specimen's anatomical frame, so pin the
  // specimen to the canonical +Z-forward pose instead of letting that random
  // heading rotate the foothold field relative to the laboratory view.
  entity.rotationY=0;entity.pitch=0;entity.roll=0;
  entity.targetX=0;entity.targetZ=0;entity.targetY=entity.y;
- entity.crabProgressX=0;entity.crabProgressZ=0;
+ entity.crabProgressX=0;entity.crabProgressZ=0;entity.crabMoveDirSign=1;
  entity.state='foraging';entity.stateTimer=30;entity.vx=0;entity.vz=0;entity.crabGaitPhase=0;
  const scene=new THREE.Scene();scene.background=new THREE.Color('#07131d');
  scene.add(new THREE.HemisphereLight(0xb9e8ff,0x15232b,2.1));
@@ -65,7 +66,7 @@ function Lab(){
  useEffect(()=>{const canvas=canvasRef.current;if(!canvas)return;let raf=0;let last=performance.now();let elapsed=0;
   const rt=createRuntime(canvas);runtimeRef.current=rt;setLegs(rt.rig.legs);setSelected(rt.rig.legs[0]?.chainName??'');const orbit=new OrbitControls(rt.camera,canvas);orbit.enableDamping=true;orbit.dampingFactor=0.075;orbit.enablePan=true;orbit.screenSpacePanning=true;orbit.minDistance=1.2;orbit.maxDistance=24;orbit.minPolarAngle=0.12;orbit.maxPolarAngle=Math.PI-0.12;orbit.target.set(rt.entity.x,rt.entity.y,rt.entity.z);orbit.mouseButtons.LEFT=THREE.MOUSE.ROTATE;orbit.mouseButtons.MIDDLE=THREE.MOUSE.DOLLY;orbit.mouseButtons.RIGHT=THREE.MOUSE.PAN;orbitRef.current=orbit;
   const resize=()=>{const w=canvas.clientWidth,h=canvas.clientHeight;rt.webgl.setSize(w,h,false);rt.camera.aspect=w/Math.max(1,h);rt.camera.updateProjectionMatrix();};resize();const observer=new ResizeObserver(resize);observer.observe(canvas);
-  const draw=(now:number)=>{const dt=Math.min(0.033,(now-last)/1000);last=now;if(runningRef.current){elapsed+=dt;if(replayRef.current){rt.sim.update(1/60);rt.entity.vx=0.35;rt.entity.vz=-0.16;const replayFrame=replayFrameRef.current;rt.entity.crabGaitPhase=replayFrame*Math.PI*2/120;rt.micro.update(1/60);if(replayFrame>=120){setReplayMode(false);replayRef.current=false;}else{replayFrameRef.current=replayFrame+1;}}else{rt.entity.vx=speedRef.current;rt.entity.vz=0;rt.entity.crabGaitPhase=(rt.entity.crabGaitPhase??0)+speedRef.current*dt*17.5;rt.entity.animCycle+=dt*3.5;rt.micro.update(dt);}}
+  const draw=(now:number)=>{const dt=Math.min(0.033,(now-last)/1000);last=now;if(runningRef.current){elapsed+=dt;if(replayRef.current){rt.sim.update(1/60);rt.entity.vx=0.35;rt.entity.vz=-0.16;const replayFrame=replayFrameRef.current;rt.entity.crabGaitPhase=replayFrame*Math.PI*2/120;rt.micro.update(1/60);if(replayFrame>=120){setReplayMode(false);replayRef.current=false;}else{replayFrameRef.current=replayFrame+1;}}else{const travel=speedRef.current*dt;rt.entity.vx=speedRef.current;rt.entity.vz=0;rt.entity.x+=travel;rt.entity.crabProgressX=(rt.entity.crabProgressX??0)+travel;rt.entity.crabGaitPhase=(rt.entity.crabGaitPhase??0)+travel*getCrabGaitDistanceCoefficient(CRAB_GAIT_CONFIG.shore_crab);rt.entity.animCycle+=dt*3.5;rt.micro.update(dt);}}
    rt.scene.updateMatrixWorld(true);const leg=rt.rig.legs.find(x=>x.chainName===selectedRef.current)??rt.rig.legs[0];if(leg){const target=leg.target.getWorldPosition(new THREE.Vector3());const tip=leg.footTipGroup.getWorldPosition(new THREE.Vector3());const socket=rt.rig.legs.find(item=>item.chainName===leg.chainName)!.coxaGroup.getWorldPosition(new THREE.Vector3());const body=rt.nodes.get(rt.entity.id)!.group.getWorldPosition(new THREE.Vector3());rt.targetMark.position.copy(target);rt.tipMark.position.copy(tip);rt.rig.legs.forEach((item,i)=>{const mark=rt.allTargetMarks[i];mark.position.copy(item.target.getWorldPosition(new THREE.Vector3()));mark.visible=showAllTargetsRef.current;});rt.errorLine.geometry.dispose();rt.errorLine.geometry=new THREE.BufferGeometry().setFromPoints([target,tip]);const record=rt.rig.solver.lastFrameTelemetry.find(x=>x.name===leg.chainName);if(record&&Math.floor(now/60)%3===0){setSnapshot(record);setCalibration({bodyY:body.y,substrateY:getSandBedHeight(rt.entity.x,rt.entity.z),socketY:socket.y,targetY:target.y,tipY:tip.y,actualResidual:tip.distanceTo(target),solverResidual:record.finalResidual,solverSceneDelta:tip.distanceTo(new THREE.Vector3(...record.finalTip)),actualTip:[tip.x,tip.y,tip.z],solverTip:record.finalTip});setFrame(v=>v+1);setTestFrame(replayFrameRef.current);setLegMetrics(rt.rig.legs.map(item=>{const actual=item.footTipGroup.getWorldPosition(new THREE.Vector3());const requested=item.target.getWorldPosition(new THREE.Vector3());const trace=rt.rig.solver.lastFrameTelemetry.find(x=>x.name===item.chainName);return{name:item.chainName,residual:actual.distanceTo(requested),solverResidual:trace?.finalResidual??null};}));}}
    orbit.update();rt.webgl.render(rt.scene,rt.camera);raf=requestAnimationFrame(draw);
   };raf=requestAnimationFrame(draw);
