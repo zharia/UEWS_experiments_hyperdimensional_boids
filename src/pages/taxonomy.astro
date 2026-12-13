@@ -399,7 +399,7 @@ const description = 'Explore the Chronos Aquarium ontology and inspect live proc
       setText('portal-guild', node.guild?.replaceAll('_', ' ') || '');
       setText('portal-locomotion', node.locomotion?.replaceAll('_', ' ') || '');
       setText('portal-habitat', node.habitats || '');
-      setText('portal-w-slice', node.preferredW !== undefined ? 'W / ' + node.preferredW.toFixed(1) : 'Not specified');
+      setText('portal-w-slice', node.rank === 'species' ? '4D / ACTIVE' : '—');
       if (revealSpecimen) portal?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       document.querySelectorAll<HTMLButtonElement>('[data-specimen-node]').forEach((button) => {
         const active = button.dataset.specimenNode === node.id;
