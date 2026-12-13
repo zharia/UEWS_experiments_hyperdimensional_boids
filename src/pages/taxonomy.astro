@@ -128,7 +128,13 @@ const description = 'Explore the Chronos Aquarium ontology and inspect live proc
         <div class="specimen-title-group">
           <p class="section-kicker"><span class="portal-live-dot"></span> CHRONOS AQUARIUM / LIVE SPECIMEN FEED</p>
           <h2 id="integrated-specimen-title">Neon Tetra <em>—</em> <span>Paracheirodon innesi</span></h2>
-          <p class="specimen-deckline">A living organism from the aquarium simulation. Select another species to change the specimen in real time.</p>
+          <p class="specimen-deckline">A living organism from the aquarium simulation. Select a species in the taxonomy chart to inspect its live instance.</p>
+          <div class="specimen-live-facts" aria-label="Selected specimen details">
+            <span><b>TROPHIC GUILD</b><strong id="portal-guild">—</strong></span>
+            <span><b>LOCOMOTION</b><strong id="portal-locomotion">—</strong></span>
+            <span><b>HABITAT</b><strong id="portal-habitat">—</strong></span>
+            <span><b>4D W SLICE</b><strong id="portal-w-slice">—</strong></span>
+          </div>
         </div>
         <div class="portal-readout"><span id="integrated-specimen-meta">Initialising production renderer…</span><span class="portal-boundary"><i></i> LIVE / RENDER BOUNDARY SEALED</span></div>
       </header>
@@ -356,7 +362,7 @@ const description = 'Explore the Chronos Aquarium ontology and inspect live proc
     };
   };
 
-  const selectNode = (id: string) => {
+  const selectNode = (id: string, revealSpecimen = false) => {
     const node = getNode(id);
     if (!node) return;
     const empty = document.getElementById('inspector-empty');
@@ -390,6 +396,11 @@ const description = 'Explore the Chronos Aquarium ontology and inspect live proc
       }
       setText('integrated-specimen-title', node.name + ' — ' + node.scientificName);
       setText('integrated-specimen-meta', node.scientificName + ' · ' + node.id + ' · Live production simulation');
+      setText('portal-guild', node.guild?.replaceAll('_', ' ') || '');
+      setText('portal-locomotion', node.locomotion?.replaceAll('_', ' ') || '');
+      setText('portal-habitat', node.habitats || '');
+      setText('portal-w-slice', node.preferredW !== undefined ? 'W / ' + node.preferredW.toFixed(1) : 'Not specified');
+      if (revealSpecimen) portal?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       document.querySelectorAll<HTMLButtonElement>('[data-specimen-node]').forEach((button) => {
         const active = button.dataset.specimenNode === node.id;
         button.classList.toggle('is-active', active);
@@ -499,7 +510,7 @@ const description = 'Explore the Chronos Aquarium ontology and inspect live proc
     const clicked = clickedId ? getNode(clickedId)
       : nodes.find((candidate) => candidate.name === (event.data?.name || event.name));
     if (clicked?.id) {
-      selectNode(clicked.id);
+      selectNode(clicked.id, true);
       if (search) search.value = clicked.name;
       if (results) results.hidden = true;
     }
@@ -581,6 +592,8 @@ const description = 'Explore the Chronos Aquarium ontology and inspect live proc
   .integrated-specimen:before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(115deg,transparent 0 42%,#5de0ce08 50%,transparent 58%),repeating-linear-gradient(0deg,transparent 0 47px,#7de7d006 48px)}
   .integrated-specimen-heading{display:flex;align-items:end;justify-content:space-between;gap:24px;margin-bottom:18px}
   .specimen-title-group h2{margin:8px 0 5px;color:#f0fbf7;font-size:clamp(26px,3.2vw,42px);letter-spacing:-.055em}
+  .specimen-live-facts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:16px;max-width:920px}.specimen-live-facts>span{display:flex;min-width:0;flex-direction:column;gap:5px;padding:9px 11px;border-left:2px solid #3c8a7d;background:linear-gradient(100deg,#0d2a34,#091d28)}.specimen-live-facts b{color:#6e9c9e;font:8px 'DM Mono',monospace;letter-spacing:.12em}.specimen-live-facts strong{color:#e0eee8;font-size:11px;font-weight:600;line-height:1.35;overflow-wrap:anywhere}
+  @media(max-width:760px){.specimen-live-facts{grid-template-columns:repeat(2,minmax(0,1fr))}}
   .specimen-title-group h2 em{color:#6edac6;font-style:normal;font-weight:300}.specimen-title-group h2 span{color:#91b8bb;font:italic 16px Georgia,serif;letter-spacing:0}
   .specimen-deckline{margin:0;color:#8baab2;font-size:11px}.portal-readout{display:flex;flex-direction:column;align-items:end;gap:9px;color:#90b6b8;font:9px 'DM Mono',monospace;text-align:right}
   .portal-boundary{display:flex;align-items:center;gap:7px;color:#72e4c9;letter-spacing:.12em}.portal-boundary i{width:6px;height:6px;border-radius:50%;background:#72e4c9;box-shadow:0 0 12px #72e4c9}
