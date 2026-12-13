@@ -264,6 +264,16 @@ export class CrabRapierPhysics {
           torque.multiplyScalar(this.fixedStep);
           coxa.body.applyTorqueImpulse(asVector(torque), true);
         }
+
+        // Refresh the five distal hinge setpoints from the current IK pose.
+        for (let i = 1; i < group.segments.length; i++) {
+          const segment = group.segments[i];
+          if (!segment.joint || !segment.referenceRelative) continue;
+          const joint = segment.joint as RAPIER.RevoluteImpulseJoint;
+          const parentBone = group.segments[i - 1].bone;
+          const target = signedTwistAngle(parentBone, segment.bone, segment.referenceRelative, segment.axis!);
+          joint.configureMotorPosition(target, 26, 3.8);
+        }
       }
 
       this.world.step(this.eventQueue);
