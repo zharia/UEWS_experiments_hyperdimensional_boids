@@ -14,9 +14,8 @@ if (!productionBase) {
   preview = spawn(process.execPath, [
     'node_modules/vite/bin/vite.js', 'preview',
     '--config', 'vite.crab-lab.config.ts',
-    '--outDir', 'dist/crab-lab',
     '--host', '127.0.0.1', '--port', '4173', '--strictPort',
-  ], { stdio: 'inherit', env: process.env });
+  ], { stdio: 'inherit', env: { ...process.env, VITE_BUILD_OUT_DIR: 'dist/crab-lab' } });
   let ready = false;
   for (let attempt = 0; attempt < 60; attempt++) {
     if (preview.exitCode !== null) throw new Error('Vite preview exited before becoming ready');
