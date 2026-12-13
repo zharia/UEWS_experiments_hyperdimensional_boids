@@ -6,7 +6,7 @@ import { chromium } from 'playwright';
 const basePath = process.env.VITE_BASE_PATH || '/UEWS_experiments_hyperdimensional_boids/crab-lab/';
 const productionBase = process.env.PRODUCTION_BASE_URL;
 const localOrigin = process.env.CRAB_LAB_PREVIEW_ORIGIN || 'http://127.0.0.1:4173';
-const localUrl = new URL('crab-lab/', new URL(basePath.replace(/\/$/, '') + '/', localOrigin)).href;
+const localUrl = new URL(basePath, localOrigin).href;
 const targetUrl = productionBase ? new URL('crab-lab/', productionBase).href : localUrl;
 let preview;
 
