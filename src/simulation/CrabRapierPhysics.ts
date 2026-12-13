@@ -159,16 +159,15 @@ export class CrabRapierPhysics {
     const thoraxLocalAnchor = coxaPose.position.clone()
       .sub(rootPose.position)
       .applyQuaternion(rootPose.rotation.clone().invert());
-    segments[0].referenceRelative = rootPose.rotation.clone().invert().multiply(coxaPose.rotation);
     const socket = this.world.createImpulseJoint(
       RAPIER.JointData.spherical(asVector(thoraxLocalAnchor), ZERO),
       this.thorax,
       segments[0].body,
       true
     ) as RAPIER.SphericalImpulseJoint;
-    socket.configureMotorPosition(RAPIER.JointAxis.AngX, 0, 18, 2.8);
-    socket.configureMotorPosition(RAPIER.JointAxis.AngY, 0, 18, 2.8);
-    socket.configureMotorPosition(RAPIER.JointAxis.AngZ, 0, 18, 2.8);
+    // Rapier's JavaScript SphericalImpulseJoint currently has no motor methods.
+    // Keep the coxa as a physical three-axis socket; the five distal revolute
+    // joints remain actively motorised from the IK target pose.
     segments[0].joint = socket;
 
     // Five distal hinges: CB, BM, MC, CP and PD. Both local axes are derived
