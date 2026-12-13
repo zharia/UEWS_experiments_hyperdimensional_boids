@@ -64,13 +64,13 @@ jobs:
         env:
           VITE_BASE_PATH: ${{ steps.pages.outputs.base_path }}/crab-lab/
 
+      - name: Give the laboratory its Pages entry point
+        run: cp dist/crab-lab/crab-lab.html dist/crab-lab/index.html
+
       - name: Exercise the built laboratory in Chromium
         run: node scripts/test-crab-lab-browser.mjs
         env:
           VITE_BASE_PATH: ${{ steps.pages.outputs.base_path }}/crab-lab/
-
-      - name: Give the laboratory its Pages entry point
-        run: cp dist/crab-lab/crab-lab.html dist/crab-lab/index.html
 
       - name: Verify standalone lab bundle
         run: |
