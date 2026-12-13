@@ -58,6 +58,9 @@ try {
   assert.equal(await alternateChoice.getAttribute('aria-pressed'), 'true', 'The active specimen choice must be visually and accessibly selected');
   assert.equal((await page.locator('#selected-name').innerText()).trim(), alternateName, 'The taxonomy profile must identify the specimen selected in the live specimen bay');
   assert.equal(await page.locator('#integrated-specimen').getAttribute('data-selected-species-id'), await alternateChoice.getAttribute('data-specimen-node').then(value => value?.replace(/^species:/, '') ?? ''), 'The observation bay must expose the currently selected species identity');
+  assert.equal(await page.locator('#relationship-deck').isVisible(), true, 'Ecological relationships must render as a dedicated full-width section after selection');
+  assert.equal(await page.locator('.entity-panel #relationship-deck').count(), 0, 'Ecological relationships must not be cramped inside the entity inspector');
+  assert.equal(await page.locator('#relationship-title').innerText(), 'Ecological relationships', 'The relationship panel must use the redesigned interaction-network presentation');
   const relationshipRows = page.locator('#selected-edges .connected-edge');
   if (await relationshipRows.count()) {
     assert.ok(await relationshipRows.first().locator('.connected-relation').count(), 'Ecological connections must present relationship types as distinct labels');
