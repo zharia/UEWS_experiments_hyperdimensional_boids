@@ -26,6 +26,7 @@ on:
       - 'scripts/test-ontology-browser.mjs'
       - 'scripts/test-observatory-browser.mjs'
       - 'scripts/test-production-taxonomy.mjs'
+      - 'scripts/test-crab-lab-browser.mjs'
       - 'tests/website-ontology-explorer.test.ts'
       - 'scripts/assemble-pages.mjs'
       - '.github/workflows/deploy-pages.yml'
@@ -174,6 +175,11 @@ jobs:
 
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
+
+      - name: Verify live crab locomotion laboratory
+        run: node scripts/test-crab-lab-browser.mjs
+        env:
+          PRODUCTION_BASE_URL: ${{ steps.deployment.outputs.page_url }}
 
       - name: Verify live taxonomy and specimen renderer
         run: node scripts/test-production-taxonomy.mjs
