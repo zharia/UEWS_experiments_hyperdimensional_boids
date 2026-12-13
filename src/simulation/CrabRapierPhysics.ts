@@ -227,21 +227,13 @@ export class CrabRapierPhysics {
     for (const group of this.legSegments) {
       for (let i = 0; i < group.segments.length; i++) {
         const segment = group.segments[i];
-        if (!segment.joint || !segment.referenceRelative) continue;
-        if (i === 0) {
-          const joint = segment.joint as RAPIER.SphericalImpulseJoint;
-          const relative = worldPose(this.root).rotation.invert().multiply(worldPose(segment.bone).rotation);
-          const delta = segment.referenceRelative.clone().invert().multiply(relative).normalize();
-          const euler = new THREE.Euler().setFromQuaternion(delta, 'XYZ');
-          joint.configureMotorPosition(RAPIER.JointAxis.AngX, euler.x, 22, 3.2);
-          joint.configureMotorPosition(RAPIER.JointAxis.AngY, euler.y, 22, 3.2);
-          joint.configureMotorPosition(RAPIER.JointAxis.AngZ, euler.z, 22, 3.2);
-        } else {
-          const joint = segment.joint as RAPIER.RevoluteImpulseJoint;
-          const parentBone = group.segments[i - 1].bone;
-          const target = signedTwistAngle(parentBone, segment.bone, segment.referenceRelative, segment.axis!);
-          joint.configureMotorPosition(target, 26, 3.8);
-        }
+        // The coxa socket is a passive spherical constraint in the current
+        // Rapier JS binding; only the five supported revolute joints are motorised.
+        if (i === 0 || !segment.joint || !segment.referenceRelative) continue;
+        const joint = segment.joint as RAPIER.RevoluteImpulseJoint;
+        const parentBone = group.segments[i - 1].bone;
+        const target = signedTwistAngle(parentBone, segment.bone, segment.referenceRelative, segment.axis!);
+        joint.configureMotorPosition(target, 26, 3.8);
       }
     }
 
