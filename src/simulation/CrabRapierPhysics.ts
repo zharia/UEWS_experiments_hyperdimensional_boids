@@ -224,59 +224,48 @@ export class CrabRapierPhysics {
   step(deltaSeconds: number): void {
     if (this.disposed) return;
 
-    for (const group of this.legSegments) {
-      // Rapier's JS spherical joint has no angular motor. Leaving the coxa
-      // socket completely passive lets gravity rotate the entire appendage
-      // around the thorax, even while every distal hinge is holding its own
-      // angle. Servo the two rotational degrees of freedom with a bounded
-      // world-space PD torque, tracking the production IK coxa pose.
-      const coxa = group.segments[0];
-      if (coxa) {
-        const targetRotation = worldPose(group.leg.coxaGroup).rotation;
-        const currentRotation = coxa.body.rotation();
-        const currentQuaternion = new THREE.Quaternion(
-          currentRotation.x, currentRotation.y, currentRotation.z, currentRotation.w
-        );
-        const error = targetRotation.clone().multiply(currentQuaternion.invert()).normalize();
-        if (error.w < 0) {
-          error.x = -error.x;
-          error.y = -error.y;
-          error.z = -error.z;
-          error.w = -error.w;
-        }
-        const halfSin = Math.hypot(error.x, error.y, error.z);
-        const angle = 2 * Math.atan2(halfSin, Math.max(0, error.w));
-        const targetTorque = new THREE.Vector3();
-        if (halfSin > 1e-8) {
-          targetTorque.set(error.x, error.y, error.z).multiplyScalar(angle / halfSin * 18);
-        }
-        const coxaAngular = coxa.body.angvel();
-        const thoraxAngular = this.thorax.angvel();
-        targetTorque.add(new THREE.Vector3(
-          coxaAngular.x - thoraxAngular.x,
-          coxaAngular.y - thoraxAngular.y,
-          coxaAngular.z - thoraxAngular.z
-        ).multiplyScalar(-4.5));
-        const torqueMagnitude = targetTorque.length();
-        if (torqueMagnitude > 12) targetTorque.multiplyScalar(12 / torqueMagnitude);
-        coxa.body.applyTorque(asVector(targetTorque), true);
-      }
-
-      for (let i = 0; i < group.segments.length; i++) {
-        const segment = group.segments[i];
-        // The coxa socket is a passive spherical constraint in the current
-        // Rapier JS binding; only the five supported revolute joints are motorised.
-        if (i === 0 || !segment.joint || !segment.referenceRelative) continue;
-        const joint = segment.joint as RAPIER.RevoluteImpulseJoint;
-        const parentBone = group.segments[i - 1].bone;
-        const target = signedTwistAngle(parentBone, segment.bone, segment.referenceRelative, segment.axis!);
-        joint.configureMotorPosition(target, 26, 3.8);
-      }
-    }
-
     this.accumulator += Math.min(Math.max(deltaSeconds, 0), 0.1);
     let steps = 0;
     while (this.accumulator >= this.fixedStep && steps < this.maxSubSteps) {
+      for (const group of this.legSegments) {
+        // SphericalImpulseJoint has no angular motor in the Rapier JS binding.
+        // Apply a bounded PD angular impulse once per fixed physics step so
+        // the coxa tracks its IK orientation without relying on a nonexistent
+        // continuous-torque API.
+        const coxa = group.segments[0];
+        if (coxa) {
+          const targetRotation = worldPose(group.leg.coxaGroup).rotation;
+          const currentRotation = coxa.body.rotation();
+          const currentQuaternion = new THREE.Quaternion(
+            currentRotation.x, currentRotation.y, currentRotation.z, currentRotation.w
+          );
+          const error = targetRotation.clone().multiply(currentQuaternion.invert()).normalize();
+          if (error.w < 0) {
+            error.x = -error.x;
+            error.y = -error.y;
+            error.z = -error.z;
+            error.w = -error.w;
+          }
+          const halfSin = Math.hypot(error.x, error.y, error.z);
+          const angle = 2 * Math.atan2(halfSin, Math.max(0, error.w));
+          const torque = new THREE.Vector3();
+          if (halfSin > 1e-8) {
+            torque.set(error.x, error.y, error.z).multiplyScalar(angle / halfSin * 18);
+          }
+          const coxaAngular = coxa.body.angvel();
+          const thoraxAngular = this.thorax.angvel();
+          torque.add(new THREE.Vector3(
+            coxaAngular.x - thoraxAngular.x,
+            coxaAngular.y - thoraxAngular.y,
+            coxaAngular.z - thoraxAngular.z
+          ).multiplyScalar(-4.5));
+          const magnitude = torque.length();
+          if (magnitude > 12) torque.multiplyScalar(12 / magnitude);
+          torque.multiplyScalar(this.fixedStep);
+          coxa.body.applyTorqueImpulse(asVector(torque), true);
+        }
+      }
+
       this.world.step(this.eventQueue);
       this.eventQueue.drainCollisionEvents((handle1, handle2, started) => {
         const key = handle1 < handle2 ? `${handle1}:${handle2}` : `${handle2}:${handle1}`;
