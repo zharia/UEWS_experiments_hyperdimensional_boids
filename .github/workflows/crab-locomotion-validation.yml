@@ -7,7 +7,6 @@ on:
       - 'src/articulation/**'
       - 'src/simulation/crabGait.ts'
       - 'src/simulation/CrabRapierPhysics.ts'
-      - 'src/crab-lab/**'
       - 'tests/crab_*.test.ts'
       - 'tests/joint_limited_workspace.test.ts'
       - 'tests/helpers/crabSolverState.ts'
