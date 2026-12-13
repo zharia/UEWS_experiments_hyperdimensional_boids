@@ -1,0 +1,45 @@
+name: Crab Locomotion Validation
+
+on:
+  push:
+    branches: [main, simulation-development]
+    paths:
+      - 'src/articulation/**'
+      - 'src/simulation/crabGait.ts'
+      - 'src/simulation/CrabRapierPhysics.ts'
+      - 'src/crab-lab/**'
+      - 'tests/crab_*.test.ts'
+      - 'tests/joint_limited_workspace.test.ts'
+      - 'tests/helpers/crabSolverState.ts'
+      - 'tests/helpers/crabQpScreening.ts'
+      - 'package.json'
+      - 'vitest.config.ts'
+      - '.github/workflows/crab-locomotion-validation.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: crab-locomotion-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  locomotion:
+    name: Run crab locomotion diagnostics
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install project dependencies
+        run: npm install --no-package-lock
+
+      - name: Run crab locomotion algorithm suite
+        run: npm run test:crab
