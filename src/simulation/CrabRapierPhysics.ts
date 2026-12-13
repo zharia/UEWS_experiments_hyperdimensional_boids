@@ -1,21 +1,29 @@
 /**
- * Rapier-backed articulated crab mechanics.
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
  *
- * Rapier owns the thorax and every walking-leg podomere. The existing
- * anatomical IK remains a target generator; its pose is converted to joint
- * motor targets, never copied directly over the physics result.
+ * Rapier-backed articulated crab mechanics. Rapier owns the thorax and every
+ * walking-leg podomere. IK supplies motor setpoints; it never overwrites the
+ * physical result. The fixed-step world resolves mass, inertia, contacts,
+ * friction, joint constraints and motor forces.
  */
 import * as THREE from 'three';
 import * as RAPIER from '@dimforge/rapier3d-compat';
 import type { MicroFaunaEntity } from '../types';
 import type { CrabArticulationRig, CrabLegRig } from '../articulation/CrabLegArticulation';
 
-type Bone = THREE.Bone;
-type Segment = { bone: Bone; body: RAPIER.RigidBody; childOffset: THREE.Vector3; joint?: RAPIER.ImpulseJoint; axis?: THREE.Vector3; referenceRelative?: THREE.Quaternion; };
+type Segment = {
+  bone: THREE.Bone;
+  body: RAPIER.RigidBody;
+  childOffset: THREE.Vector3;
+  joint?: RAPIER.ImpulseJoint;
+  axis?: THREE.Vector3;
+  referenceRelative?: THREE.Quaternion;
+};
 type LegSegments = { leg: CrabLegRig; segments: Segment[] };
 
-const v = (p: THREE.Vector3) => ({ x: p.x, y: p.y, z: p.z });
-const q = (p: THREE.Quaternion) => ({ x: p.x, y: p.y, z: p.z, w: p.w });
+const asVector = (p: THREE.Vector3) => ({ x: p.x, y: p.y, z: p.z });
+const asRotation = (p: THREE.Quaternion) => ({ x: p.x, y: p.y, z: p.z, w: p.w });
 const ZERO = { x: 0, y: 0, z: 0 };
 
 let rapierReady: Promise<void> | null = null;
@@ -24,105 +32,136 @@ export function initializeCrabRapier(): Promise<void> {
   return rapierReady;
 }
 
-function boneWorldPose(bone: Bone): { position: THREE.Vector3; rotation: THREE.Quaternion } {
-  bone.updateWorldMatrix(true, false);
+function worldPose(object: THREE.Object3D): { position: THREE.Vector3; rotation: THREE.Quaternion } {
+  object.updateWorldMatrix(true, false);
   const position = new THREE.Vector3();
   const rotation = new THREE.Quaternion();
-  bone.getWorldPosition(position);
-  bone.getWorldQuaternion(rotation);
+  object.getWorldPosition(position);
+  object.getWorldQuaternion(rotation);
   return { position, rotation };
 }
 
-function jointAngle(bone: Bone, axis: THREE.Vector3): number {
-  const component = Math.abs(axis.x) > 0.5 ? bone.rotation.x : Math.abs(axis.y) > 0.5 ? bone.rotation.y : bone.rotation.z;
-  return Math.sign(axis.x + axis.y + axis.z || 1) * component;
+function signedTwistAngle(parent: THREE.Bone, child: THREE.Bone, reference: THREE.Quaternion, axis: THREE.Vector3): number {
+  const relative = worldPose(parent).rotation.invert().multiply(worldPose(child).rotation);
+  const delta = reference.clone().invert().multiply(relative).normalize();
+  const projection = delta.x * axis.x + delta.y * axis.y + delta.z * axis.z;
+  return 2 * Math.atan2(projection, delta.w);
 }
 
 /** One deterministic, fixed-step Rapier world for the crab laboratory. */
 export class CrabRapierPhysics {
   readonly world: RAPIER.World;
   readonly thorax: RAPIER.RigidBody;
-  readonly legSegments: LegSegments[] = [];\n  readonly activeContactPairs = new Set<string>();\n  readonly eventQueue: RAPIER.EventQueue;\n  collisionEventCount = 0;
+  readonly legSegments: LegSegments[] = [];
+  readonly activeContactPairs = new Set<string>();
+  readonly eventQueue: RAPIER.EventQueue;
   readonly fixedStep = 1 / 120;
   readonly maxSubSteps = 8;
+  collisionEventCount = 0;
   private accumulator = 0;
   private readonly root: THREE.Group;
   private readonly entity: MicroFaunaEntity;
   private readonly scratchPosition = new THREE.Vector3();
-  private readonly scratchQuaternion = new THREE.Quaternion();\n  private disposed = false;
+  private readonly scratchQuaternion = new THREE.Quaternion();
+  private disposed = false;
 
   constructor(root: THREE.Group, entity: MicroFaunaEntity, rig: CrabArticulationRig, substrateY: number) {
     this.root = root;
     this.entity = entity;
-    this.world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });\n    this.eventQueue = new RAPIER.EventQueue(true);
+    this.world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
+    this.eventQueue = new RAPIER.EventQueue(true);
     this.world.integrationParameters.dt = this.fixedStep;
     this.world.integrationParameters.numSolverIterations = 12;
     this.world.integrationParameters.numInternalPgsIterations = 2;
 
-    const ground = this.world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(0, substrateY - 0.08, 0));
+    const rootPose = worldPose(root);
+    const ground = this.world.createRigidBody(
+      RAPIER.RigidBodyDesc.fixed().setTranslation(0, substrateY - 0.08, 0)
+    );
     this.world.createCollider(
-      RAPIER.ColliderDesc.cuboid(6, 0.08, 6).setFriction(1.25).setRestitution(0.02).setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS),
+      RAPIER.ColliderDesc.cuboid(6, 0.08, 6)
+        .setFriction(1.25)
+        .setRestitution(0.02)
+        .setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS),
       ground
     );
 
-    const thoraxDesc = RAPIER.RigidBodyDesc.dynamic()
-      .setTranslation(entity.x, entity.y, entity.z)
-      .setRotation(q(root.quaternion))
-      .setCanSleep(false)
-      .setLinearDamping(0.8)
-      .setAngularDamping(1.8);
-    this.thorax = this.world.createRigidBody(thoraxDesc);
+    this.thorax = this.world.createRigidBody(
+      RAPIER.RigidBodyDesc.dynamic()
+        .setTranslation(rootPose.position.x, rootPose.position.y, rootPose.position.z)
+        .setRotation(asRotation(rootPose.rotation))
+        .setCanSleep(false)
+        .setLinearDamping(0.8)
+        .setAngularDamping(1.8)
+    );
     this.world.createCollider(
       RAPIER.ColliderDesc.cuboid(0.34, 0.105, 0.43)
         .setDensity(1.8)
         .setFriction(0.85)
-        .setRestitution(0.01),
+        .setRestitution(0.01)
+        .setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS),
       this.thorax
     );
 
-    for (const leg of rig.legs) this.createLeg(leg);\n    const rootRotation = boneWorldPose(root as unknown as Bone).rotation;\n    this.socketReference.copy(rootRotation).invert().multiply(boneWorldPose(rig.legs[0].coxaGroup).rotation);
-    this.world.propagateModifiedBodyPositionsToColliders();
+    for (const leg of rig.legs) this.createLeg(leg);
   }
 
   private createLeg(leg: CrabLegRig): void {
-    const bones = [leg.coxaGroup, leg.basiischiumBone, leg.merusBone, leg.carpusBone, leg.propodusBone, leg.ankleGroup];
-    const lengths = [0.14, 0.11, 0.32, 0.09, 0.23, 0.26].map(x => x * 0.92 * this.root.scale.x);
+    const bones = [
+      leg.coxaGroup,
+      leg.basiischiumBone,
+      leg.merusBone,
+      leg.carpusBone,
+      leg.propodusBone,
+      leg.ankleGroup,
+    ];
+    const lengths = [0.14, 0.11, 0.32, 0.09, 0.23, 0.26]
+      .map(length => length * 0.92 * this.root.scale.x);
     const segments: Segment[] = [];
 
     for (let i = 0; i < bones.length; i++) {
       const bone = bones[i];
-      const pose = boneWorldPose(bone);
+      const pose = worldPose(bone);
       const child = i + 1 < bones.length ? bones[i + 1] : leg.footTipGroup;
       const childOffset = child.position.clone();
       const body = this.world.createRigidBody(
         RAPIER.RigidBodyDesc.dynamic()
-          .setTranslation(v(pose.position).x, v(pose.position).y, v(pose.position).z)
-          .setRotation(q(pose.rotation))
+          .setTranslation(pose.position.x, pose.position.y, pose.position.z)
+          .setRotation(asRotation(pose.rotation))
           .setCanSleep(false)
           .setLinearDamping(0.12)
           .setAngularDamping(0.18)
       );
 
       const direction = childOffset.clone().normalize();
-      const capsuleRotation = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction);
-      const capsule = RAPIER.ColliderDesc.capsule(Math.max(0.001, lengths[i] * 0.5 - 0.025), i === 5 ? 0.022 : 0.034)
-        .setTranslation(childOffset.x * 0.5, childOffset.y * 0.5, childOffset.z * 0.5)
-        .setRotation(q(capsuleRotation))
-        .setDensity(0.72)
-        .setFriction(1.15)
-        .setRestitution(0.0)\n        .setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS);
-      this.world.createCollider(capsule, body);
+      const capsuleRotation = new THREE.Quaternion().setFromUnitVectors(
+        new THREE.Vector3(0, 1, 0),
+        direction
+      );
+      const capsuleHalfHeight = Math.max(0.001, lengths[i] * 0.5 - 0.025);
+      this.world.createCollider(
+        RAPIER.ColliderDesc.capsule(capsuleHalfHeight, i === 5 ? 0.022 : 0.034)
+          .setTranslation(childOffset.x * 0.5, childOffset.y * 0.5, childOffset.z * 0.5)
+          .setRotation(asRotation(capsuleRotation))
+          .setDensity(0.72)
+          .setFriction(1.15)
+          .setRestitution(0)
+          .setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS),
+        body
+      );
       segments.push({ bone, body, childOffset });
     }
 
-    // The coxa is a two-axis thorax socket; distal podomeres are anatomical hinges.
-    const coxaPose = boneWorldPose(leg.coxaGroup);
-    const thoraxLocalAnchor = this.thorax.rotation().w === 0
-      ? new THREE.Vector3()
-      : new THREE.Vector3(coxaPose.position.x - this.thorax.translation().x, coxaPose.position.y - this.thorax.translation().y, coxaPose.position.z - this.thorax.translation().z)
-          .applyQuaternion(new THREE.Quaternion(this.thorax.rotation().x, this.thorax.rotation().y, this.thorax.rotation().z, this.thorax.rotation().w).invert());
-    const rootRotation = new THREE.Quaternion(this.root.quaternion.x,this.root.quaternion.y,this.root.quaternion.z,this.root.quaternion.w);\n    segments[0].referenceRelative = rootRotation.invert().multiply(coxaPose.rotation);\n    const socket = this.world.createImpulseJoint(
-      RAPIER.JointData.spherical(v(thoraxLocalAnchor), ZERO),
+    // The coxa is a three-axis spherical socket. Its motor reference is the
+    // actual authored bind orientation for this individual limb.
+    const rootPose = worldPose(this.root);
+    const coxaPose = worldPose(leg.coxaGroup);
+    const thoraxLocalAnchor = coxaPose.position.clone()
+      .sub(rootPose.position)
+      .applyQuaternion(rootPose.rotation.clone().invert());
+    segments[0].referenceRelative = rootPose.rotation.clone().invert().multiply(coxaPose.rotation);
+    const socket = this.world.createImpulseJoint(
+      RAPIER.JointData.spherical(asVector(thoraxLocalAnchor), ZERO),
       this.thorax,
       segments[0].body,
       true
@@ -132,6 +171,8 @@ export class CrabRapierPhysics {
     socket.configureMotorPosition(RAPIER.JointAxis.AngZ, 0, 18, 2.8);
     segments[0].joint = socket;
 
+    // Five distal hinges: CB, BM, MC, CP and PD. Both local axes are derived
+    // from the same initial world-space axis so non-zero bind angles are valid.
     const axes = [
       new THREE.Vector3(-1, 0, 0),
       new THREE.Vector3(0, -leg.side, 0),
@@ -146,41 +187,60 @@ export class CrabRapierPhysics {
       [-0.24, 1.138],
       [-0.18, 2.456],
     ];
+
     for (let i = 1; i < segments.length; i++) {
       const parent = segments[i - 1];
       const current = segments[i];
       const axis = axes[i - 1];
+      const parentPose = worldPose(parent.bone);
+      const childPose = worldPose(current.bone);
+      const childAxis = axis.clone()
+        .applyQuaternion(parentPose.rotation)
+        .applyQuaternion(childPose.rotation.clone().invert())
+        .normalize();
+      current.referenceRelative = parentPose.rotation.clone().invert().multiply(childPose.rotation);
+
       const joint = this.world.createImpulseJoint(
-        RAPIER.JointData.revolute(v(parent.childOffset), ZERO, v(axis)),
+        RAPIER.JointData.revoluteWithAxes(
+          asVector(parent.childOffset),
+          ZERO,
+          asVector(axis),
+          asVector(childAxis)
+        ),
         parent.body,
         current.body,
         true
       ) as RAPIER.RevoluteImpulseJoint;
       joint.setLimits(limits[i - 1][0], limits[i - 1][1]);
       joint.configureMotorPosition(0, 24, 3.4);
+      joint.setMotorMaxForce(2.5);
       current.joint = joint;
       current.axis = axis;
-      current.referenceRelative = referenceRelative;
     }
+
     this.legSegments.push({ leg, segments });
   }
 
-  /** Apply IK's desired pose as motor setpoints, then let Rapier resolve forces and contacts. */
-  step(deltaSeconds: number, rig: CrabArticulationRig): void {
+  /** Convert the current IK pose into motor commands, then advance Rapier. */
+  step(deltaSeconds: number): void {
     if (this.disposed) return;
+
     for (const group of this.legSegments) {
       for (let i = 0; i < group.segments.length; i++) {
         const segment = group.segments[i];
-        if (!segment.joint) continue;
+        if (!segment.joint || !segment.referenceRelative) continue;
         if (i === 0) {
           const joint = segment.joint as RAPIER.SphericalImpulseJoint;
-          joint.configureMotorPosition(RAPIER.JointAxis.AngX, segment.bone.rotation.x, 22, 3.2);
-          joint.configureMotorPosition(RAPIER.JointAxis.AngY, segment.bone.rotation.y, 22, 3.2);
-          joint.configureMotorPosition(RAPIER.JointAxis.AngZ, segment.bone.rotation.z, 22, 3.2);
+          const relative = worldPose(this.root).rotation.invert().multiply(worldPose(segment.bone).rotation);
+          const delta = segment.referenceRelative.clone().invert().multiply(relative).normalize();
+          const euler = new THREE.Euler().setFromQuaternion(delta, 'XYZ');
+          joint.configureMotorPosition(RAPIER.JointAxis.AngX, euler.x, 22, 3.2);
+          joint.configureMotorPosition(RAPIER.JointAxis.AngY, euler.y, 22, 3.2);
+          joint.configureMotorPosition(RAPIER.JointAxis.AngZ, euler.z, 22, 3.2);
         } else {
           const joint = segment.joint as RAPIER.RevoluteImpulseJoint;
-          const axis = segment.axis!;
-          const parentBone = group.segments[i - 1].bone;\n          const target = jointAngle(parentBone, segment.bone, segment.referenceRelative!, axis);
+          const parentBone = group.segments[i - 1].bone;
+          const target = signedTwistAngle(parentBone, segment.bone, segment.referenceRelative, segment.axis!);
           joint.configureMotorPosition(target, 26, 3.8);
         }
       }
@@ -189,49 +249,61 @@ export class CrabRapierPhysics {
     this.accumulator += Math.min(Math.max(deltaSeconds, 0), 0.1);
     let steps = 0;
     while (this.accumulator >= this.fixedStep && steps < this.maxSubSteps) {
-      this.world.step();
+      this.world.step(this.eventQueue);
+      this.eventQueue.drainCollisionEvents((handle1, handle2, started) => {
+        const key = handle1 < handle2 ? `${handle1}:${handle2}` : `${handle2}:${handle1}`;
+        if (started) {
+          this.activeContactPairs.add(key);
+          this.collisionEventCount++;
+        } else {
+          this.activeContactPairs.delete(key);
+        }
+      });
       this.accumulator -= this.fixedStep;
       steps++;
     }
     if (steps === this.maxSubSteps && this.accumulator >= this.fixedStep) this.accumulator = 0;
 
-    const t = this.thorax.translation();
-    const r = this.thorax.rotation();
-    this.entity.x = t.x;
-    this.entity.y = t.y;
-    this.entity.z = t.z;
+    const translation = this.thorax.translation();
+    const rotation = this.thorax.rotation();
+    this.entity.x = translation.x;
+    this.entity.y = translation.y;
+    this.entity.z = translation.z;
     this.entity.vx = this.thorax.linvel().x;
     this.entity.vy = this.thorax.linvel().y;
     this.entity.vz = this.thorax.linvel().z;
-    this.root.position.set(t.x, t.y, t.z);
-    this.root.quaternion.set(r.x, r.y, r.z, r.w);
+    this.root.position.set(translation.x, translation.y, translation.z);
+    this.root.quaternion.set(rotation.x, rotation.y, rotation.z, rotation.w);
 
+    // Bodies are synchronised back into the existing anatomical bone hierarchy
+    // in parent-first order. Meshes, dactyl tips and telemetry therefore show
+    // the solved physical pose rather than the pre-physics IK target pose.
     this.root.updateWorldMatrix(true, true);
     for (const group of this.legSegments) {
       for (const segment of group.segments) {
         const p = segment.body.translation();
-        const rot = segment.body.rotation();
+        const r = segment.body.rotation();
         const parent = segment.bone.parent;
         if (!parent) continue;
         this.scratchPosition.set(p.x, p.y, p.z);
         parent.worldToLocal(this.scratchPosition);
-        this.scratchQuaternion.set(rot.x, rot.y, rot.z, rot.w);
-        parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(this.scratchQuaternion);
+        this.scratchQuaternion.set(r.x, r.y, r.z, r.w);
+        const parentRotation = parent.getWorldQuaternion(new THREE.Quaternion()).invert();
+        this.scratchQuaternion.premultiply(parentRotation);
         segment.bone.position.copy(this.scratchPosition);
         segment.bone.quaternion.copy(this.scratchQuaternion);
         segment.bone.updateWorldMatrix(false, true);
       }
     }
     this.root.updateWorldMatrix(true, true);
-    // The physics pose is authoritative. The IK solver is used on the next
-    // controller tick to update motor setpoints, not to overwrite this result.
-    void rig;
   }
 
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.eventQueue.free();
     this.world.free();
+    this.activeContactPairs.clear();
     this.legSegments.length = 0;
   }
 }
