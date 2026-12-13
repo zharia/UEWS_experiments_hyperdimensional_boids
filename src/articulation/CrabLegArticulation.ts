@@ -330,7 +330,8 @@ export interface CrabArticulationOptions {
 export class CrabArticulationRig {
   public readonly legs: CrabLegRig[] = [];
   public readonly skeleton: THREE.Skeleton;
-  public readonly solver: IKChainSolver;
+  public solver!: IKChainSolver;
+  public solverAlgorithm: 'dls' | 'ccd' = 'dls';
 
   private readonly root: THREE.Group;
   private readonly sim: MicroFaunaSimulation;
@@ -530,17 +531,30 @@ export class CrabArticulationRig {
       leg.homeLocal.sub(coxaLocal).multiplyScalar(CRAB_DISTAL_REACH_FRACTION).add(coxaLocal);
     }
     this.skeleton = new THREE.Skeleton(this.bones);
-    // The production solver now optimises all five hinge coordinates and both
-    // thorax-coxa socket coordinates across the complete anatomical chain.
-    this.solver = createIKSolver(this.skeleton, 'dls', {
-      iterations: 8,
+    // Start with the new bounded DLS/QP method. The same anatomical chains,
+    // joint constraints and target objects can be rebound to legacy CCD at
+    // runtime for an apples-to-apples laboratory comparison.
+    this.setSolverAlgorithm('dls');
+
+    // Anchors are intentionally left invalid here: the renderer assigns the
+    // entity's world transform after building the node. The first update seeds
+    // stance contacts only after that authoritative transform is in place.
+  }
+
+  private pendingChains: Array<{ indices: number[]; name: string; side: -1 | 1 }> = [];
+
+  /** Rebind the identical anatomical chains to either the new DLS/QP solver or legacy CCD. */
+  public setSolverAlgorithm(algorithm: 'dls' | 'ccd'): void {
+    if (this.solver && this.solverAlgorithm === algorithm) return;
+    this.solver?.removeAllChains();
+    const solver = createIKSolver(this.skeleton, algorithm, {
+      iterations: algorithm === 'dls' ? 8 : 12,
       thresholdTargetSq: 0.0009,
       thresholdIterSqDist: 0.000001,
       constraintsEnabler: true,
     });
-
     for (const chain of this.pendingChains) {
-      this.solver.createChain(
+      solver.createChain(
         chain.indices,
         [
           null, // terminal dactyl tip is the effector
@@ -555,14 +569,9 @@ export class CrabArticulationRig {
         chain.name
       );
     }
-    this.pendingChains.length = 0;
-
-    // Anchors are intentionally left invalid here: the renderer assigns the
-    // entity's world transform after building the node. The first update seeds
-    // stance contacts only after that authoritative transform is in place.
+    this.solver = solver;
+    this.solverAlgorithm = algorithm;
   }
-
-  private pendingChains: Array<{ indices: number[]; name: string; side: -1 | 1 }> = [];
 
   private groundHeight(x: number, z: number, referenceY: number): number {
     const hit = this.terrainContact?.raycastDown(x, referenceY + 2.0, z, 5.0, 0.58);
