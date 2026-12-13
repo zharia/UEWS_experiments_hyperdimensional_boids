@@ -20,6 +20,7 @@ on:
       - 'src/phases/**'
       - 'src/population/**'
       - 'src/rendering/**'
+      - 'src/crab-lab/**'
       - 'src/simulation/**'
       - '!src/simulation/crabGait.ts'
       - 'src/space/**'
