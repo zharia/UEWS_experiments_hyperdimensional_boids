@@ -42,7 +42,7 @@ function jointAngle(bone: Bone, axis: THREE.Vector3): number {
 export class CrabRapierPhysics {
   readonly world: RAPIER.World;
   readonly thorax: RAPIER.RigidBody;
-  readonly legSegments: LegSegments[] = [];
+  readonly legSegments: LegSegments[] = [];\n  readonly activeContactPairs = new Set<string>();\n  readonly eventQueue: RAPIER.EventQueue;\n  collisionEventCount = 0;
   readonly fixedStep = 1 / 120;
   readonly maxSubSteps = 8;
   private accumulator = 0;
@@ -54,14 +54,14 @@ export class CrabRapierPhysics {
   constructor(root: THREE.Group, entity: MicroFaunaEntity, rig: CrabArticulationRig, substrateY: number) {
     this.root = root;
     this.entity = entity;
-    this.world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
+    this.world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });\n    this.eventQueue = new RAPIER.EventQueue(true);
     this.world.integrationParameters.dt = this.fixedStep;
     this.world.integrationParameters.numSolverIterations = 12;
     this.world.integrationParameters.numInternalPgsIterations = 2;
 
     const ground = this.world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(0, substrateY - 0.08, 0));
     this.world.createCollider(
-      RAPIER.ColliderDesc.cuboid(6, 0.08, 6).setFriction(1.25).setRestitution(0.02),
+      RAPIER.ColliderDesc.cuboid(6, 0.08, 6).setFriction(1.25).setRestitution(0.02).setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS),
       ground
     );
 
@@ -110,7 +110,7 @@ export class CrabRapierPhysics {
         .setRotation(q(capsuleRotation))
         .setDensity(0.72)
         .setFriction(1.15)
-        .setRestitution(0.0);
+        .setRestitution(0.0)\n        .setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS);
       this.world.createCollider(capsule, body);
       segments.push({ bone, body, childOffset });
     }
