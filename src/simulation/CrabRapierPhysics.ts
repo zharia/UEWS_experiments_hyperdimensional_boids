@@ -18,6 +18,12 @@ const v = (p: THREE.Vector3) => ({ x: p.x, y: p.y, z: p.z });
 const q = (p: THREE.Quaternion) => ({ x: p.x, y: p.y, z: p.z, w: p.w });
 const ZERO = { x: 0, y: 0, z: 0 };
 
+let rapierReady: Promise<void> | null = null;
+export function initializeCrabRapier(): Promise<void> {
+  rapierReady ??= RAPIER.init();
+  return rapierReady;
+}
+
 function boneWorldPose(bone: Bone): { position: THREE.Vector3; rotation: THREE.Quaternion } {
   bone.updateWorldMatrix(true, false);
   const position = new THREE.Vector3();
