@@ -11,7 +11,7 @@ import type { MicroFaunaEntity } from '../types';
 import type { CrabArticulationRig, CrabLegRig } from '../articulation/CrabLegArticulation';
 
 type Bone = THREE.Bone;
-type Segment = { bone: Bone; body: RAPIER.RigidBody; childOffset: THREE.Vector3; joint?: RAPIER.ImpulseJoint; axis?: THREE.Vector3; limits?: readonly [number, number]; };
+type Segment = { bone: Bone; body: RAPIER.RigidBody; childOffset: THREE.Vector3; joint?: RAPIER.ImpulseJoint; axis?: THREE.Vector3; referenceRelative?: THREE.Quaternion; };
 type LegSegments = { leg: CrabLegRig; segments: Segment[] };
 
 const v = (p: THREE.Vector3) => ({ x: p.x, y: p.y, z: p.z });
@@ -49,7 +49,7 @@ export class CrabRapierPhysics {
   private readonly root: THREE.Group;
   private readonly entity: MicroFaunaEntity;
   private readonly scratchPosition = new THREE.Vector3();
-  private readonly scratchQuaternion = new THREE.Quaternion();
+  private readonly scratchQuaternion = new THREE.Quaternion();\n  private readonly socketReference = new THREE.Quaternion();
   private disposed = false;
 
   constructor(root: THREE.Group, entity: MicroFaunaEntity, rig: CrabArticulationRig, substrateY: number) {
@@ -81,7 +81,7 @@ export class CrabRapierPhysics {
       this.thorax
     );
 
-    for (const leg of rig.legs) this.createLeg(leg);
+    for (const leg of rig.legs) this.createLeg(leg);\n    const rootRotation = boneWorldPose(root as unknown as Bone).rotation;\n    this.socketReference.copy(rootRotation).invert().multiply(boneWorldPose(rig.legs[0].coxaGroup).rotation);
     this.world.propagateModifiedBodyPositionsToColliders();
   }
 
@@ -161,7 +161,7 @@ export class CrabRapierPhysics {
       joint.configureMotorPosition(0, 24, 3.4);
       current.joint = joint;
       current.axis = axis;
-      current.limits = limits[i - 1];
+      current.referenceRelative = referenceRelative;
     }
     this.legSegments.push({ leg, segments });
   }
@@ -181,7 +181,7 @@ export class CrabRapierPhysics {
         } else {
           const joint = segment.joint as RAPIER.RevoluteImpulseJoint;
           const axis = segment.axis!;
-          const target = jointAngle(segment.bone, axis);
+          const parentBone = group.segments[i - 1].bone;\n          const target = jointAngle(parentBone, segment.bone, segment.referenceRelative!, axis);
           joint.configureMotorPosition(target, 26, 3.8);
         }
       }
