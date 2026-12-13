@@ -16,13 +16,15 @@ try {
   // Species occupy the outer ring; sample its circumference until a species segment is hit.
   const chartBox = await page.locator('#ontology-chart').boundingBox();
   assert.ok(chartBox, 'The taxonomy chart must have a measurable hit area');
+  const initiallySelectedId = (await page.locator('#selected-id').innerText()).trim();
   let chartSelectedSpecies = false;
   for (let angle = 0; angle < 360 && !chartSelectedSpecies; angle += 5) {
     const radians = angle * Math.PI / 180;
     const radius = Math.min(chartBox.width, chartBox.height) * 0.415;
     await page.mouse.click(chartBox.x + chartBox.width / 2 + Math.cos(radians) * radius,
       chartBox.y + chartBox.height / 2 + Math.sin(radians) * radius);
-    chartSelectedSpecies = (await page.locator('#selected-rank').innerText()).trim() === 'SPECIES';
+    chartSelectedSpecies = (await page.locator('#selected-rank').innerText()).trim() === 'SPECIES'
+      && (await page.locator('#selected-id').innerText()).trim() !== initiallySelectedId;
   }
   assert.ok(chartSelectedSpecies, 'Clicking a species segment in the radial taxonomy chart must select its species profile');
   const chartSpeciesId = (await page.locator('#selected-id').innerText()).trim();
