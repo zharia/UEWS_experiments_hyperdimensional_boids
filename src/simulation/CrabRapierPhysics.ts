@@ -274,6 +274,10 @@ export class CrabRapierPhysics {
     this.entity.vz = this.thorax.linvel().z;
     this.root.position.set(translation.x, translation.y, translation.z);
     this.root.quaternion.set(rotation.x, rotation.y, rotation.z, rotation.w);
+    const entityEuler = new THREE.Euler().setFromQuaternion(this.root.quaternion, 'YXZ');
+    this.entity.pitch = entityEuler.x;
+    this.entity.rotationY = entityEuler.y;
+    this.entity.roll = entityEuler.z;
 
     // Bodies are synchronised back into the existing anatomical bone hierarchy
     // in parent-first order. Meshes, dactyl tips and telemetry therefore show
