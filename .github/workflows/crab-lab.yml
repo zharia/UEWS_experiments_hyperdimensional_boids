@@ -6,6 +6,7 @@ on:
     paths:
       - 'src/articulation/**'
       - 'src/simulation/crabGait.ts'
+      - 'src/simulation/CrabRapierPhysics.ts'
       - 'src/rendering/microFaunaRender.ts'
       - 'src/simulation/microFauna.ts'
       - 'src/crab-lab/**'
