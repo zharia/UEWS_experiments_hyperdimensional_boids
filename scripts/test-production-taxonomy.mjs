@@ -14,6 +14,7 @@ try {
   assert.match(await page.locator('#chart-status').innerText(), /Interactive chart ready/i, 'Live Apache ECharts bundle must initialise');
   // Exercise the actual sunburst hit targets, not the search box or specimen shortcut.
   // Species occupy the outer ring; sample its circumference until a species segment is hit.
+  await page.locator('#ontology-chart').scrollIntoViewIfNeeded();
   const chartBox = await page.locator('#ontology-chart').boundingBox();
   assert.ok(chartBox, 'The taxonomy chart must have a measurable hit area');
   const initiallySelectedId = (await page.locator('#selected-id').innerText()).trim();
