@@ -68,7 +68,7 @@ try {
   assert.ok(hierarchyPalette.branches.every(branch => Math.abs((((branch.complementaryHue - branch.hue) % 360) + 360) % 360 - 180) < 0.001), 'Hover accents must be calculated at the complementary hue');
   assert.ok(hierarchyPalette.complements.length >= Math.min(6, hierarchyPalette.branches.length), 'Complementary accents must be generated across the hierarchy rather than reused from a fixed swatch list');
   assert.match(await page.locator('#chart-heading').innerText(), /RADIAL HIERARCHY/, 'Taxonomic hierarchy must use the sunburst representation');
-  assert.match(await page.locator('#chart-help').innerText(), /drill into a lineage/i, 'Sunburst interaction guidance must be visible');
+  assert.match(await page.locator('#chart-help').innerText(), /select any segment.*species selections reveal the live specimen/i, 'Sunburst interaction guidance must explain entity selection and species specimen reveal');
   assert.ok(await page.locator('#chart-reset').isVisible(), 'The hierarchy and network must expose a reset control');
   assert.equal(await page.locator('#specimen-frame').count(), 1, 'The unified atlas must expose one embedded live specimen viewport');
   assert.equal(await page.locator('#integrated-specimen').isVisible(), true, 'The observation bay must be visible immediately on page load');
