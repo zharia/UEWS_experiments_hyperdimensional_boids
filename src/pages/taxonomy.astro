@@ -176,7 +176,7 @@ const description = 'Explore the Chronos Aquarium ontology and inspect live proc
           <div id="ontology-chart" role="img" aria-label="Interactive ontology hierarchy. Use the view controls to switch to the ecological network.">
             <p class="chart-fallback">The interactive chart requires JavaScript. The complete entity and specimen index remains available below.</p>
           </div>
-          <div class="chart-key"><span><i class="key-root"></i> Pelagic root</span><span><i class="key-biological"></i> Semantically anchored lineage hues</span><span><i class="key-kelp"></i> Depth increases lightness</span><span><i class="key-coral"></i> Complementary hover accents</span><span class="key-note">Colour groups major lineages · outward rings show descendants</span><span id="chart-help">Select a ring to explore · select the centre to move outward</span></div>
+          <div class="chart-key"><span><i class="key-root"></i> Pelagic root</span><span><i class="key-biological"></i> Semantically anchored lineage hues</span><span><i class="key-kelp"></i> Depth increases lightness</span><span><i class="key-coral"></i> Complementary hover accents</span><span class="key-note">Colour groups major lineages · outward rings show descendants</span><span id="chart-help">Select any segment to inspect its entity · species selections reveal the live specimen</span></div>
 
         </div>
         <aside class="entity-panel" aria-labelledby="entity-panel-title">
@@ -275,12 +275,12 @@ const description = 'Explore the Chronos Aquarium ontology and inspect live proc
   const hierarchyOption = () => ({
     animationDuration: 1100,
     animationDurationUpdate: 650,
-    aria: { enabled: true, description: 'Radial sunburst hierarchy of the canonical Chronos Aquarium ontology. Colour identifies a major lineage; each outward ring represents a deeper descendant level. Select a segment to drill into its descendants; select the centre to move back toward the root.' },
+    aria: { enabled: true, description: 'Radial sunburst hierarchy of the canonical Chronos Aquarium ontology. Colour identifies a major lineage; each outward ring represents a deeper descendant level. Select any segment to inspect its entity profile. Species selections load the corresponding live specimen.' },
     tooltip: {
       trigger: 'item', backgroundColor: '#071b29', borderColor: '#477f7d',
       borderWidth: 1, padding: [12, 15],
       textStyle: { color: '#e5f3f2', fontFamily: 'Manrope, sans-serif', fontSize: 12 },
-      formatter: (params: { data: AtlasNode }) => '<strong style="font-size:13px;color:#b7f8d5">' + params.data.name + '</strong><br/><span style="color:#9bb9c2;letter-spacing:.08em;font-size:10px">' + rankLabel(params.data.rank) + '</span><br/><i style="color:#c4d8d8">' + params.data.scientificName + '</i><br/><span style="color:#8fb9b5">Select to explore this lineage</span>',
+      formatter: (params: { data: AtlasNode }) => '<strong style="font-size:13px;color:#b7f8d5">' + params.data.name + '</strong><br/><span style="color:#9bb9c2;letter-spacing:.08em;font-size:10px">' + rankLabel(params.data.rank) + '</span><br/><i style="color:#c4d8d8">' + params.data.scientificName + '</i><br/><span style="color:#8fb9b5">Select to inspect this entity</span>',
     },
     series: [{
       type: 'sunburst', data: payload ? [payload.tree] : [],
@@ -452,7 +452,7 @@ const description = 'Explore the Chronos Aquarium ontology and inspect live proc
     if (relationFilterWrap) relationFilterWrap.hidden = view !== 'network';
     if (heading) heading.textContent = view === 'hierarchy' ? 'CLASSIFICATION / RADIAL HIERARCHY' : 'ECOLOGY / DIRECTED INTERACTION NETWORK';
     const help = document.getElementById('chart-help');
-    if (help) help.textContent = view === 'hierarchy' ? 'Select a ring to drill into a lineage · select the centre to move outward' : 'Node size reflects connectedness · arrowheads preserve relationship direction';
+    if (help) help.textContent = view === 'hierarchy' ? 'Select any segment to inspect its entity · species selections reveal the live specimen' : 'Node size reflects connectedness · arrowheads preserve relationship direction';
     if (chart) {
       chart.clear();
       chart.setOption((view === 'hierarchy' ? hierarchyOption() : networkOption()) as unknown as echarts.EChartsCoreOption, true);
