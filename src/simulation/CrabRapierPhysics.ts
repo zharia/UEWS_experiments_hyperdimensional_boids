@@ -49,8 +49,7 @@ export class CrabRapierPhysics {
   private readonly root: THREE.Group;
   private readonly entity: MicroFaunaEntity;
   private readonly scratchPosition = new THREE.Vector3();
-  private readonly scratchQuaternion = new THREE.Quaternion();\n  private readonly socketReference = new THREE.Quaternion();
-  private disposed = false;
+  private readonly scratchQuaternion = new THREE.Quaternion();\n  private disposed = false;
 
   constructor(root: THREE.Group, entity: MicroFaunaEntity, rig: CrabArticulationRig, substrateY: number) {
     this.root = root;
@@ -122,7 +121,7 @@ export class CrabRapierPhysics {
       ? new THREE.Vector3()
       : new THREE.Vector3(coxaPose.position.x - this.thorax.translation().x, coxaPose.position.y - this.thorax.translation().y, coxaPose.position.z - this.thorax.translation().z)
           .applyQuaternion(new THREE.Quaternion(this.thorax.rotation().x, this.thorax.rotation().y, this.thorax.rotation().z, this.thorax.rotation().w).invert());
-    const socket = this.world.createImpulseJoint(
+    const rootRotation = new THREE.Quaternion(this.root.quaternion.x,this.root.quaternion.y,this.root.quaternion.z,this.root.quaternion.w);\n    segments[0].referenceRelative = rootRotation.invert().multiply(coxaPose.rotation);\n    const socket = this.world.createImpulseJoint(
       RAPIER.JointData.spherical(v(thoraxLocalAnchor), ZERO),
       this.thorax,
       segments[0].body,
