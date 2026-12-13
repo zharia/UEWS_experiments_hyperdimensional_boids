@@ -30,6 +30,11 @@ try {
   const chartSpeciesId = (await page.locator('#selected-id').innerText()).trim();
   await page.waitForFunction((id) => document.querySelector('#specimen-frame')?.getAttribute('src')?.includes('/' + id.replace(/^species:/, '') + '/?embed=1'), chartSpeciesId, { timeout: 30000 });
   assert.equal(await page.locator('#integrated-specimen').getAttribute('data-selected-species-id'), chartSpeciesId.replace(/^species:/, ''), 'A chart selection must synchronise the live specimen identity');
+  await page.waitForFunction(() => Math.abs(document.querySelector('#integrated-specimen')?.getBoundingClientRect().top ?? 999) < 5, null, { timeout: 10000 });
+  for (const field of ['#portal-guild', '#portal-locomotion', '#portal-habitat', '#portal-w-slice']) {
+    assert.notEqual((await page.locator(field).innerText()).trim(), '—', 'The selected specimen portal must show live species details: ' + field);
+  }
+
 
   assert.equal(await page.locator('#specimen-frame').count(), 1, 'Live taxonomy must expose its integrated specimen viewport');
   assert.equal(await page.locator('.entity-panel #integrated-specimen').count(), 0, 'The specimen observation bay must be independent of the taxonomy inspector');
