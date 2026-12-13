@@ -17,6 +17,7 @@ on:
       - 'tests/helpers/crabSolverState.ts'
       - 'tests/helpers/crabQpScreening.ts'
       - 'package.json'
+      - 'scripts/test-crab-lab-browser.mjs'
       - '.github/workflows/crab-lab.yml'
   workflow_dispatch:
 
@@ -52,8 +53,19 @@ jobs:
         id: pages
         uses: actions/configure-pages@v5
 
+      - name: Install browser smoke-test runner
+        run: npm install --no-save --no-package-lock playwright
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
       - name: Build standalone specimen laboratory
         run: npm run build:crab-lab
+        env:
+          VITE_BASE_PATH: ${{ steps.pages.outputs.base_path }}/crab-lab/
+
+      - name: Exercise the built laboratory in Chromium
+        run: node scripts/test-crab-lab-browser.mjs
         env:
           VITE_BASE_PATH: ${{ steps.pages.outputs.base_path }}/crab-lab/
 
