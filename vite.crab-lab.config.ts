@@ -15,6 +15,7 @@ export default defineConfig({
     dedupe: ['react', 'react-dom', 'three'],
   },
   build: {
+    outDir: process.env.VITE_BUILD_OUT_DIR || 'dist',
     rollupOptions: {
       input: resolve(root, 'crab-lab.html'),
     },
