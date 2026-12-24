@@ -3,12 +3,13 @@ name: Production Browser Acceptance
 on:
   workflow_dispatch:
   schedule:
-    # Weekly production acceptance; routine deployments use the lightweight
-    # route-health check in deploy-pages.yml.
+    # Full browser coverage runs weekly; every deployment runs only route health.
     - cron: '23 3 * * 1'
 
 permissions:
   contents: read
+  actions: read
+  pages: read
 
 concurrency:
   group: production-browser-acceptance
@@ -16,11 +17,11 @@ concurrency:
 
 jobs:
   browser-acceptance:
-    name: Full production browser acceptance
+    name: Full website and production browser acceptance
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 45
     steps:
-      - name: Check out current production source
+      - name: Check out current source
         uses: actions/checkout@v5
 
       - name: Set up Node.js
@@ -28,7 +29,7 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Install project dependencies
+      - name: Install website dependencies
         run: npm install --no-package-lock
 
       - name: Install browser acceptance runner
@@ -36,6 +37,73 @@ jobs:
 
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
+
+      - name: Configure GitHub Pages paths
+        id: pages
+        uses: actions/configure-pages@v6
+
+      - name: Check Astro pages and components
+        run: npm run check:site
+
+      - name: Run focused website contract tests
+        run: npm run test:site
+
+      - name: Build Astro website
+        run: npm run build:site
+        env:
+          ASTRO_BASE_PATH: ${{ steps.pages.outputs.base_path }}
+
+      - name: Locate latest successful general simulation build
+        id: simulation-run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run_id=$(gh run list --workflow simulation-ci.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+          test -n "$run_id"
+          echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
+
+      - name: Reuse independently built simulation artifact
+        uses: actions/download-artifact@v7
+        with:
+          name: simulation-dist
+          path: dist/simulation
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          run-id: ${{ steps.simulation-run.outputs.run_id }}
+
+      - name: Assemble website output
+        run: npm run assemble:pages
+
+      - name: Verify generated website and simulation artifact
+        run: |
+          test -s dist/index.html
+          test -s dist/simulation/index.html
+          test -s dist/research/index.html
+          test -s dist/architecture/index.html
+          test -s dist/sitemap.xml
+          test -s dist/robots.txt
+          test -s dist/favicon.svg
+          test -s dist/site.webmanifest
+          grep -q 'rel="canonical"' dist/index.html
+          grep -q 'og:image' dist/index.html
+          grep -q 'A world that' dist/index.html
+          grep -q 'home-pathway' dist/index.html
+          grep -q 'home-simulation-frame' dist/index.html
+
+      - name: Browser-test research publication
+        run: npm run test:research-browser
+        env:
+          ASTRO_BASE_PATH: ${{ steps.pages.outputs.base_path }}
+
+      - name: Browser-test ontology catalogue
+        run: npm run test:ontology-browser
+        env:
+          ASTRO_BASE_PATH: ${{ steps.pages.outputs.base_path }}
+
+      - name: Browser-test 4D Observatory
+        run: npm run test:observatory-browser
+        env:
+          ASTRO_BASE_PATH: ${{ steps.pages.outputs.base_path }}
 
       - name: Verify deployed route health
         run: node scripts/test-production-health.mjs
