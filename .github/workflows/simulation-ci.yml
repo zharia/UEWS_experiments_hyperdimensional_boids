@@ -6,6 +6,7 @@ on:
     paths:
       - 'src/agents/**'
       - 'src/antics/**'
+      - 'src/articulation/**'
       - 'src/audio/**'
       - 'src/articulation/**'
       - 'src/benchmarks/**'
@@ -23,7 +24,6 @@ on:
       - 'src/rendering/**'
       - 'src/crab-lab/**'
       - 'src/simulation/**'
-      - '!src/simulation/crabGait.ts'
       - 'src/space/**'
       - 'src/species/**'
       - 'src/utils/**'
