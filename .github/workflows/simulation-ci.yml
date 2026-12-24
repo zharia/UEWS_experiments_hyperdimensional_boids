@@ -48,7 +48,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: simulation-ci-${{ github.ref }}
+  group: simulation-ci-${{ github.ref }}-${{ github.sha }}
   # Preserve an in-flight full verification; newer pushes wait rather than cancelling the build.
   cancel-in-progress: false
 
