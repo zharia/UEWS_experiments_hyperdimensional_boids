@@ -525,3 +525,12 @@ The site should express the character of Chronos Aquarium without becoming a sec
 - The test now validates the embedded payload before interacting with the chart: it requires at least one species and a non-empty canonical specimen registry ID on every species record. If a chart selection cannot be mapped, the failure message includes the selected entity ID, matching payload record, species count, rank and requested page URL. The identity assertion remains strict; no assertion has been weakened.
 - The deploy job now checks out the same commit SHA that produced the Pages artifact (`workflow_run.head_sha` when applicable, otherwise `github.sha`) before running production smoke scripts. This prevents the smoke-test code from drifting to the default branch independently of the artifact under test.
 - The correction is committed, but must not be called resolved until the exact-head workflow passes both the build-side browser gates and the deployed production taxonomy/specimen test.
+
+
+
+**Root-cause correction — taxonomy ID assertion used presentation text — 2026-12-24**
+- The cache-busted exact-head run [51598979805](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/51598979805) disproved the earlier stale-CDN hypothesis. The embedded payload was current and contained all eighteen species with registry IDs. The diagnostic showed the selected ID as `SPECIES:SHORE_CRAB`, while the payload's canonical ID is `species:shore_crab`.
+- The actual defect was in the smoke test: `#selected-id` is styled with CSS `text-transform: uppercase`, and Playwright's `innerText()` returns the presentation-transformed text. The test then used that uppercase display value as a case-sensitive ontology key. The application and canonical ontology payload were not at fault.
+- Replaced `innerText()` with DOM `textContent()` for machine-readable node IDs and added a small `readCanonicalNodeId` helper. The test continues to exercise the actual sunburst hit targets and retains strict registry-ID, specimen synchronization, renderer, and interaction assertions.
+- Retained cache revalidation and exact-source-revision checkout as defensive deployment-test hardening; these were not the root cause of the ID mismatch.
+- The exact-head workflow must still pass the deployed taxonomy smoke test before this incident is closed.
