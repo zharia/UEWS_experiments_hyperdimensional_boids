@@ -126,14 +126,18 @@ jobs:
           console.log(`Verified simulation artifact from ${manifest.sourceSha} (run ${manifest.runId})`);
           NODE
           artifact_sha=$(node -p "JSON.parse(require('fs').readFileSync('dist/simulation/build-provenance.json','utf8')).sourceSha")
-          git merge-base --is-ancestor "$artifact_sha" "$EXPECTED_SOURCE_SHA"
-          if [[ "$artifact_sha" != "$EXPECTED_SOURCE_SHA" ]]; then
-            # A site-only commit may reuse the last simulation artifact, but no
-            # simulation-affecting source/config/test path may have changed since it.
-            git diff --quiet "$artifact_sha" "$EXPECTED_SOURCE_SHA" -- \
-              src/agents src/antics src/articulation src/audio src/benchmarks src/biome src/core src/ecology src/history src/inspection src/landscape src/morphology src/observer src/ontology src/phases src/population src/rendering src/crab-lab src/simulation src/space src/species src/utils \
-              src/App.tsx src/main.tsx src/types.ts tests index.html vite.config.ts vitest.config.ts tsconfig.json package.json scripts/smoke-browser.mjs scripts/test-ontology-browser.mjs
-          fi
+          if [[ "$EVENT_NAME" == "workflow_run" || "$GITHUB_REF" == "refs/heads/main" ]]; then
+            git merge-base --is-ancestor "$artifact_sha" "$EXPECTED_SOURCE_SHA"
+            if [[ "$artifact_sha" != "$EXPECTED_SOURCE_SHA" ]]; then
+              # A main-branch site-only commit may reuse the last simulation
+              # artifact only if no simulation-affecting path changed since it.
+              git diff --quiet "$artifact_sha" "$EXPECTED_SOURCE_SHA" -- \
+                src/agents src/antics src/articulation src/audio src/benchmarks src/biome src/core src/ecology src/history src/inspection src/landscape src/morphology src/observer src/ontology src/phases src/population src/rendering src/crab-lab src/simulation src/space src/species src/utils \
+                src/App.tsx src/main.tsx src/types.ts tests index.html vite.config.ts vitest.config.ts tsconfig.json package.json scripts/smoke-browser.mjs scripts/test-ontology-browser.mjs
+            fi
+          else
+            echo "Non-main preview build: source provenance recorded; main-branch ancestry check is not applicable."
+          fii
 
       - name: Assemble Pages output
         run: npm run assemble:pages
