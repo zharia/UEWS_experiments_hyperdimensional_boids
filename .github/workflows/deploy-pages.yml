@@ -41,7 +41,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: pages-${{ github.event.workflow_run.head_sha || github.sha }}
+  group: pages-${{ github.sha }}
   cancel-in-progress: true
 
 jobs:
@@ -53,7 +53,7 @@ jobs:
       - name: Check out website source
         uses: actions/checkout@v5
         with:
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_branch != 'main' && github.event.workflow_run.head_sha || github.sha }}
           fetch-depth: 0
 
       - name: Set up Node.js
@@ -110,6 +110,7 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           EXPECTED_SOURCE_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+          CHECKOUT_SOURCE_SHA: ${{ github.sha }}
         run: |
           node --input-type=module <<'NODE'
           import { readFileSync } from 'node:fs';
@@ -127,11 +128,11 @@ jobs:
           NODE
           artifact_sha=$(node -p "JSON.parse(require('fs').readFileSync('dist/simulation/build-provenance.json','utf8')).sourceSha")
           if [[ "$EVENT_NAME" == "workflow_run" || "$GITHUB_REF" == "refs/heads/main" ]]; then
-            git merge-base --is-ancestor "$artifact_sha" "$EXPECTED_SOURCE_SHA"
-            if [[ "$artifact_sha" != "$EXPECTED_SOURCE_SHA" ]]; then
+            git merge-base --is-ancestor "$artifact_sha" "$CHECKOUT_SOURCE_SHA"
+            if [[ "$artifact_sha" != "$CHECKOUT_SOURCE_SHA" ]]; then
               # A main-branch site-only commit may reuse the last simulation
               # artifact only if no simulation-affecting path changed since it.
-              git diff --quiet "$artifact_sha" "$EXPECTED_SOURCE_SHA" -- \
+              git diff --quiet "$artifact_sha" "$CHECKOUT_SOURCE_SHA" -- \
                 src/agents src/antics src/articulation src/audio src/benchmarks src/biome src/core src/ecology src/history src/inspection src/landscape src/morphology src/observer src/ontology src/phases src/population src/rendering src/crab-lab src/simulation src/space src/species src/utils \
                 src/App.tsx src/main.tsx src/types.ts tests index.html vite.config.ts vitest.config.ts tsconfig.json package.json scripts/smoke-browser.mjs scripts/test-ontology-browser.mjs
             fi
@@ -185,7 +186,7 @@ jobs:
         id: freshness
         env:
           GH_TOKEN: ${{ github.token }}
-          SOURCE_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+          SOURCE_SHA: ${{ github.sha }}
         run: |
           latest_sha=$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/main" --jq '.object.sha')
           if [[ "$SOURCE_SHA" == "$latest_sha" ]]; then
