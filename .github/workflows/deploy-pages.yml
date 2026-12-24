@@ -164,6 +164,10 @@ jobs:
 
       - name: Check out production smoke-test script
         uses: actions/checkout@v4
+        with:
+          # Keep the post-deployment checks paired with the exact source revision
+          # that produced the uploaded Pages artifact, including workflow_run events.
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
       - name: Set up Node.js for production smoke test
         uses: actions/setup-node@v4
