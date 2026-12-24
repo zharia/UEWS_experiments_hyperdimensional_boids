@@ -96,6 +96,21 @@ jobs:
         env:
           VITE_BASE_PATH: ${{ steps.pages.outputs.base_path }}/simulation/
 
+      - name: Record simulation artifact provenance
+        if: success() && steps.production-build.outcome == 'success'
+        run: |
+          node --input-type=module <<'NODE'
+          import { writeFileSync } from 'node:fs';
+          writeFileSync('dist/simulation/build-provenance.json', JSON.stringify({
+            repository: process.env.GITHUB_REPOSITORY,
+            workflow: process.env.GITHUB_WORKFLOW,
+            runId: Number(process.env.GITHUB_RUN_ID),
+            runAttempt: Number(process.env.GITHUB_RUN_ATTEMPT),
+            sourceSha: process.env.GITHUB_SHA,
+            sourceRef: process.env.GITHUB_REF,
+          }, null, 2) + '\\n');
+          NODE
+
       - name: Upload reusable simulation build
         if: success() && steps.production-build.outcome == 'success'
         uses: actions/upload-artifact@v6
