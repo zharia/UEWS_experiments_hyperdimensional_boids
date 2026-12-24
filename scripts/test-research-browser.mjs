@@ -78,8 +78,8 @@ try {
   const cards = page.locator('#research-results .research-card');
   const cardCount = await cards.count();
   console.log('Research route debug:', JSON.stringify({ url: page.url(), title: await page.title(), cardCount, body: (await page.locator('body').innerText()).slice(0, 700) }));
-  assert.equal(cardCount, 11, 'All eleven public monographs must be listed');
-  assert.equal(await page.locator('#research-results .research-card:visible').count(), 11, 'All cards must initially be visible');
+  assert.equal(cardCount, 12, 'All twelve public monographs must be listed');
+  assert.equal(await page.locator('#research-results .research-card:visible').count(), cardCount, 'All cards must initially be visible');
 
   const search = page.locator('#research-search');
   const domain = page.locator('#research-domain');
@@ -136,7 +136,7 @@ try {
   const noJs = await browser.newPage({ javaScriptEnabled: false });
   const noJsResponse = await noJs.goto(libraryUrl, { waitUntil: 'domcontentloaded' });
   assert.equal(noJsResponse.status(), 200);
-  assert.equal(await noJs.locator('#research-results .research-card').count(), 11);
+  assert.equal(await noJs.locator('#research-results .research-card').count(), cardCount);
   assert.equal(await noJs.locator('#research-results .research-card:visible').count(), 11, 'No-JavaScript baseline must show every monograph');
 
   console.log(`Research publication browser checks passed: ${cardCount} monographs, ${domainValues.length} domains, search/filter/reset, internal links, article metadata and no-JavaScript baseline.`);
