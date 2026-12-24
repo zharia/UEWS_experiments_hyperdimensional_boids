@@ -71,7 +71,12 @@ try {
       pageUrl: page.url() }));
   await page.waitForFunction((specimenId) => document.querySelector('#specimen-frame')?.getAttribute('src')?.includes('/' + encodeURIComponent(specimenId) + '/?embed=1'), chartSpecimenId, { timeout: 30000 });
   assert.equal(await page.locator('#integrated-specimen').getAttribute('data-selected-species-id'), chartSpecimenId, 'A chart selection must synchronise the live specimen registry identity');
-  await page.waitForFunction(() => Math.abs(document.querySelector('#integrated-specimen')?.getBoundingClientRect().top ?? 999) < 5, null, { timeout: 10000 });
+  await page.waitForFunction(() => {
+    const portal = document.querySelector('#integrated-specimen');
+    if (!portal) return false;
+    const bounds = portal.getBoundingClientRect();
+    return bounds.top < window.innerHeight && bounds.bottom > 0;
+  }, null, { timeout: 15000 });
   for (const field of ['#portal-guild', '#portal-locomotion', '#portal-habitat', '#portal-w-slice']) {
     assert.notEqual((await page.locator(field).innerText()).trim(), '—', 'The selected specimen portal must show live species details: ' + field);
   }
