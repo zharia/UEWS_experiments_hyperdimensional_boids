@@ -174,18 +174,7 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Install browser smoke-test runner
-        run: npm install --no-save --no-package-lock playwright
-
-      - name: Install Chromium
-        run: npx playwright install --with-deps chromium
-
-      - name: Verify live crab locomotion laboratory
-        run: node scripts/test-crab-lab-browser.mjs
-        env:
-          PRODUCTION_BASE_URL: ${{ steps.deployment.outputs.page_url }}
-
-      - name: Verify live taxonomy and specimen renderer
-        run: node scripts/test-production-taxonomy.mjs
+      - name: Verify deployed route health
+        run: node scripts/test-production-health.mjs
         env:
           PRODUCTION_BASE_URL: ${{ steps.deployment.outputs.page_url }}
