@@ -1,0 +1,53 @@
+name: Production Browser Acceptance
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Weekly production acceptance; routine deployments use the lightweight
+    # route-health check in deploy-pages.yml.
+    - cron: '23 3 * * 1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-browser-acceptance
+  cancel-in-progress: false
+
+jobs:
+  browser-acceptance:
+    name: Full production browser acceptance
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Check out current production source
+        uses: actions/checkout@v5
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+
+      - name: Install project dependencies
+        run: npm install --no-package-lock
+
+      - name: Install browser acceptance runner
+        run: npm install --no-save --no-package-lock playwright
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Verify deployed route health
+        run: node scripts/test-production-health.mjs
+        env:
+          PRODUCTION_BASE_URL: https://zharia.github.io/UEWS_experiments_hyperdimensional_boids/
+
+      - name: Exercise live crab locomotion laboratory
+        run: node scripts/test-crab-lab-browser.mjs
+        env:
+          PRODUCTION_BASE_URL: https://zharia.github.io/UEWS_experiments_hyperdimensional_boids/
+
+      - name: Exercise live taxonomy and specimen renderer
+        run: node scripts/test-production-taxonomy.mjs
+        env:
+          PRODUCTION_BASE_URL: https://zharia.github.io/UEWS_experiments_hyperdimensional_boids/
