@@ -48,7 +48,7 @@ Milestones describe outcomes; sprints below are the execution sequence. Independ
 
 ### Sprint W001.2 — Research metadata and provenance model
 - [x] Define a typed metadata schema for research entries: title, abstract, domain, tags, authorship, status, evidence class, last-reviewed date, related entries and references.
-- [x] Migrate the eleven public monographs; unknown metadata remains explicitly unknown rather than inferred.
+- [x] Migrate the twelve public monographs; unknown metadata remains explicitly unknown rather than inferred.
 - [x] Define controlled vocabularies for implementation status and evidence status.
 - [x] Add schema validation for malformed identifiers, real calendar dates and required fields; cross-entry relationship validation remains a follow-on hardening task.
 
@@ -493,3 +493,11 @@ The site should express the character of Chronos Aquarium without becoming a sec
 - Root cause: `scripts/test-production-taxonomy.mjs` incorrectly derived the specimen route ID by removing the `species:` prefix from the canonical ontology node ID. The taxonomy page correctly uses `speciesRegistryId` when present, falling back to the ontology suffix only when no registry ID is assigned. Eleven of the eighteen species have explicit registry IDs, so the smoke test could reject a correct application navigation as a timeout.
 - Corrected the smoke test to read the canonical `specimenId` from the page's embedded ontology payload, then verify both the iframe route and `data-selected-species-id` against that registry ID. Applied the same correction to the alternate-specimen selection assertion. The chart interaction, route transition, renderer readiness, identity synchronisation, containment and playback checks remain intact; no timeout was weakened and no application behaviour was bypassed.
 - Fix committed directly to `main` as `020551770a0c806e9de9d7d17ef7a9333f709b7b`. The Pages workflow is triggered by this test-script change. Exact-head CI and deployment verification remain pending; do not regard the incident as fully closed until that run passes.
+
+
+**Production verification correction — research library catalogue count — 2026-12-24**
+- Investigated failed Pages job [159442270716](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/51586847160/job/159442270716). Astro validation, focused contracts, production build, simulation-artifact reuse, Pages assembly and generated-site assertions passed. The research-publication browser test failed at its catalogue-size assertion: the rendered library contained twelve cards, while the test expected eleven. Subsequent research browser checks and later deployment checks were skipped because this gate failed.
+- Root cause: the research collection loader includes every root-level `docs/[0-9][0-9]-*.md` monograph. The current source inventory contains twelve such documents, `01` through `12`, including `12-waves-fields-and-neural-networks.md`. The metadata migration note and browser test retained the obsolete eleven-entry count.
+- Corrected `scripts/test-research-browser.mjs` to expect the twelve currently published monographs and to use the observed card count for the visibility and no-JavaScript consistency checks. The search, topic discovery, domain filtering, empty-state, reset, internal-link, article metadata and no-JavaScript assertions remain intact.
+- Corrected the W001.2 documentation inventory from eleven to twelve public monographs. No content was removed and no browser assertion was weakened.
+- Changes committed directly to `main`; exact-head Website CI and deployment verification are pending. This failure is not considered resolved until the research browser suite and subsequent production checks pass.
