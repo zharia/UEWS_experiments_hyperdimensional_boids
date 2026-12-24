@@ -516,3 +516,12 @@ The site should express the character of Chronos Aquarium without becoming a sec
 - The explicit loader path and glob did discover the twelve documents; the failure occurred at metadata validation. The previous note's assertion that all twelve frontmatter records conformed was therefore premature and is superseded by this correction.
 - Restored the intended single-escape regular expressions. This preserves strict date and identifier validation; it does not weaken the schema or alter monograph metadata.
 - Exact-head CI must rerun the schema check, production build, research browser test and remaining deployment gates before this correction can be considered verified.
+
+
+
+**Follow-up correction — production taxonomy smoke-test cache and revision pairing — 2026-12-24**
+- Review of deployed run [51597564521](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/51597564521) confirmed that the build-side research, ontology, and observatory browser gates all passed, as did the deployed crab laboratory. The remaining failure was isolated to the production taxonomy smoke test after it selected a species through the sunburst and could not find that species' registry ID in the page's embedded ontology payload.
+- The production test now requests the taxonomy document with a unique per-run query parameter and explicit `Cache-Control: no-cache, no-store` / `Pragma: no-cache` headers. This prevents a just-deployed check from silently reusing a stale cached taxonomy document.
+- The test now validates the embedded payload before interacting with the chart: it requires at least one species and a non-empty canonical specimen registry ID on every species record. If a chart selection cannot be mapped, the failure message includes the selected entity ID, matching payload record, species count, rank and requested page URL. The identity assertion remains strict; no assertion has been weakened.
+- The deploy job now checks out the same commit SHA that produced the Pages artifact (`workflow_run.head_sha` when applicable, otherwise `github.sha`) before running production smoke scripts. This prevents the smoke-test code from drifting to the default branch independently of the artifact under test.
+- The correction is committed, but must not be called resolved until the exact-head workflow passes both the build-side browser gates and the deployed production taxonomy/specimen test.
