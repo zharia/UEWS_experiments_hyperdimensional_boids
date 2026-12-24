@@ -509,3 +509,10 @@ The site should express the character of Chronos Aquarium without becoming a sec
 - Changed the loader to resolve its base directory explicitly from `src/content.config.ts` with `new URL('../docs/', import.meta.url)`, and made the numbered-file match explicit as `**/[0-9][0-9]-*.md`. This removes dependence on an ambiguous relative base and preserves the intended scope: numbered monographs only, excluding workstream notes and other Markdown documents.
 - Corrected the no-JavaScript visibility assertion to compare against the discovered `cardCount` rather than the stale literal `11`. The expected catalogue remains twelve, and the test still independently asserts all twelve cards are present, visible, searchable, filterable, and navigable.
 - The exact-head workflow must now prove that the loader discovers all twelve entries and that the full browser and deployment gates pass. Do not mark the research publication incident resolved until that verification completes.
+
+
+**Follow-up correction — research schema regular-expression escaping — 2026-12-24**
+- Review of failed run [51590713831](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/51590713831) exposed a defect in the preceding schema edit: the JavaScript write introduced doubled backslashes in the regular-expression literals for `lastReviewed` and `relatedEntries`. Consequently, valid ISO dates and valid numbered monograph IDs in `12-waves-fields-and-neural-networks.md` were rejected.
+- The explicit loader path and glob did discover the twelve documents; the failure occurred at metadata validation. The previous note's assertion that all twelve frontmatter records conformed was therefore premature and is superseded by this correction.
+- Restored the intended single-escape regular expressions. This preserves strict date and identifier validation; it does not weaken the schema or alter monograph metadata.
+- Exact-head CI must rerun the schema check, production build, research browser test and remaining deployment gates before this correction can be considered verified.
