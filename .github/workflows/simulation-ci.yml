@@ -58,10 +58,10 @@ jobs:
     timeout-minutes: 25
     steps:
       - name: Check out source
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: 22
 
@@ -82,7 +82,7 @@ jobs:
 
       - name: Configure GitHub Pages base path
         id: pages
-        uses: actions/configure-pages@v5
+        uses: actions/configure-pages@v6
 
       - name: Build production simulation
         id: production-build
@@ -98,7 +98,7 @@ jobs:
 
       - name: Upload reusable simulation build
         if: success() && steps.production-build.outcome == 'success'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: simulation-dist
           path: dist/simulation
@@ -107,7 +107,7 @@ jobs:
 
       - name: Preserve browser render for visual inspection
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: aquarium-browser-render
           path: artifacts/aquarium-runtime.png
