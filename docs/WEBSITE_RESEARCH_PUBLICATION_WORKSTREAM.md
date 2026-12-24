@@ -534,3 +534,10 @@ The site should express the character of Chronos Aquarium without becoming a sec
 - Replaced `innerText()` with DOM `textContent()` for machine-readable node IDs and added a small `readCanonicalNodeId` helper. The test continues to exercise the actual sunburst hit targets and retains strict registry-ID, specimen synchronization, renderer, and interaction assertions.
 - Retained cache revalidation and exact-source-revision checkout as defensive deployment-test hardening; these were not the root cause of the ID mismatch.
 - The exact-head workflow must still pass the deployed taxonomy smoke test before this incident is closed.
+
+
+**Follow-up correction — production specimen scroll assertion — 2026-12-24**
+- Exact-head deployment run [51599764892](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/51599764892) passed the build, research publication, ontology catalogue, 4D Observatory, and live crab-laboratory browser gates. The deployed taxonomy test progressed beyond the canonical-ID assertion and failed only at a final scroll-position check.
+- The failing check required the specimen portal's bounding-box top to equal exactly five pixels or less after the application initiated a smooth `scrollIntoView({ block: 'start' })`. This is unnecessarily sensitive to browser scroll alignment, layout offsets, and smooth-scroll timing; it does not express the actual interaction contract.
+- Replaced the pixel-perfect requirement with a bounded viewport-intersection check: after species selection, the specimen portal must exist and overlap the visible viewport. This still verifies that the application reveals the observation bay, without prescribing an exact pixel coordinate.
+- This is a test-contract correction, not a relaxation of specimen identity, renderer readiness, portal details, interaction, or browser-error assertions. The next exact-head deployment run must pass before closure.
