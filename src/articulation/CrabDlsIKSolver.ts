@@ -182,10 +182,26 @@ function coordinateAngularVelocityWorld(
   return vector.multiplyScalar(angularSpeed / magnitude).applyQuaternion(parentWorldRotation);
 }
 
+export type CrabSolverChainTelemetry = {
+  name: string;
+  target: [number, number, number];
+  initialTip: [number, number, number];
+  finalTip: [number, number, number];
+  initialResidual: number;
+  finalResidual: number;
+  iterationResiduals: number[];
+  coordinates: number[];
+  lowerBounds: number[];
+  upperBounds: number[];
+  lastStep: number[];
+};
+
 export class CrabDlsIKSolver implements IKChainSolver {
   private readonly frames: FrameBuilder;
   public readonly skeleton: THREE.Skeleton;
   public constraintsEnabler = true;
+  /** Immutable diagnostic snapshot from the most recent update, one record per solved chain. */
+  public lastFrameTelemetry: CrabSolverChainTelemetry[] = [];
   public get chains(): Chain[] { return this.frames.chains; }
   public get _bindQuats(): THREE.Quaternion[] { return this.frames._bindQuats; }
   public get _invBindQuats(): THREE.Quaternion[] { return this.frames._invBindQuats; }
@@ -231,6 +247,7 @@ export class CrabDlsIKSolver implements IKChainSolver {
   }
 
   update(deltaSeconds = 1 / 60): void {
+    this.lastFrameTelemetry = [];
     const dt = Number.isFinite(deltaSeconds) && deltaSeconds > 0 ? deltaSeconds : 1 / 60;
     const temporalLimit = Math.min(0.30, 18 * dt);
 
@@ -331,8 +348,13 @@ export class CrabDlsIKSolver implements IKChainSolver {
       };
       const target = chain.target.getWorldPosition(new THREE.Vector3());
       const evaluate = (values: number[]) => apply(values);
-      let residual = evaluate(coordinates).distanceTo(target);
+      const initialTip = evaluate(coordinates);
+      const initialResidual = initialTip.distanceTo(target);
+      let residual = initialResidual;
       let previousStep = new Array<number>(offset).fill(0);
+      const iterationResiduals: number[] = [];
+      let lastLowerBounds = new Array<number>(offset).fill(0);
+      let lastUpperBounds = new Array<number>(offset).fill(0);
 
       for (let iteration = 0; iteration < this.iterations && residual > this.residualTolerance; iteration++) {
         const tip = evaluate(coordinates);
@@ -388,6 +410,8 @@ export class CrabDlsIKSolver implements IKChainSolver {
             }
           }
         }
+        lastLowerBounds = lower.slice();
+        lastUpperBounds = upper.slice();
         const qp = buildDampedJacobianQP({
           jacobian,
           error: error.toArray(),
@@ -417,9 +441,23 @@ export class CrabDlsIKSolver implements IKChainSolver {
             break;
           }
         }
+        iterationResiduals.push(residual);
         if (!accepted) break;
       }
-      evaluate(coordinates);
+      const finalTip = evaluate(coordinates);
+      this.lastFrameTelemetry.push({
+        name: chain.name,
+        target: [target.x, target.y, target.z],
+        initialTip: [initialTip.x, initialTip.y, initialTip.z],
+        finalTip: [finalTip.x, finalTip.y, finalTip.z],
+        initialResidual,
+        finalResidual: finalTip.distanceTo(target),
+        iterationResiduals,
+        coordinates: coordinates.slice(),
+        lowerBounds: lastLowerBounds,
+        upperBounds: lastUpperBounds,
+        lastStep: previousStep.slice(),
+      });
       if (this.constraintsEnabler) {
         for (const entry of entries) {
           if (entry.kind === 'hinge') {
