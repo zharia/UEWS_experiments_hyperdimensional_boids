@@ -182,6 +182,7 @@ function coordinateAngularVelocityWorld(
   return vector.multiplyScalar(angularSpeed / magnitude).applyQuaternion(parentWorldRotation);
 }
 
+/** Per-frame solver trace consumed by the interactive crab-locomotion laboratory. */
 export type CrabSolverChainTelemetry = {
   name: string;
   target: [number, number, number];
