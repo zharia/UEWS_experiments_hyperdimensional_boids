@@ -5,7 +5,6 @@ const baseUrl = process.env.PRODUCTION_BASE_URL || 'https://zharia.github.io/UEW
 const taxonomyUrl = new URL('taxonomy/', baseUrl).href;
 const browser = await chromium.launch({ headless: true, args: ['--enable-webgl', '--use-gl=angle', '--use-angle=swiftshader'] });
 try {
-  const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   // The production smoke test runs immediately after deployment. GitHub Pages/CDN
@@ -18,8 +17,7 @@ try {
     viewport: { width: 1440, height: 1000 },
     extraHTTPHeaders: { 'Cache-Control': 'no-cache, no-store, max-age=0', Pragma: 'no-cache' },
   });
-  const uncachedPage = await context.newPage();
-  const page = uncachedPage;
+  const page = await context.newPage();
   const response = await page.goto(smokeUrl.href, { waitUntil: 'networkidle', timeout: 60000 });
   assert.equal(response.status(), 200, 'Live taxonomy route must return HTTP 200');
   await page.locator('#ontology-chart canvas').waitFor({ state: 'attached', timeout: 90000 });
