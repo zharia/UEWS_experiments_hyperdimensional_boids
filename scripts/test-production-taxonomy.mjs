@@ -8,7 +8,19 @@ try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
-  const response = await page.goto(taxonomyUrl, { waitUntil: 'networkidle', timeout: 60000 });
+  // The production smoke test runs immediately after deployment. GitHub Pages/CDN
+  // edges may still hold an older HTML document, so use a unique URL and explicit
+  // revalidation headers; otherwise the test can combine stale ontology JSON with
+  // the newly deployed renderer.
+  const smokeUrl = new URL(taxonomyUrl);
+  smokeUrl.searchParams.set('production-smoke', [process.env.GITHUB_RUN_ID || Date.now(), process.env.GITHUB_RUN_ATTEMPT || '1'].join('-'));
+  const context = await browser.newContext({
+    viewport: { width: 1440, height: 1000 },
+    extraHTTPHeaders: { 'Cache-Control': 'no-cache, no-store, max-age=0', Pragma: 'no-cache' },
+  });
+  const uncachedPage = await context.newPage();
+  const page = uncachedPage;
+  const response = await page.goto(smokeUrl.href, { waitUntil: 'networkidle', timeout: 60000 });
   assert.equal(response.status(), 200, 'Live taxonomy route must return HTTP 200');
   await page.locator('#ontology-chart canvas').waitFor({ state: 'attached', timeout: 90000 });
   assert.match(await page.locator('#chart-status').innerText(), /Interactive chart ready/i, 'Live Apache ECharts bundle must initialise');
@@ -29,7 +41,13 @@ try {
   await page.locator('#ontology-chart').scrollIntoViewIfNeeded();
   const chartBox = await page.locator('#ontology-chart').boundingBox();
   assert.ok(chartBox, 'The taxonomy chart must have a measurable hit area');
-  const ontologyNodes = JSON.parse(await page.locator('#ontology-data').textContent()).nodes;
+  const ontologyPayload = JSON.parse(await page.locator('#ontology-data').textContent());
+  const ontologyNodes = ontologyPayload.nodes;
+  const speciesNodes = ontologyNodes.filter((node) => node.rank === 'species');
+  assert.ok(speciesNodes.length > 0, 'The live ontology payload must contain species records');
+  const speciesWithoutRegistryIds = speciesNodes.filter((node) => typeof node.specimenId !== 'string' || !node.specimenId.trim());
+  assert.deepEqual(speciesWithoutRegistryIds.map((node) => node.id), [],
+    'Every live species record must carry its canonical specimen registry ID');
   const specimenIdForNode = (id) => ontologyNodes.find((node) => node.id === id)?.specimenId;
   const initiallySelectedId = (await page.locator('#selected-id').innerText()).trim();
   let chartSelectedSpecies = false;
@@ -44,7 +62,12 @@ try {
   assert.ok(chartSelectedSpecies, 'Clicking a species segment in the radial taxonomy chart must select its species profile');
   const chartSpeciesId = (await page.locator('#selected-id').innerText()).trim();
   const chartSpecimenId = specimenIdForNode(chartSpeciesId);
-  assert.ok(chartSpecimenId, 'Every selectable species must resolve to its canonical specimen registry ID');
+  assert.ok(chartSpecimenId,
+    'The species selected through the live sunburst must map to its canonical specimen registry ID. ' +
+    JSON.stringify({ chartSpeciesId, payloadSpeciesCount: speciesNodes.length,
+      matchingNode: ontologyNodes.find((node) => node.id === chartSpeciesId) ?? null,
+      selectedRank: (await page.locator('#selected-rank').innerText()).trim(),
+      pageUrl: page.url() }));
   await page.waitForFunction((specimenId) => document.querySelector('#specimen-frame')?.getAttribute('src')?.includes('/' + encodeURIComponent(specimenId) + '/?embed=1'), chartSpecimenId, { timeout: 30000 });
   assert.equal(await page.locator('#integrated-specimen').getAttribute('data-selected-species-id'), chartSpecimenId, 'A chart selection must synchronise the live specimen registry identity');
   await page.waitForFunction(() => Math.abs(document.querySelector('#integrated-specimen')?.getBoundingClientRect().top ?? 999) < 5, null, { timeout: 10000 });
