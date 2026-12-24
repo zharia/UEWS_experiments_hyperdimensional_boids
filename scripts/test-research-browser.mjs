@@ -137,7 +137,7 @@ try {
   const noJsResponse = await noJs.goto(libraryUrl, { waitUntil: 'domcontentloaded' });
   assert.equal(noJsResponse.status(), 200);
   assert.equal(await noJs.locator('#research-results .research-card').count(), cardCount);
-  assert.equal(await noJs.locator('#research-results .research-card:visible').count(), 11, 'No-JavaScript baseline must show every monograph');
+  assert.equal(await noJs.locator('#research-results .research-card:visible').count(), cardCount, 'No-JavaScript baseline must show every monograph');
 
   console.log(`Research publication browser checks passed: ${cardCount} monographs, ${domainValues.length} domains, search/filter/reset, internal links, article metadata and no-JavaScript baseline.`);
   await noJs.close();
