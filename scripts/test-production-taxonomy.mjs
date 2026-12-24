@@ -6,7 +6,6 @@ const taxonomyUrl = new URL('taxonomy/', baseUrl).href;
 const browser = await chromium.launch({ headless: true, args: ['--enable-webgl', '--use-gl=angle', '--use-angle=swiftshader'] });
 try {
   const errors = [];
-  page.on('pageerror', error => errors.push(error.message));
   // The production smoke test runs immediately after deployment. GitHub Pages/CDN
   // edges may still hold an older HTML document, so use a unique URL and explicit
   // revalidation headers; otherwise the test can combine stale ontology JSON with
@@ -18,6 +17,7 @@ try {
     extraHTTPHeaders: { 'Cache-Control': 'no-cache, no-store, max-age=0', Pragma: 'no-cache' },
   });
   const page = await context.newPage();
+  page.on('pageerror', error => errors.push(error.message));
   const response = await page.goto(smokeUrl.href, { waitUntil: 'networkidle', timeout: 60000 });
   assert.equal(response.status(), 200, 'Live taxonomy route must return HTTP 200');
   await page.locator('#ontology-chart canvas').waitFor({ state: 'attached', timeout: 90000 });
