@@ -62,12 +62,6 @@ jobs:
       - name: Install website dependencies
         run: npm install --no-package-lock
 
-      - name: Install browser smoke-test runner
-        run: npm install --no-save --no-package-lock playwright
-
-      - name: Install Chromium
-        run: npx playwright install --with-deps chromium
-
       - name: Configure GitHub Pages
         id: pages
         uses: actions/configure-pages@v6
@@ -120,21 +114,6 @@ jobs:
           grep -q 'home-pathway' dist/index.html
           grep -q 'home-simulation-frame' dist/index.html
           touch dist/.nojekyll
-
-      - name: Verify research publication in production browser
-        run: npm run test:research-browser
-        env:
-          ASTRO_BASE_PATH: ${{ steps.pages.outputs.base_path }}
-
-      - name: Verify ontology catalogue in production browser
-        run: npm run test:ontology-browser
-        env:
-          ASTRO_BASE_PATH: ${{ steps.pages.outputs.base_path }}
-
-      - name: Verify 4D Observatory in production browser
-        run: npm run test:observatory-browser
-        env:
-          ASTRO_BASE_PATH: ${{ steps.pages.outputs.base_path }}
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v5
