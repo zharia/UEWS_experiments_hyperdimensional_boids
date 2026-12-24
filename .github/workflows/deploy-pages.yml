@@ -131,7 +131,7 @@ jobs:
             # A site-only commit may reuse the last simulation artifact, but no
             # simulation-affecting source/config/test path may have changed since it.
             git diff --quiet "$artifact_sha" "$EXPECTED_SOURCE_SHA" -- \
-              src/agents src/antics src/audio src/benchmarks src/biome src/core src/ecology src/history src/inspection src/landscape src/morphology src/observer src/ontology src/phases src/population src/rendering src/crab-lab src/simulation src/space src/species src/utils \
+              src/agents src/antics src/articulation src/audio src/benchmarks src/biome src/core src/ecology src/history src/inspection src/landscape src/morphology src/observer src/ontology src/phases src/population src/rendering src/crab-lab src/simulation src/space src/species src/utils \
               src/App.tsx src/main.tsx src/types.ts tests index.html vite.config.ts vitest.config.ts tsconfig.json package.json scripts/smoke-browser.mjs scripts/test-ontology-browser.mjs
           fi
 
