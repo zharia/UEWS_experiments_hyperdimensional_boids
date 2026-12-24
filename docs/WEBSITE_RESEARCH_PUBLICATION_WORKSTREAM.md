@@ -565,3 +565,13 @@ The site should express the character of Chronos Aquarium without becoming a sec
 - Pages deployment triggered by Simulation CI now runs only when the triggering workflow concluded successfully and downloads the artifact from that exact triggering run. A failed simulation workflow cannot proceed to a Pages build/deploy.
 - For ordinary site-only pushes, Pages may reuse the latest successful simulation artifact only when its recorded source SHA is an ancestor of the website revision and Git confirms that no simulation-affecting source, test, or build-configuration paths changed since that artifact. This prevents an old artifact from masking a newer simulation source revision.
 - Changes are committed directly to `main`. Exact-head Simulation CI, Pages build/deployment, and live verification are pending; the incident is not considered closed until those checks pass and the deployed artifact is confirmed current.
+
+
+
+**Follow-up hardening — simulation CI dispatch and Pages revision ordering — 2026-12-24**
+- Added `src/articulation/**` to Simulation CI's path filters and the stale-artifact path guard. Removed the obsolete exclusion for `src/simulation/crabGait.ts`; both articulation and gait changes must participate in the simulation build gate.
+- Corrected the provenance writer to append a real newline, keeping `build-provenance.json` valid JSON for the Pages verifier.
+- Isolated Simulation CI concurrency by source SHA so a delayed push event for an older commit cannot cancel the current revision's build. Pages workflow-run events likewise have distinct concurrency identities.
+- Pages now builds the current main website source around the exact simulation artifact produced by the triggering successful run. It verifies that the artifact source is an ancestor of the checked-out site revision and rejects any intervening simulation-affecting source/test/configuration changes.
+- Added a final deploy-time main-head check. A delayed workflow event may complete its build, but it cannot overwrite Pages with an obsolete source revision. Production route checks use the same source revision as the uploaded site.
+- Verification status: Simulation CI run [728](https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/actions/runs/51604519945) is still in progress at the TypeScript typecheck stage; the corresponding Pages build is also in progress. No deployment or live simulation freshness claim is made until those exact-revision checks complete.
