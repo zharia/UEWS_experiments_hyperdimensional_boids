@@ -47,7 +47,10 @@ try {
   assert.deepEqual(speciesWithoutRegistryIds.map((node) => node.id), [],
     'Every live species record must carry its canonical specimen registry ID');
   const specimenIdForNode = (id) => ontologyNodes.find((node) => node.id === id)?.specimenId;
-  const initiallySelectedId = (await page.locator('#selected-id').innerText()).trim();
+  // #selected-id is styled with text-transform: uppercase. innerText() returns
+  // presentation text, not the canonical ID; read the DOM text content instead.
+  const readCanonicalNodeId = async () => (await page.locator('#selected-id').textContent() || '').trim();
+  const initiallySelectedId = await readCanonicalNodeId();
   let chartSelectedSpecies = false;
   for (let angle = 0; angle < 360 && !chartSelectedSpecies; angle += 5) {
     const radians = angle * Math.PI / 180;
@@ -55,10 +58,10 @@ try {
     await page.mouse.click(chartBox.x + chartBox.width / 2 + Math.cos(radians) * radius,
       chartBox.y + chartBox.height / 2 + Math.sin(radians) * radius);
     chartSelectedSpecies = (await page.locator('#selected-rank').innerText()).trim() === 'SPECIES'
-      && (await page.locator('#selected-id').innerText()).trim() !== initiallySelectedId;
+      && (await readCanonicalNodeId()) !== initiallySelectedId;
   }
   assert.ok(chartSelectedSpecies, 'Clicking a species segment in the radial taxonomy chart must select its species profile');
-  const chartSpeciesId = (await page.locator('#selected-id').innerText()).trim();
+  const chartSpeciesId = await readCanonicalNodeId();
   const chartSpecimenId = specimenIdForNode(chartSpeciesId);
   assert.ok(chartSpecimenId,
     'The species selected through the live sunburst must map to its canonical specimen registry ID. ' +
