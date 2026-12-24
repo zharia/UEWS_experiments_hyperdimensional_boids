@@ -47,12 +47,14 @@ concurrency:
 jobs:
   build:
     name: Build and Verify Website
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     steps:
       - name: Check out website source
         uses: actions/checkout@v5
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 0
 
       - name: Set up Node.js
         uses: actions/setup-node@v5
@@ -77,13 +79,22 @@ jobs:
         env:
           ASTRO_BASE_PATH: ${{ steps.pages.outputs.base_path }}
 
-      - name: Locate latest successful general simulation build
+      - name: Select simulation artifact from the triggering run or latest successful build
         id: simulation-run
         env:
           GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          TRIGGER_RUN_ID: ${{ github.event.workflow_run.id }}
+          TRIGGER_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
         run: |
-          run_id=$(gh run list --workflow simulation-ci.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId')
-          test -n "$run_id"
+          if [[ "$EVENT_NAME" == "workflow_run" ]]; then
+            test "$TRIGGER_CONCLUSION" = "success"
+            test -n "$TRIGGER_RUN_ID"
+            run_id="$TRIGGER_RUN_ID"
+          else
+            run_id=$(gh run list --workflow simulation-ci.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+            test -n "$run_id"
+          fi
           echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
 
       - name: Reuse the independently built simulation artifact
@@ -94,6 +105,35 @@ jobs:
           github-token: ${{ github.token }}
           repository: ${{ github.repository }}
           run-id: ${{ steps.simulation-run.outputs.run_id }}
+
+      - name: Verify simulation artifact provenance
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          EXPECTED_SOURCE_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+        run: |
+          node --input-type=module <<'NODE'
+          import { readFileSync } from 'node:fs';
+          const manifest = JSON.parse(readFileSync('dist/simulation/build-provenance.json', 'utf8'));
+          if (manifest.repository !== process.env.GITHUB_REPOSITORY) {
+            throw new Error(`Simulation artifact belongs to ${manifest.repository}, not ${process.env.GITHUB_REPOSITORY}`);
+          }
+          if (!/^[0-9a-f]{40}$/i.test(manifest.sourceSha ?? '')) {
+            throw new Error('Simulation artifact has no valid source SHA');
+          }
+          if (process.env.EVENT_NAME === 'workflow_run' && manifest.sourceSha !== process.env.EXPECTED_SOURCE_SHA) {
+            throw new Error(`Triggered simulation run produced ${process.env.EXPECTED_SOURCE_SHA}, but artifact provenance is ${manifest.sourceSha}`);
+          }
+          console.log(`Verified simulation artifact from ${manifest.sourceSha} (run ${manifest.runId})`);
+          NODE
+          artifact_sha=$(node -p "JSON.parse(require('fs').readFileSync('dist/simulation/build-provenance.json','utf8')).sourceSha")
+          git merge-base --is-ancestor "$artifact_sha" "$EXPECTED_SOURCE_SHA"
+          if [[ "$artifact_sha" != "$EXPECTED_SOURCE_SHA" ]]; then
+            # A site-only commit may reuse the last simulation artifact, but no
+            # simulation-affecting source/config/test path may have changed since it.
+            git diff --quiet "$artifact_sha" "$EXPECTED_SOURCE_SHA" -- \
+              src/agents src/antics src/audio src/benchmarks src/biome src/core src/ecology src/history src/inspection src/landscape src/morphology src/observer src/ontology src/phases src/population src/rendering src/crab-lab src/simulation src/space src/species src/utils \
+              src/App.tsx src/main.tsx src/types.ts tests index.html vite.config.ts vitest.config.ts tsconfig.json package.json scripts/smoke-browser.mjs scripts/test-ontology-browser.mjs
+          fi
 
       - name: Assemble Pages output
         run: npm run assemble:pages
