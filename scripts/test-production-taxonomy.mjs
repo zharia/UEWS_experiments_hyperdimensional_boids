@@ -29,6 +29,8 @@ try {
   await page.locator('#ontology-chart').scrollIntoViewIfNeeded();
   const chartBox = await page.locator('#ontology-chart').boundingBox();
   assert.ok(chartBox, 'The taxonomy chart must have a measurable hit area');
+  const ontologyNodes = JSON.parse(await page.locator('#ontology-data').textContent()).nodes;
+  const specimenIdForNode = (id) => ontologyNodes.find((node) => node.id === id)?.specimenId;
   const initiallySelectedId = (await page.locator('#selected-id').innerText()).trim();
   let chartSelectedSpecies = false;
   for (let angle = 0; angle < 360 && !chartSelectedSpecies; angle += 5) {
@@ -41,8 +43,10 @@ try {
   }
   assert.ok(chartSelectedSpecies, 'Clicking a species segment in the radial taxonomy chart must select its species profile');
   const chartSpeciesId = (await page.locator('#selected-id').innerText()).trim();
-  await page.waitForFunction((id) => document.querySelector('#specimen-frame')?.getAttribute('src')?.includes('/' + id.replace(/^species:/, '') + '/?embed=1'), chartSpeciesId, { timeout: 30000 });
-  assert.equal(await page.locator('#integrated-specimen').getAttribute('data-selected-species-id'), chartSpeciesId.replace(/^species:/, ''), 'A chart selection must synchronise the live specimen identity');
+  const chartSpecimenId = specimenIdForNode(chartSpeciesId);
+  assert.ok(chartSpecimenId, 'Every selectable species must resolve to its canonical specimen registry ID');
+  await page.waitForFunction((specimenId) => document.querySelector('#specimen-frame')?.getAttribute('src')?.includes('/' + encodeURIComponent(specimenId) + '/?embed=1'), chartSpecimenId, { timeout: 30000 });
+  assert.equal(await page.locator('#integrated-specimen').getAttribute('data-selected-species-id'), chartSpecimenId, 'A chart selection must synchronise the live specimen registry identity');
   await page.waitForFunction(() => Math.abs(document.querySelector('#integrated-specimen')?.getBoundingClientRect().top ?? 999) < 5, null, { timeout: 10000 });
   for (const field of ['#portal-guild', '#portal-locomotion', '#portal-habitat', '#portal-w-slice']) {
     assert.notEqual((await page.locator(field).innerText()).trim(), '—', 'The selected specimen portal must show live species details: ' + field);
@@ -64,7 +68,8 @@ try {
   assert.equal(renderedName, alternateName, 'Choosing another specimen must load that species in the production renderer');
   assert.equal(await alternateChoice.getAttribute('aria-pressed'), 'true', 'The active specimen choice must be visually and accessibly selected');
   assert.equal((await page.locator('#selected-name').innerText()).trim(), alternateName, 'The taxonomy profile must identify the specimen selected in the live specimen bay');
-  assert.equal(await page.locator('#integrated-specimen').getAttribute('data-selected-species-id'), await alternateChoice.getAttribute('data-specimen-node').then(value => value?.replace(/^species:/, '') ?? ''), 'The observation bay must expose the currently selected species identity');
+  const alternateNodeId = await alternateChoice.getAttribute('data-specimen-node');
+  assert.equal(await page.locator('#integrated-specimen').getAttribute('data-selected-species-id'), specimenIdForNode(alternateNodeId), 'The observation bay must expose the currently selected specimen registry identity');
   assert.equal(await page.locator('#relationship-deck').isVisible(), true, 'Ecological relationships must render as a dedicated full-width section after selection');
   assert.equal(await page.locator('.entity-panel #relationship-deck').count(), 0, 'Ecological relationships must not be cramped inside the entity inspector');
   assert.equal(await page.locator('#relationship-title').innerText(), 'Ecological relationships', 'The relationship panel must use the redesigned interaction-network presentation');
