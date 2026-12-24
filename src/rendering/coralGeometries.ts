@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { createSandMesh, BenthicCausticUniforms, getNeutralColumnTexture } from './sandTexture';
 import { createProceduralRockTextures, createSculptedRockGeometry } from './rockTexture';
 import { createCoralSkeletonMaps } from './surfaceMaps';
+import { GLSL_CEL_SHADING } from './smoothMath';
 import {
   createAcroporaTreeGeometry,
   createGiantKelpGeometry,
@@ -175,7 +176,7 @@ export function createCoralReef(scene: THREE.Scene): CoralSceneObjects {
     emissiveIntensity: 0.42,
   });
 
-  rockMat.customProgramCacheKey = () => 'benthic-rock-caustic-v1';
+  rockMat.customProgramCacheKey = () => 'benthic-rock-caustic-v2';
   rockMat.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = benthicCausticUniforms.uTime;
     shader.uniforms.uCausticStrength = benthicCausticUniforms.uCausticStrength;
@@ -188,17 +189,20 @@ export function createCoralReef(scene: THREE.Scene): CoralSceneObjects {
 
     shader.vertexShader = `
       varying vec3 vWorldPosRock;
+      varying vec3 vRockWorldNorm;
       ${shader.vertexShader}
     `.replace(
       '#include <worldpos_vertex>',
       `
       #include <worldpos_vertex>
       vWorldPosRock = (modelMatrix * vec4(transformed, 1.0)).xyz;
+      vRockWorldNorm = normalize(mat3(modelMatrix) * objectNormal);
       `
     );
 
     shader.fragmentShader = `
       varying vec3 vWorldPosRock;
+      varying vec3 vRockWorldNorm;
       uniform float uTime;
       uniform float uCausticStrength;
       uniform float uTurbidity;
@@ -231,6 +235,7 @@ export function createCoralReef(scene: THREE.Scene): CoralSceneObjects {
         return pow(abs(sin(n1 * 6.28 + n2 * 6.28)), 3.2);
       }
 
+      ${GLSL_CEL_SHADING}
       ${shader.fragmentShader}
     `.replace(
       '#include <dithering_fragment>',
@@ -243,11 +248,16 @@ export function createCoralReef(scene: THREE.Scene): CoralSceneObjects {
       gl_FragColor.rgb *= uBiomeRockTint;
       gl_FragColor.rgb *= mix(vec3(1.0), vec3(0.76, 0.90, 0.80), clamp(rockBloomShade * 0.65, 0.0, 0.58));
 
-      // Dancing water caustics over rock faces (attenuated by overhead bloom & silt)
+      // Dancing water caustics over rock faces (restrained so foreground silhouettes read crisply)
       float cPat = causticRibbonsRock(vWorldPosRock.xz + vWorldPosRock.yy * 0.3, uTime * 0.8);
       float cAtt = (1.0 - uTurbidity * 0.65) * uCausticStrength * uClarity;
       cAtt *= clamp(1.0 - rockBloomShade * 0.72 - rockSiltShade * 0.42, 0.15, 1.0);
-      gl_FragColor.rgb += uBiomeCausticTint * (cPat * cAtt * 0.36);
+      gl_FragColor.rgb += uBiomeCausticTint * (cPat * cAtt * 0.22);
+
+      // Gentle background-receding cel luminance planes + subtle slate contour
+      float rockNdotV = max(0.0, dot(normalize(vRockWorldNorm), normalize(cameraPosition - vWorldPosRock)));
+      gl_FragColor.rgb = applyCelLuminance(gl_FragColor.rgb, 4.0, 0.38, 0.16);
+      gl_FragColor.rgb = applyCelContour(gl_FragColor.rgb, rockNdotV, 0.25, 0.09, 0.30, vec3(0.015, 0.025, 0.038));
 
       #include <dithering_fragment>
       `

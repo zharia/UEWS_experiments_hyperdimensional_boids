@@ -11,6 +11,7 @@ import { BoidSimulation4D, Obstacle3D } from '../simulation/boids4D';
 import { InspectedOrganism } from '../types';
 import { BenthicCausticUniforms } from './sandTexture';
 import { createCoralSkeletonMaps } from './surfaceMaps';
+import { GLSL_CEL_SHADING } from './smoothMath';
 import {
   InternalWaveField,
   InternalWaveSample,
@@ -89,7 +90,7 @@ function bindSharedCoralShader(
   benthicUniforms: BenthicCausticUniforms,
   sharedNightGlowUniform: { value: number }
 ): void {
-  mat.customProgramCacheKey = () => 'coral-gpu-shared-v1';
+  mat.customProgramCacheKey = () => 'coral-gpu-shared-v2';
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = benthicUniforms.uTime;
     shader.uniforms.uCausticStrength = benthicUniforms.uCausticStrength;
@@ -107,6 +108,7 @@ function bindSharedCoralShader(
       uniform float uTime;
       uniform float uNightGlow;
       varying vec3 vWorldPosCoral;
+      varying vec3 vCoralWorldNorm;
       varying float vLocalYCoral;
       varying vec3 vCoralEmissive;
       varying float vCoralGlow;
@@ -117,6 +119,7 @@ function bindSharedCoralShader(
       #include <worldpos_vertex>
       vLocalYCoral = transformed.y;
       vWorldPosCoral = (modelMatrix * vec4(transformed, 1.0)).xyz;
+      vCoralWorldNorm = normalize(mat3(modelMatrix) * objectNormal);
       vCoralEmissive = aCoralEmissive;
       float cScalePresence = clamp(length(modelMatrix[1].xyz) * 1.05, 0.40, 1.0);
       float cPolypPulse = 0.84 + 0.16 * sin(uTime * 1.6 + aCoralGlowParams.y);
@@ -126,6 +129,7 @@ function bindSharedCoralShader(
 
     shader.fragmentShader = `
       varying vec3 vWorldPosCoral;
+      varying vec3 vCoralWorldNorm;
       varying float vLocalYCoral;
       varying vec3 vCoralEmissive;
       varying float vCoralGlow;
@@ -161,6 +165,7 @@ function bindSharedCoralShader(
         return pow(abs(sin(n1 * 6.28 + n2 * 6.28)), 3.2);
       }
 
+      ${GLSL_CEL_SHADING}
       ${shader.fragmentShader}
     `
       .replace(
@@ -178,17 +183,24 @@ function bindSharedCoralShader(
         float coralBloomShade = coralColSample.r;
         float coralSiltShade = coralColSample.g;
 
-        vec3 coralTint = mix(vec3(1.0), uBiomeRockTint, 0.38);
+        vec3 coralTint = mix(vec3(1.0), uBiomeRockTint, 0.34);
         gl_FragColor.rgb *= coralTint;
         gl_FragColor.rgb *= mix(vec3(1.0), vec3(0.80, 0.92, 0.84), clamp(coralBloomShade * 0.55, 0.0, 0.50));
 
         float cPat = causticRibbonsCoral(vWorldPosCoral.xz + vWorldPosCoral.yy * 0.3, uTime * 0.8);
         float cAtt = (1.0 - uTurbidity * 0.65) * uCausticStrength * uClarity;
         cAtt *= clamp(1.0 - coralBloomShade * 0.7 - coralSiltShade * 0.4, 0.15, 1.0);
-        gl_FragColor.rgb += uBiomeCausticTint * (cPat * cAtt * 0.26);
+        gl_FragColor.rgb += uBiomeCausticTint * (cPat * cAtt * 0.18);
 
         float tipFactor = clamp(smoothstep(0.18, 1.15, vLocalYCoral), 0.15, 1.0);
-        gl_FragColor.rgb += gl_FragColor.rgb * (vCoralGlow * tipFactor);
+        gl_FragColor.rgb += gl_FragColor.rgb * (vCoralGlow * tipFactor * 0.85);
+
+        vec3 coralV = normalize(cameraPosition - vWorldPosCoral);
+        vec3 coralN = normalize(vCoralWorldNorm);
+        if (!gl_FrontFacing) coralN = -coralN;
+        float coralNdotV = max(0.0, dot(coralN, coralV));
+        gl_FragColor.rgb = applyCelLuminance(gl_FragColor.rgb, 3.5, 0.46, 0.14);
+        gl_FragColor.rgb = applyCelContour(gl_FragColor.rgb, coralNdotV, 0.28, 0.085, 0.46, vec3(0.015, 0.028, 0.052));
 
         #include <dithering_fragment>
         `

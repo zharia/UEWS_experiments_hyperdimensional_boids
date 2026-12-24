@@ -4,8 +4,17 @@
  */
 
 import * as THREE from 'three';
-import { GLSL_SMOOTH_MATH } from './smoothMath';
+import { GLSL_SMOOTH_MATH, GLSL_CEL_SHADING } from './smoothMath';
 import { getNeutralColumnTexture } from './sandTexture';
+import {
+  MAX_FLORA_COLLIDERS,
+  createEmptyFloraColliderUniforms,
+} from './analyticColliders';
+import { PLANT_ROD_NODE_COUNT } from '../core/physics/FloraRodSolver';
+
+export function createEmptyFloraRodUniforms(): THREE.Vector3[] {
+  return Array.from({ length: PLANT_ROD_NODE_COUNT }, () => new THREE.Vector3(0, 0, 0));
+}
 
 export interface PlantShaderParams {
   baseColor: THREE.Color;
@@ -72,6 +81,13 @@ export function createPlantShaderMaterial(params: PlantShaderParams): THREE.Shad
       },
       uColumnFieldTex: { value: getNeutralColumnTexture() },
       uTankBoundsXZ: { value: new THREE.Vector4(-14.1, -6.1, 1.0 / 28.2, 1.0 / 12.2) },
+      uColliderSpheres: { value: createEmptyFloraColliderUniforms() },
+      uColliderCount: { value: 0 },
+      uRodOffsets: { value: createEmptyFloraRodUniforms() },
+      uRodEnabled: { value: 0.0 },
+      uStartleCurl: { value: 0.0 },
+      uBioWavePos: { value: 1.4 },
+      uBioWaveStrength: { value: 0.0 },
     },
     vertexShader: `
       varying vec3 vWorldPos;
@@ -89,6 +105,19 @@ export function createPlantShaderMaterial(params: PlantShaderParams): THREE.Shad
       uniform vec3 uWaterFlow;
       uniform float uWaterTurbulence;
       uniform vec3 uRootOrigin;
+      uniform vec4 uColliderSpheres[${MAX_FLORA_COLLIDERS}];
+      uniform int uColliderCount;
+      uniform vec3 uRodOffsets[${PLANT_ROD_NODE_COUNT}];
+      uniform float uRodEnabled;
+      uniform float uStartleCurl;
+
+      vec3 samplePlantRodOffset(float h) {
+        float f = clamp(h, 0.0, 1.0) * 4.0;
+        if (f <= 1.0) return mix(uRodOffsets[0], uRodOffsets[1], f);
+        if (f <= 2.0) return mix(uRodOffsets[1], uRodOffsets[2], f - 1.0);
+        if (f <= 3.0) return mix(uRodOffsets[2], uRodOffsets[3], f - 2.0);
+        return mix(uRodOffsets[3], uRodOffsets[4], f - 3.0);
+      }
 
       ${GLSL_SMOOTH_MATH}
 
@@ -122,6 +151,14 @@ export function createPlantShaderMaterial(params: PlantShaderParams): THREE.Shad
         localPos.x += sin(localPos.z * 1.5 + 0.8) * pow(h, 2.0) * uWiltAmount * 0.6 * scaleXZ;
         localPos.y = max(uRootOrigin.y - 0.24, localPos.y);
 
+        // Startle-curl: gently pull crown inward and slightly downward on shock/disturbance
+        if (uStartleCurl > 0.001) {
+          float curlW = h * h * clamp(uStartleCurl, 0.0, 1.0);
+          localPos.x = mix(localPos.x, uRootOrigin.x, curlW * 0.24);
+          localPos.z = mix(localPos.z, uRootOrigin.z, curlW * 0.24);
+          localPos.y -= curlW * 0.28 * scaleY;
+        }
+
         // Base world position
         vec4 worldPos = modelMatrix * vec4(localPos, 1.0);
 
@@ -130,12 +167,41 @@ export function createPlantShaderMaterial(params: PlantShaderParams): THREE.Shad
         float swayX = sin(uTime * 1.4 + worldPos.y * 0.35 + worldPos.z * 0.2) * (1.0 + uWaterTurbulence * 2.0) * swayAmt;
         float swayZ = cos(uTime * 1.1 + worldPos.y * 0.3 + worldPos.x * 0.2) * (1.0 + uWaterTurbulence * 2.0) * (swayAmt * 0.7);
 
-        // Direct displacement from authoritative laminar current vector
+        // Direct displacement from authoritative laminar current vector or Verlet/PBD rod solver
         vec3 flowDisplacement = uWaterFlow * (h * h * 2.5 * growthT);
+        if (uRodEnabled > 0.5) {
+          vec3 rodDisp = samplePlantRodOffset(h);
+          worldPos.x += rodDisp.x + swayX * 0.16;
+          worldPos.y += rodDisp.y;
+          worldPos.z += rodDisp.z + swayZ * 0.16;
+        } else {
+          worldPos.x += swayX + flowDisplacement.x;
+          worldPos.y += flowDisplacement.y * 0.3;
+          worldPos.z += swayZ + flowDisplacement.z;
+        }
 
-        worldPos.x += swayX + flowDisplacement.x;
-        worldPos.y += flowDisplacement.y * 0.3;
-        worldPos.z += swayZ + flowDisplacement.z;
+        // Analytic sphere-collider parting: holdfasts (h = 0) stay pinned, blades part laterally
+        float partWeight = h * h * growthT * (uRodEnabled > 0.5 ? 0.55 : 1.0);
+        if (uColliderCount > 0 && partWeight > 0.0001) {
+          vec3 partOffset = vec3(0.0);
+          for (int ci = 0; ci < ${MAX_FLORA_COLLIDERS}; ci++) {
+            if (ci >= uColliderCount) break;
+            vec4 col = uColliderSpheres[ci];
+            vec3 delta = worldPos.xyz - col.xyz;
+            float dist = max(0.001, length(delta));
+            float outerR = max(0.01, col.w * 1.85);
+            float innerR = col.w * 0.35;
+            float influence = smoothstep(outerR, innerR, dist) * partWeight;
+            vec3 dir = delta / dist;
+            dir.y *= 0.35;
+            partOffset += dir * (influence * 0.55);
+          }
+          float partLen = length(partOffset);
+          if (partLen > 1.25) {
+            partOffset *= 1.25 / partLen;
+          }
+          worldPos.xyz += partOffset;
+        }
 
         vWorldPos = worldPos.xyz;
         vec3 scaledNormal = normalize(vec3(normal.x / scaleXZ, normal.y / effectiveScaleY, normal.z / scaleXZ));
@@ -166,10 +232,13 @@ export function createPlantShaderMaterial(params: PlantShaderParams): THREE.Shad
       uniform float uWiltAmount;
       uniform float uChlorosis;
       uniform float uSporeEmit;
+      uniform float uBioWavePos;
+      uniform float uBioWaveStrength;
       uniform sampler2D uColumnFieldTex;
       uniform vec4 uTankBoundsXZ;
 
       ${GLSL_SMOOTH_MATH}
+      ${GLSL_CEL_SHADING}
 
       // 3D Multi-frequency hash and noise functions
       float hash(vec3 p) {
@@ -255,9 +324,14 @@ export function createPlantShaderMaterial(params: PlantShaderParams): THREE.Shad
         // Smooth Voronoi cortical cell domes evaluated purely in UV space with finite-difference analytic gradient
         vec2 cellUv = vUv * vec2(10.0, 18.0);
         float cellFade = 1.0 - smoothstep(0.35, 0.95, max(fwidth(cellUv.x), fwidth(cellUv.y)));
-        float cellCenter = voronoiPlantDome(cellUv);
-        float cellHx = voronoiPlantDome(cellUv + vec2(0.05, 0.0));
-        float cellHy = voronoiPlantDome(cellUv + vec2(0.0, 0.05));
+        float cellCenter = 0.65;
+        float cellHx = 0.65;
+        float cellHy = 0.65;
+        if (cellFade > 0.001) {
+          cellCenter = voronoiPlantDome(cellUv);
+          cellHx = voronoiPlantDome(cellUv + vec2(0.05, 0.0));
+          cellHy = voronoiPlantDome(cellUv + vec2(0.0, 0.05));
+        }
         float cellWall = mix(0.65, cellCenter, cellFade);
 
         // 2. Height-dependent biological color blending with sminFactor
@@ -296,34 +370,40 @@ export function createPlantShaderMaterial(params: PlantShaderParams): THREE.Shad
         float canopyAtten = clamp(1.0 - plantColSample.r * 0.55 - plantColSample.g * 0.35, 0.25, 1.0);
 
         float NdotL = max(dot(norm, uLightDir), 0.0);
-        vec3 diffuse = uLightColor * NdotL * 0.8 * canopyAtten;
+        float stemCel = mix(NdotL, celDiffuse3(NdotL), 0.62);
+        vec3 diffuse = uLightColor * stemCel * 0.80 * canopyAtten;
 
-        // Micro-roughness-driven wet cuticle specular highlight
+        // Micro-roughness-driven wet cuticle specular highlight (soft stylized band)
         vec3 halfVec = normalize(uLightDir + viewDir);
         float specPow = mix(42.0, 12.0, clamp(uRoughness, 0.0, 1.0));
         float specMask = (0.45 + 0.55 * nVascular) * (1.0 - uChlorosis * 0.65);
-        float spec = pow(max(0.0, dot(norm, halfVec)), specPow) * 0.24 * specMask * canopyAtten;
+        float specRaw = pow(max(0.0, dot(norm, halfVec)), specPow);
+        float spec = mix(specRaw, smoothstep(0.18, 0.34, specRaw), 0.45) * 0.22 * specMask * canopyAtten;
 
         // Subsurface translucency (backlight transmission through chlorophyll/coral tissue)
         float backLight = max(dot(-norm, uLightDir), 0.0);
-        float translucency = pow(backLight, 2.2) * (0.12 + h * 0.48) * (1.0 - uChlorosis * 0.5) * canopyAtten;
-        vec3 sss = uTipColor * translucency * 0.9;
+        float translucency = pow(backLight, 2.2) * (0.10 + h * 0.42) * (1.0 - uChlorosis * 0.5) * canopyAtten;
+        vec3 sss = uTipColor * translucency * 0.72;
 
-        // Translucent Fresnel rim glow
-        float fresnel = pow(1.0 - max(dot(viewDir, norm), 0.0), 3.0);
-        vec3 rim = uTipColor * fresnel * (0.25 + h * 0.7);
+        // Restrained translucent Fresnel rim glow
+        float stemNdotV = max(dot(viewDir, norm), 0.0);
+        float fresnel = pow(1.0 - stemNdotV, 3.0);
+        vec3 rim = uTipColor * fresnel * (0.14 + h * 0.36);
 
-        // Water caustics rippling across surface
+        // Water caustics rippling across surface (subtle so stems read crisply)
         float caustics = sin(vWorldPos.x * 2.8 + uTime * 2.2) *
                          sin(vWorldPos.z * 2.8 - uTime * 1.6) * 0.5 + 0.5;
-        caustics = pow(caustics, 3.0) * 0.28 * (0.4 + h * 0.6) * canopyAtten;
+        caustics = pow(caustics, 3.0) * 0.18 * (0.4 + h * 0.6) * canopyAtten;
 
-        // 5. Spore Emission & Nocturnal Chlorophyll Fluorescence
-        vec3 sporeGlow = uTipColor * uSporeEmit * 0.6 * (0.5 + 0.5 * sin(uTime * 3.0 + h * 6.28));
+        // 5. Spore Emission, Traveling Bioluminescent Cascade & Nocturnal Fluorescence
+        vec3 sporeGlow = uTipColor * uSporeEmit * 0.52 * (0.5 + 0.5 * sin(uTime * 3.0 + h * 6.28));
+        float waveBand = exp(-pow((h - uBioWavePos) * 4.2, 2.0)) * uBioWaveStrength;
+        vec3 cascadeGlow = mix(uTipColor, vec3(0.72, 0.96, 1.0), 0.35) * waveBand * 1.05;
 
-        // Final Composite
-        vec3 ambient = uAmbientColor * col;
-        vec3 finalColor = ambient + col * diffuse + sss + rim + uLightColor * spec + vec3(caustics * 0.5) + sporeGlow;
+        // Final Composite + subtle cool-teal grazing ink contour separating overlapping stems
+        vec3 ambient = (uAmbientColor + vec3(0.015, 0.04, 0.055)) * col;
+        vec3 finalColor = ambient + col * diffuse + sss + rim + uLightColor * spec + vec3(caustics * 0.45) + sporeGlow + cascadeGlow;
+        finalColor = applyCelContour(finalColor, stemNdotV, 0.28, 0.08, 0.44, vec3(0.01, 0.03, 0.045));
 
         gl_FragColor = vec4(finalColor, 1.0);
       }
@@ -353,6 +433,11 @@ export function createPlantShadowDepthMaterial(
       'uWaterFlow',
       'uWaterTurbulence',
       'uRootOrigin',
+      'uColliderSpheres',
+      'uColliderCount',
+      'uRodOffsets',
+      'uRodEnabled',
+      'uStartleCurl',
     ] as const;
     for (const name of uniformNames) {
       shader.uniforms[name] = source.uniforms[name];
@@ -369,6 +454,19 @@ export function createPlantShadowDepthMaterial(
       uniform vec3 uWaterFlow;
       uniform float uWaterTurbulence;
       uniform vec3 uRootOrigin;
+      uniform vec4 uColliderSpheres[${MAX_FLORA_COLLIDERS}];
+      uniform int uColliderCount;
+      uniform vec3 uRodOffsets[${PLANT_ROD_NODE_COUNT}];
+      uniform float uRodEnabled;
+      uniform float uStartleCurl;
+
+      vec3 samplePlantShadowRodOffset(float h) {
+        float f = clamp(h, 0.0, 1.0) * 4.0;
+        if (f <= 1.0) return mix(uRodOffsets[0], uRodOffsets[1], f);
+        if (f <= 2.0) return mix(uRodOffsets[1], uRodOffsets[2], f - 1.0);
+        if (f <= 3.0) return mix(uRodOffsets[2], uRodOffsets[3], f - 2.0);
+        return mix(uRodOffsets[3], uRodOffsets[4], f - 3.0);
+      }
       `
     );
 
@@ -390,6 +488,12 @@ export function createPlantShadowDepthMaterial(
       transformed.y -= plantWiltSag;
       transformed.x += sin(transformed.z * 1.5 + 0.8) * pow(plantH, 2.0) * uWiltAmount * 0.6 * plantScaleXZ;
       transformed.y = max(uRootOrigin.y - 0.24, transformed.y);
+      if (uStartleCurl > 0.001) {
+        float plantCurlW = plantH * plantH * clamp(uStartleCurl, 0.0, 1.0);
+        transformed.x = mix(transformed.x, uRootOrigin.x, plantCurlW * 0.24);
+        transformed.z = mix(transformed.z, uRootOrigin.z, plantCurlW * 0.24);
+        transformed.y -= plantCurlW * 0.28 * plantScaleY;
+      }
 
       vec4 plantShadowWorld = modelMatrix * vec4(transformed, 1.0);
       float plantSwayAmt = plantH * plantH * uSwayStrength * plantGrowthT;
@@ -398,16 +502,37 @@ export function createPlantShadowDepthMaterial(
       float plantSwayZ = cos(uTime * 1.1 + plantShadowWorld.y * 0.3 + plantShadowWorld.x * 0.2)
         * (1.0 + uWaterTurbulence * 2.0) * (plantSwayAmt * 0.7);
       vec3 plantFlowDisplacement = uWaterFlow * (plantH * plantH * 2.5 * plantGrowthT);
-      plantShadowWorld.x += plantSwayX + plantFlowDisplacement.x;
-      plantShadowWorld.y += plantFlowDisplacement.y * 0.3;
-      plantShadowWorld.z += plantSwayZ + plantFlowDisplacement.z;
+      vec3 plantMotionOffset = uRodEnabled > 0.5
+        ? samplePlantShadowRodOffset(plantH) + vec3(plantSwayX * 0.16, 0.0, plantSwayZ * 0.16)
+        : vec3(
+            plantSwayX + plantFlowDisplacement.x,
+            plantFlowDisplacement.y * 0.3,
+            plantSwayZ + plantFlowDisplacement.z
+          );
+      plantShadowWorld.xyz += plantMotionOffset;
+      vec3 plantPartOffset = vec3(0.0);
+      float plantPartWeight = plantH * plantH * plantGrowthT * (uRodEnabled > 0.5 ? 0.55 : 1.0);
+      if (uColliderCount > 0 && plantPartWeight > 0.0001) {
+        for (int ci = 0; ci < ${MAX_FLORA_COLLIDERS}; ci++) {
+          if (ci >= uColliderCount) break;
+          vec4 col = uColliderSpheres[ci];
+          vec3 delta = plantShadowWorld.xyz - col.xyz;
+          float dist = max(0.001, length(delta));
+          float outerR = max(0.01, col.w * 1.85);
+          float innerR = col.w * 0.35;
+          float influence = smoothstep(outerR, innerR, dist) * plantPartWeight;
+          vec3 dir = delta / dist;
+          dir.y *= 0.35;
+          plantPartOffset += dir * (influence * 0.55);
+        }
+        float partLen = length(plantPartOffset);
+        if (partLen > 1.25) {
+          plantPartOffset *= 1.25 / partLen;
+        }
+      }
       // Botanical meshes are authored in aquarium world coordinates beneath
       // identity scene groups, so the world-space displacement is also local.
-      transformed += vec3(
-        plantSwayX + plantFlowDisplacement.x,
-        plantFlowDisplacement.y * 0.3,
-        plantSwayZ + plantFlowDisplacement.z
-      );
+      transformed += plantMotionOffset + plantPartOffset;
       `
     );
   };

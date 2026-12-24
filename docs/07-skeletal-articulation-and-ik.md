@@ -66,31 +66,33 @@ No Rapier dependency is present. Creating rigid bodies for every crab segment wo
 
 ## 3. Project-owned anatomical schema
 
-`src/articulation/Anatomy.ts` defines topology-independent `SkeletalAnatomyDefinition` and `AnatomicalJointDefinition` types. Validation rejects:
+`src/articulation/Anatomy.ts` defines topology-independent `SkeletalAnatomyDefinition`, `AnatomicalJointDefinition`, `PodomereDefinition`, and `ArticulationDefinition` types, plus `validateBrachyuranWalkingLegOntology`. Validation rejects:
 
-- duplicate or empty joint identifiers;
+- duplicate or empty joint, podomere, or articulation identifiers;
 - missing parents, multiple roots and disconnected joints;
 - cycles in the parent hierarchy;
-- non-finite or invalid segment lengths;
-- invalid hinge limits and degenerate joint axes;
+- non-finite or invalid segment lengths and podomere-to-joint length mismatches;
+- missing, duplicated, misordered, or wrong-plane canonical brachyuran frames (`coxa..dactylus`, `TC..PD`);
+- invalid hinge limits, non-unit or non-orthogonal axes, and invalid `localFrame` handedness/orthogonality;
+- invalid measured ROM uncertainty or missing evidence fields (`measuredRom`, `muscleActuation`, `gaitRole`, `solverParticipation`) under strict brachyuran validation;
 - invalid preferred bend directions.
 
 Anatomy definitions are independent of mesh vertex topology. Mesh replacement or retopology must not require a change to joint identity or chain topology.
 
 ### Crab reference anatomy
 
-`CRAB_WALKING_LEG_ANATOMY` defines six serial podomeres and six named joint frames: TC, CB, BM, MC, CP and PD. The renderer has independent bones for coxa, basiischium, merus, carpus, propodus and dactylus, plus a terminal foot-tip effector. The schema and render hierarchy are separate from mesh topology; each podomere remains independently addressable.
+`CRAB_WALKING_LEG_ANATOMY` (`appendageClass: 'walking_pereopod'`) defines six serial podomeres (`CRAB_PODOMERE_LENGTHS`) and six named joint frames: `TC`, `CB`, `BM`, `MC`, `CP`, and `PD`, each separating anatomical presence, measured ROM/uncertainty, muscle actuation evidence, gait motor/strut role, and numerical IK solver participation. The renderer has independent bones for coxa, basiischium, merus, carpus, propodus and dactylus, plus a terminal foot-tip effector; `CrabArticulationRig` reads segment lengths directly from `CRAB_PODOMERE_LENGTHS`.
 
 | Joint | Anatomical articulation | Solver constraint |
 |---|---|---|
-| TC | Thorax–coxa | Ball-socket; narrow polar excursion, unrestricted azimuth |
+| TC | Thorax–coxa | Ball-socket; narrow polar excursion, unrestricted azimuth (`tangent_plane_disk_2d`) |
 | CB | Coxa–basiischium | Vertical-plane hinge |
-| BM | Basiischium–merus | Horizontal-plane hinge |
+| BM | Basiischium–merus | Horizontal-plane hinge (`muscleActuation: unresolved`; `gaitRole: posture_orientation_hypothesis`) |
 | MC | Merus–carpus | Vertical-plane hinge |
 | CP | Carpus–propodus | Horizontal-plane hinge |
 | PD | Propodus–dactylus | Vertical-plane hinge |
 
-Cheliped anatomy remains a separate three-bone merus/propodus/dactylus chain; task-driven grasp IK is out of scope.
+Cheliped anatomy (`CRAB_CHELIPED_ANATOMY`, `appendageClass: 'cheliped'`) remains a separate three-bone merus/propodus/dactylus chain with disjoint skeletons; task-driven grasp IK is out of scope.
 
 ## 4. Crab implementation
 
@@ -298,3 +300,16 @@ The calibration contract is documented in [Crab Joint-Angle Calibration](https:/
 The crab swing controller caches the walkable-support classification from the terrain-height raycast and reuses it for the immediately following obstacle-clearance decision. This avoids issuing a second downward BVH ray at the same coordinates during each swing update. The cache is deliberately single-query and coordinate/height matched; it is not a long-lived terrain cache and therefore does not assume that deforming geometry remains unchanged across frames.
 
 Inter-leg clearance now snapshots target positions once, performs three bounded Jacobi correction passes against the progressively corrected working positions, and reprojects only swing feet that were actually displaced. Uncontested swing feet therefore incur no extra terrain raycast or reach projection in the clearance stage. Scratch quaternion state is reused rather than cloned per swinging leg. These are constant-bounded operations; no whole-body IK search, dynamic rigid-body simulation or per-frame workspace subdivision has been added. The correction solver preserves planted stance targets.
+
+## 9. Runtime update — Seven-frame constrained DLS/QP integration (13 December 2026)
+
+`CrabLegArticulation.ts` now configures `createIKSolver(this.skeleton, 'dls', ...)` (`CrabDlsIKSolver` in `src/articulation/CrabDlsIKSolver.ts`) across the complete **seven-frame** walking-leg chain (`footTipGroup`, `dactylus`/PD, `propodus`/CP, `carpus`/MC, `merus`/BM, `basiischium`/CB, `coxa`/TC) using `CRAB_IK_OPERATIONAL_LIMITS` (`TC` polar cone `[0, 0.34]` rad plus the operational hinge bounds for `CB/BM/MC/CP/PD`). Horizontal hinges (`BM`, `CP`) use side-aware `neutralAngle` (`_side > 0 ? 0.5π : 1.5π`), resolving the earlier contralateral axis/neutral inversion.
+
+Inside `CrabDlsIKSolver`:
+- `TC` ball-socket orientation is parameterised in nonsingular geodesic tangent-plane `(u, v)` coordinates (`readCrabSocketTangentCoordinates` / `writeCrabSocketTangentCoordinates`), projected first onto the Euclidean temporal disk `hypot(u - u0, v - v0) <= min(0.30, 18 * dt)` on frames `>= 1` and then onto the polar cone `hypot(u, v) <= polarMax` whenever constraints are enabled (preventing diagonal `sqrt(2)` temporal overshoot across the 2-DOF socket). Its operator angular-speed norm is verified `||J_omega||_2 <= 1` across `polar <= 0.34`.
+- The 7-DOF box-constrained damped Jacobian subproblem is solved by `solveBoxConstrainedQuadraticIterative` (projected Gauss-Seidel in `BoundedJacobianQP.ts`).
+- Frame-0 initial solves (`_lastConstrainedAngle === null` across chain hinges) relax the per-frame `temporalLimit` while subsequent frames retain `min(0.30, 18 * dt)`.
+- `JointLimitedWorkspace.ts` supports `'full-seven-frame-chain'` scope with circular disk projection (`projectCoordinates`) and sound disk box pruning (`isBoxEmpty`).
+
+**Verified solver scope and open deficits:** under unchanged ROM bounds and unchanged tolerances (`0.08`, `0.30`, `0.25`, `1e-5`), descending leg (`< 0.08`), stance anchor (`< 0.08`), multi-regime/multi-`dt` temporal continuity (`1/30`, `1/60`, `1/120` s across foraging, eating, and retreating), all five heading fixtures, and contralateral mirror symmetry (`< 1e-5`) now pass (`tests/crab_locomotion_spec.test.ts` 26/28 passing; `tests/crab_behavior.test.ts` 18/18 passing; `tests/crab_qp_temporal_sweep.test.ts` 10/10 passing; full suite 79/80 files, 613/615 tests passing). Two gates remain blocked by authored ROM/target-generation conflicts rather than solver convergence failure: (1) full-cycle gait targets at `X = -0.90..-0.92` lie `0.18..0.28` units inside the inward reachable workspace wall (`max X = -1.2057` under `TC polar <= 0.34` and upward-skewed `CRAB_HINGE_LIMITS`); (2) frame-0 `renderer.update(1/60)` ground targets pull active `CB`/`TC` upward so post-update knee slope reaches `0.505..1.242 > 0.25`.
+

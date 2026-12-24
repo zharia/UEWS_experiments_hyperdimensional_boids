@@ -12,6 +12,7 @@
     "test": "vitest run --exclude '**/crab_*.test.ts' --exclude '**/joint_limited_workspace.test.ts'",
     "test:browser": "node scripts/smoke-browser.mjs",
     "benchmark": "node --expose-gc --import tsx scripts/benchmark-baseline.ts",
+    "crab:baseline": "tsx scripts/generate-crab-baseline.ts",
     "clean": "rm -rf dist site-dist server.js",
     "lint": "astro sync && tsc --noEmit",
     "test:research-browser": "node scripts/test-research-browser.mjs",

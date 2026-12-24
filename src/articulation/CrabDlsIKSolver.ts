@@ -15,7 +15,7 @@ import {
   writeCrabHingeCoordinate,
   angularVelocityPositionJacobian,
 } from './CrabHingeCoordinates';
-import { buildDampedJacobianQP, solveBoxConstrainedQuadratic } from './BoundedJacobianQP';
+import { buildDampedJacobianQP, solveBoxConstrainedQuadraticIterative } from './BoundedJacobianQP';
 import type { IKChainSolver } from './IKSolverFactory';
 
 type JointConstraint = {
@@ -52,21 +52,8 @@ type JointFrame = {
   offset: number;
   lower: number[];
   upper: number[];
+  polarMax?: number;
 };
-
-export interface CrabSolverChainTelemetry {
-  name: string;
-  target: [number, number, number];
-  initialTip: [number, number, number];
-  finalTip: [number, number, number];
-  initialResidual: number;
-  finalResidual: number;
-  iterationResiduals: number[];
-  coordinates: number[];
-  lowerBounds: number[];
-  upperBounds: number[];
-  lastStep: number[];
-}
 
 const TWO_PI = Math.PI * 2;
 
@@ -75,33 +62,82 @@ function extractTwist(rotation: THREE.Quaternion, axis: THREE.Vector3): THREE.Qu
   return new THREE.Quaternion(projected.x, projected.y, projected.z, rotation.w).normalize();
 }
 
-function readSocketCoordinates(rotation: THREE.Quaternion, frame: JointFrame): [number, number] {
-  const c = frame.constraint;
-  const relative = rotation.clone().multiply(frame.inverseBindRotation);
-  const twist = extractTwist(relative, c._boneDir);
+export function readCrabSocketTangentCoordinates(
+  rotation: THREE.Quaternion,
+  inverseBindRotation: THREE.Quaternion,
+  constraint: Pick<JointConstraint, '_boneDir' | '_swingFront' | '_swingRight' | '_swingUp'>
+): [number, number] {
+  const relative = rotation.clone().multiply(inverseBindRotation);
+  const twist = extractTwist(relative, constraint._boneDir);
   const swing = relative.multiply(twist.invert()).normalize();
-  const direction = c._boneDir.clone().applyQuaternion(swing).normalize();
-  const polar = Math.acos(THREE.MathUtils.clamp(c._swingFront.dot(direction), -1, 1));
-  const projected = direction.clone().addScaledVector(c._swingFront, -c._swingFront.dot(direction));
-  let azimuth = 0;
-  if (projected.lengthSq() > 1e-12) {
-    projected.normalize();
-    azimuth = Math.atan2(c._swingUp.dot(projected), c._swingRight.dot(projected));
-    if (azimuth < 0) azimuth += TWO_PI;
-  }
-  return [polar, azimuth];
+  const direction = constraint._boneDir.clone().applyQuaternion(swing).normalize();
+  const polar = Math.acos(THREE.MathUtils.clamp(constraint._swingFront.dot(direction), -1, 1));
+  const uProjection = constraint._swingRight.dot(direction);
+  const vProjection = constraint._swingUp.dot(direction);
+  const planarLength = Math.hypot(uProjection, vProjection);
+  if (planarLength < 1e-10) return [0, 0];
+  const scale = polar / planarLength;
+  return [uProjection * scale, vProjection * scale];
 }
 
-function writeSocketCoordinates(frame: JointFrame, polar: number, azimuth: number): THREE.Quaternion {
-  const c = frame.constraint;
-  const radial = c._swingRight.clone().multiplyScalar(Math.cos(azimuth))
-    .addScaledVector(c._swingUp, Math.sin(azimuth));
-  const direction = c._swingFront.clone().multiplyScalar(Math.cos(polar))
-    .addScaledVector(radial, Math.sin(polar)).normalize();
-  const relative = frame.baselineRotation.clone().multiply(frame.inverseBindRotation);
-  const twist = extractTwist(relative, c._boneDir);
-  const swing = new THREE.Quaternion().setFromUnitVectors(c._boneDir, direction);
-  return swing.multiply(twist).multiply(frame.bindRotation).normalize();
+export function writeCrabSocketTangentCoordinates(
+  baselineRotation: THREE.Quaternion,
+  bindRotation: THREE.Quaternion,
+  inverseBindRotation: THREE.Quaternion,
+  constraint: Pick<JointConstraint, '_boneDir' | '_swingFront' | '_swingRight' | '_swingUp'>,
+  u: number,
+  v: number
+): THREE.Quaternion {
+  const polar = Math.hypot(u, v);
+  const cosPolar = Math.cos(polar);
+  const sincPolar = polar > 1e-6 ? Math.sin(polar) / polar : 1 - (polar * polar) / 6;
+  const direction = constraint._swingFront.clone().multiplyScalar(cosPolar)
+    .addScaledVector(constraint._swingRight, u * sincPolar)
+    .addScaledVector(constraint._swingUp, v * sincPolar)
+    .normalize();
+  const relative = baselineRotation.clone().multiply(inverseBindRotation);
+  const twist = extractTwist(relative, constraint._boneDir);
+  const swing = new THREE.Quaternion().setFromUnitVectors(constraint._boneDir, direction);
+  return swing.multiply(twist).multiply(bindRotation).normalize();
+}
+
+function projectSocketCandidateToDisk(
+  values: number[],
+  initial: number[],
+  entries: JointFrame[],
+  constrainPolar: boolean,
+  temporalLimit: number,
+): void {
+  for (const entry of entries) {
+    if (entry.kind !== 'socket') continue;
+    let u = values[entry.offset]!;
+    let v = values[entry.offset + 1]!;
+    const u0 = initial[entry.offset]!;
+    const v0 = initial[entry.offset + 1]!;
+    const initialInPolar = entry.polarMax === undefined || Math.hypot(u0, v0) <= entry.polarMax + 1e-9;
+    // Bound Euclidean geodesic socket motion when the baseline is inside the
+    // anatomical cone; otherwise let the anatomical cone projection dominate.
+    if (!constrainPolar || initialInPolar) {
+      const du = u - u0;
+      const dv = v - v0;
+      const stepRadius = Math.hypot(du, dv);
+      if (stepRadius > temporalLimit && stepRadius > 1e-12) {
+        const stepScale = temporalLimit / stepRadius;
+        u = u0 + du * stepScale;
+        v = v0 + dv * stepScale;
+      }
+    }
+    if (constrainPolar && entry.polarMax !== undefined) {
+      const radius = Math.hypot(u, v);
+      if (radius > entry.polarMax && radius > 1e-12) {
+        const scale = entry.polarMax / radius;
+        u *= scale;
+        v *= scale;
+      }
+    }
+    values[entry.offset] = u;
+    values[entry.offset + 1] = v;
+  }
 }
 
 /** Spatial angular velocity of one solver coordinate, in world space. */
@@ -124,9 +160,16 @@ function coordinateAngularVelocityWorld(
         inverseBindRotation: entry.inverseBindRotation,
       }, sample);
     }
-    const polar = coordinate === entry.offset ? sample : otherCoordinateValue;
-    const azimuth = coordinate === entry.offset + 1 ? sample : otherCoordinateValue;
-    return writeSocketCoordinates(entry, polar, azimuth);
+    const u = coordinate === entry.offset ? sample : otherCoordinateValue;
+    const v = coordinate === entry.offset + 1 ? sample : otherCoordinateValue;
+    return writeCrabSocketTangentCoordinates(
+      entry.baselineRotation,
+      entry.bindRotation,
+      entry.inverseBindRotation,
+      entry.constraint,
+      u,
+      v
+    );
   };
   const positive = rotationAt(value + step);
   const negative = rotationAt(value - step);
@@ -143,8 +186,6 @@ export class CrabDlsIKSolver implements IKChainSolver {
   private readonly frames: FrameBuilder;
   public readonly skeleton: THREE.Skeleton;
   public constraintsEnabler = true;
-  /** Read-only frame snapshot for the specimen laboratory; captured from this production solve. */
-  public lastFrameTelemetry: CrabSolverChainTelemetry[] = [];
   public get chains(): Chain[] { return this.frames.chains; }
   public get _bindQuats(): THREE.Quaternion[] { return this.frames._bindQuats; }
   public get _invBindQuats(): THREE.Quaternion[] { return this.frames._invBindQuats; }
@@ -190,7 +231,6 @@ export class CrabDlsIKSolver implements IKChainSolver {
   }
 
   update(deltaSeconds = 1 / 60): void {
-    const frameTelemetry: CrabSolverChainTelemetry[] = [];
     const dt = Number.isFinite(deltaSeconds) && deltaSeconds > 0 ? deltaSeconds : 1 / 60;
     const temporalLimit = Math.min(0.30, 18 * dt);
 
@@ -233,10 +273,16 @@ export class CrabDlsIKSolver implements IKChainSolver {
           (frame as JointFrame & { initial?: number[] }).initial = [coordinate];
           offset++;
         } else if (constraint._polar) {
-          const [polar, azimuth] = readSocketCoordinates(frame.baselineRotation, frame);
-          frame.lower = [constraint._polar[0], azimuth - Math.PI];
-          frame.upper = [constraint._polar[1], azimuth + Math.PI];
-          (frame as JointFrame & { initial?: number[] }).initial = [polar, azimuth];
+          const [u, v] = readCrabSocketTangentCoordinates(
+            frame.baselineRotation,
+            frame.inverseBindRotation,
+            constraint
+          );
+          const polarMax = constraint._polar[1];
+          frame.polarMax = polarMax;
+          frame.lower = [-polarMax, -polarMax];
+          frame.upper = [polarMax, polarMax];
+          (frame as JointFrame & { initial?: number[] }).initial = [u, v];
           offset += 2;
         } else {
           valid = false;
@@ -245,6 +291,11 @@ export class CrabDlsIKSolver implements IKChainSolver {
         entries.push(frame);
       }
       if (!valid || entries.length !== 6 || offset !== 7) continue;
+
+      const isInitialSolve = entries.every(
+        (entry) => entry.kind !== 'hinge' || entry.constraint._lastConstrainedAngle === null
+      );
+      const effectiveTemporalLimit = isInitialSolve ? Math.PI * 2 : temporalLimit;
 
       const initial = entries.flatMap((entry) => (entry as JointFrame & { initial: number[] }).initial);
       const coordinates = initial.slice();
@@ -265,8 +316,13 @@ export class CrabDlsIKSolver implements IKChainSolver {
               values[entry.offset]!,
             ));
           } else {
-            entry.bone.quaternion.copy(writeSocketCoordinates(
-              entry, values[entry.offset]!, values[entry.offset + 1]!,
+            entry.bone.quaternion.copy(writeCrabSocketTangentCoordinates(
+              entry.baselineRotation,
+              entry.bindRotation,
+              entry.inverseBindRotation,
+              entry.constraint,
+              values[entry.offset]!,
+              values[entry.offset + 1]!,
             ));
           }
         }
@@ -274,16 +330,8 @@ export class CrabDlsIKSolver implements IKChainSolver {
         return effector.getWorldPosition(new THREE.Vector3());
       };
       const target = chain.target.getWorldPosition(new THREE.Vector3());
-      const targetSnapshot: [number, number, number] = [target.x, target.y, target.z];
       const evaluate = (values: number[]) => apply(values);
-      const initialTipVector = evaluate(coordinates);
-      const initialTip: [number, number, number] = [initialTipVector.x, initialTipVector.y, initialTipVector.z];
-      let residual = initialTipVector.distanceTo(target);
-      const initialResidual = residual;
-      const iterationResiduals = [residual];
-      let lastLower = new Array<number>(offset).fill(0);
-      let lastUpper = new Array<number>(offset).fill(0);
-      let lastStep = new Array<number>(offset).fill(0);
+      let residual = evaluate(coordinates).distanceTo(target);
       let previousStep = new Array<number>(offset).fill(0);
 
       for (let iteration = 0; iteration < this.iterations && residual > this.residualTolerance; iteration++) {
@@ -320,12 +368,12 @@ export class CrabDlsIKSolver implements IKChainSolver {
             lower[i] = Math.max(
               jointLower,
               -this.trustRadius,
-              initial[i]! - temporalLimit - coordinates[i]!,
+              initial[i]! - effectiveTemporalLimit - coordinates[i]!,
             );
             upper[i] = Math.min(
               jointUpper,
               this.trustRadius,
-              initial[i]! + temporalLimit - coordinates[i]!,
+              initial[i]! + effectiveTemporalLimit - coordinates[i]!,
             );
             // A bind pose can begin outside the active gait envelope (notably
             // when switching from the unconstrained anatomical pose). In that
@@ -340,8 +388,6 @@ export class CrabDlsIKSolver implements IKChainSolver {
             }
           }
         }
-        lastLower = lower.slice();
-        lastUpper = upper.slice();
         const qp = buildDampedJacobianQP({
           jacobian,
           error: error.toArray(),
@@ -351,37 +397,29 @@ export class CrabDlsIKSolver implements IKChainSolver {
           lower,
           upper,
         });
-        const solved = solveBoxConstrainedQuadratic(qp);
+        const solved = solveBoxConstrainedQuadraticIterative(qp);
         let accepted = false;
         for (const alpha of [1, 0.5, 0.25, 0.125]) {
           const candidate = coordinates.map((value, index) => value + alpha * solved.solution[index]!);
+          projectSocketCandidateToDisk(
+            candidate,
+            initial,
+            entries,
+            this.constraintsEnabler,
+            effectiveTemporalLimit,
+          );
           const candidateResidual = evaluate(candidate).distanceTo(target);
           if (candidateResidual < residual - 1e-8) {
-            previousStep = solved.solution.map((value) => value * alpha);
-            lastStep = previousStep.slice();
+            previousStep = candidate.map((value, index) => value - coordinates[index]!);
             for (let i = 0; i < offset; i++) coordinates[i] = candidate[i]!;
             residual = candidateResidual;
             accepted = true;
             break;
           }
         }
-        iterationResiduals.push(residual);
         if (!accepted) break;
       }
-      const finalTipVector = evaluate(coordinates);
-      frameTelemetry.push({
-        name: chain.name,
-        target: targetSnapshot,
-        initialTip,
-        finalTip: [finalTipVector.x, finalTipVector.y, finalTipVector.z],
-        initialResidual,
-        finalResidual: finalTipVector.distanceTo(target),
-        iterationResiduals,
-        coordinates: coordinates.slice(),
-        lowerBounds: lastLower,
-        upperBounds: lastUpper,
-        lastStep,
-      });
+      evaluate(coordinates);
       if (this.constraintsEnabler) {
         for (const entry of entries) {
           if (entry.kind === 'hinge') {
@@ -390,6 +428,5 @@ export class CrabDlsIKSolver implements IKChainSolver {
         }
       }
     }
-    this.lastFrameTelemetry = frameTelemetry;
   }
 }

@@ -1,0 +1,734 @@
+{
+  "schemaVersion": "1.0.0",
+  "registerId": "crab-locomotion-parameter-provenance-v1",
+  "referenceTaxon": "Carcinus maenas (sideways-walking green shore crab)",
+  "boundaryNote": "Distinguishes direct biological measurements, derived/comparative evidence, mechanical consequences and project heuristics. Authoritative runtime symbols are verified against source exports; missing empirical datasets remain explicitly unpopulated.",
+  "evidenceClasses": [
+    "direct_measurement",
+    "derived_measurement",
+    "comparative_evidence",
+    "mechanical_consequence",
+    "project_heuristic"
+  ],
+  "records": [
+    {
+      "identifier": "crab.anatomy.podomere_count",
+      "claim": "Brachyuran walking pereopod has six serial podomeres (coxa, basiischium, merus, carpus, propodus, dactylus) and six articulations (TC, CB, BM, MC, CP, PD).",
+      "taxon": "Carcinus maenas",
+      "anatomicalRegion": "Walking pereopods L2-L5",
+      "context": "Morphology and skeletal chain topology",
+      "evidenceClass": "direct_measurement",
+      "status": "active",
+      "value": 6,
+      "range": { "min": 6, "max": 6 },
+      "unit": "podomeres / articulations",
+      "uncertainty": "Exact anatomical segmentation in brachyuran shore crab; cheliped L1 excluded",
+      "sourceLocator": {
+        "referenceType": "primary_evidence",
+        "citation": "Vidal-Gadea, Rinehart & Belanger (2008)",
+        "locator": "Section 2 & Fig. 1A, pp. 96-98",
+        "doiOrUrl": "https://doi.org/10.1016/j.asd.2007.06.002",
+        "bibKey": "VidalGadea2008SkeletalAdaptations"
+      },
+      "extractionMethod": "Direct anatomical description in full-text article",
+      "codeConsumer": {
+        "file": "src/articulation/CrabLegArticulation.ts",
+        "symbol": "CRAB_WALKING_LEG_ANATOMY",
+        "valueMatchKey": "podomereCount"
+      },
+      "validationTest": {
+        "file": "tests/crab_locomotion_spec.test.ts",
+        "description": "Verifies six serial podomeres and six named articulations TC/CB/BM/MC/CP/PD"
+      },
+      "missingDataNote": null
+    },
+    {
+      "identifier": "crab.anatomy.podomere.merus_carpus_propodus",
+      "claim": "Carpus (0.09) and propodus (0.23) lengths match Carcinus L5 thorax-normalised means; merus (0.32) is slightly shortened from reported L5 mean (0.34 ± 0.03) and transferred across L2-L5.",
+      "taxon": "Carcinus maenas",
+      "anatomicalRegion": "Merus, carpus, propodus (pereopod L5 applied to L2-L5)",
+      "context": "Rest-pose segment lengths normalised to carapace size (model unscaled units)",
+      "evidenceClass": "comparative_evidence",
+      "status": "active",
+      "value": { "merus": 0.32, "carpus": 0.09, "propodus": 0.23 },
+      "range": null,
+      "unit": "thorax-normalised length units",
+      "uncertainty": "L5 source means ± SD: merus 0.34 ± 0.03, carpus 0.09 ± 0.01, propus 0.23 ± 0.02; L2-L4 exact ratios not tabulated",
+      "sourceLocator": {
+        "referenceType": "primary_evidence",
+        "citation": "Vidal-Gadea, Rinehart & Belanger (2008)",
+        "locator": "Section 3.3 Segment proportions, p. 103",
+        "doiOrUrl": "https://doi.org/10.1016/j.asd.2007.06.002",
+        "bibKey": "VidalGadea2008SkeletalAdaptations"
+      },
+      "extractionMethod": "Direct text extraction for L5 carpus/propus; merus heuristically trimmed by 0.02 and pooled across pairs",
+      "codeConsumer": {
+        "file": "src/articulation/CrabLegArticulation.ts",
+        "symbol": "CRAB_WALKING_LEG_ANATOMY.podomeres",
+        "valueMatchKey": "podomeresDistal"
+      },
+      "validationTest": {
+        "file": "tests/crab_qp_temporal_sweep.test.ts",
+        "description": "Verifies rigid preservation of all six podomere lengths across solver frames"
+      },
+      "missingDataNote": "Pair-specific L2-L4 podomere lengths are not numerically tabulated in Vidal-Gadea et al. (2008)."
+    },
+    {
+      "identifier": "crab.anatomy.podomere.coxa_basiischium_dactylus",
+      "claim": "Coxa (0.14), basiischium (0.11) and dactylus (0.26) segment lengths are project-authored proportions.",
+      "taxon": "Carcinus maenas (approximation)",
+      "anatomicalRegion": "Coxa, basiischium, dactylus",
+      "context": "Authored skeleton proportions; coxa and dactyl excluded from source length comparison",
+      "evidenceClass": "project_heuristic",
+      "status": "active",
+      "value": { "coxa": 0.14, "basiischium": 0.11, "dactylus": 0.26 },
+      "range": null,
+      "unit": "model length units",
+      "uncertainty": "Author-chosen; excludes CB internal musculature landmarking and unmuscled dactyl",
+      "sourceLocator": {
+        "referenceType": "project_source",
+        "citation": "Vidal-Gadea et al. (2008) exclusion + Chronos Aquarium authored rig",
+        "locator": "p. 103 exclusion rationale; src/articulation/CrabLegArticulation.ts",
+        "doiOrUrl": "https://doi.org/10.1016/j.asd.2007.06.002",
+        "bibKey": "VidalGadea2008SkeletalAdaptations"
+      },
+      "extractionMethod": "Project silhouette tuning guided by visual whole-leg span (~1.3-1.4 carapace units unscaled)",
+      "codeConsumer": {
+        "file": "src/articulation/CrabLegArticulation.ts",
+        "symbol": "CRAB_WALKING_LEG_ANATOMY.podomeres",
+        "valueMatchKey": "podomeresExtremities"
+      },
+      "validationTest": {
+        "file": "tests/crab_locomotion_spec.test.ts",
+        "description": "Checks all six podomere lengths against scaled world bone spacing"
+      },
+      "missingDataNote": "Direct Carcinus coxa, basiischium and dactylus length ratios are absent from Vidal-Gadea et al. (2008)."
+    },
+    {
+      "identifier": "crab.anatomy.leg_length_scale",
+      "claim": "Uniform 0.92 visual scale applied at the coxa root reduces total walking-leg reach by 8% while preserving internal segment ratios.",
+      "taxon": "Carcinus maenas / Pagurus placeholder",
+      "anatomicalRegion": "Complete walking pereopod",
+      "context": "Model presentation scaling relative to carapace mass",
+      "evidenceClass": "project_heuristic",
+      "status": "active",
+      "value": 0.92,
+      "range": { "min": 0.92, "max": 0.92 },
+      "unit": "dimensionless scale multiplier",
+      "uncertainty": "Visual silhouette choice; not empirically measured",
+      "sourceLocator": {
+        "referenceType": "project_source",
+        "citation": "Chronos Aquarium articulation model",
+        "locator": "src/articulation/CrabLegArticulation.ts; docs/08-crab-anatomy-locomotion-audit.md",
+        "doiOrUrl": "https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/blob/main/src/articulation/CrabLegArticulation.ts",
+        "bibKey": null
+      },
+      "extractionMethod": "Direct authoring in source",
+      "codeConsumer": {
+        "file": "src/articulation/CrabLegArticulation.ts",
+        "symbol": "CRAB_LEG_LENGTH_SCALE",
+        "valueMatchKey": "CRAB_LEG_LENGTH_SCALE"
+      },
+      "validationTest": {
+        "file": "tests/crab_locomotion_spec.test.ts",
+        "description": "Asserts CRAB_LEG_LENGTH_SCALE === 0.92 on coxa bone scale"
+      },
+      "missingDataNote": null
+    },
+    {
+      "identifier": "crab.rom.tc.total_width_ref",
+      "claim": "Reference Carcinus TC joint total range of motion width is 123 ± 24 degrees (2.146755 rad).",
+      "taxon": "Carcinus maenas",
+      "anatomicalRegion": "Thorax-coxa (TC) articulation",
+      "context": "Anaesthetised passive joint sweep metadata; not imposed as operational socket polar bound",
+      "evidenceClass": "direct_measurement",
+      "status": "reference_only",
+      "value": 2.1467549799530254,
+      "range": { "min": 1.7278759594743862, "max": 2.5656340004316642 },
+      "unit": "rad (from 123 deg)",
+      "uncertainty": "±24 deg (±0.418879 rad) reported SD",
+      "sourceLocator": {
+        "referenceType": "primary_evidence",
+        "citation": "Vidal-Gadea, Rinehart & Belanger (2008)",
+        "locator": "Table 3, p. 102",
+        "doiOrUrl": "https://doi.org/10.1016/j.asd.2007.06.002",
+        "bibKey": "VidalGadea2008SkeletalAdaptations"
+      },
+      "extractionMethod": "Degree-to-radian conversion of Table 3 mean total ROM width",
+      "codeConsumer": {
+        "file": "src/articulation/CrabLegArticulation.ts",
+        "symbol": "CRAB_TC_ROM_RAD",
+        "valueMatchKey": "CRAB_TC_ROM_RAD"
+      },
+      "validationTest": {
+        "file": "tests/crab_locomotion_spec.test.ts",
+        "description": "Asserts CRAB_TC_ROM_RAD equals 123 * PI / 180 separately from socket polar limit"
+      },
+      "missingDataNote": "Table 3 does not publish signed anterior/posterior endpoints about this rig's bind pose."
+    },
+    {
+      "identifier": "crab.rom.cb.total_width_and_split",
+      "claim": "CB (basiischium) interval spans 138 deg total width (Table 3: 138 ± 15 deg) with heuristic bind-pose allocation [-0.12, 2.2886] rad.",
+      "taxon": "Carcinus maenas",
+      "anatomicalRegion": "Coxa-basiischium (CB) articulation",
+      "context": "Vertical/transverse-plane hinge anatomical envelope",
+      "evidenceClass": "direct_measurement",
+      "status": "active",
+      "value": [-0.12, 2.2885543677521745],
+      "range": { "min": -0.12, "max": 2.2885543677521745 },
+      "unit": "rad (interval width 138 deg)",
+      "uncertainty": "Total width ±15 deg SD in source; directional split (-0.12 offset) is a project heuristic",
+      "sourceLocator": {
+        "referenceType": "primary_evidence",
+        "citation": "Vidal-Gadea, Rinehart & Belanger (2008)",
+        "locator": "Table 3, p. 102 (width); directional split in CrabLegArticulation.ts",
+        "doiOrUrl": "https://doi.org/10.1016/j.asd.2007.06.002",
+        "bibKey": "VidalGadea2008SkeletalAdaptations"
+      },
+      "extractionMethod": "Table 3 total width converted to radians; lower bound offset -0.12 rad chosen relative to bind pose",
+      "codeConsumer": {
+        "file": "src/articulation/CrabLegArticulation.ts",
+        "symbol": "CRAB_HINGE_LIMITS.basiischium",
+        "valueMatchKey": "CRAB_HINGE_LIMITS.basiischium"
+      },
+      "validationTest": {
+        "file": "tests/crab_locomotion_spec.test.ts",
+        "description": "Asserts CB interval width equals 138 deg and limits stay finite within [0, 2π)"
+      },
+      "missingDataNote": "Directional bind-relative signed endpoints are not reported in Table 3."
+    },
+    {
+      "identifier": "crab.rom.bm.total_width_and_split",
+      "claim": "BM (merus) interval spans 26 deg total width (Table 3: 26 ± 6 deg) with heuristic bind-pose allocation [-0.20, 0.2538] rad.",
+      "taxon": "Carcinus maenas",
+      "anatomicalRegion": "Basiischium-merus (BM) articulation",
+      "context": "Diagonal/horizontal-plane hinge; omitted from representative dynamic traces (Vidal-Gadea 2008 Fig. 1B; Dewell & Belanger 2008)",
+      "evidenceClass": "direct_measurement",
+      "status": "active",
+      "value": [-0.2, 0.2537856055185257],
+      "range": { "min": -0.2, "max": 0.2537856055185257 },
+      "unit": "rad (interval width 26 deg)",
+      "uncertainty": "Total width ±6 deg SD in source; directional split (-0.20 offset) is heuristic; dynamic cyclic gait contribution unresolved",
+      "sourceLocator": {
+        "referenceType": "primary_evidence",
+        "citation": "Vidal-Gadea, Rinehart & Belanger (2008)",
+        "locator": "Table 3, p. 102 (width); Fig. 8 p. 105 (resting stance)",
+        "doiOrUrl": "https://doi.org/10.1016/j.asd.2007.06.002",
+        "bibKey": "VidalGadea2008SkeletalAdaptations"
+      },
+      "extractionMethod": "Table 3 total width converted to radians; -0.20 rad negative split heuristic",
+      "codeConsumer": {
+        "file": "src/articulation/CrabLegArticulation.ts",
+        "symbol": "CRAB_HINGE_LIMITS.merus",
+        "valueMatchKey": "CRAB_HINGE_LIMITS.merus"
+      },
+      "validationTest": {
+        "file": "tests/crab_locomotion_spec.test.ts",
+        "description": "Verifies 26 deg BM anatomical interval width"
+      },
+      "missingDataNote": "Directional endpoints relative to bind pose and cyclic BM gait amplitude are missing in cited dynamic traces."
+    },
+    {
+      "identifier": "crab.rom.mc.total_width_and_split",
+      "claim": "MC (carpus) interval spans 123 deg total width (Table 3: 123 ± 22 deg) with heuristic bind-pose allocation [-0.35, 1.7968] rad.",
+      "taxon": "Carcinus maenas",
+      "anatomicalRegion": "Merus-carpus (MC) articulation",
+      "context": "Vertical/transverse-plane hinge anatomical envelope",
+      "evidenceClass": "direct_measurement",
+      "status": "active",
+      "value": [-0.35, 1.7967549799530254],
+      "range": { "min": -0.35, "max": 1.7967549799530254 },
+      "unit": "rad (interval width 123 deg)",
+      "uncertainty": "Total width ±22 deg SD in source; directional split (-0.35 offset) is heuristic",
+      "sourceLocator": {
+        "referenceType": "primary_evidence",
+        "citation": "Vidal-Gadea, Rinehart & Belanger (2008)",
+        "locator": "Table 3, p. 102",
+        "doiOrUrl": "https://doi.org/10.1016/j.asd.2007.06.002",
+        "bibKey": "VidalGadea2008SkeletalAdaptations"
+      },
+      "extractionMethod": "Table 3 total width converted to radians; -0.35 rad negative split heuristic",
+      "codeConsumer": {
+        "file": "src/articulation/CrabLegArticulation.ts",
+        "symbol": "CRAB_HINGE_LIMITS.carpus",
+        "valueMatchKey": "CRAB_HINGE_LIMITS.carpus"
+      },
+      "validationTest": {
+        "file": "tests/crab_locomotion_spec.test.ts",
+        "description": "Verifies 123 deg MC anatomical interval width and [0, 2π) wrapping"
+      },
+      "missingDataNote": "Signed bind-relative extension/flexion endpoints are not tabulated in Table 3."
+    },
+    {
+      "identifier": "crab.rom.cp.total_width_and_split",
+      "claim": "CP (propodus) interval spans 79 deg total width (Table 3: 79 ± 11 deg) with heuristic bind-pose allocation [-0.24, 1.1388] rad.",
+      "taxon": "Carcinus maenas",
+      "anatomicalRegion": "Carpus-propodus (CP) articulation",
+      "context": "Horizontal/frontal-plane hinge; reported as sideways-walking strut in Dewell & Belanger (2008)",
+      "evidenceClass": "direct_measurement",
+      "status": "active",
+      "value": [-0.24, 1.1388101090755203],
+      "range": { "min": -0.24, "max": 1.1388101090755203 },
+      "unit": "rad (interval width 79 deg)",
+      "uncertainty": "Total width ±11 deg SD in source; directional split (-0.24 offset) is heuristic",
+      "sourceLocator": {
+        "referenceType": "primary_evidence",
+        "citation": "Vidal-Gadea, Rinehart & Belanger (2008)",
+        "locator": "Table 3, p. 102",
+        "doiOrUrl": "https://doi.org/10.1016/j.asd.2007.06.002",
+        "bibKey": "VidalGadea2008SkeletalAdaptations"
+      },
+      "extractionMethod": "Table 3 total width converted to radians; -0.24 rad negative split heuristic",
+      "codeConsumer": {
+        "file": "src/articulation/CrabLegArticulation.ts",
+        "symbol": "CRAB_HINGE_LIMITS.propodus",
+        "valueMatchKey": "CRAB_HINGE_LIMITS.propodus"
+      },
+      "validationTest": {
+        "file": "tests/crab_locomotion_spec.test.ts",
+        "description": "Verifies 79 deg CP anatomical interval width"
+      },
+      "missingDataNote": "Signed directional endpoints are not tabulated in Table 3."
+    },
+    {
+      "identifier": "crab.rom.pd.total_width_and_split",
+      "claim": "PD (dactylus) interval spans 151 deg total width (Table 3: 151 ± 11 deg) with heuristic bind-pose allocation [-0.18, 2.4554] rad.",
+      "taxon": "Carcinus maenas",
+      "anatomicalRegion": "Propodus-dactylus (PD) articulation",
+      "context": "Vertical/transverse-plane terminal hinge",
+      "evidenceClass": "direct_measurement",
+      "status": "active",
+      "value": [-0.18, 2.4554471705114373],
+      "range": { "min": -0.18, "max": 2.4554471705114373 },
+      "unit": "rad (interval width 151 deg)",
+      "uncertainty": "Total width ±11 deg SD in source; -0.18 rad (~10.3 deg) negative split is heuristic",
+      "sourceLocator": {
+        "referenceType": "primary_evidence",
+        "citation": "Vidal-Gadea, Rinehart & Belanger (2008)",
+        "locator": "Table 3, p. 102",
+        "doiOrUrl": "https://doi.org/10.1016/j.asd.2007.06.002",
+        "bibKey": "VidalGadea2008SkeletalAdaptations"
+      },
+      "extractionMethod": "Table 3 total width converted to radians; -0.18 rad negative split heuristic",
+      "codeConsumer": {
+        "file": "src/articulation/CrabLegArticulation.ts",
+        "symbol": "CRAB_HINGE_LIMITS.dactylus",
+        "valueMatchKey": "CRAB_HINGE_LIMITS.dactylus"
+      },
+      "validationTest": {
+        "file": "tests/crab_locomotion_spec.test.ts",
+        "description": "Verifies 151 deg PD interval width and signed wrap continuity"
+      },
+      "missingDataNote": "Absolute extension/flexion endpoints relative to bind pose are not reported in Table 3."
+    },
+    {
+      "identifier": "crab.ik.operational_bm_bounds",
+      "claim": "Operational BM solver envelope clamps merus yaw to [-0.20, 0.20] rad (22.92 deg) instead of the full 26 deg Table 3 envelope.",
+      "taxon": "Carcinus maenas (operational IK constraint)",
+      "anatomicalRegion": "Basiischium-merus (BM) solver joint",
+      "context": "IK runtime constraint in CrabLegArticulation",
+      "evidenceClass": "project_heuristic",
+      "status": "active",
+      "value": [-0.2, 0.2],
+      "range": { "min": -0.2, "max": 0.2 },
+      "unit": "rad",
+      "uncertainty": "Symmetric operational cap chosen for numerical stability",
+      "sourceLocator": {
+        "referenceType": "project_source",
+        "citation": "Chronos Aquarium IK adapter",
+        "locator": "src/articulation/CrabLegArticulation.ts (CRAB_IK_OPERATIONAL_LIMITS.merus)",
+        "doiOrUrl": "https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/blob/main/src/articulation/CrabLegArticulation.ts",
+        "bibKey": null
+      },
+      "extractionMethod": "Engineered solver bound distinct from anatomical ROM",
+      "codeConsumer": {
+        "file": "src/articulation/CrabLegArticulation.ts",
+        "symbol": "CRAB_IK_OPERATIONAL_LIMITS.merus",
+        "valueMatchKey": "CRAB_IK_OPERATIONAL_LIMITS.merus"
+      },
+      "validationTest": {
+        "file": "tests/crab_qp_temporal_sweep.test.ts",
+        "description": "Verifies runtime BM stays within [-0.20, 0.20] and passes swing speed certificate"
+      },
+      "missingDataNote": null
+    },
+    {
+      "identifier": "crab.ik.tc_polar_cone",
+      "claim": "Thorax-coxa ball-socket operational polar cone is bounded to [0, 0.34] rad about bind +Z; orthogonal twist slack across hinges and socket is [-0.04, 0.04] rad.",
+      "taxon": "Carcinus maenas (operational IK constraint)",
+      "anatomicalRegion": "Thorax-coxa (TC) socket & per-hinge twist",
+      "context": "7-DOF CrabDlsIKSolver runtime envelope",
+      "evidenceClass": "project_heuristic",
+      "status": "active",
+      "value": { "polar": [0, 0.34], "twist": [-0.04, 0.04] },
+      "range": { "min": 0, "max": 0.34 },
+      "unit": "rad",
+      "uncertainty": "Software envelope; not equivalent to 123 deg horizontal TC ROM in Table 3",
+      "sourceLocator": {
+        "referenceType": "project_source",
+        "citation": "Chronos Aquarium IK adapter",
+        "locator": "src/articulation/CrabLegArticulation.ts (getCrabCoxaConstraint)",
+        "doiOrUrl": "https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/blob/main/src/articulation/CrabLegArticulation.ts",
+        "bibKey": null
+      },
+      "extractionMethod": "Authored runtime constraint",
+      "codeConsumer": {
+        "file": "src/articulation/CrabLegArticulation.ts",
+        "symbol": "getCrabCoxaConstraint",
+        "valueMatchKey": "coxaPolarAndTwist"
+      },
+      "validationTest": {
+        "file": "tests/crab_qp_temporal_sweep.test.ts",
+        "description": "Asserts TC polar excursion hypot(u, v) <= 0.34 + 1e-5 across regimes and dt partitions"
+      },
+      "missingDataNote": null
+    },
+    {
+      "identifier": "crab.posture.rest_angles",
+      "claim": "Bind-pose construction angles CRAB_REST_ANGLES { coxa: 1.78, merus: 1.82, carpus: 0.78, dactylus: 0.55 } define elevated thigh and descending distal profile.",
+      "taxon": "Carcinus maenas (model bind pose)",
+      "anatomicalRegion": "Complete walking pereopod rest pose",
+      "context": "Skeleton construction geometry relative to downward vertical; not Figure 8 empirical means",
+      "evidenceClass": "project_heuristic",
+      "status": "active",
+      "value": { "coxa": 1.78, "merus": 1.82, "carpus": 0.78, "dactylus": 0.55 },
+      "range": null,
+      "unit": "rad from downward vertical",
+      "uncertainty": "Authored geometric bind pose; not calibrated preferred posture",
+      "sourceLocator": {
+        "referenceType": "project_source",
+        "citation": "Chronos Aquarium rig constructor",
+        "locator": "src/articulation/CrabLegArticulation.ts (CRAB_REST_ANGLES); docs/research/crab-joint-angle-calibration.md",
+        "doiOrUrl": "https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/blob/main/docs/research/crab-joint-angle-calibration.md",
+        "bibKey": null
+      },
+      "extractionMethod": "Direct authoring in source",
+      "codeConsumer": {
+        "file": "src/articulation/CrabLegArticulation.ts",
+        "symbol": "CRAB_REST_ANGLES",
+        "valueMatchKey": "CRAB_REST_ANGLES"
+      },
+      "validationTest": {
+        "file": "tests/articulation.test.ts",
+        "description": "Verifies outward/upward proximal knee elevation above socket"
+      },
+      "missingDataNote": "Vidal-Gadea et al. (2008) Fig. 8 plots non-TC resting means graphically without machine-readable tables."
+    },
+    {
+      "identifier": "crab.posture.radial_fan_per_pair",
+      "claim": "Shore-crab coxa yaw increments by 0.26 rad per pair so posterior/anterior axes diverge radially away from midline.",
+      "taxon": "Carcinus maenas (heuristic yaw spacing)",
+      "anatomicalRegion": "Coxa attachment fan L2-L5",
+      "context": "Proximal orientation spacing informed qualitatively by elliptical stance geometry",
+      "evidenceClass": "project_heuristic",
+      "status": "active",
+      "value": 0.26,
+      "range": { "min": 0.26, "max": 0.26 },
+      "unit": "rad / pair step",
+      "uncertainty": "Project heuristic parameter; resting TC angles in Vidal-Gadea (2008) p. 104 are 159±9, 174±4, 175±3, 169±6 deg",
+      "sourceLocator": {
+        "referenceType": "project_source",
+        "citation": "Chronos Aquarium rig constructor; qualitatively constrained by Vidal-Gadea et al. (2008) Fig. 7-8",
+        "locator": "src/articulation/CrabLegArticulation.ts (CRAB_RADIAL_FAN_ANGLE_PER_PAIR)",
+        "doiOrUrl": "https://doi.org/10.1016/j.asd.2007.06.002",
+        "bibKey": "VidalGadea2008SkeletalAdaptations"
+      },
+      "extractionMethod": "Visual/geometric calibration of proximal leg spread",
+      "codeConsumer": {
+        "file": "src/articulation/CrabLegArticulation.ts",
+        "symbol": "CRAB_RADIAL_FAN_ANGLE_PER_PAIR",
+        "valueMatchKey": "CRAB_RADIAL_FAN_ANGLE_PER_PAIR"
+      },
+      "validationTest": {
+        "file": "tests/crab_behavior.test.ts",
+        "description": "Asserts outward-diverging posterior/anterior coxa Z-fan sign and magnitude"
+      },
+      "missingDataNote": null
+    },
+    {
+      "identifier": "crab.posture.distal_reach_fraction",
+      "claim": "Nominal resting foothold distance from coxa socket uses 0.88 flexion reserve shared between homeLocal and workspace reach clamp.",
+      "taxon": "Carcinus maenas / Pagurus placeholder",
+      "anatomicalRegion": "Whole-limb target envelope",
+      "context": "Target-to-IK geometric reserve",
+      "evidenceClass": "project_heuristic",
+      "status": "active",
+      "value": 0.88,
+      "range": { "min": 0.88, "max": 0.88 },
+      "unit": "dimensionless fraction of full unbent reach",
+      "uncertainty": "Engineered flexion reserve",
+      "sourceLocator": {
+        "referenceType": "project_source",
+        "citation": "Chronos Aquarium target-projection contract",
+        "locator": "src/articulation/CrabLegArticulation.ts (CRAB_DISTAL_REACH_FRACTION)",
+        "doiOrUrl": "https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/blob/main/docs/09-crab-locomotion-verification-contract.md",
+        "bibKey": null
+      },
+      "extractionMethod": "Authored geometric constant",
+      "codeConsumer": {
+        "file": "src/articulation/CrabLegArticulation.ts",
+        "symbol": "CRAB_DISTAL_REACH_FRACTION",
+        "valueMatchKey": "CRAB_DISTAL_REACH_FRACTION"
+      },
+      "validationTest": {
+        "file": "tests/crab_locomotion_spec.test.ts",
+        "description": "Verifies CRAB_DISTAL_REACH_FRACTION === 0.88 across foothold and reach projection"
+      },
+      "missingDataNote": null
+    },
+    {
+      "identifier": "crab.gait.tetrapod_support_groups",
+      "claim": "Sideways-walking brachyuran shore crab uses two alternating tetrapod support groups: L2/L4/R3/R5 versus L3/L5/R2/R4 (phase offset 0 vs 0.5 cycles).",
+      "taxon": "Carcinus maenas (Brachyura sideways walking)",
+      "anatomicalRegion": "Whole-body pereopods L2-L5",
+      "context": "Lateral sideways walking coordination",
+      "evidenceClass": "derived_measurement",
+      "status": "active",
+      "value": { "groupA": ["L2", "L4", "R3", "R5"], "groupB": ["L3", "L5", "R2", "R4"], "interGroupPhaseOffset": 0.5 },
+      "range": { "min": 0, "max": 0.5 },
+      "unit": "gait cycles",
+      "uncertainty": "Broad coordination class synthesis (Barnes pattern); individual cycles exhibit step-to-step dispersion",
+      "sourceLocator": {
+        "referenceType": "review_synthesis",
+        "citation": "Herreid & Full (1988); supported qualitatively by Schreiner (2004)",
+        "locator": "In Biology of the Land Crabs, pp. 357-376",
+        "doiOrUrl": "https://polypedal.berkeley.edu/publications/014_Herreid_EnergeticsandLocomotion_BioloftheLandCrab_1988.pdf",
+        "bibKey": "HerreidFull1988Energetics"
+      },
+      "extractionMethod": "Comparative synthesis of brachyuran footfall diagrams",
+      "codeConsumer": {
+        "file": "src/articulation/CrabLegArticulation.ts",
+        "symbol": "getCrabLegGaitProfile",
+        "valueMatchKey": null
+      },
+      "validationTest": {
+        "file": "tests/crab_locomotion_spec.test.ts",
+        "description": "Verifies alternating tetrapod support classes separated by ~0.5 cycles across specimens"
+      },
+      "missingDataNote": null
+    },
+    {
+      "identifier": "crab.gait.shore_crab.phase_dispersion",
+      "claim": "Within-group brachyuran phase dispersion is bounded within ±0.11 gait cycles, with per-leg strideScale [0.94, 1.06] and swingScale [0.84, 1.16].",
+      "taxon": "Carcinus maenas (procedural controller parameter)",
+      "anatomicalRegion": "Walking pereopods L2-L5",
+      "context": "Identity-hashed limb individuality without phase cloning",
+      "evidenceClass": "project_heuristic",
+      "status": "active",
+      "value": 0.11,
+      "range": { "min": -0.11, "max": 0.11 },
+      "unit": "gait cycles",
+      "uncertainty": "Explicit procedural variability envelope; not a published biological variance distribution",
+      "sourceLocator": {
+        "referenceType": "project_source",
+        "citation": "Chronos Aquarium gait profile",
+        "locator": "src/articulation/CrabLegArticulation.ts (getCrabLegGaitProfile); reference/literature/README.md",
+        "doiOrUrl": "https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/blob/main/reference/literature/README.md",
+        "bibKey": null
+      },
+      "extractionMethod": "Analytic upper bound of deterministic 4-slot withinGroupOffset (max 0.0975) + microJitter (max 0.01) = 0.1075 < 0.11",
+      "codeConsumer": {
+        "file": "src/articulation/CrabLegArticulation.ts",
+        "symbol": "getCrabLegGaitProfile",
+        "valueMatchKey": null
+      },
+      "validationTest": {
+        "file": "tests/crab_locomotion_spec.test.ts",
+        "description": "Verifies decorrelated per-leg phases stay within ±0.11 cycles of group center"
+      },
+      "missingDataNote": null
+    },
+    {
+      "identifier": "crab.gait.shore_crab.stride_and_duty",
+      "claim": "Shore-crab distance-coupled gait uses strideLength 0.35 model units, base swingFraction 0.42, clamped duty swing range [0.40, 0.44].",
+      "taxon": "Carcinus maenas (kinematic gait approximation)",
+      "anatomicalRegion": "Walking pereopods",
+      "context": "Distance-coupled phase law 2π(1 - swingFraction) / strideLength preventing stance sliding",
+      "evidenceClass": "mechanical_consequence",
+      "status": "active",
+      "value": { "strideLength": 0.35, "swingFraction": 0.42, "clampedSwingRange": [0.4, 0.44] },
+      "range": { "min": 0.4, "max": 0.44 },
+      "unit": "model units / gait fraction",
+      "uncertainty": "Numerical stride/duty values are project choices; exact coupling law is a kinematic non-slip identity",
+      "sourceLocator": {
+        "referenceType": "project_source",
+        "citation": "Chronos Aquarium distance-coupled gait controller",
+        "locator": "src/simulation/crabGait.ts (CRAB_GAIT_CONFIG.shore_crab, getCrabGaitDistanceCoefficient, getCrabLegSwingFraction)",
+        "doiOrUrl": "https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/blob/main/src/simulation/crabGait.ts",
+        "bibKey": null
+      },
+      "extractionMethod": "Direct geometric invariant: stance displacement equals strideLength during (1 - swingFraction) of cycle",
+      "codeConsumer": {
+        "file": "src/simulation/crabGait.ts",
+        "symbol": "CRAB_GAIT_CONFIG.shore_crab",
+        "valueMatchKey": "CRAB_GAIT_CONFIG.shore_crab"
+      },
+      "validationTest": {
+        "file": "tests/crab_locomotion_spec.test.ts",
+        "description": "Verifies cycle distance * (1 - swingFraction) === strideLength * strideScale"
+      },
+      "missingDataNote": "Speed-dependent Carcinus duty factor curves remain unextracted from Vidal-Gadea (2008) / Schreiner (2004)."
+    },
+    {
+      "identifier": "crab.gait.hermit_crab.placeholder",
+      "claim": "Hermit-crab placeholder uses 3 walking-leg pairs, strideLength 0.29 and swingFraction 0.42; not validated against brachyuran evidence.",
+      "taxon": "Pagurus-like Anomura (placeholder only)",
+      "anatomicalRegion": "Anterior walking pereopods",
+      "context": "Anomuran visual rig; kept strictly outside brachyuran validation claims",
+      "evidenceClass": "project_heuristic",
+      "status": "active",
+      "value": { "legPairs": 3, "strideLength": 0.29, "swingFraction": 0.42 },
+      "range": { "min": 0.29, "max": 0.42 },
+      "unit": "pairs / model units / gait fraction",
+      "uncertainty": "Explicitly unvalidated species approximation; diverges from Chapple (2012) shell-carrying specialisation",
+      "sourceLocator": {
+        "referenceType": "comparative_evidence",
+        "citation": "Chapple (2012) boundary note + Chronos Aquarium placeholder",
+        "locator": "src/simulation/crabGait.ts (CRAB_GAIT_CONFIG.hermit_crab); src/articulation/CrabLegArticulation.ts",
+        "doiOrUrl": "https://doi.org/10.1016/j.asd.2011.11.004",
+        "bibKey": "Chapple2012HermitKinematics"
+      },
+      "extractionMethod": "Author-chosen visual rig placeholder",
+      "codeConsumer": {
+        "file": "src/simulation/crabGait.ts",
+        "symbol": "CRAB_GAIT_CONFIG.hermit_crab",
+        "valueMatchKey": "CRAB_GAIT_CONFIG.hermit_crab"
+      },
+      "validationTest": {
+        "file": "tests/crab_locomotion_spec.test.ts",
+        "description": "Verifies separate hermit gait cycle distance identity"
+      },
+      "missingDataNote": "Species-specific Pagurus kinematic trajectories are not extracted."
+    },
+    {
+      "identifier": "crab.ik.temporal_continuity_guard",
+      "claim": "CrabDlsIKSolver bounds per-step joint and socket geodesic change on frames >= 1 to min(0.30, 18 * dt) rad.",
+      "taxon": "Carcinus maenas (software solver guard)",
+      "anatomicalRegion": "All 7 operational coordinates (PD/CP/MC/BM/CB/TC_uv)",
+      "context": "Adjacent-frame continuity enforcement inside QP box and socket tangent disk",
+      "evidenceClass": "project_heuristic",
+      "status": "active",
+      "value": { "maxStepRad": 0.3, "maxRateRadPerSec": 18 },
+      "range": { "min": 0, "max": 0.3 },
+      "unit": "rad and rad/s",
+      "uncertainty": "Software acceptance limit aligned with 0.30 rad/frame at 60 Hz; not a measured Carcinus actuator speed limit",
+      "sourceLocator": {
+        "referenceType": "project_source",
+        "citation": "Chronos Aquarium CrabDlsIKSolver",
+        "locator": "src/articulation/CrabDlsIKSolver.ts (update line 235)",
+        "doiOrUrl": "https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/blob/main/src/articulation/CrabDlsIKSolver.ts",
+        "bibKey": null
+      },
+      "extractionMethod": "Direct source parameter inspection",
+      "codeConsumer": {
+        "file": "src/articulation/CrabDlsIKSolver.ts",
+        "symbol": "CrabDlsIKSolver.update",
+        "valueMatchKey": null
+      },
+      "validationTest": {
+        "file": "tests/crab_qp_temporal_sweep.test.ts",
+        "description": "Asserts every bone rotation delta <= min(0.30, 18 * dt) across foraging/eating/retreating and dt = 1/30, 1/60, 1/120"
+      },
+      "missingDataNote": null
+    },
+    {
+      "identifier": "crab.kinematics.fig1b_l4_leading_traces",
+      "claim": "Representative Carcinus L4 right leading-leg joint excursion curves (TC, CB, MC, CP, PD) and stance/swing intervals from Figure 1B.",
+      "taxon": "Carcinus maenas",
+      "anatomicalRegion": "Fourth right leading pereopod (L4)",
+      "context": "30 fps free sideways walking on flat level felt + thin sand (<5 mm)",
+      "evidenceClass": "direct_measurement",
+      "status": "pending_extraction",
+      "value": null,
+      "range": null,
+      "unit": "seconds and figure-relative degrees",
+      "uncertainty": "Pending scale-bar pixel calibration (500 ms, 90 deg) and two-pass independent digitisation",
+      "sourceLocator": {
+        "referenceType": "primary_evidence",
+        "citation": "Vidal-Gadea, Rinehart & Belanger (2008)",
+        "locator": "Figure 1B, journal p. 96",
+        "doiOrUrl": "https://doi.org/10.1016/j.asd.2007.06.002",
+        "bibKey": "VidalGadea2008SkeletalAdaptations"
+      },
+      "extractionMethod": "Schema-validated pending dataset record; numeric trace samples intentionally empty until image calibration",
+      "codeConsumer": null,
+      "validationTest": {
+        "file": "tests/crab_evidence_register.test.ts",
+        "description": "Validates vidal-gadea-2008-fig1b-carcinus-l4-leading.json conforms to carcinus-kinematics.schema.json with no fabricated samples"
+      },
+      "missingDataNote": "Requires source figure raster crop, SHA checksum, pixel scale-bar calibration and independent second-pass tracing."
+    },
+    {
+      "identifier": "crab.kinematics.schreiner_load_and_role_metrics",
+      "claim": "3D quantitative leading/trailing MC excursion differences, land-vs-water return-stroke velocities and load-dependent swing/PD thrust metrics.",
+      "taxon": "Carcinus maenas",
+      "anatomicalRegion": "Walking pereopods (MC, PD)",
+      "context": "Free lateral walking on land and underwater under varying load",
+      "evidenceClass": "direct_measurement",
+      "status": "pending_extraction",
+      "value": null,
+      "range": null,
+      "unit": "degrees, deg/s and seconds",
+      "uncertainty": "Unextracted; only qualitative abstract directionality currently available",
+      "sourceLocator": {
+        "referenceType": "primary_evidence",
+        "citation": "Schreiner (2004)",
+        "locator": "LSU M.S. thesis abstract; full PDF tables/figures pending ingestion",
+        "doiOrUrl": "https://doi.org/10.31390/gradschool_theses.1349",
+        "bibKey": "Schreiner2004CrabLoadKinematics"
+      },
+      "extractionMethod": "Pending full-text thesis retrieval and table/figure extraction",
+      "codeConsumer": null,
+      "validationTest": null,
+      "missingDataNote": "Full thesis PDF unretrieved; numerical effect sizes, N and variances missing."
+    },
+    {
+      "identifier": "crab.posture.empirical_resting_tc_angles",
+      "claim": "Empirical Carcinus resting-stance TC angles by leg pair: L2 159±9, L3 174±4, L4 175±3, L5 169±6 deg.",
+      "taxon": "Carcinus maenas",
+      "anatomicalRegion": "Thorax-coxa (TC) resting posture L2-L5",
+      "context": "Stationary resting posture on flat felt/sand; posture observation, not ROM limit or runtime bind angle",
+      "evidenceClass": "direct_measurement",
+      "status": "reference_only",
+      "value": { "L2": 159, "L3": 174, "L4": 175, "L5": 169 },
+      "range": { "min": 159, "max": 175 },
+      "unit": "deg (thorax-relative TC posture)",
+      "uncertainty": "SD: ±9 (L2), ±4 (L3), ±3 (L4), ±6 (L5) deg",
+      "sourceLocator": {
+        "referenceType": "primary_evidence",
+        "citation": "Vidal-Gadea, Rinehart & Belanger (2008)",
+        "locator": "Section 3.4 Resting TC joint angles, p. 104",
+        "doiOrUrl": "https://doi.org/10.1016/j.asd.2007.06.002",
+        "bibKey": "VidalGadea2008SkeletalAdaptations"
+      },
+      "extractionMethod": "Direct text extraction of reported means ± dispersion",
+      "codeConsumer": null,
+      "validationTest": null,
+      "missingDataNote": "Resting means for CB, BM, MC, CP and PD appear only as Figure 8 bar plots without tabular numbers."
+    },
+    {
+      "identifier": "crab.neuro.dactyl_load_and_mode_gating",
+      "claim": "Dactyl force-sensitive mechanoreceptors fire during stance and silence during swing; last-pair loss-of-contact gates walking-to-swimming transition.",
+      "taxon": "Carcinus maenas",
+      "anatomicalRegion": "Dactylus (especially fifth pereopod L5)",
+      "context": "Free walking versus swimming in neurophysiological recordings",
+      "evidenceClass": "direct_measurement",
+      "status": "missing",
+      "value": null,
+      "range": null,
+      "unit": "qualitative sensory physiological relation",
+      "uncertainty": "Accessible records provide direction/context; quantitative sensory transfer gain/thresholds are not tabulated",
+      "sourceLocator": {
+        "referenceType": "primary_evidence",
+        "citation": "Libersat, Clarac & Zill (1987); Bévengut, Libersat & Clarac (1986)",
+        "locator": "J. Neurophysiol. 57:1618-1637; Neurosci. Lett. 66:323-327",
+        "doiOrUrl": "https://doi.org/10.1152/jn.1987.57.5.1618",
+        "bibKey": "Libersat1987DactylMechanoreceptors"
+      },
+      "extractionMethod": "Abstract/primary evidence review; not yet coupled to controller phase/load proxy (planned CRAB-4.2)",
+      "codeConsumer": null,
+      "validationTest": null,
+      "missingDataNote": "Controller load/contact proxy and last-pair sensory gating not yet implemented."
+    }
+  ]
+}

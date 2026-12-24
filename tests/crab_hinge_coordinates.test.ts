@@ -12,6 +12,10 @@ import {
   writeCrabHingePose,
   writeCrabHingeTwistCoordinate,
 } from '../src/articulation/CrabHingeCoordinates';
+import {
+  readCrabSocketTangentCoordinates,
+  writeCrabSocketTangentCoordinates,
+} from '../src/articulation/CrabDlsIKSolver';
 
 function makeFrame(front: THREE.Vector3) {
   const boneDirection = new THREE.Vector3(0, 0, 1);
@@ -135,3 +139,129 @@ describe('production crab hinge coordinate mapping', () => {
     expect(jacobian[2][1]).toBeCloseTo(0.25, 8);
   });
 });
+
+describe('nonsingular crab socket tangent-plane coordinates', () => {
+  function makeSocketConstraint(front: THREE.Vector3, right: THREE.Vector3) {
+    const up = front.clone().cross(right).normalize();
+    return {
+      _boneDir: new THREE.Vector3(0, 1, 0),
+      _swingFront: front.clone().normalize(),
+      _swingRight: right.clone().normalize(),
+      _swingUp: up,
+    };
+  }
+
+  it('round-trips at the polar origin and across the bounded disk while preserving twist', () => {
+    const constraint = makeSocketConstraint(new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, -1));
+    const bindRotation = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.18, -0.25, 0.31));
+    const inverseBindRotation = bindRotation.clone().invert();
+    const twist = new THREE.Quaternion().setFromAxisAngle(constraint._boneDir, 0.042);
+    const twistedBaseline = twist.clone().multiply(bindRotation);
+
+    for (const [u, v] of [[0, 0], [0.21, -0.17], [-0.34, 0], [0, 0.34]] as const) {
+      const posed = writeCrabSocketTangentCoordinates(
+        twistedBaseline,
+        bindRotation,
+        inverseBindRotation,
+        constraint,
+        u,
+        v,
+      );
+      const [recoveredU, recoveredV] = readCrabSocketTangentCoordinates(
+        posed,
+        inverseBindRotation,
+        constraint,
+      );
+      expect(recoveredU).toBeCloseTo(u, 9);
+      expect(recoveredV).toBeCloseTo(v, 9);
+
+      const relative = posed.clone().multiply(inverseBindRotation);
+      const projected = new THREE.Vector3(relative.x, relative.y, relative.z).projectOnVector(constraint._boneDir);
+      const recoveredTwist = new THREE.Quaternion(projected.x, projected.y, projected.z, relative.w).normalize();
+      expect(recoveredTwist.angleTo(twist)).toBeLessThan(1e-7);
+    }
+  });
+
+  it('remains nonsingular and orthogonal near polar = 0', () => {
+    const constraint = makeSocketConstraint(new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, -1));
+    const bindRotation = new THREE.Quaternion();
+    const inverseBindRotation = new THREE.Quaternion();
+    const step = 1e-4;
+    const poseU = writeCrabSocketTangentCoordinates(bindRotation, bindRotation, inverseBindRotation, constraint, step, 0);
+    const poseV = writeCrabSocketTangentCoordinates(bindRotation, bindRotation, inverseBindRotation, constraint, 0, step);
+    const dirU = constraint._boneDir.clone().applyQuaternion(poseU);
+    const dirV = constraint._boneDir.clone().applyQuaternion(poseV);
+    expect(dirU.dot(constraint._swingRight)).toBeCloseTo(step, 8);
+    expect(dirV.dot(constraint._swingUp)).toBeCloseTo(step, 8);
+    expect(poseU.angleTo(bindRotation)).toBeCloseTo(step, 7);
+    expect(poseV.angleTo(bindRotation)).toBeCloseTo(step, 7);
+  });
+
+  it('maps sagittally mirrored directions cleanly between (-u, v) and (u, v)', () => {
+    const rightSocket = makeSocketConstraint(new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, -1));
+    const leftSocket = makeSocketConstraint(new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1));
+    const bindRotation = new THREE.Quaternion();
+    const inverseBindRotation = new THREE.Quaternion();
+    const posedRight = writeCrabSocketTangentCoordinates(
+      bindRotation, bindRotation, inverseBindRotation, rightSocket, 0.19, -0.22,
+    );
+    const posedLeft = writeCrabSocketTangentCoordinates(
+      bindRotation, bindRotation, inverseBindRotation, leftSocket, -0.19, -0.22,
+    );
+    const dirRight = rightSocket._boneDir.clone().applyQuaternion(posedRight);
+    const dirLeft = leftSocket._boneDir.clone().applyQuaternion(posedLeft);
+    expect(dirRight.x).toBeCloseTo(-dirLeft.x, 10);
+    expect(dirRight.y).toBeCloseTo(dirLeft.y, 10);
+    expect(dirRight.z).toBeCloseTo(dirLeft.z, 10);
+  });
+
+  it('maintains unit angular-speed bound ||J_omega||_2 <= 1 across the polar <= 0.34 disk', () => {
+    const constraint = makeSocketConstraint(new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, -1));
+    const bindRotation = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.18, -0.25, 0.31));
+    const inverseBindRotation = bindRotation.clone().invert();
+    const twist = new THREE.Quaternion().setFromAxisAngle(constraint._boneDir, 0.035);
+    const baseline = twist.clone().multiply(bindRotation);
+    const step = 1e-4;
+    const polarMax = 0.34;
+
+    const angularVelocity = (u0: number, v0: number, du: number, dv: number): THREE.Vector3 => {
+      const plus = writeCrabSocketTangentCoordinates(
+        baseline, bindRotation, inverseBindRotation, constraint, u0 + du, v0 + dv,
+      );
+      const minus = writeCrabSocketTangentCoordinates(
+        baseline, bindRotation, inverseBindRotation, constraint, u0 - du, v0 - dv,
+      );
+      const delta = plus.multiply(minus.invert()).normalize();
+      if (delta.w < 0) delta.set(-delta.x, -delta.y, -delta.z, -delta.w);
+      const vec = new THREE.Vector3(delta.x, delta.y, delta.z);
+      const mag = vec.length();
+      if (mag < 1e-12) return new THREE.Vector3();
+      const speed = 2 * Math.atan2(mag, delta.w) / (2 * Math.hypot(du, dv));
+      return vec.multiplyScalar(speed / mag);
+    };
+
+    let maxOperatorNorm = 0;
+    let gridSamples = 0;
+    for (let iu = -10; iu <= 10; iu++) {
+      for (let iv = -10; iv <= 10; iv++) {
+        const u = (iu / 10) * polarMax;
+        const v = (iv / 10) * polarMax;
+        if (Math.hypot(u, v) > polarMax + 1e-12) continue;
+        gridSamples++;
+        const omegaU = angularVelocity(u, v, step, 0);
+        const omegaV = angularVelocity(u, v, 0, step);
+        const a = omegaU.lengthSq();
+        const b = omegaV.lengthSq();
+        const c = omegaU.dot(omegaV);
+        const lambdaMax = 0.5 * (a + b + Math.sqrt((a - b) * (a - b) + 4 * c * c));
+        const operatorNorm = Math.sqrt(Math.max(0, lambdaMax));
+        maxOperatorNorm = Math.max(maxOperatorNorm, operatorNorm);
+      }
+    }
+    expect(gridSamples).toBeGreaterThan(250);
+    expect(maxOperatorNorm).toBeLessThanOrEqual(1 + 1e-4);
+    expect(maxOperatorNorm).toBeGreaterThan(0.99);
+  });
+});
+
+

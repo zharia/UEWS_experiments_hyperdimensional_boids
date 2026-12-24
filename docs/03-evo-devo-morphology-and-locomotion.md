@@ -75,9 +75,9 @@ Inspired by Bergmann & Iollo (2010), *"Modeling and numerical simulations of fis
 
 ## 3. Kuramoto Plankton & Verlet Soft-Body Micro-Fauna (`boids4D.ts`, `microFauna.ts`, `microFaunaRender.ts`)
 
-- **Kuramoto Firefly Oscillators**: Bioluminescent plankton synchronize flash phases $\theta_i$ via local spatial-grid neighbor coupling:
-  $$\dot{\theta}_i = \omega_i + \frac{K}{N_i} \sum_{j \in \mathcal{N}(i)} \sin(\theta_j - \theta_i)$$
-  Global phase coherence $R = \left|\frac{1}{N}\sum e^{i\theta_j}\right|$ is reported live as `Kuramoto Sync %`.
+- **Kuramoto Firefly Oscillators**: Bioluminescent plankton synchronize flash phases $\theta_i$ via $O(N)$ global mean-field coupling against the population's mean phase $\bar{\theta}$ (with order parameter $R$):
+  $$\dot{\theta}_i = \omega_i + K R \sin(\bar{\theta} - \theta_i)$$
+  Global phase coherence $R = \left|\frac{1}{N}\sum e^{i\theta_j}\right|$ is reported live as `Kuramoto Sync %`. (See also [12. Waves, Fields, and Neural Networks](12-waves-fields-and-neural-networks.md).)
 - **Verlet Hydromedusae**: Bell contraction uses coupled spring-damper mesoglea strain physics paired with **12 Verlet-integrated tentacles** per jellyfish subject to quadratic hydrodynamic drag, vortex wake curl, and distance constraints.
 - **Benthic & Taxonomic Fauna (`taxonomicOrders.ts`)**: 59 clickable organisms across 8 marine orders (*Nudibranchia*, *Valvatida*, *Ophiurida*, *Cardiida*, *Syngnathiformes*, *Sepiida*, *Comatulida*, *Salpida*) render in 8 instanced GPU draw calls alongside tripod-gait crabs, peristaltic snails, pleopod-darting shrimp, rift tube worms, and burrow-ducking sand garden eels.
 

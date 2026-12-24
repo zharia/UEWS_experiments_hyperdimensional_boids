@@ -53,6 +53,8 @@ export class BoidMorphologyManager {
     iridescenceBase: number;
     photophoreBase: number;
     phase: number;
+    smoothedBiome: number;
+    smoothedStress: number;
   }> = new Map();
   private phenotypeTime = 0;
 
@@ -63,10 +65,19 @@ export class BoidMorphologyManager {
   public attrWavePhase: Float32Array;  // float: wavePhase
   public attrBauplan: Float32Array;    // vec4: lateralWingFlare, dorsalVentralKeel, locomotionRegime, allometryFilament + eco*0.25
   public attrGielis: Float32Array;     // vec4: gielisM, gielisN1, gielisN2, gielisN3
-  public attrEidonomy: Float32Array;   // vec4: eidonomyPattern + turingFrequency*0.01, iridescenceBase, chromatophoreFlush, photophoreBase
+  public attrEidonomy: Float32Array;   // vec4: eidonomyPattern + turingFrequency*0.01, legacy packed colorVariant+iridescence, chromatophoreFlush, photophoreBase
+  public attrPigment: Float32Array;    // vec3: continuous expressedColorVariant, continuous expressedIridescence, immutable baseColorVariant
 
   public maxCount: number;
   public seed: number;
+  public staticAttributesDirty = true;
+  private lastUpdatedCount = -1;
+
+  public consumeStaticAttributesDirty(): boolean {
+    const dirty = this.staticAttributesDirty;
+    this.staticAttributesDirty = false;
+    return dirty;
+  }
 
   // Zero-allocation reusable posture calculation structures
   private _tempInputs: PostureInputs = {
@@ -106,6 +117,7 @@ export class BoidMorphologyManager {
     this.attrBauplan = new Float32Array(maxCount * 4);
     this.attrGielis = new Float32Array(maxCount * 4);
     this.attrEidonomy = new Float32Array(maxCount * 4);
+    this.attrPigment = new Float32Array(maxCount * 3);
   }
 
   /**
@@ -144,6 +156,10 @@ export class BoidMorphologyManager {
     biomeAbyssalGlow: number = 0
   ): void {
     const count = Math.min(boids.length, this.maxCount);
+    if (count !== this.lastUpdatedCount) {
+      this.staticAttributesDirty = true;
+      this.lastUpdatedCount = count;
+    }
     const phenotypeDt = Number.isFinite(dt) ? Math.max(0, Math.min(0.1, dt)) : 0;
     const clampedDt = Math.max(0.001, phenotypeDt);
     this.phenotypeTime += phenotypeDt;
@@ -157,6 +173,8 @@ export class BoidMorphologyManager {
 
       // Preserve the inherited genotype; render a continuously acclimating phenotype
       // on top of it. Per-organism phase offsets prevent synchronized colour cycling.
+      const targetBiome = Math.max(0, Math.min(1, biomeAbyssalGlow));
+      const targetStress = Math.max(0, Math.min(1, b.fearDrive ?? 0));
       let baseline = this.phenotypeBaselines.get(organismId);
       if (!baseline) {
         baseline = {
@@ -165,15 +183,23 @@ export class BoidMorphologyManager {
           iridescenceBase: sig.iridescenceBase,
           photophoreBase: sig.photophoreBase,
           phase: deterministicPhenotypePhase(organismId, this.seed),
+          smoothedBiome: targetBiome,
+          smoothedStress: targetStress,
         };
         this.phenotypeBaselines.set(organismId, baseline);
+      } else {
+        // Biological chromatophore relaxation (~0.6s time constant) so sudden startle
+        // impulses or biome shifts blend organically instead of flashing.
+        const adaptAlpha = phenotypeDt > 0 ? 1.0 - Math.exp(-phenotypeDt / 0.6) : 0;
+        baseline.smoothedBiome += (targetBiome - baseline.smoothedBiome) * adaptAlpha;
+        baseline.smoothedStress += (targetStress - baseline.smoothedStress) * adaptAlpha;
       }
       const phase = baseline.phase;
       const pigmentCycle = Math.sin(this.phenotypeTime * 0.115 + phase);
       const patternCycle = Math.sin(this.phenotypeTime * 0.073 + phase * 1.71);
       const iridescenceCycle = Math.sin(this.phenotypeTime * 0.27 + phase * 2.37);
-      const biomeAdaptation = Math.max(0, Math.min(1, biomeAbyssalGlow));
-      const stressAdaptation = Math.max(0, Math.min(1, b.fearDrive ?? 0));
+      const biomeAdaptation = baseline.smoothedBiome;
+      const stressAdaptation = baseline.smoothedStress;
       const expressedColorVariant = Math.max(0, Math.min(1,
         baseline.colorVariant + pigmentCycle * 0.19 + biomeAdaptation * 0.11 + stressAdaptation * 0.06
       ));
@@ -271,16 +297,40 @@ export class BoidMorphologyManager {
       const i4 = i * 4;
 
       // vec4 aMorphology: aspect, bodyDepth, taper, massDistribution
-      this.attrMorphology[i4 + 0] = sig.aspect;
-      this.attrMorphology[i4 + 1] = sig.bodyDepth;
-      this.attrMorphology[i4 + 2] = sig.taper;
-      this.attrMorphology[i4 + 3] = sig.massDistribution;
+      const m0 = Math.fround(sig.aspect);
+      const m1 = Math.fround(sig.bodyDepth);
+      const m2 = Math.fround(sig.taper);
+      const m3 = Math.fround(sig.massDistribution);
+      if (
+        this.attrMorphology[i4 + 0] !== m0 ||
+        this.attrMorphology[i4 + 1] !== m1 ||
+        this.attrMorphology[i4 + 2] !== m2 ||
+        this.attrMorphology[i4 + 3] !== m3
+      ) {
+        this.attrMorphology[i4 + 0] = m0;
+        this.attrMorphology[i4 + 1] = m1;
+        this.attrMorphology[i4 + 2] = m2;
+        this.attrMorphology[i4 + 3] = m3;
+        this.staticAttributesDirty = true;
+      }
 
       // vec4 aSignature: flexibility, posteriorExpression, surfaceComplexity, asymmetryBias
-      this.attrSignature[i4 + 0] = sig.flexibility;
-      this.attrSignature[i4 + 1] = sig.posteriorExpression;
-      this.attrSignature[i4 + 2] = sig.surfaceComplexity;
-      this.attrSignature[i4 + 3] = sig.asymmetryBias;
+      const s0 = Math.fround(sig.flexibility);
+      const s1 = Math.fround(sig.posteriorExpression);
+      const s2 = Math.fround(sig.surfaceComplexity);
+      const s3 = Math.fround(sig.asymmetryBias);
+      if (
+        this.attrSignature[i4 + 0] !== s0 ||
+        this.attrSignature[i4 + 1] !== s1 ||
+        this.attrSignature[i4 + 2] !== s2 ||
+        this.attrSignature[i4 + 3] !== s3
+      ) {
+        this.attrSignature[i4 + 0] = s0;
+        this.attrSignature[i4 + 1] = s1;
+        this.attrSignature[i4 + 2] = s2;
+        this.attrSignature[i4 + 3] = s3;
+        this.staticAttributesDirty = true;
+      }
 
       // vec4 aPosture: curvature, compression, twist, propulsionTension
       this.attrPosture[i4 + 0] = currentPosture.curvature;
@@ -298,16 +348,35 @@ export class BoidMorphologyManager {
       this.attrBauplan[i4 + 3] = sig.allometryFilament + currentPosture.ecoPlasticity * 0.25;
 
       // vec4 aGielis: gielisM, gielisN1, gielisN2, gielisN3
-      this.attrGielis[i4 + 0] = sig.gielisM;
-      this.attrGielis[i4 + 1] = sig.gielisN1;
-      this.attrGielis[i4 + 2] = sig.gielisN2;
-      this.attrGielis[i4 + 3] = sig.gielisN3;
+      const g0 = Math.fround(sig.gielisM);
+      const g1 = Math.fround(sig.gielisN1);
+      const g2 = Math.fround(sig.gielisN2);
+      const g3 = Math.fround(sig.gielisN3);
+      if (
+        this.attrGielis[i4 + 0] !== g0 ||
+        this.attrGielis[i4 + 1] !== g1 ||
+        this.attrGielis[i4 + 2] !== g2 ||
+        this.attrGielis[i4 + 3] !== g3
+      ) {
+        this.attrGielis[i4 + 0] = g0;
+        this.attrGielis[i4 + 1] = g1;
+        this.attrGielis[i4 + 2] = g2;
+        this.attrGielis[i4 + 3] = g3;
+        this.staticAttributesDirty = true;
+      }
 
-      // vec4 aEidonomy: eidonomyPattern + turingFrequency*0.01, floor(colorVariant*100) + iridescenceBase*0.98, chromatophoreFlush, photophoreBase
-      this.attrEidonomy[i4 + 0] = sig.eidonomyPattern + expressedTuringFrequency * 0.01;
+      const safeTuringFreq = Math.max(4, Math.min(99, expressedTuringFrequency));
+      // vec4 aEidonomy: legacy packed format preserved for compatibility + clamped turingFreq to prevent fract() wrap
+      this.attrEidonomy[i4 + 0] = sig.eidonomyPattern + safeTuringFreq * 0.01;
       this.attrEidonomy[i4 + 1] = Math.floor(expressedColorVariant * 100) + expressedIridescence * 0.98;
       this.attrEidonomy[i4 + 2] = currentPosture.chromatophoreFlush;
       this.attrEidonomy[i4 + 3] = expressedPhotophore + currentPosture.ecoPlasticity * 0.25;
+
+      // vec3 aPigment: continuous unquantized channels (zero floor/fract stepping or uTime phase whipping)
+      const i3 = i * 3;
+      this.attrPigment[i3 + 0] = expressedColorVariant;
+      this.attrPigment[i3 + 1] = expressedIridescence;
+      this.attrPigment[i3 + 2] = baseline.colorVariant;
     }
   }
 
@@ -348,6 +417,8 @@ export class BoidMorphologyManager {
     this.prevVelocities.clear();
     this.indexToId.clear();
     this.phenotypeBaselines.clear();
+    this.staticAttributesDirty = true;
+    this.lastUpdatedCount = -1;
     this.phenotypeTime = 0;
   }
 }

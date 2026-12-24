@@ -13,6 +13,7 @@ import type { SkeletalAnatomyDefinition } from './Anatomy';
 export const SHRIMP_PEREIOPOD_ANATOMY: SkeletalAnatomyDefinition = {
   id: 'ghost-shrimp-pereiopod-v1',
   species: 'ghost_shrimp',
+  appendageClass: 'walking_pereopod',
   rootJointId: 'coxa',
   joints: [
     { id: 'coxa', parentId: null, segmentLength: 0, kind: 'hinge', axis: [1, 0, 0], angularLimits: [-0.45, 0.62] },

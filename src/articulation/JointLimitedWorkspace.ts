@@ -1,5 +1,8 @@
 export type WorkspacePoint = readonly [number, number, number];
 export type WorkspaceStatus = 'sample-feasible' | 'certified-infeasible' | 'indeterminate';
+export type WorkspaceScope =
+  | 'distal-active-chain-at-fixed-proximal-pose'
+  | 'full-seven-frame-chain';
 
 export interface JointLimitedWorkspaceInput {
   target: WorkspacePoint;
@@ -13,6 +16,11 @@ export interface JointLimitedWorkspaceInput {
   certificationBoundsVerified?: boolean;
   /** Conservative endpoint displacement allowance for coordinates not explicitly sampled. */
   omittedMotionBound?: number;
+  scope?: WorkspaceScope;
+  /** Optional projection into a non-box domain (e.g. a circular ball-socket cone). */
+  projectCoordinates?: (coordinates: number[]) => number[];
+  /** Optional sound predicate returning true only when a box has zero intersection with the legal domain. */
+  isBoxEmpty?: (lower: number[], upper: number[]) => boolean;
   tolerance: number;
   maxBoxes?: number;
   minCoordinateContribution?: number;
@@ -23,7 +31,7 @@ export interface JointLimitedWorkspaceInput {
 
 export interface JointLimitedWorkspaceResult {
   status: WorkspaceStatus;
-  scope: 'distal-active-chain-at-fixed-proximal-pose';
+  scope: WorkspaceScope;
   /** Lowest residual observed at an evaluated configuration; not a global minimum proof. */
   bestSampleResidual: number;
   bestSampleCoordinates: number[];
@@ -99,17 +107,19 @@ function heapPop(heap: SearchBox[]): SearchBox | undefined {
  * sum_i L_i*s_i*halfWidth_i plus omittedMotionBound, provided each s_i is a
  * valid bound on the angular speed of that joint's actual FK rotation.
  * The production swing-coordinate map has not yet had such a global bound
- * proved across its singular configurations. Consequently, production callers
- * must leave certificationBoundsVerified false: the bound then guides search
- * ordering but cannot prune a box or certify infeasibility.
+ * proved across its singular configurations. Consequently, production hinge
+ * callers with unverified swing intervals must leave
+ * certificationBoundsVerified false: the bound then guides search ordering
+ * but cannot prune a box or certify infeasibility.
  *
- * "certified-infeasible" is scoped to the supplied active chain and fixed
- * proximal pose. It says nothing about other proximal configurations,
- * collision-free configurations, or a different target/contact policy.
+ * "certified-infeasible" is scoped to the supplied chain/domain and fixed
+ * excluded transforms. It says nothing about collision-free configurations
+ * or a different target/contact policy.
  */
 export function classifyJointLimitedWorkspaceTarget(
   input: JointLimitedWorkspaceInput
 ): JointLimitedWorkspaceResult {
+  const scope: WorkspaceScope = input.scope ?? 'distal-active-chain-at-fixed-proximal-pose';
   const dimension = input.lower.length;
   if (dimension < 1 || dimension > 8 ||
       input.upper.length !== dimension || input.leverArms.length !== dimension) {
@@ -176,7 +186,7 @@ export function classifyJointLimitedWorkspaceTarget(
 
   const feasibleResult = (): JointLimitedWorkspaceResult => ({
     status: 'sample-feasible',
-    scope: 'distal-active-chain-at-fixed-proximal-pose',
+    scope,
     bestSampleResidual,
     bestSampleCoordinates,
     bestSamplePoint,
@@ -188,7 +198,9 @@ export function classifyJointLimitedWorkspaceTarget(
   });
 
   let sampledFeasible = false;
-  for (const seed of input.seedCoordinates ?? []) {
+  for (const rawSeed of input.seedCoordinates ?? []) {
+    validateVector('seedCoordinates', rawSeed);
+    const seed = input.projectCoordinates ? input.projectCoordinates(rawSeed) : rawSeed;
     validateVector('seedCoordinates', seed);
     if (seed.some((value, index) =>
       value < input.lower[index] - 1e-9 || value > input.upper[index] + 1e-9
@@ -202,14 +214,20 @@ export function classifyJointLimitedWorkspaceTarget(
   if (sampledFeasible) return feasibleResult();
 
   const heap: SearchBox[] = [];
-  const makeBox = (lower: number[], upper: number[]): SearchBox => {
+  const makeBox = (lower: number[], upper: number[]): SearchBox | null => {
+    if (input.certificationBoundsVerified && input.isBoxEmpty?.(lower, upper)) {
+      return null;
+    }
     const center = lower.map((value, index) => (value + upper[index]) * 0.5);
-    const residual = evaluate(center);
+    const sampleCoordinates = input.projectCoordinates ? input.projectCoordinates(center) : center;
+    validateVector('projectCoordinates', sampleCoordinates);
+    const residual = evaluate(sampleCoordinates);
     boxesVisited++;
     let displacementBound = omittedMotionBound;
     for (let index = 0; index < dimension; index++) {
+      const projectionGap = Math.abs(sampleCoordinates[index]! - center[index]!);
       displacementBound += input.leverArms[index] *
-        coordinateSpeedBounds[index] * (upper[index] - lower[index]) * 0.5;
+        coordinateSpeedBounds[index] * ((upper[index] - lower[index]) * 0.5 + projectionGap);
     }
     return {
       lower,
@@ -221,11 +239,13 @@ export function classifyJointLimitedWorkspaceTarget(
   };
 
   const root = makeBox(input.lower.slice(), input.upper.slice());
-  if (root.residual <= input.tolerance) return feasibleResult();
-  if (input.certificationBoundsVerified && root.lowerBound > input.tolerance) {
-    minimumPrunedLowerBound = root.lowerBound;
-  } else {
-    heapPush(heap, root);
+  if (root) {
+    if (root.residual <= input.tolerance) return feasibleResult();
+    if (input.certificationBoundsVerified && root.lowerBound > input.tolerance) {
+      minimumPrunedLowerBound = root.lowerBound;
+    } else {
+      heapPush(heap, root);
+    }
   }
 
   while (heap.length > 0 && boxesVisited < maxBoxes) {
@@ -258,6 +278,7 @@ export function classifyJointLimitedWorkspaceTarget(
 
     for (const child of [lowerChild, upperChild]) {
       const candidate = makeBox(child.lower, child.upper);
+      if (!candidate) continue;
       if (candidate.residual <= input.tolerance) return feasibleResult();
       if (input.certificationBoundsVerified && candidate.lowerBound > input.tolerance) {
         minimumPrunedLowerBound = Math.min(minimumPrunedLowerBound, candidate.lowerBound);
@@ -267,12 +288,12 @@ export function classifyJointLimitedWorkspaceTarget(
     }
   }
 
-  for (const pending of heap) unresolvedBoxes++;
+  for (const _pending of heap) unresolvedBoxes++;
   const certifiedInfeasible = input.certificationBoundsVerified &&
     unresolvedBoxes === 0 && heap.length === 0 && Number.isFinite(minimumPrunedLowerBound);
   return {
     status: certifiedInfeasible ? 'certified-infeasible' : 'indeterminate',
-    scope: 'distal-active-chain-at-fixed-proximal-pose',
+    scope,
     bestSampleResidual,
     bestSampleCoordinates,
     bestSamplePoint,
@@ -283,3 +304,4 @@ export function classifyJointLimitedWorkspaceTarget(
     omittedMotionBound,
   };
 }
+

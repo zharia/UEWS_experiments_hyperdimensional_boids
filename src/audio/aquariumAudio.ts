@@ -436,6 +436,89 @@ class AquariumAudioEngine {
     }
   }
 
+  private lastVolcanoRumbleTime = 0;
+  private lastVolcanoPopTime = 0;
+
+  public playVolcanoRumble(intensity: number = 0.65, pan: number = 0.3): void {
+    if (this.isMuted || !this.ctx || !this.masterGain) return;
+    const now = performance.now();
+    if (now - this.lastVolcanoRumbleTime < 4200) return;
+    this.lastVolcanoRumbleTime = now;
+
+    try {
+      const t = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const filter = this.ctx.createBiquadFilter();
+      const gain = this.ctx.createGain();
+      const panner = this.ctx.createStereoPanner();
+
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(42 + Math.random() * 8, t);
+      osc.frequency.exponentialRampToValueAtTime(26, t + 1.85);
+
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(115, t);
+      filter.frequency.exponentialRampToValueAtTime(62, t + 1.85);
+
+      const peak = Math.min(0.085, 0.025 + intensity * 0.055);
+      gain.gain.setValueAtTime(0.001, t);
+      gain.gain.linearRampToValueAtTime(peak, t + 0.35);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 1.9);
+
+      panner.pan.setValueAtTime(Math.max(-0.85, Math.min(0.85, pan)), t);
+
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(panner);
+      panner.connect(this.masterGain);
+
+      osc.start(t);
+      osc.stop(t + 1.95);
+    } catch {
+      // Audio error fallback
+    }
+  }
+
+  public playVolcanoPop(intensity: number = 0.8, pan: number = 0.3): void {
+    if (this.isMuted || !this.ctx || !this.masterGain) return;
+    const now = performance.now();
+    if (now - this.lastVolcanoPopTime < 1400) return;
+    this.lastVolcanoPopTime = now;
+
+    try {
+      const t = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const filter = this.ctx.createBiquadFilter();
+      const gain = this.ctx.createGain();
+      const panner = this.ctx.createStereoPanner();
+
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(98 + Math.random() * 24, t);
+      osc.frequency.exponentialRampToValueAtTime(30, t + 0.55);
+
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(240 + intensity * 120, t);
+      filter.frequency.exponentialRampToValueAtTime(85, t + 0.55);
+
+      const peak = Math.min(0.09, 0.03 + intensity * 0.06);
+      gain.gain.setValueAtTime(0.001, t);
+      gain.gain.linearRampToValueAtTime(peak, t + 0.045);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.58);
+
+      panner.pan.setValueAtTime(Math.max(-0.85, Math.min(0.85, pan)), t);
+
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(panner);
+      panner.connect(this.masterGain);
+
+      osc.start(t);
+      osc.stop(t + 0.62);
+    } catch {
+      // Audio error fallback
+    }
+  }
+
   private lastThunderTime = 0;
 
   public playDistantThunder(intensity: number = 0.6) {

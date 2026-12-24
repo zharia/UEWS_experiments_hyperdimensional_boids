@@ -9,6 +9,7 @@ import {
   scalarFieldToDataTexture,
 } from './surfaceMaps';
 import { CANONICAL_W_PERIOD, toroidalDistanceW } from '../space/Metric4D';
+import { GLSL_CEL_SHADING } from './smoothMath';
 
 /**
  * Procedural Multi-Frequency Sand Texture Generator.
@@ -335,7 +336,7 @@ export function createSandMesh(uniforms?: BenthicCausticUniforms): THREE.Mesh {
     emissive: 0x221a12, // Soft warm ambient baseline ensuring natural, diffuse shading in substrate folds
     emissiveIntensity: 0.35,
   });
-  sandMat.customProgramCacheKey = () => 'benthic-sand-surface-v1';
+  sandMat.customProgramCacheKey = () => 'benthic-sand-surface-v2';
 
   if (uniforms) {
     if (!uniforms.uBiomeSandTint) uniforms.uBiomeSandTint = { value: new THREE.Color(1, 1, 1) };
@@ -409,6 +410,7 @@ export function createSandMesh(uniforms?: BenthicCausticUniforms): THREE.Mesh {
           return pow(abs(sin(n1 * 6.28 + n2 * 6.28)), 3.2);
         }
 
+        ${GLSL_CEL_SHADING}
         ${shader.fragmentShader}
       `.replace(
         '#include <dithering_fragment>',
@@ -433,16 +435,19 @@ export function createSandMesh(uniforms?: BenthicCausticUniforms): THREE.Mesh {
         // Overhead algae bloom canopy casts natural emerald-teal Beer-Lambert caustic shadow
         gl_FragColor.rgb *= mix(vec3(1.0), vec3(0.72, 0.88, 0.76), clamp(bloomShadow * 0.75, 0.0, 0.68));
 
-        // Dual-octave animated water caustics dancing on benthic sea floor (dimmed under bloom & silt clouds)
+        // Dual-octave animated water caustics dancing on benthic sea floor (calmer so foreground stands out)
         float cPattern = causticRibbons(vWorldPos.xz, uTime * 0.8);
         float cAttenuation = (1.0 - uTurbidity * 0.65) * uCausticStrength * uClarity;
         cAttenuation *= clamp(1.0 - bloomShadow * 0.72 - siltCloud * 0.45, 0.15, 1.0);
-        vec3 causticHighlight = uBiomeCausticTint * (cPattern * cAttenuation * 0.48);
+        vec3 causticHighlight = uBiomeCausticTint * (cPattern * cAttenuation * 0.28);
         gl_FragColor.rgb += causticHighlight;
 
         // Benthic detritus / organic sediment tinting
         vec3 detritusTint = vec3(0.62, 0.52, 0.40);
         gl_FragColor.rgb = mix(gl_FragColor.rgb, gl_FragColor.rgb * detritusTint, clamp(uDetritus * 0.75 + siltCloud * 0.18, 0.0, 0.68));
+
+        // Subtle dune-band separation keeps the seabed quiet behind bright fish & flora
+        gl_FragColor.rgb = applyCelLuminance(gl_FragColor.rgb, 3.0, 0.24, 0.22);
 
         // 4D Memory Traces: subtle bioluminescent afterimages etched into sand dunes from temporal sweeps & giant ray glides
         vec3 memoryAccum = vec3(0.0);
@@ -460,7 +465,7 @@ export function createSandMesh(uniforms?: BenthicCausticUniforms): THREE.Mesh {
                 : tr.w > 0.5
                   ? vec3(0.18, 0.94, 0.96)
                   : vec3(0.28, 0.82, 1.0);
-              memoryAccum += traceCol * (ring + core) * rippleMod * tr.z * 0.42;
+              memoryAccum += traceCol * (ring + core) * rippleMod * tr.z * 0.34;
             }
           }
         }

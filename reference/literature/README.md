@@ -51,19 +51,23 @@ This directory records the primary scientific sources used to specify the *Carci
 - Vidal-Gadea, A.G., Rinehart, M.D. & Belanger, J.H. (2008). “Skeletal adaptations for forwards and sideways walking in three species of decapod crustaceans.” *Arthropod Structure & Development* 37:95–108. [Open full-text PDF](https://bpb-us-w2.wpmucdn.com/about.illinoisstate.edu/dist/d/46/files/2019/10/Vidal_Gadea_2008.pdf). Table 3 reports the *Carcinus maenas* PD joint total ROM as 151 ± 11°; the paper also reports TC 123 ± 24°, CB 138 ± 15°, BM 26 ± 6°, MC 123 ± 22° and CP 79 ± 11°.
 
 
-## Inverse-kinematics and numerical algorithm references
+## Inverse-kinematics and robotics analogue references
 
-These sources support the engineering methods used to solve articulated chains. They are not evidence that a particular algorithm is used by a crab's nervous system.
+These sources support the engineering methods used to solve articulated chains or inspect crab-inspired mechanism designs. They are **not** evidence that a particular algorithm or mechanical linkage is used by a crab's nervous system or anatomy.
 
 - Aristidou, A. & Lasenby, J. (2011). “FABRIK: A fast, iterative solver for the Inverse Kinematics problem.” *Graphical Models*, 73(5), 243–260. DOI: [10.1016/j.gmod.2011.05.003](https://doi.org/10.1016/j.gmod.2011.05.003). Algorithmic reference for FABRIK.
+- Aristidou, A., Chrysanthou, Y. & Lasenby, J. (2016). “Extending FABRIK with model constraints.” *Computer Animation and Virtual Worlds*, 27(1), 35–57. DOI: [10.1002/cav.1630](https://doi.org/10.1002/cav.1630). Constrained FABRIK formulation reference.
 - Kenwright, B. (2012). “Inverse Kinematics – Cyclic Coordinate Descent (CCD).” *Journal of Graphics Tools*, 16(4), 177–217. DOI: [10.1080/2165347X.2013.823362](https://doi.org/10.1080/2165347X.2013.823362). CCD algorithm reference.
-- Wampler, C.W. (1986). “Manipulator inverse kinematic solutions based on vector formulations and damped least-squares methods.” *IEEE Transactions on Systems, Man, and Cybernetics*, 16(1), 93–101. DOI: [10.1109/TSMC.1986.289285](https://doi.org/10.1109/TSMC.1986.289285). Numerical inverse-kinematics context; not the origin of every CCD variant.
-- **Implementation provenance:** [IK-threejs](https://github.com/lo-th/ik-three), pinned commit `7898f4a82c86adf5968d62b807b55e8884c6a29d); local patch history in [vendor/ikthree/NOTICE.md](../../vendor/ikthree/NOTICE.md). This is upstream software provenance, not a peer-reviewed biological model.
+- Wampler, C.W. (1986). “Manipulator inverse kinematic solutions based on vector formulations and damped least-squares methods.” *IEEE Transactions on Systems, Man, and Cybernetics*, 16(1), 93–101. DOI: [10.1109/TSMC.1986.289285](https://doi.org/10.1109/TSMC.1986.289285). Numerical damped least-squares context.
+- Hu, S. et al. (2024). “Leg Mechanism Design and Motion Performance Analysis for an Amphibious Crab-like Robot.” *Journal of Marine Science and Engineering*, 12(1), 10. DOI: [10.3390/jmse12010010](https://doi.org/10.3390/jmse12010010). Biomimetic robotics linkage comparison (not empirical crab neurobiology).
+- **Implementation provenance:** [upf-gti/IK-threejs](https://github.com/upf-gti/IK-threejs), pinned commit `7898f4a82c86adf5968d62b807b55e8884c6a29d`; local patch history in [vendor/ikthree/NOTICE.md](../../vendor/ikthree/NOTICE.md). This is upstream software provenance, not a peer-reviewed biological model.
 
 For each solver or controller adopted in the crab workstream, retain a decision record with the cited method, exact implementation version, adaptations, coordinate conventions, tolerances, failure modes, deterministic tests and benchmark results. See [the crab locomotion workstream](../../docs/CRAB_LOCOMOTION_RESEARCH_WORKSTREAM.md).
 
-## Machine-readable kinematic reference records
+## Machine-readable provenance and kinematic reference records
 
+- [Crab parameter provenance JSON Schema](./crab-parameter-provenance.schema.json) — CRAB-0.2 structured record schema separating direct measurements, derived measurements, comparative evidence, mechanical consequences and project heuristics.
+- [Crab parameter provenance ledger](./crab-parameter-provenance.json) — machine-readable registry linking runtime symbols (`CrabLegArticulation.ts`, `CrabDlsIKSolver.ts`, `crabGait.ts`) and unextracted empirical gaps to source locators and executable Vitest tests (`tests/crab_evidence_register.test.ts`).
 - [Carcinus kinematics JSON Schema](./carcinus-kinematics.schema.json) — provenance, specimen/leg identity, acquisition conditions, figure calibration, digitisation uncertainty and per-joint trace samples.
 - [Vidal-Gadea et al. (2008), Figure 1B, *Carcinus* L4 leading leg](./datasets/vidal-gadea-2008-fig1b-carcinus-l4-leading.json) — a pending extraction record. It intentionally contains no fabricated trace samples; scale-bar pixel calibration, first-pass tracing and independent second-pass review remain outstanding.
 

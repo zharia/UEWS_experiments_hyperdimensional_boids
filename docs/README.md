@@ -16,6 +16,7 @@ This directory provides deep technical documentation of the mathematical models,
 | **[07. Skeletal Articulation, Inverse Kinematics & Terrain Contact](07-skeletal-articulation-and-ik.md)** | Implemented crab Bone/Skeleton rigs with constrained FABRIK, reusable FABRIK/CCD adapter, topology-independent anatomy validation, stance/swing footholds, optional BVH terrain contact and shrimp abdominal bones; records remaining integration gaps | `src/articulation/`, `microFaunaRender.ts`, Three.js, `@upf-gti/ikthree`, `three-mesh-bvh` |
 
 | **[11. First-Person Organism Immersion Camera](11-first-person-immersion-camera.md)** | Organism-attached camera frame conversion, bounded mouse-look, render-transform coupling, low-speed orientation retention and simulation/presentation separation | `firstPersonCamera.ts`, `aquariumScene.ts`, `OrganismDossierCard.tsx` |
+| **[12. Waves, Fields, and Neural Networks](12-waves-fields-and-neural-networks.md)** | Cross-cutting summary of all wave models, continuous/discrete/SDF/signal/latent fields, and the explicit absence of neural networks with a mapping to the deterministic and heuristic systems used instead | `InternalWaveField.ts`, `VolumetricEcologyField.ts`, `EnvironmentalField.ts`, `AnalyticSDF.ts`, `LatentState.ts`, `boids4D.ts` |
 
 ## Development Programme & Architecture Audits
 

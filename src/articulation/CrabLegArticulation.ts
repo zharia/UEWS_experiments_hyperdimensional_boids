@@ -13,8 +13,11 @@ import { CRAB_GAIT_CONFIG, getCrabLegSwingFraction } from '../simulation/crabGai
 import { FABRIKSolver } from '../../vendor/ikthree/js/IKSolver.js';
 import { createIKSolver } from './IKSolverFactory';
 import type { IKChainSolver } from './IKSolverFactory';
-import { validateSkeletalAnatomy } from './Anatomy';
-import type { SkeletalAnatomyDefinition } from './Anatomy';
+import {
+  validateBrachyuranWalkingLegOntology,
+  type CanonicalBrachyuranPodomereId,
+  type SkeletalAnatomyDefinition,
+} from './Anatomy';
 import type { MicroFaunaEntity } from '../types';
 import type { MicroFaunaSimulation } from '../simulation/microFauna';
 import { getSandBedHeight } from '../simulation/microFauna';
@@ -55,16 +58,18 @@ export function getCrabHingeConstraint(joint: CrabHingeJoint, _side: -1 | 1, ope
   const isHorizontalPlane = joint === 'merus' || joint === 'propodus';
   // IK-threejs measures hinge angles from its canonical _swingRight vector,
   // not from zero rotation. With +Z as the bind bone direction, -X makes the
-  // vertical-plane neutral angle 0; +Y makes the horizontal-plane neutral
-  // angle 3PI/2. Express the authored limits as excursions from those poses.
+  // vertical-plane neutral angle 0; [0, -1, 0] (side = +1) makes the
+  // horizontal-plane neutral angle π/2, and [0, +1, 0] (side = -1) makes it
+  // 3π/2. Express the authored limits as excursions from those poses.
   const axis: [number, number, number] = isHorizontalPlane
     ? [0, -_side, 0]
     : [-1, 0, 0];
   // A hinge axis is an axial vector: reflecting the limb across the sagittal
-  // plane reverses its Y component. The corresponding neutral swing coordinate
-  // changes from 3π/2 to π/2 on the opposite side, preserving the same bind pose.
+  // plane reverses its Y component. With axis = [0, -_side, 0], the
+  // corresponding bind-pose neutral swing coordinate is π/2 on side +1 and
+  // 3π/2 on side -1, preserving the same mirrored rest pose.
   const neutralAngle = isHorizontalPlane
-    ? (_side > 0 ? Math.PI * 1.5 : Math.PI * 0.5)
+    ? (_side > 0 ? Math.PI * 0.5 : Math.PI * 1.5)
     : 0;
   const rawMin = neutralAngle + minimum;
   const rawMax = neutralAngle + maximum;
@@ -232,34 +237,331 @@ export function getCrabLegGaitProfile(
   };
 }
 
+const VIDAL_GADEA_2008_TABLE3 = 'https://doi.org/10.1016/j.asd.2007.06.002 (Table 3, Carcinus maenas)';
+const DEWELL_BELANGER_2008 = 'https://doi.org/10.1007/s00359-008-0374-7';
+
+export const CRAB_PODOMERE_LENGTHS: Readonly<Record<CanonicalBrachyuranPodomereId, number>> = {
+  coxa: 0.14,
+  basiischium: 0.11,
+  merus: 0.32,
+  carpus: 0.09,
+  propodus: 0.23,
+  dactylus: 0.26,
+} as const;
+
+export const CRAB_TOTAL_LEG_LENGTH =
+  CRAB_PODOMERE_LENGTHS.coxa +
+  CRAB_PODOMERE_LENGTHS.basiischium +
+  CRAB_PODOMERE_LENGTHS.merus +
+  CRAB_PODOMERE_LENGTHS.carpus +
+  CRAB_PODOMERE_LENGTHS.propodus +
+  CRAB_PODOMERE_LENGTHS.dactylus;
+
+export function getCrabPodomereLength(id: CanonicalBrachyuranPodomereId): number {
+  return CRAB_PODOMERE_LENGTHS[id];
+}
+
+const HORIZONTAL_FRAME = (frameId: string) => ({
+  frameId,
+  handedness: 'right_handed' as const,
+  longitudinalAxis: [0, 0, 1] as const,
+  normalAxis: [0, 1, 0] as const,
+});
+
+const VERTICAL_FRAME = (frameId: string) => ({
+  frameId,
+  handedness: 'right_handed' as const,
+  longitudinalAxis: [0, 0, 1] as const,
+  normalAxis: [-1, 0, 0] as const,
+});
+
 export const CRAB_WALKING_LEG_ANATOMY: SkeletalAnatomyDefinition = {
   id: 'brachyuran-six-podomere-walking-leg-v2',
   species: 'shore_crab|hermit_crab',
+  appendageClass: 'walking_pereopod',
   rootJointId: 'coxa',
   joints: [
     { id: 'coxa', parentId: null, segmentLength: 0, kind: 'ball_socket', axis: [0, 0, 1], angularLimits: [-0.34, 0.34] },
-    { id: 'basiischium', parentId: 'coxa', segmentLength: 0.14, kind: 'hinge', axis: [-1, 0, 0], angularLimits: [...CRAB_HINGE_LIMITS.basiischium] },
-    { id: 'merus', parentId: 'basiischium', segmentLength: 0.11, kind: 'hinge', axis: [0, 1, 0], angularLimits: [...CRAB_HINGE_LIMITS.merus] },
-    { id: 'carpus', parentId: 'merus', segmentLength: 0.32, kind: 'hinge', axis: [-1, 0, 0], angularLimits: [...CRAB_HINGE_LIMITS.carpus] },
-    { id: 'propodus', parentId: 'carpus', segmentLength: 0.09, kind: 'hinge', axis: [0, 1, 0], angularLimits: [...CRAB_HINGE_LIMITS.propodus] },
-    { id: 'dactylus', parentId: 'propodus', segmentLength: 0.23, kind: 'hinge', axis: [-1, 0, 0], angularLimits: [...CRAB_HINGE_LIMITS.dactylus] },
-    { id: 'foot_tip', parentId: 'dactylus', segmentLength: 0.26, kind: 'fixed' },
+    { id: 'basiischium', parentId: 'coxa', segmentLength: CRAB_PODOMERE_LENGTHS.coxa, kind: 'hinge', axis: [-1, 0, 0], angularLimits: [...CRAB_HINGE_LIMITS.basiischium] },
+    { id: 'merus', parentId: 'basiischium', segmentLength: CRAB_PODOMERE_LENGTHS.basiischium, kind: 'hinge', axis: [0, 1, 0], angularLimits: [...CRAB_HINGE_LIMITS.merus] },
+    { id: 'carpus', parentId: 'merus', segmentLength: CRAB_PODOMERE_LENGTHS.merus, kind: 'hinge', axis: [-1, 0, 0], angularLimits: [...CRAB_HINGE_LIMITS.carpus] },
+    { id: 'propodus', parentId: 'carpus', segmentLength: CRAB_PODOMERE_LENGTHS.carpus, kind: 'hinge', axis: [0, 1, 0], angularLimits: [...CRAB_HINGE_LIMITS.propodus] },
+    { id: 'dactylus', parentId: 'propodus', segmentLength: CRAB_PODOMERE_LENGTHS.propodus, kind: 'hinge', axis: [-1, 0, 0], angularLimits: [...CRAB_HINGE_LIMITS.dactylus] },
+    { id: 'foot_tip', parentId: 'dactylus', segmentLength: CRAB_PODOMERE_LENGTHS.dactylus, kind: 'fixed' },
   ],
   podomeres: [
-    { id: 'coxa', segmentLength: 0.14 },
-    { id: 'basiischium', segmentLength: 0.11 },
-    { id: 'merus', segmentLength: 0.32 },
-    { id: 'carpus', segmentLength: 0.09 },
-    { id: 'propodus', segmentLength: 0.23 },
-    { id: 'dactylus', segmentLength: 0.26 },
+    {
+      id: 'coxa',
+      segmentLength: CRAB_PODOMERE_LENGTHS.coxa,
+      proximalJointId: 'coxa',
+      distalJointId: 'basiischium',
+      localFrame: VERTICAL_FRAME('crab.podomere.coxa'),
+      bindPoseAngleRad: CRAB_REST_ANGLES.coxa,
+    },
+    {
+      id: 'basiischium',
+      segmentLength: CRAB_PODOMERE_LENGTHS.basiischium,
+      proximalJointId: 'basiischium',
+      distalJointId: 'merus',
+      localFrame: VERTICAL_FRAME('crab.podomere.basiischium'),
+      bindPoseAngleRad: CRAB_REST_ANGLES.coxa,
+    },
+    {
+      id: 'merus',
+      segmentLength: CRAB_PODOMERE_LENGTHS.merus,
+      proximalJointId: 'merus',
+      distalJointId: 'carpus',
+      localFrame: HORIZONTAL_FRAME('crab.podomere.merus'),
+      bindPoseAngleRad: CRAB_REST_ANGLES.merus,
+    },
+    {
+      id: 'carpus',
+      segmentLength: CRAB_PODOMERE_LENGTHS.carpus,
+      proximalJointId: 'carpus',
+      distalJointId: 'propodus',
+      localFrame: VERTICAL_FRAME('crab.podomere.carpus'),
+      bindPoseAngleRad: CRAB_REST_ANGLES.carpus,
+    },
+    {
+      id: 'propodus',
+      segmentLength: CRAB_PODOMERE_LENGTHS.propodus,
+      proximalJointId: 'propodus',
+      distalJointId: 'dactylus',
+      localFrame: HORIZONTAL_FRAME('crab.podomere.propodus'),
+      bindPoseAngleRad: CRAB_REST_ANGLES.carpus,
+    },
+    {
+      id: 'dactylus',
+      segmentLength: CRAB_PODOMERE_LENGTHS.dactylus,
+      proximalJointId: 'dactylus',
+      distalJointId: 'foot_tip',
+      localFrame: VERTICAL_FRAME('crab.podomere.dactylus'),
+      bindPoseAngleRad: CRAB_REST_ANGLES.dactylus,
+    },
   ],
   articulations: [
-    { id: 'TC', plane: 'horizontal', degreesOfFreedom: 2, axis: [0, 0, 1], limits: [-0.34, 0.34] },
-    { id: 'CB', plane: 'vertical', degreesOfFreedom: 1, axis: [-1, 0, 0], limits: [...CRAB_HINGE_LIMITS.basiischium] },
-    { id: 'BM', plane: 'horizontal', degreesOfFreedom: 1, axis: [0, 1, 0], limits: [...CRAB_HINGE_LIMITS.merus] },
-    { id: 'MC', plane: 'vertical', degreesOfFreedom: 1, axis: [-1, 0, 0], limits: [...CRAB_HINGE_LIMITS.carpus] },
-    { id: 'CP', plane: 'horizontal', degreesOfFreedom: 1, axis: [0, 1, 0], limits: [...CRAB_HINGE_LIMITS.propodus] },
-    { id: 'PD', plane: 'vertical', degreesOfFreedom: 1, axis: [-1, 0, 0], limits: [...CRAB_HINGE_LIMITS.dactylus] },
+    {
+      id: 'TC',
+      proximalPodomereId: null,
+      distalPodomereId: 'coxa',
+      jointId: 'coxa',
+      jointType: 'ball_socket',
+      plane: 'horizontal',
+      degreesOfFreedom: 2,
+      axis: [0, 0, 1],
+      localFrame: HORIZONTAL_FRAME('crab.joint.TC'),
+      bindPoseNeutralRad: 0,
+      limits: [-0.34, 0.34],
+      measuredRom: {
+        totalRomRad: CRAB_TC_ROM_RAD,
+        uncertaintyRad: 24 * Math.PI / 180,
+        endpointAllocationStatus: 'heuristic_provisional',
+        evidenceClass: 'direct_measurement',
+        sourceLocator: VIDAL_GADEA_2008_TABLE3,
+      },
+      muscleActuation: {
+        status: 'evidenced_active',
+        sourceLocator: DEWELL_BELANGER_2008,
+        note: 'Included in the five joints reported as contributing to walking output; solver polar bound is narrower than total anatomical ROM.',
+      },
+      gaitRole: {
+        role: 'mixed_context_dependent',
+        sourceLocator: DEWELL_BELANGER_2008,
+        note: 'Motor/strut contribution varies with leading/trailing walking role and context.',
+      },
+      solverParticipation: {
+        participatingInProductionIK: true,
+        solverKind: 'dls',
+        coordinateParameterization: 'tangent_plane_disk_2d',
+        operationalLimitsRad: [-0.34, 0.34],
+        note: 'Solved as nonsingular 2D tangent-plane coordinates bounded to polar radius <= 0.34 rad.',
+      },
+    },
+    {
+      id: 'CB',
+      proximalPodomereId: 'coxa',
+      distalPodomereId: 'basiischium',
+      jointId: 'basiischium',
+      jointType: 'hinge',
+      plane: 'vertical',
+      degreesOfFreedom: 1,
+      axis: [-1, 0, 0],
+      localFrame: VERTICAL_FRAME('crab.joint.CB'),
+      bindPoseNeutralRad: 0,
+      limits: [...CRAB_HINGE_LIMITS.basiischium],
+      measuredRom: {
+        totalRomRad: 138 * Math.PI / 180,
+        uncertaintyRad: 15 * Math.PI / 180,
+        endpointAllocationStatus: 'heuristic_provisional',
+        evidenceClass: 'direct_measurement',
+        sourceLocator: VIDAL_GADEA_2008_TABLE3,
+      },
+      muscleActuation: {
+        status: 'evidenced_active',
+        sourceLocator: DEWELL_BELANGER_2008,
+        note: 'Elevation/depression hinge included in the five joints contributing to walking output.',
+      },
+      gaitRole: {
+        role: 'mixed_context_dependent',
+        sourceLocator: DEWELL_BELANGER_2008,
+        note: 'Contributes to limb lift/lowering and postural support during sideways walking.',
+      },
+      solverParticipation: {
+        participatingInProductionIK: true,
+        solverKind: 'dls',
+        coordinateParameterization: 'hinge_angle_1d',
+        operationalLimitsRad: [...CRAB_IK_OPERATIONAL_LIMITS.basiischium],
+        note: 'Active 1D hinge in seven-frame CrabDlsIKSolver using full configured CB interval.',
+      },
+    },
+    {
+      id: 'BM',
+      proximalPodomereId: 'basiischium',
+      distalPodomereId: 'merus',
+      jointId: 'merus',
+      jointType: 'hinge',
+      plane: 'horizontal',
+      degreesOfFreedom: 1,
+      axis: [0, 1, 0],
+      localFrame: HORIZONTAL_FRAME('crab.joint.BM'),
+      bindPoseNeutralRad: 0,
+      limits: [...CRAB_HINGE_LIMITS.merus],
+      measuredRom: {
+        totalRomRad: 26 * Math.PI / 180,
+        uncertaintyRad: 6 * Math.PI / 180,
+        endpointAllocationStatus: 'heuristic_provisional',
+        evidenceClass: 'direct_measurement',
+        sourceLocator: VIDAL_GADEA_2008_TABLE3,
+      },
+      muscleActuation: {
+        status: 'unresolved',
+        sourceLocator: VIDAL_GADEA_2008_TABLE3,
+        note: 'Anatomically present and contributes to resting stance posture; absent from Dewell & Belanger (2008) five-joint walking-output account and representative dynamic traces. Cyclic actuation is unresolved, not proven absent.',
+      },
+      gaitRole: {
+        role: 'posture_orientation_hypothesis',
+        sourceLocator: VIDAL_GADEA_2008_TABLE3,
+        note: 'Treated as a posture/orientation hypothesis pending time-resolved neuromuscular evidence; never inferred from solver participation.',
+      },
+      solverParticipation: {
+        participatingInProductionIK: true,
+        solverKind: 'dls',
+        coordinateParameterization: 'hinge_angle_1d',
+        operationalLimitsRad: [...CRAB_IK_OPERATIONAL_LIMITS.merus],
+        note: 'Engineering participation bounded to [-0.20, 0.20] rad; does not establish cyclic biological actuation.',
+      },
+    },
+    {
+      id: 'MC',
+      proximalPodomereId: 'merus',
+      distalPodomereId: 'carpus',
+      jointId: 'carpus',
+      jointType: 'hinge',
+      plane: 'vertical',
+      degreesOfFreedom: 1,
+      axis: [-1, 0, 0],
+      localFrame: VERTICAL_FRAME('crab.joint.MC'),
+      bindPoseNeutralRad: 0,
+      limits: [...CRAB_HINGE_LIMITS.carpus],
+      measuredRom: {
+        totalRomRad: 123 * Math.PI / 180,
+        uncertaintyRad: 22 * Math.PI / 180,
+        endpointAllocationStatus: 'heuristic_provisional',
+        evidenceClass: 'direct_measurement',
+        sourceLocator: VIDAL_GADEA_2008_TABLE3,
+      },
+      muscleActuation: {
+        status: 'evidenced_active',
+        sourceLocator: DEWELL_BELANGER_2008,
+        note: 'Primary flexion/extension hinge in the five-joint walking-output account.',
+      },
+      gaitRole: {
+        role: 'mixed_context_dependent',
+        sourceLocator: DEWELL_BELANGER_2008,
+        note: 'Leading/trailing motor and load-bearing roles differ by walking direction.',
+      },
+      solverParticipation: {
+        participatingInProductionIK: true,
+        solverKind: 'dls',
+        coordinateParameterization: 'hinge_angle_1d',
+        operationalLimitsRad: [...CRAB_IK_OPERATIONAL_LIMITS.carpus],
+        note: 'Active 1D hinge in seven-frame CrabDlsIKSolver.',
+      },
+    },
+    {
+      id: 'CP',
+      proximalPodomereId: 'carpus',
+      distalPodomereId: 'propodus',
+      jointId: 'propodus',
+      jointType: 'hinge',
+      plane: 'horizontal',
+      degreesOfFreedom: 1,
+      axis: [0, 1, 0],
+      localFrame: HORIZONTAL_FRAME('crab.joint.CP'),
+      bindPoseNeutralRad: 0,
+      limits: [...CRAB_HINGE_LIMITS.propodus],
+      measuredRom: {
+        totalRomRad: 79 * Math.PI / 180,
+        uncertaintyRad: 11 * Math.PI / 180,
+        endpointAllocationStatus: 'heuristic_provisional',
+        evidenceClass: 'direct_measurement',
+        sourceLocator: VIDAL_GADEA_2008_TABLE3,
+      },
+      muscleActuation: {
+        status: 'evidenced_active',
+        sourceLocator: DEWELL_BELANGER_2008,
+        note: 'Included in the five-joint walking-output account.',
+      },
+      gaitRole: {
+        role: 'mixed_context_dependent',
+        sourceLocator: DEWELL_BELANGER_2008,
+        note: 'Modulates distal leg azimuth/reach during sideways stepping.',
+      },
+      solverParticipation: {
+        participatingInProductionIK: true,
+        solverKind: 'dls',
+        coordinateParameterization: 'hinge_angle_1d',
+        operationalLimitsRad: [...CRAB_IK_OPERATIONAL_LIMITS.propodus],
+        note: 'Active 1D hinge in seven-frame CrabDlsIKSolver.',
+      },
+    },
+    {
+      id: 'PD',
+      proximalPodomereId: 'propodus',
+      distalPodomereId: 'dactylus',
+      jointId: 'dactylus',
+      jointType: 'hinge',
+      plane: 'vertical',
+      degreesOfFreedom: 1,
+      axis: [-1, 0, 0],
+      localFrame: VERTICAL_FRAME('crab.joint.PD'),
+      bindPoseNeutralRad: 0,
+      limits: [...CRAB_HINGE_LIMITS.dactylus],
+      measuredRom: {
+        totalRomRad: 151 * Math.PI / 180,
+        uncertaintyRad: 11 * Math.PI / 180,
+        endpointAllocationStatus: 'heuristic_provisional',
+        evidenceClass: 'direct_measurement',
+        sourceLocator: VIDAL_GADEA_2008_TABLE3,
+      },
+      muscleActuation: {
+        status: 'evidenced_active',
+        sourceLocator: DEWELL_BELANGER_2008,
+        note: 'Terminal dactyl hinge included in the five-joint walking-output account.',
+      },
+      gaitRole: {
+        role: 'mixed_context_dependent',
+        sourceLocator: DEWELL_BELANGER_2008,
+        note: 'Acts as distal strut/thrust element depending on stance/swing and load.',
+      },
+      solverParticipation: {
+        participatingInProductionIK: true,
+        solverKind: 'dls',
+        coordinateParameterization: 'hinge_angle_1d',
+        operationalLimitsRad: [...CRAB_IK_OPERATIONAL_LIMITS.dactylus],
+        note: 'Active 1D hinge in seven-frame CrabDlsIKSolver.',
+      },
+    },
   ],
 };
 
@@ -362,7 +664,7 @@ export class CrabArticulationRig {
     materials: CrabLegMaterialSet,
     options: CrabArticulationOptions
   ) {
-    const anatomyErrors = validateSkeletalAnatomy(CRAB_WALKING_LEG_ANATOMY);
+    const anatomyErrors = validateBrachyuranWalkingLegOntology(CRAB_WALKING_LEG_ANATOMY);
     if (anatomyErrors.length > 0) throw new Error(`Invalid crab leg anatomy: ${anatomyErrors.join('; ')}`);
     this.root = root;
     this.sim = sim;
@@ -399,7 +701,7 @@ export class CrabArticulationRig {
 
         const basiischiumBone = new THREE.Bone();
         basiischiumBone.name = `crab.${entity.id}.leg.${side}.${pairIndex}.basiischium`;
-        basiischiumBone.position.copy(offset(0.14, coxaAngle));
+        basiischiumBone.position.copy(offset(CRAB_PODOMERE_LENGTHS.coxa, coxaAngle));
         coxa.add(basiischiumBone);
         const basisMesh = new THREE.Mesh(geometries.coxa, materials.coxa);
         basisMesh.rotation.z = -side * (Math.PI - coxaAngle);
@@ -408,7 +710,7 @@ export class CrabArticulationRig {
 
         const merus = new THREE.Bone();
         merus.name = `crab.${entity.id}.leg.${side}.${pairIndex}.merus`;
-        merus.position.copy(offset(0.11, coxaAngle));
+        merus.position.copy(offset(CRAB_PODOMERE_LENGTHS.basiischium, coxaAngle));
         basiischiumBone.add(merus);
         const merusMesh = new THREE.Mesh(geometries.merus, materials.merus);
         merusMesh.rotation.z = -side * (Math.PI - merusAngle);
@@ -416,24 +718,24 @@ export class CrabArticulationRig {
 
         const knee = new THREE.Bone();
         knee.name = `crab.${entity.id}.leg.${side}.${pairIndex}.carpus`;
-        knee.position.copy(offset(0.32, merusAngle));
+        knee.position.copy(offset(CRAB_PODOMERE_LENGTHS.merus, merusAngle));
         merus.add(knee);
         const carpusMesh = new THREE.Mesh(geometries.carpus, materials.merus);
         carpusMesh.rotation.z = -side * (Math.PI - carpusAngle);
-        carpusMesh.scale.y = 0.09 / 0.34;
+        carpusMesh.scale.y = CRAB_PODOMERE_LENGTHS.carpus / 0.34;
         knee.add(carpusMesh);
 
         const propodus = new THREE.Bone();
         propodus.name = `crab.${entity.id}.leg.${side}.${pairIndex}.propodus`;
-        propodus.position.copy(offset(0.09, carpusAngle));
+        propodus.position.copy(offset(CRAB_PODOMERE_LENGTHS.carpus, carpusAngle));
         knee.add(propodus);
         const propodusMesh = new THREE.Mesh(geometries.carpus, materials.merus);
         propodusMesh.rotation.z = -side * (Math.PI - carpusAngle);
-        propodusMesh.scale.y = 0.23 / 0.34;
+        propodusMesh.scale.y = CRAB_PODOMERE_LENGTHS.propodus / 0.34;
         propodus.add(propodusMesh);
         const ankle = new THREE.Bone();
         ankle.name = `crab.${entity.id}.leg.${side}.${pairIndex}.dactylus`;
-        ankle.position.copy(offset(0.23, carpusAngle));
+        ankle.position.copy(offset(CRAB_PODOMERE_LENGTHS.propodus, carpusAngle));
         propodus.add(ankle);
         const dactylMesh = new THREE.Mesh(geometries.dactylus, materials.dactylus);
         dactylMesh.rotation.z = -side * (Math.PI - dactylAngle);
@@ -441,7 +743,7 @@ export class CrabArticulationRig {
 
         const footTip = new THREE.Bone();
         footTip.name = `crab.${entity.id}.leg.${side}.${pairIndex}.foot-tip`;
-        footTip.position.copy(offset(0.26, dactylAngle));
+        footTip.position.copy(offset(CRAB_PODOMERE_LENGTHS.dactylus, dactylAngle));
         ankle.add(footTip);
         root.add(coxa);
         const target = new THREE.Object3D();
@@ -639,7 +941,7 @@ export class CrabArticulationRig {
   private constrainTargetToActiveChain(leg: CrabLegRig, lift: number, allowSupportSearch = false): void {
     leg.coxaGroup.getWorldPosition(this._normal);
     const activeChainLength =
-      (0.14 + 0.11 + 0.32 + 0.09 + 0.23 + 0.26) *
+      CRAB_TOTAL_LEG_LENGTH *
       this.root.scale.x *
       CRAB_LEG_LENGTH_SCALE;
     const maximumReach = activeChainLength * CRAB_DISTAL_REACH_FRACTION;
@@ -720,7 +1022,7 @@ export class CrabArticulationRig {
     const originalSupport = this._lastGroundQueryObject;
     const originalSupportIsWalkable = this._lastGroundQueryIsWalkableSupport;
     leg.coxaGroup.getWorldPosition(this._normal);
-    const fullLegReach = (0.14 + 0.11 + 0.32 + 0.09 + 0.23 + 0.26) * this.root.scale.x * CRAB_LEG_LENGTH_SCALE * CRAB_DISTAL_REACH_FRACTION;
+    const fullLegReach = CRAB_TOTAL_LEG_LENGTH * this.root.scale.x * CRAB_LEG_LENGTH_SCALE * CRAB_DISTAL_REACH_FRACTION;
     const vertical = this._world.y - this._normal.y;
     const horizontalReachSq = Math.max(0, fullLegReach * fullLegReach - vertical * vertical);
     const dx = this._world.x - this._normal.x;

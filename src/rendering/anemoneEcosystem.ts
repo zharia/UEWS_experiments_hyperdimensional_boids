@@ -8,6 +8,7 @@ import { BoidSimulation4D } from '../simulation/boids4D';
 import { LandscapeProjection } from '../landscape/LandscapeProjection';
 import { InspectedOrganism } from '../types';
 import { GLSL_PERTURB_NORMAL } from './surfaceMaps';
+import { GLSL_CEL_SHADING } from './smoothMath';
 import { toroidalDistanceW } from '../space/Metric4D';
 
 export type AnemoneMorphology =
@@ -1760,6 +1761,7 @@ export class AnemoneEcosystem {
         varying float vSpeciesMode;
 
         ${GLSL_PERTURB_NORMAL}
+        ${GLSL_CEL_SHADING}
 
         void main() {
           float angle = vProfile.x * 6.2831853;
@@ -1795,15 +1797,18 @@ export class AnemoneEcosystem {
           vec3 V = normalize(cameraPosition - vWorldPos);
           float NdotL = dot(N, uLightDir);
           float wrapDiff = max(0.0, (NdotL + 0.45) / 1.45);
-          float rim = pow(1.0 - max(0.0, dot(N, V)), 2.5);
+          float colCel = mix(wrapDiff, celDiffuse3(wrapDiff), 0.62);
+          float ndotvCol = max(0.0, dot(N, V));
+          float rim = pow(1.0 - ndotvCol, 2.5);
 
           // Subtle dancing water caustics on top oral surfaces
           float caustic = pow(abs(sin(vWorldPos.x * 2.2 + uTime * 1.1) * cos(vWorldPos.z * 2.4 - uTime * 0.9)), 2.2);
           float topMask = smoothstep(0.2, 0.9, N.y);
 
-          vec3 lit = col * (0.38 + 0.72 * wrapDiff);
-          lit += vec3(0.22, 0.65, 0.85) * caustic * uCausticStrength * topMask * 0.24;
-          lit += mix(vDiscCol, vTipCol, 0.5) * rim * (0.28 + uNightGlow * 0.45);
+          vec3 lit = col * (0.34 + 0.74 * colCel);
+          lit += vec3(0.22, 0.65, 0.85) * caustic * uCausticStrength * topMask * 0.16;
+          lit += mix(vDiscCol, vTipCol, 0.5) * rim * (0.16 + uNightGlow * 0.32);
+          lit = applyCelContour(lit, ndotvCol, 0.28, 0.08, 0.46, vec3(0.015, 0.025, 0.045));
 
           gl_FragColor = vec4(lit, 1.0);
         }
@@ -1972,6 +1977,7 @@ export class AnemoneEcosystem {
         varying float vPhase;
 
         ${GLSL_PERTURB_NORMAL}
+        ${GLSL_CEL_SHADING}
 
         void main() {
           float patternMode = vStyle.x;
@@ -2008,26 +2014,29 @@ export class AnemoneEcosystem {
           vec3 V = normalize(cameraPosition - vWorldPos);
           float NdotL = dot(N, uLightDir);
           float wrapDiff = max(0.0, (NdotL + 0.52) / 1.52);
-          float fresnel = pow(1.0 - max(0.0, dot(N, V)), 2.2);
+          float tentCel = mix(wrapDiff, celDiffuse3(wrapDiff), 0.60);
+          float ndotvTent = max(0.0, dot(N, V));
+          float fresnel = pow(1.0 - ndotvTent, 2.2);
 
           // Translucent backlighting through fleshy tentacle walls & vesicles
-          float backScatter = pow(max(0.0, dot(V, -uLightDir)), 2.4) * 0.45 + 0.25;
-          vec3 sssTint = mix(vBaseCol, vTipCol, 0.72) * (backScatter * (0.45 + vH * 0.55));
+          float backScatter = pow(max(0.0, dot(V, -uLightDir)), 2.4) * 0.40 + 0.20;
+          vec3 sssTint = mix(vBaseCol, vTipCol, 0.72) * (backScatter * (0.40 + vH * 0.50));
 
-          // Thin-film iridescence along grazed edges
+          // Thin-film iridescence along grazed edges (restrained for clean segmentation)
           vec3 iridHue = vec3(
             0.5 + 0.5 * sin(fresnel * 4.5 + vPhase),
             0.5 + 0.5 * sin(fresnel * 4.5 + vPhase + 2.09),
             0.5 + 0.5 * sin(fresnel * 4.5 + vPhase + 4.18)
           );
 
-          vec3 lit = col * (0.36 + 0.74 * wrapDiff) + sssTint * 0.55;
-          lit += mix(vTipCol, iridHue, irid * 0.6) * fresnel * (0.38 + 0.35 * irid);
+          vec3 lit = col * (0.34 + 0.74 * tentCel) + sssTint * 0.42;
+          lit += mix(vTipCol, iridHue, irid * 0.55) * fresnel * (0.20 + 0.22 * irid);
 
           // Bioluminescent tips & bulbs pulsing softly in twilight/night biomes
           float tipGlowMask = max(smoothstep(0.68, 0.98, vH), clamp(vBulb, 0.0, 1.0));
           float pulse = 0.82 + 0.18 * sin(uTime * 2.2 + vPhase);
-          lit += vTipCol * tipGlowMask * biolum * (0.28 + uNightGlow * 1.15) * pulse;
+          lit += vTipCol * tipGlowMask * biolum * (0.24 + uNightGlow * 0.95) * pulse;
+          lit = applyCelContour(lit, ndotvTent, 0.30, 0.085, 0.48, vec3(0.012, 0.024, 0.045));
 
           gl_FragColor = vec4(lit, 1.0);
         }

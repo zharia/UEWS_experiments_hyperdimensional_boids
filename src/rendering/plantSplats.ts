@@ -4,7 +4,9 @@
  */
 
 import * as THREE from 'three';
-import { GLSL_SMOOTH_MATH } from './smoothMath';
+import { GLSL_SMOOTH_MATH, GLSL_CEL_SHADING } from './smoothMath';
+import { createEmptyFloraRodUniforms } from './plantShaders';
+import { PLANT_ROD_NODE_COUNT } from '../core/physics/FloraRodSolver';
 
 export type PlantLeafType =
   | 0 // Cabomba / Fanwort fine capillary feather fan
@@ -230,6 +232,11 @@ export function createPlantSplatMesh(options: PlantSplatSystemOptions): {
           ? options.rootOrigin.clone()
           : new THREE.Vector3(0, minY, 0),
       },
+      uRodOffsets: { value: createEmptyFloraRodUniforms() },
+      uRodEnabled: { value: 0.0 },
+      uStartleCurl: { value: 0.0 },
+      uBioWavePos: { value: 1.4 },
+      uBioWaveStrength: { value: 0.0 },
     },
     side: THREE.DoubleSide,
     transparent: true,
@@ -250,6 +257,9 @@ export function createPlantSplatMesh(options: PlantSplatSystemOptions): {
       uniform vec3 uWaterFlow;
       uniform float uWaterTurbulence;
       uniform vec3 uRootOrigin;
+      uniform vec3 uRodOffsets[${PLANT_ROD_NODE_COUNT}];
+      uniform float uRodEnabled;
+      uniform float uStartleCurl;
 
       varying vec2 vUv;
       varying vec3 vWorldPos;
@@ -258,6 +268,15 @@ export function createPlantSplatMesh(options: PlantSplatSystemOptions): {
       varying vec3 vWorldBitangent;
       varying vec4 vParams;
       varying float vLeafMaturity;
+      varying float vHeightNorm;
+
+      vec3 samplePlantRodOffset(float h) {
+        float f = clamp(h, 0.0, 1.0) * 4.0;
+        if (f <= 1.0) return mix(uRodOffsets[0], uRodOffsets[1], f);
+        if (f <= 2.0) return mix(uRodOffsets[1], uRodOffsets[2], f - 1.0);
+        if (f <= 3.0) return mix(uRodOffsets[2], uRodOffsets[3], f - 2.0);
+        return mix(uRodOffsets[3], uRodOffsets[4], f - 3.0);
+      }
 
       ${GLSL_SMOOTH_MATH}
 
@@ -313,6 +332,7 @@ export function createPlantSplatMesh(options: PlantSplatSystemOptions): {
         // --- 1. Host Stem Biological Growth & Wilt Displacement Synchronization ---
         float totalH = max(0.001, uHeightRange.y - uHeightRange.x);
         float h = clamp((aOrigin.y - uHeightRange.x) / totalH, 0.0, 1.0);
+        vHeightNorm = h;
 
         vec3 hostOrigin = aOrigin;
         hostOrigin.y = uHeightRange.x + (aOrigin.y - uHeightRange.x) * scaleY;
@@ -323,11 +343,21 @@ export function createPlantSplatMesh(options: PlantSplatSystemOptions): {
         hostOrigin.y -= stemWiltSag;
         hostOrigin.x += sin(hostOrigin.z * 1.5 + 0.8) * pow(h, 2.0) * uWiltAmount * 0.6 * scaleXZ;
 
+        // Defensive startle-curl: tuck leaf origins toward stem & tighten blade curl
+        float curlFactor = clamp(uStartleCurl, 0.0, 1.0);
+        if (curlFactor > 0.001) {
+          float stemCurl = h * h * curlFactor;
+          hostOrigin.x = mix(hostOrigin.x, uRootOrigin.x, stemCurl * 0.30);
+          hostOrigin.z = mix(hostOrigin.z, uRootOrigin.z, stemCurl * 0.30);
+          hostOrigin.y -= stemCurl * 0.24 * scaleY;
+        }
+        float leafCurlScale = 1.0 - curlFactor * 0.42;
+
         // --- 2. Local Leaf Quad Displacement Around Host Origin ---
         vec3 displaced = hostOrigin
-          + bitangent * (qU * leafWidth * 0.5 * widthFactor + twist)
-          + tangent * (qV * leafLength)
-          + normal * (arch + flutter)
+          + bitangent * (qU * leafWidth * 0.5 * widthFactor * leafCurlScale + twist)
+          + tangent * (qV * leafLength * (1.0 - curlFactor * 0.28))
+          + normal * (arch + flutter + qV * qV * curlFactor * 0.14 * localGrowth)
           + vec3(0.0, -sag, 0.0);
         displaced.y = max(uRootOrigin.y - 0.06 * scaleY, displaced.y);
 
@@ -340,9 +370,16 @@ export function createPlantSplatMesh(options: PlantSplatSystemOptions): {
 
         vec3 flowDisplacement = uWaterFlow * (h * h * 2.5 * growthT);
 
-        worldPos.x += swayX + flowDisplacement.x;
-        worldPos.y += flowDisplacement.y * 0.3;
-        worldPos.z += swayZ + flowDisplacement.z;
+        if (uRodEnabled > 0.5) {
+          vec3 rodDisp = samplePlantRodOffset(h);
+          worldPos.x += rodDisp.x + swayX * 0.16;
+          worldPos.y += rodDisp.y;
+          worldPos.z += rodDisp.z + swayZ * 0.16;
+        } else {
+          worldPos.x += swayX + flowDisplacement.x;
+          worldPos.y += flowDisplacement.y * 0.3;
+          worldPos.z += swayZ + flowDisplacement.z;
+        }
 
         vWorldPos = worldPos.xyz;
 
@@ -374,6 +411,9 @@ export function createPlantSplatMesh(options: PlantSplatSystemOptions): {
       uniform float uSerration;
       uniform float uVeinGlow;
       uniform float uPulseSpeed;
+      uniform float uBioWavePos;
+      uniform float uBioWaveStrength;
+      varying float vHeightNorm;
 
       varying vec2 vUv;
       varying vec3 vWorldPos;
@@ -384,6 +424,7 @@ export function createPlantSplatMesh(options: PlantSplatSystemOptions): {
       varying float vLeafMaturity;
 
       ${GLSL_SMOOTH_MATH}
+      ${GLSL_CEL_SHADING}
 
       float hash(vec2 p) {
         return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
@@ -608,36 +649,44 @@ export function createPlantSplatMesh(options: PlantSplatSystemOptions): {
         float ndotv = max(0.0, dot(viewDir, analyticalNormal));
 
         float NdotL = max(0.0, dot(analyticalNormal, lightDir));
-        vec3 diffuse = uLightColor * NdotL * 0.75;
+        float leafCel = mix(NdotL, celDiffuse3(NdotL), 0.58);
+        vec3 diffuse = uLightColor * leafCel * 0.76;
 
         float backLight = max(0.0, dot(-analyticalNormal, lightDir));
         float thickness = clamp(1.0 - abs(qU) * 0.5, 0.2, 1.0);
-        vec3 sss = uSubsurfaceColor * pow(backLight, 2.0) * (1.2 - thickness * 0.5) * 0.8;
+        vec3 sss = uSubsurfaceColor * pow(backLight, 2.0) * (1.2 - thickness * 0.5) * 0.62;
 
         float fresnel = pow(1.0 - ndotv, 2.5);
-        vec3 rim = uTipColor * fresnel * 0.45;
+        vec3 rim = uTipColor * fresnel * 0.24;
 
         // Xenobotanical thin-film structural iridescence
         if (uIridescence > 0.01) {
           vec3 irid = thinFilmSpectrum(ndotv * 1.35 + qV * 0.45 + phyllo * 0.11 + uTime * 0.05);
-          rim += irid * (0.28 + fresnel * 0.65) * uIridescence * (1.0 - uChlorosis * 0.7);
+          rim += irid * (0.20 + fresnel * 0.48) * uIridescence * (1.0 - uChlorosis * 0.7);
         }
 
         vec3 halfVec = normalize(lightDir + viewDir);
-        float spec = pow(max(0.0, dot(analyticalNormal, halfVec)), 32.0) * (0.18 + 0.18 * venation + 0.08 * cellWalls);
+        float spec = pow(max(0.0, dot(analyticalNormal, halfVec)), 32.0) * (0.14 + 0.16 * venation + 0.06 * cellWalls);
 
         vec3 finalColor = uAmbientColor * leafColor + leafColor * diffuse + sss + rim + vec3(spec);
 
+        // Subtle dark-teal edge & grazing contour separates overlapping fronds cleanly
+        float leafMarginInk = smoothstep(0.76, 0.99, abs(qU)) * 0.28 + smoothstep(0.84, 1.0, qV) * 0.22;
+        finalColor = applyCelContour(finalColor, ndotv, 0.26, 0.08, 0.34, vec3(0.01, 0.032, 0.042));
+        finalColor = mix(finalColor, finalColor * 0.45 + vec3(0.01, 0.025, 0.032), clamp(leafMarginInk, 0.0, 0.34));
+
         // 5. Bioluminescent Vascular Pulse & Nocturnal Accentuation
-        float nightBoost = 1.0 + uCircadianNight * 1.4;
+        float nightBoost = 1.0 + uCircadianNight * 1.3;
         float bioWave = 0.55 + 0.45 * sin(uTime * uPulseSpeed - qV * 4.5 + phyllo * 0.8);
-        float bioIntensity = (uBioluminescence * 0.85 + uVeinGlow * bioPattern * 0.75) * nightBoost * (1.0 - uChlorosis * 0.8);
+        float bioIntensity = (uBioluminescence * 0.78 + uVeinGlow * bioPattern * 0.65) * nightBoost * (1.0 - uChlorosis * 0.8);
         vec3 bioColor = mix(uSubsurfaceColor, uTipColor, 0.55);
         finalColor += bioColor * bioPattern * bioWave * bioIntensity;
+        float cascadeBand = exp(-pow((vHeightNorm - uBioWavePos) * 4.2, 2.0)) * uBioWaveStrength;
+        finalColor += mix(bioColor, vec3(0.75, 0.96, 1.0), 0.35) * cascadeBand * (0.65 + 0.45 * bioPattern);
 
         // Young sprout glow / Chlorophyll fluorescence
         if (vLeafMaturity < 0.6) {
-          finalColor += uSubsurfaceColor * (1.0 - vLeafMaturity) * 0.2;
+          finalColor += uSubsurfaceColor * (1.0 - vLeafMaturity) * 0.16;
         }
 
         gl_FragColor = vec4(finalColor, alpha * smoothstep(0.02, 0.12, vLeafMaturity));

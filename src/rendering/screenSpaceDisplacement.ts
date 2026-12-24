@@ -75,30 +75,42 @@ const vertexShader = /* glsl */ `
   }
 `;
 
-const fragmentShader = /* glsl */ `
+export const MIN_ADAPTIVE_RENDER_SCALE = 0.7;
+export const MAX_ADAPTIVE_RENDER_SCALE = 1.0;
+
+export function computeHalfResSize(width: number, height: number): { width: number; height: number } {
+  return {
+    width: Math.max(1, Math.floor(width * 0.5)),
+    height: Math.max(1, Math.floor(height * 0.5)),
+  };
+}
+
+export function stepAdaptiveRenderScale(
+  currentScale: number,
+  avgFrameMs: number,
+  minScale = MIN_ADAPTIVE_RENDER_SCALE,
+  maxScale = MAX_ADAPTIVE_RENDER_SCALE
+): number {
+  const clamped = Math.max(minScale, Math.min(maxScale, currentScale));
+  if (!Number.isFinite(avgFrameMs) || avgFrameMs <= 0) return clamped;
+  if (avgFrameMs > 22.0) {
+    return Math.max(minScale, Math.round((clamped - 0.05) * 1000) / 1000);
+  }
+  if (avgFrameMs < 14.0) {
+    return Math.min(maxScale, Math.round((clamped + 0.025) * 1000) / 1000);
+  }
+  return clamped;
+}
+
+const volumetricFragmentShader = /* glsl */ `
   precision highp float;
   precision highp sampler3D;
 
-  uniform sampler2D tDiffuse;
   uniform sampler2D tDepth;
   uniform sampler3D uVolumeTex;
   uniform sampler2D uColumnFieldTex;
 
   uniform float uTime;
-  uniform float uDisplacementStrength;
-  uniform float uChromaticAberration;
-  uniform float uFrequency;
-  uniform float uSpeed;
-  uniform vec2 uResolution;
-  uniform vec2 uSchoolScreenPos;
-  uniform float uSchoolActivity;
-  uniform float uSchoolEnabled;
-  uniform vec2 uBubbleScreenPos;
-  uniform float uBubbleActivity;
-  uniform float uDebugMode;
-  uniform float uAutoFocusVignette;
-
-  // Volumetric Water Raymarching Uniforms (Strictly bounded inside aquarium glass)
   uniform float uVolumetricEnabled;
   uniform mat4 uInvViewProj;
   uniform vec3 uCameraWorldPos;
@@ -114,6 +126,7 @@ const fragmentShader = /* glsl */ `
   uniform vec3 uWaterTopColor;
   uniform vec3 uWaterDeepColor;
   uniform vec3 uSchoolCenter;
+  uniform float uSchoolActivity;
   uniform float uBaseHaze;
   uniform float uAbyssalGlow;
   uniform int uVentCount;
@@ -163,19 +176,25 @@ const fragmentShader = /* glsl */ `
     return normalize(worldFar - uCameraWorldPos);
   }
 
-  void applyTankVolumetrics(inout vec3 col, vec2 sampleUv) {
-    if (uVolumetricEnabled < 0.5) return;
+  void main() {
+    if (uVolumetricEnabled < 0.5) {
+      fragColor = vec4(0.0, 0.0, 0.0, 1.0);
+      return;
+    }
 
-    vec3 rd = computeWorldRayDir(sampleUv);
+    vec3 rd = computeWorldRayDir(vUv);
     vec2 hit = intersectAABB(uCameraWorldPos, rd, uTankMin, uTankMax);
-    float tScene = reconstructSceneDistance(sampleUv);
+    float tScene = reconstructSceneDistance(vUv);
 
     float tNear = max(0.05, hit.x);
     float tFar = min(hit.y, tScene);
     float pathLen = tFar - tNear;
 
     // Outside aquarium interior (desk, lamp, book, frame rim, outer walls) -> untouched!
-    if (pathLen <= 0.02) return;
+    if (pathLen <= 0.02) {
+      fragColor = vec4(0.0, 0.0, 0.0, 1.0);
+      return;
+    }
 
     const int STEPS = 10;
     float dt = pathLen / float(STEPS);
@@ -241,8 +260,7 @@ const fragmentShader = /* glsl */ `
         lampScatter = uDeskLampColor * (uDeskLampIntensity * spotCone * lampAtten * lampPhase * 0.65);
       }
 
-      // 3. Biological Scattering Albedos:
-      //    Bloom = vibrant chlorophyll emerald-jade; Silt = warm quartz sand beige; Base = clear teal haze
+      // 3. Biological Scattering Albedos
       vec3 scatterColor = waterAmbient * baseExtinction +
                           bloomAlbedo * (bloom * 0.095) +
                           siltAlbedo * (silt * 0.115);
@@ -254,14 +272,13 @@ const fragmentShader = /* glsl */ `
       float bioDrive = biolum * (0.12 + 0.88 * max(uAbyssalGlow, schoolProx * uSchoolActivity));
       vec3 bioColor = bioColorBase * bioDrive;
 
-      // 5. Hydrothermal Vent Volumetric Plume Backlight (magma ember / cyan chemosynthesis)
+      // 5. Hydrothermal Vent Volumetric Plume Backlight
       vec3 ventGlow = vec3(0.0);
       for (int v = 0; v < 4; v++) {
         if (v >= uVentCount) break;
         vec4 vp = uVentPositions[v];
         vec4 vc = uVentColors[v];
         vec3 dv = p - vp.xyz;
-        // Elongated upward rising plume glow envelope
         dv.y *= 0.55;
         float rad = max(0.6, vc.w);
         float prox = exp(-dot(dv, dv) / (rad * rad * 1.45));
@@ -274,9 +291,65 @@ const fragmentShader = /* glsl */ `
       transmittance *= stepTrans;
     }
 
-    // Preserve underwater clarity floor so fish and benthic details never vanish in mud
     transmittance = clamp(transmittance, 0.36, 1.0);
-    col = col * transmittance + scattered * 0.85;
+    fragColor = vec4(scattered, transmittance);
+  }
+`;
+
+const fragmentShader = /* glsl */ `
+  precision highp float;
+
+  uniform sampler2D tDiffuse;
+  uniform sampler2D tDepth;
+  uniform sampler2D tVolumetric;
+  uniform vec2 uVolumetricTexelSize;
+
+  uniform float uTime;
+  uniform float uDisplacementStrength;
+  uniform float uChromaticAberration;
+  uniform float uFrequency;
+  uniform float uSpeed;
+  uniform vec2 uResolution;
+  uniform vec2 uSchoolScreenPos;
+  uniform float uSchoolActivity;
+  uniform float uSchoolEnabled;
+  uniform vec2 uBubbleScreenPos;
+  uniform float uBubbleActivity;
+  uniform float uDebugMode;
+  uniform float uAutoFocusVignette;
+  uniform float uVolumetricEnabled;
+
+  in vec2 vUv;
+  out vec4 fragColor;
+
+  void applyUpsampledVolumetrics(inout vec3 col, vec2 sampleUv) {
+    if (uVolumetricEnabled < 0.5) return;
+
+    float centerDepth = texture(tDepth, sampleUv).x;
+    vec2 volPos = sampleUv / uVolumetricTexelSize - 0.5;
+    vec2 volBase = (floor(volPos) + 0.5) * uVolumetricTexelSize;
+    vec2 f = clamp(fract(volPos), 0.0, 1.0);
+
+    vec4 volSum = vec4(0.0);
+    float wSum = 0.0;
+    for (int oy = 0; oy < 2; oy++) {
+      for (int ox = 0; ox < 2; ox++) {
+        vec2 tapUv = clamp(
+          volBase + vec2(float(ox), float(oy)) * uVolumetricTexelSize,
+          0.001,
+          0.999
+        );
+        float bilinearW = (ox == 0 ? 1.0 - f.x : f.x) * (oy == 0 ? 1.0 - f.y : f.y);
+        float tapDepth = texture(tDepth, tapUv).x;
+        float depthW = exp(-abs(centerDepth - tapDepth) * 60.0);
+        float w = bilinearW * depthW + 1e-4;
+        volSum += texture(tVolumetric, tapUv) * w;
+        wSum += w;
+      }
+    }
+    vec4 vol = volSum / wSum;
+    float transmittance = clamp(vol.a, 0.36, 1.0);
+    col = col * transmittance + vol.rgb * 0.85;
   }
 
   void main() {
@@ -361,8 +434,8 @@ const fragmentShader = /* glsl */ `
     float curvature = length(waveDisp) * 3.5 * uDisplacementStrength;
     vec3 col = clamp(vec3(r, g, b), 0.0, 24.0) + vec3(0.012, 0.038, 0.048) * curvature;
 
-    // Depth-aware Tank-Bounded Volumetric Fog, Plankton Blooms, Sand Silt & Light Shafts
-    applyTankVolumetrics(col, uvG);
+    // Depth-aware bilateral upsample from half-resolution tank volumetric buffer
+    applyUpsampledVolumetrics(col, uvG);
 
     if (any(isnan(col)) || any(isinf(col))) {
       col = vec3(0.0);
@@ -394,19 +467,30 @@ const fragmentShader = /* glsl */ `
 export class ScreenSpaceDisplacementPass {
   public config: ScreenSpaceDisplacementConfig;
   public renderTarget: THREE.WebGLRenderTarget;
+  public volumetricTarget: THREE.WebGLRenderTarget;
 
   private scene: THREE.Scene;
+  private volumetricScene: THREE.Scene;
   private camera: THREE.OrthographicCamera;
   private material: THREE.ShaderMaterial;
+  private volumetricMaterial: THREE.ShaderMaterial;
   private quad: THREE.Mesh;
+  private volumetricQuad: THREE.Mesh;
+  private baseWidth: number = 1;
+  private baseHeight: number = 1;
+  private basePixelRatio: number = 1;
+  private renderScale: number = 1.0;
   private width: number = 1;
   private height: number = 1;
   private tmpViewProj: THREE.Matrix4 = new THREE.Matrix4();
 
   constructor(width: number, height: number, pixelRatio: number) {
     this.config = { ...DEFAULT_SSD_CONFIG };
-    this.width = Math.max(1, Math.floor(width * pixelRatio));
-    this.height = Math.max(1, Math.floor(height * pixelRatio));
+    this.baseWidth = Math.max(1, width);
+    this.baseHeight = Math.max(1, height);
+    this.basePixelRatio = Math.max(0.5, pixelRatio);
+    this.width = Math.max(1, Math.floor(this.baseWidth * this.basePixelRatio * this.renderScale));
+    this.height = Math.max(1, Math.floor(this.baseHeight * this.basePixelRatio * this.renderScale));
 
     const depthTexture = new THREE.DepthTexture(this.width, this.height);
     depthTexture.format = THREE.DepthFormat;
@@ -426,33 +510,31 @@ export class ScreenSpaceDisplacementPass {
       depthTexture,
     });
 
+    const half = computeHalfResSize(this.width, this.height);
+    this.volumetricTarget = new THREE.WebGLRenderTarget(half.width, half.height, {
+      minFilter: THREE.LinearFilter,
+      magFilter: THREE.LinearFilter,
+      format: THREE.RGBAFormat,
+      type: THREE.HalfFloatType,
+      stencilBuffer: false,
+      depthBuffer: false,
+    });
+
     this.scene = new THREE.Scene();
+    this.volumetricScene = new THREE.Scene();
     this.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 
     const lampDir = new THREE.Vector3(11.85, -4.3, -1.15).normalize();
 
-    this.material = new THREE.ShaderMaterial({
+    this.volumetricMaterial = new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3,
       vertexShader,
-      fragmentShader,
+      fragmentShader: volumetricFragmentShader,
       uniforms: {
-        tDiffuse: { value: this.renderTarget.texture },
         tDepth: { value: depthTexture },
         uVolumeTex: { value: getNeutralVolumeTexture() },
         uColumnFieldTex: { value: getNeutralColumnTexture() },
         uTime: { value: 0 },
-        uDisplacementStrength: { value: this.config.displacementStrength },
-        uChromaticAberration: { value: this.config.chromaticAberration },
-        uFrequency: { value: this.config.waveFrequency },
-        uSpeed: { value: this.config.waveSpeed },
-        uResolution: { value: new THREE.Vector2(this.width, this.height) },
-        uSchoolScreenPos: { value: new THREE.Vector2(0.5, 0.5) },
-        uSchoolActivity: { value: 0.0 },
-        uSchoolEnabled: { value: this.config.wakeInfluence ? 1.0 : 0.0 },
-        uBubbleScreenPos: { value: new THREE.Vector2(0.3, 0.2) },
-        uBubbleActivity: { value: 1.0 },
-        uDebugMode: { value: this.config.debugMode ? 1.0 : 0.0 },
-        uAutoFocusVignette: { value: 0.0 },
         uVolumetricEnabled: { value: this.config.volumetricEnabled ? 1.0 : 0.0 },
         uInvViewProj: { value: new THREE.Matrix4() },
         uCameraWorldPos: { value: new THREE.Vector3(0, 1.8, 26.5) },
@@ -468,6 +550,7 @@ export class ScreenSpaceDisplacementPass {
         uWaterTopColor: { value: new THREE.Color(0x145874) },
         uWaterDeepColor: { value: new THREE.Color(0x031424) },
         uSchoolCenter: { value: new THREE.Vector3(0, 0, 0) },
+        uSchoolActivity: { value: 0.0 },
         uBaseHaze: { value: 0.15 },
         uAbyssalGlow: { value: 0.15 },
         uVentCount: { value: 0 },
@@ -492,16 +575,68 @@ export class ScreenSpaceDisplacementPass {
       depthWrite: false,
     });
 
+    this.material = new THREE.ShaderMaterial({
+      glslVersion: THREE.GLSL3,
+      vertexShader,
+      fragmentShader,
+      uniforms: {
+        tDiffuse: { value: this.renderTarget.texture },
+        tDepth: { value: depthTexture },
+        tVolumetric: { value: this.volumetricTarget.texture },
+        uVolumetricTexelSize: { value: new THREE.Vector2(1 / half.width, 1 / half.height) },
+        uTime: { value: 0 },
+        uDisplacementStrength: { value: this.config.displacementStrength },
+        uChromaticAberration: { value: this.config.chromaticAberration },
+        uFrequency: { value: this.config.waveFrequency },
+        uSpeed: { value: this.config.waveSpeed },
+        uResolution: { value: new THREE.Vector2(this.width, this.height) },
+        uSchoolScreenPos: { value: new THREE.Vector2(0.5, 0.5) },
+        uSchoolActivity: { value: 0.0 },
+        uSchoolEnabled: { value: this.config.wakeInfluence ? 1.0 : 0.0 },
+        uBubbleScreenPos: { value: new THREE.Vector2(0.3, 0.2) },
+        uBubbleActivity: { value: 1.0 },
+        uDebugMode: { value: this.config.debugMode ? 1.0 : 0.0 },
+        uAutoFocusVignette: { value: 0.0 },
+        uVolumetricEnabled: { value: this.config.volumetricEnabled ? 1.0 : 0.0 },
+      },
+      depthTest: false,
+      depthWrite: false,
+    });
+
     const geometry = new THREE.PlaneGeometry(2, 2);
     this.quad = new THREE.Mesh(geometry, this.material);
     this.scene.add(this.quad);
+
+    this.volumetricQuad = new THREE.Mesh(geometry, this.volumetricMaterial);
+    this.volumetricScene.add(this.volumetricQuad);
+  }
+
+  public getRenderScale(): number {
+    return this.renderScale;
+  }
+
+  public setRenderScale(scale: number): void {
+    const clamped = Math.max(MIN_ADAPTIVE_RENDER_SCALE, Math.min(MAX_ADAPTIVE_RENDER_SCALE, scale));
+    if (Math.abs(clamped - this.renderScale) < 1e-3) return;
+    this.renderScale = clamped;
+    this.applyCurrentSize();
+  }
+
+  private applyCurrentSize(): void {
+    this.width = Math.max(1, Math.floor(this.baseWidth * this.basePixelRatio * this.renderScale));
+    this.height = Math.max(1, Math.floor(this.baseHeight * this.basePixelRatio * this.renderScale));
+    this.renderTarget.setSize(this.width, this.height);
+    const half = computeHalfResSize(this.width, this.height);
+    this.volumetricTarget.setSize(half.width, half.height);
+    this.material.uniforms.uResolution.value.set(this.width, this.height);
+    this.material.uniforms.uVolumetricTexelSize.value.set(1 / half.width, 1 / half.height);
   }
 
   public setSize(width: number, height: number, pixelRatio: number) {
-    this.width = Math.max(1, Math.floor(width * pixelRatio));
-    this.height = Math.max(1, Math.floor(height * pixelRatio));
-    this.renderTarget.setSize(this.width, this.height);
-    this.material.uniforms.uResolution.value.set(this.width, this.height);
+    this.baseWidth = Math.max(1, width);
+    this.baseHeight = Math.max(1, height);
+    this.basePixelRatio = Math.max(0.5, pixelRatio);
+    this.applyCurrentSize();
   }
 
   public update(
@@ -522,42 +657,46 @@ export class ScreenSpaceDisplacementPass {
     u.uBubbleScreenPos.value.copy(bubbleScreenUv);
     u.uVolumetricEnabled.value = this.config.volumetricEnabled ? 1.0 : 0.0;
     u.uDebugMode.value = this.config.debugMode ? 1.0 : 0.0;
+
+    this.volumetricMaterial.uniforms.uTime.value = elapsedTime;
+    this.volumetricMaterial.uniforms.uVolumetricEnabled.value = this.config.volumetricEnabled ? 1.0 : 0.0;
   }
 
   public updateVolumetrics(params: VolumetricRenderParams): void {
-    const u = this.material.uniforms;
+    const vu = this.volumetricMaterial.uniforms;
     params.camera.updateMatrixWorld();
     this.tmpViewProj.multiplyMatrices(
       params.camera.projectionMatrix,
       params.camera.matrixWorldInverse
     );
-    (u.uInvViewProj.value as THREE.Matrix4).copy(this.tmpViewProj).invert();
-    (u.uCameraWorldPos.value as THREE.Vector3).copy(params.camera.position);
+    (vu.uInvViewProj.value as THREE.Matrix4).copy(this.tmpViewProj).invert();
+    (vu.uCameraWorldPos.value as THREE.Vector3).copy(params.camera.position);
 
-    u.uTime.value = params.elapsedTime;
-    u.uVolumeTex.value = params.volumeTexture;
-    u.uColumnFieldTex.value = params.columnTexture;
-    (u.uTopLightColor.value as THREE.Color).copy(params.topLightColor);
-    u.uTopLightIntensity.value = params.topLightIntensity;
-    (u.uDeskLampColor.value as THREE.Color).copy(params.deskLampColor);
-    u.uDeskLampIntensity.value = params.deskLampIntensity;
-    (u.uWaterTopColor.value as THREE.Color).copy(params.waterTopColor);
-    (u.uWaterDeepColor.value as THREE.Color).copy(params.waterDeepColor);
-    (u.uSchoolCenter.value as THREE.Vector3).set(
+    vu.uTime.value = params.elapsedTime;
+    vu.uVolumeTex.value = params.volumeTexture;
+    vu.uColumnFieldTex.value = params.columnTexture;
+    (vu.uTopLightColor.value as THREE.Color).copy(params.topLightColor);
+    vu.uTopLightIntensity.value = params.topLightIntensity;
+    (vu.uDeskLampColor.value as THREE.Color).copy(params.deskLampColor);
+    vu.uDeskLampIntensity.value = params.deskLampIntensity;
+    (vu.uWaterTopColor.value as THREE.Color).copy(params.waterTopColor);
+    (vu.uWaterDeepColor.value as THREE.Color).copy(params.waterDeepColor);
+    (vu.uSchoolCenter.value as THREE.Vector3).set(
       params.schoolCenter.x,
       params.schoolCenter.y,
       params.schoolCenter.z
     );
-    u.uSchoolActivity.value = params.schoolActivity;
-    u.uBaseHaze.value = params.baseHaze;
-    u.uAbyssalGlow.value = params.abyssalGlow;
-    u.uVolumetricEnabled.value = this.config.volumetricEnabled ? 1.0 : 0.0;
+    vu.uSchoolActivity.value = params.schoolActivity;
+    vu.uBaseHaze.value = params.baseHaze;
+    vu.uAbyssalGlow.value = params.abyssalGlow;
+    vu.uVolumetricEnabled.value = this.config.volumetricEnabled ? 1.0 : 0.0;
+    this.material.uniforms.uVolumetricEnabled.value = this.config.volumetricEnabled ? 1.0 : 0.0;
 
     const vents = params.activeVents;
     const vCount = vents ? Math.min(4, vents.length) : 0;
-    u.uVentCount.value = vCount;
-    const posArr = u.uVentPositions.value as THREE.Vector4[];
-    const colArr = u.uVentColors.value as THREE.Vector4[];
+    vu.uVentCount.value = vCount;
+    const posArr = vu.uVentPositions.value as THREE.Vector4[];
+    const colArr = vu.uVentColors.value as THREE.Vector4[];
     for (let i = 0; i < vCount; i++) {
       const vt = vents![i];
       posArr[i].set(vt.x, vt.y, vt.z, vt.intensity);
@@ -566,6 +705,12 @@ export class ScreenSpaceDisplacementPass {
   }
 
   public render(renderer: THREE.WebGLRenderer) {
+    const prevTarget = renderer.getRenderTarget();
+    if (this.config.volumetricEnabled && !this.config.debugMode) {
+      renderer.setRenderTarget(this.volumetricTarget);
+      renderer.render(this.volumetricScene, this.camera);
+    }
+    renderer.setRenderTarget(prevTarget);
     renderer.render(this.scene, this.camera);
   }
 
@@ -584,7 +729,9 @@ export class ScreenSpaceDisplacementPass {
   public dispose() {
     this.renderTarget.depthTexture?.dispose();
     this.renderTarget.dispose();
+    this.volumetricTarget.dispose();
     this.material.dispose();
+    this.volumetricMaterial.dispose();
     this.quad.geometry.dispose();
   }
 }

@@ -1358,6 +1358,7 @@ export class BoidSimulation4D {
       const maxNeighbors = isMacro ? 8 : 18;
       const nRadius = isMacro ? 6.0 : this.neighborRadius;
       const sepDist = isMacro ? 4.5 : this.separationRadius;
+      const sepDistSq = sepDist * sepDist;
 
       const bcx = Math.max(0, Math.min(this.colsX - 1, Math.floor((b.x - this.bounds.minX) * this.invCellSize)));
       const bcy = Math.max(0, Math.min(this.colsY - 1, Math.floor((b.y - this.bounds.minY) * this.invCellSize)));
@@ -1398,12 +1399,13 @@ export class BoidSimulation4D {
               const deltaW = signedDeltaW(b.w, other.w, wSpan);
               if (deltaW * deltaW * gammaW > neighborDistSq) continue;
 
-              const distSq4D = dx * dx + dy * dy + dz * dz + gammaW * (deltaW * deltaW);
+              const d3Sq = dx * dx + dy * dy + dz * dz;
+              const distSq4D = d3Sq + gammaW * (deltaW * deltaW);
 
               if (distSq4D < neighborDistSq && distSq4D > 0.0001) {
                 const dist4D = Math.sqrt(distSq4D);
 
-                if (distSq4D < sepDist * sepDist) {
+                if (distSq4D < sepDistSq) {
                   const force = (1.0 - dist4D / sepDist) / dist4D;
                   sepX -= dx * force;
                   sepY -= dy * force;
@@ -1413,19 +1415,25 @@ export class BoidSimulation4D {
 
                 // Inverted von Karman wake cone detection (L/D ~ 1.5 - 2.0 trailing cone, Slide 48-49)
                 if (!isMacro && other.regime !== 'macro_pelagic' && distSq4D > 0.65 && distSq4D < 10.5 && Math.abs(dy) < 0.9) {
-                  const dist3D = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1.0;
-                  const oSpeed = Math.sqrt(other.vx * other.vx + other.vy * other.vy + other.vz * other.vz) || 0.01;
-                  // Vector from leader `other` to follower `b` is (-dx, -dy, -dz); trailing wake lies behind leader
-                  const rearAlign = (dx * other.vx + dy * other.vy + dz * other.vz) / (dist3D * oSpeed);
-                  if (rearAlign > 0.80) {
-                    const coneFactor = (rearAlign - 0.80) / 0.20;
-                    const optDistBell = Math.exp(-Math.pow((dist3D - 1.85) / 1.05, 2.0));
-                    const draft = coneFactor * optDistBell;
-                    if (draft > bestWakeDraft) {
-                      bestWakeDraft = draft;
-                      wakeLeaderPhase = other.swimPhase;
-                      wakeLeaderVx = other.vx;
-                      wakeLeaderVz = other.vz;
+                  const dot = dx * other.vx + dy * other.vy + dz * other.vz;
+                  if (dot > 0) {
+                    const oSpeedSq = other.vx * other.vx + other.vy * other.vy + other.vz * other.vz;
+                    if (d3Sq > 1e-6 && oSpeedSq > 1e-4 && dot * dot > 0.64 * d3Sq * oSpeedSq) {
+                      const dist3D = Math.sqrt(d3Sq);
+                      const oSpeed = Math.sqrt(oSpeedSq);
+                      const rearAlign = dot / (dist3D * oSpeed);
+                      if (rearAlign > 0.80) {
+                        const coneFactor = (rearAlign - 0.80) / 0.20;
+                        const distNorm = (dist3D - 1.85) / 1.05;
+                        const optDistBell = Math.exp(-(distNorm * distNorm));
+                        const draft = coneFactor * optDistBell;
+                        if (draft > bestWakeDraft) {
+                          bestWakeDraft = draft;
+                          wakeLeaderPhase = other.swimPhase;
+                          wakeLeaderVx = other.vx;
+                          wakeLeaderVz = other.vz;
+                        }
+                      }
                     }
                   }
                 }

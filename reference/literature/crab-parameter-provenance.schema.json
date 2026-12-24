@@ -1,0 +1,252 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/zharia/UEWS_experiments_hyperdimensional_boids/blob/main/reference/literature/crab-parameter-provenance.schema.json",
+  "title": "Crab locomotion parameter and claim provenance register",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "registerId",
+    "referenceTaxon",
+    "boundaryNote",
+    "evidenceClasses",
+    "records"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "1.0.0"
+    },
+    "registerId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "referenceTaxon": {
+      "type": "string",
+      "minLength": 1
+    },
+    "boundaryNote": {
+      "type": "string",
+      "minLength": 1
+    },
+    "evidenceClasses": {
+      "type": "array",
+      "minItems": 5,
+      "maxItems": 5,
+      "items": {
+        "enum": [
+          "direct_measurement",
+          "derived_measurement",
+          "comparative_evidence",
+          "mechanical_consequence",
+          "project_heuristic"
+        ]
+      }
+    },
+    "records": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "identifier",
+          "claim",
+          "taxon",
+          "anatomicalRegion",
+          "context",
+          "evidenceClass",
+          "status",
+          "value",
+          "range",
+          "unit",
+          "uncertainty",
+          "sourceLocator",
+          "extractionMethod",
+          "codeConsumer",
+          "validationTest"
+        ],
+        "properties": {
+          "identifier": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9._-]*$"
+          },
+          "claim": {
+            "type": "string",
+            "minLength": 1
+          },
+          "taxon": {
+            "type": "string",
+            "minLength": 1
+          },
+          "anatomicalRegion": {
+            "type": "string",
+            "minLength": 1
+          },
+          "context": {
+            "type": "string",
+            "minLength": 1
+          },
+          "evidenceClass": {
+            "enum": [
+              "direct_measurement",
+              "derived_measurement",
+              "comparative_evidence",
+              "mechanical_consequence",
+              "project_heuristic"
+            ]
+          },
+          "status": {
+            "enum": [
+              "active",
+              "reference_only",
+              "pending_extraction",
+              "missing"
+            ]
+          },
+          "value": {
+            "type": [
+              "number",
+              "string",
+              "boolean",
+              "array",
+              "object",
+              "null"
+            ]
+          },
+          "range": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": false,
+            "required": [
+              "min",
+              "max"
+            ],
+            "properties": {
+              "min": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "max": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            }
+          },
+          "unit": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uncertainty": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sourceLocator": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "referenceType",
+              "citation",
+              "locator",
+              "doiOrUrl"
+            ],
+            "properties": {
+              "referenceType": {
+                "enum": [
+                  "primary_evidence",
+                  "comparative_evidence",
+                  "review_synthesis",
+                  "robotics_ik_analogue",
+                  "project_source"
+                ]
+              },
+              "citation": {
+                "type": "string",
+                "minLength": 1
+              },
+              "locator": {
+                "type": "string",
+                "minLength": 1
+              },
+              "doiOrUrl": {
+                "type": "string",
+                "minLength": 1
+              },
+              "bibKey": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          "extractionMethod": {
+            "type": "string",
+            "minLength": 1
+          },
+          "codeConsumer": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": false,
+            "required": [
+              "file",
+              "symbol"
+            ],
+            "properties": {
+              "file": {
+                "type": "string",
+                "minLength": 1
+              },
+              "symbol": {
+                "type": "string",
+                "minLength": 1
+              },
+              "valueMatchKey": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          "validationTest": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": false,
+            "required": [
+              "file",
+              "description"
+            ],
+            "properties": {
+              "file": {
+                "type": "string",
+                "minLength": 1
+              },
+              "description": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          "missingDataNote": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

@@ -48,6 +48,49 @@ describe('living boid pigment and skin-pattern evolution', () => {
     expect(material.fragmentShader).toContain('patternDrift');
     expect(material.fragmentShader).toContain('pigmentWave');
     expect(material.fragmentShader).toContain('cycledPigment');
+    expect(material.fragmentShader).toContain('vPigment');
+    expect(material.fragmentShader).toContain('baseVariant');
+    expect(material.fragmentShader).not.toContain('floor(vEidonomy.y');
+    expect(material.fragmentShader).toContain('smoothstep(0.45, 0.65, colorVariant)');
+    expect(material.fragmentShader).not.toContain('step(0.55, colorVariant)');
     material.dispose();
+  });
+
+  it('evolves pigment continuously without 1% quantization jumps and holds phase rate constant', () => {
+    const manager = new BoidMorphologyManager(4, 5005);
+    const boid = makeBoid('smooth_fish', 3);
+    manager.update([boid], 1 / 60, { x: 0, y: 0, z: 0 }, 0.0);
+
+    const fixedBaseVariant = manager.attrPigment[2];
+    let prevVariant = manager.attrPigment[0];
+    let prevIrid = manager.attrPigment[1];
+    let maxVariantStep = 0;
+    let nonzeroSteps = 0;
+
+    for (let i = 0; i < 180; i++) {
+      // Vary fear stress and biome glow gently across frames.
+      boid.fearDrive = 0.5 + 0.4 * Math.sin(i * 0.05);
+      const glow = 0.5 + 0.4 * Math.cos(i * 0.04);
+      manager.update([boid], 1 / 60, { x: 0, y: 0, z: 0 }, glow);
+
+      const curVariant = manager.attrPigment[0];
+      const curIrid = manager.attrPigment[1];
+      const stepDelta = Math.abs(curVariant - prevVariant);
+      if (stepDelta > 1e-6) nonzeroSteps++;
+      if (stepDelta > maxVariantStep) maxVariantStep = stepDelta;
+
+      // Immutable phase clock seed must never drift with stress or biome shifts.
+      expect(manager.attrPigment[2]).toBe(fixedBaseVariant);
+      // Turi ng frequency stays safely below 100 so fract() never wraps.
+      expect(manager.attrEidonomy[0] - Math.floor(manager.attrEidonomy[0])).toBeLessThan(0.995);
+      expect(Math.abs(curIrid - prevIrid)).toBeLessThan(0.01);
+
+      prevVariant = curVariant;
+      prevIrid = curIrid;
+    }
+
+    // Must evolve smoothly almost every single frame with tiny sub-1% deltas.
+    expect(nonzeroSteps).toBeGreaterThan(150);
+    expect(maxVariantStep).toBeLessThan(0.005);
   });
 });

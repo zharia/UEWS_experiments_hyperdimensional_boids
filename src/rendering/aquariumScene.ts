@@ -22,7 +22,11 @@ import { getSandBedHeight, MicroFaunaSimulation } from '../simulation/microFauna
 import { MicroFaunaRenderer } from './microFaunaRender';
 import { aquariumAudio } from '../audio/aquariumAudio';
 import { benchmarkEngine } from '../utils/performanceBenchmark';
-import { ScreenSpaceDisplacementPass } from './screenSpaceDisplacement';
+import {
+  ScreenSpaceDisplacementPass,
+  computeHalfResSize,
+  stepAdaptiveRenderScale,
+} from './screenSpaceDisplacement';
 import { SPECIES_CONFIGS } from '../simulation/species';
 import { createWaterVolumeBackingMaterial } from './waterVolumeAtmosphere';
 import { SuspendedParticleSystem } from './suspendedParticles';
@@ -93,6 +97,21 @@ import {
   setFirstPersonCameraPosition,
   FIRST_PERSON_CAMERA_LIMITS,
 } from './firstPersonCamera';
+import { FloraColliderSelector, createEmptyFloraColliderUniforms } from './analyticColliders';
+import {
+  FloraRodPool,
+  type FloraRodSpec,
+  type FloraRodStepInput,
+} from '../core/physics/FloraRodSolver';
+import {
+  FloraAnticsController,
+  type FloraAnticPlantInput,
+} from '../core/flora/FloraAnticsController';
+import {
+  FloraBloomEffects,
+  type FloraBloomPlantInfo,
+} from './floraBloomEffects';
+import { InterSpeciesAnticsEngine } from '../core/ecology/InterSpeciesAntics';
 
 interface CircadianKeyframe {
   phase: number;
@@ -344,6 +363,34 @@ export class AquariumSceneManager {
   private tmpWeatherBoidFlow = { x: 0, y: 0, z: 0 };
   private tmpBiomeColor: THREE.Color = new THREE.Color();
   private tmpBenthicAnchor = { x: 0, y: 0, z: 0 };
+  private readonly floraColliderSelector = new FloraColliderSelector();
+  private readonly floraRodPool = new FloraRodPool();
+  private readonly tmpRodColliders = createEmptyFloraColliderUniforms();
+  private readonly tmpRodSpec: FloraRodSpec = {
+    rootX: 0,
+    rootY: 0,
+    rootZ: 0,
+    minY: 0,
+    maxY: 1,
+    swayStrength: 0.35,
+    growthScale: 1.0,
+  };
+  private readonly tmpRodStepInput: FloraRodStepInput = {
+    dt: 0,
+    elapsedTime: 0,
+    flowX: 0,
+    flowY: 0,
+    flowZ: 0,
+    turbulence: 0,
+    internalWaveTime: 0,
+    colliderCount: 0,
+  };
+  private readonly floraAntics = new FloraAnticsController(7331);
+  private readonly interSpeciesAntics = new InterSpeciesAnticsEngine(9001);
+  private floraBloomEffects?: FloraBloomEffects;
+  private readonly tmpAnticInputs: FloraAnticPlantInput[] = [];
+  private readonly tmpBloomInfos: FloraBloomPlantInfo[] = [];
+  private readonly lastVolcanoShock = { x: 0, y: 0, z: 0, strength: 0 };
 
   // Dynamic Underwater Weather System
   public weatherSystem: UnderwaterWeatherSystem = new UnderwaterWeatherSystem('calm', true);
@@ -410,6 +457,8 @@ export class AquariumSceneManager {
   private deskLampEnabled: boolean = true;
   public currentFps: number = 60;
   private frameCount: number = 0;
+  private totalRenderFrames: number = 0;
+  private lastSandRefitFrame: number = -100;
   private lastFpsTime: number = performance.now();
 
   public get elapsedSimulationTime(): number {
@@ -524,6 +573,7 @@ export class AquariumSceneManager {
   private attrBauplan!: THREE.InstancedBufferAttribute;
   private attrGielis!: THREE.InstancedBufferAttribute;
   private attrEidonomy!: THREE.InstancedBufferAttribute;
+  private attrPigment!: THREE.InstancedBufferAttribute;
 
   // Cached food flake geometry, material, and zero-allocation object pool
   private foodGeo: THREE.DodecahedronGeometry = new THREE.DodecahedronGeometry(0.22, 1);
@@ -606,6 +656,7 @@ export class AquariumSceneManager {
     },
   ];
   private ventEmitAccumulator: number = 0;
+  private tmpVolcanoOrigin = { x: 4.75, y: -3.5, z: -2.75 };
 
   // Low-cost biodiversity & optical novelties (tube worms, garden eels, comb jellies, Chrono-Lens, bubble rings)
   public noveltiesManager!: BenthicAndPelagicNoveltiesManager;
@@ -682,8 +733,12 @@ export class AquariumSceneManager {
 
     // Subtle high-threshold HDR bloom pass (0.96) so only hot magma fissures softly glow without blowing out fish
     if (!softwareGl) {
+      const bloomSize = computeHalfResSize(
+        Math.max(1, Math.round(width * pixelRatio)),
+        Math.max(1, Math.round(height * pixelRatio))
+      );
       this.magmaBloomPass = new UnrealBloomPass(
-        new THREE.Vector2(Math.max(1, Math.round(width * pixelRatio)), Math.max(1, Math.round(height * pixelRatio))),
+        new THREE.Vector2(bloomSize.width, bloomSize.height),
         0.26,
         0.42,
         0.96
@@ -727,6 +782,7 @@ export class AquariumSceneManager {
     this.initDeskAndEnvironment();
     this.initAquariumGlass();
     this.coralObjects = createCoralReef(this.scene);
+    this.floraBloomEffects = new FloraBloomEffects(this.scene);
 
     // Apply max GPU anisotropy across floor, reef, flora, and desk normal/albedo maps
     const maxAnisotropy = this.renderer.capabilities.getMaxAnisotropy();
@@ -1207,44 +1263,40 @@ export class AquariumSceneManager {
     });
     this.ownedGlassMats.push(rimMat);
 
-    const bottomRimGroup = new THREE.Group();
-    // Four outer perimeter rails: front, back, left, right (hollow inside so sand substrate never clips)
-    const frontRailGeo = new THREE.BoxGeometry(tankWidth + 0.6, 0.4, 0.35);
-    const backRailGeo = new THREE.BoxGeometry(tankWidth + 0.6, 0.4, 0.35);
-    const sideRailGeo = new THREE.BoxGeometry(0.35, 0.4, tankDepth);
-    this.ownedGlassGeos.push(frontRailGeo, backRailGeo, sideRailGeo);
-
-    const frontRail = new THREE.Mesh(frontRailGeo, rimMat);
-    frontRail.position.set(0, -7.0, (tankDepth + 0.35) * 0.5);
-    bottomRimGroup.add(frontRail);
-
-    const backRail = new THREE.Mesh(backRailGeo, rimMat);
-    backRail.position.set(0, -7.0, -(tankDepth + 0.35) * 0.5);
-    bottomRimGroup.add(backRail);
-
-    const leftRail = new THREE.Mesh(sideRailGeo, rimMat);
-    leftRail.position.set(-(tankWidth + 0.35) * 0.5, -7.0, 0);
-    bottomRimGroup.add(leftRail);
-
-    const rightRail = new THREE.Mesh(sideRailGeo, rimMat);
-    rightRail.position.set((tankWidth + 0.35) * 0.5, -7.0, 0);
-    bottomRimGroup.add(rightRail);
-
-    this.scene.add(bottomRimGroup);
+    // Merge the 4 hollow bottom perimeter rails into 1 InstancedMesh draw call.
+    const unitRailGeo = new THREE.BoxGeometry(1, 1, 1);
+    this.ownedGlassGeos.push(unitRailGeo);
+    const bottomRimInstanced = new THREE.InstancedMesh(unitRailGeo, rimMat, 4);
+    bottomRimInstanced.name = 'tank_bottom_rim';
+    const railDummy = new THREE.Object3D();
+    const bottomRailSpecs: Array<[number, number, number, number, number, number]> = [
+      [0, -7.0, (tankDepth + 0.35) * 0.5, tankWidth + 0.6, 0.4, 0.35],
+      [0, -7.0, -(tankDepth + 0.35) * 0.5, tankWidth + 0.6, 0.4, 0.35],
+      [-(tankWidth + 0.35) * 0.5, -7.0, 0, 0.35, 0.4, tankDepth],
+      [(tankWidth + 0.35) * 0.5, -7.0, 0, 0.35, 0.4, tankDepth],
+    ];
+    for (let r = 0; r < bottomRailSpecs.length; r++) {
+      const [px, py, pz, sx, sy, sz] = bottomRailSpecs[r]!;
+      railDummy.position.set(px, py, pz);
+      railDummy.scale.set(sx, sy, sz);
+      railDummy.updateMatrix();
+      bottomRimInstanced.setMatrixAt(r, railDummy.matrix);
+    }
+    bottomRimInstanced.instanceMatrix.needsUpdate = true;
+    this.scene.add(bottomRimInstanced);
 
     // Hollow outer top perimeter rim frame (open overhead so water surface & ripples never clip into a solid roof)
     const topRimGroup = new THREE.Group();
     topRimGroup.name = 'tank_top_rim';
-    const topFrontRailGeo = new THREE.BoxGeometry(tankWidth + 0.6, 0.42, 0.40);
-    const topBackRailGeo = new THREE.BoxGeometry(tankWidth + 0.6, 0.42, 0.40);
+    const topFrontBackRailGeo = new THREE.BoxGeometry(tankWidth + 0.6, 0.42, 0.40);
     const topSideRailGeo = new THREE.BoxGeometry(0.40, 0.42, tankDepth + 0.12);
-    this.ownedGlassGeos.push(topFrontRailGeo, topBackRailGeo, topSideRailGeo);
+    this.ownedGlassGeos.push(topFrontBackRailGeo, topSideRailGeo);
 
-    const topFrontRail = new THREE.Mesh(topFrontRailGeo, rimMat);
+    const topFrontRail = new THREE.Mesh(topFrontBackRailGeo, rimMat);
     topFrontRail.position.set(0, 7.22, tankDepth * 0.5 + 0.16);
     topRimGroup.add(topFrontRail);
 
-    const topBackRail = new THREE.Mesh(topBackRailGeo, rimMat);
+    const topBackRail = new THREE.Mesh(topFrontBackRailGeo, rimMat);
     topBackRail.position.set(0, 7.22, -(tankDepth * 0.5 + 0.16));
     topRimGroup.add(topBackRail);
 
@@ -1445,6 +1497,7 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
     this.attrBauplan = new THREE.InstancedBufferAttribute(this.morphologyManager.attrBauplan, 4);
     this.attrGielis = new THREE.InstancedBufferAttribute(this.morphologyManager.attrGielis, 4);
     this.attrEidonomy = new THREE.InstancedBufferAttribute(this.morphologyManager.attrEidonomy, 4);
+    this.attrPigment = new THREE.InstancedBufferAttribute(this.morphologyManager.attrPigment, 3);
 
     fishGeo.setAttribute('aBoidState', this.attrBoidState);
     fishGeo.setAttribute('aMorphology', this.attrMorphology);
@@ -1454,6 +1507,7 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
     fishGeo.setAttribute('aBauplan', this.attrBauplan);
     fishGeo.setAttribute('aGielis', this.attrGielis);
     fishGeo.setAttribute('aEidonomy', this.attrEidonomy);
+    fishGeo.setAttribute('aPigment', this.attrPigment);
 
     this.fishMesh.count = this.boidSim.boids.length;
     this.scene.add(this.fishMesh);
@@ -1965,6 +2019,34 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
           }
           this.boidSim.update(fixedDt, this.tmpWeatherBoidFlow);
           this.microFaunaSim.update(fixedDt, this.dayNightCycle.currentPhase);
+          const interRes = this.interSpeciesAntics.step(
+            fixedDt,
+            this.boidSim.boids,
+            this.microFaunaSim.entities
+          );
+          if (interRes.eventCount > 0) {
+            for (let ei = 0; ei < interRes.eventCount; ei++) {
+              const ev = interRes.events[ei];
+              if (ev.kind === 'jelly_sting_zap') {
+                this.sparkWakeSystem?.emitBurst(ev.x, ev.y, ev.z, 8, 1, 0.78 * ev.intensity);
+                this.floraAntics.triggerBioCascade(ev.x, ev.z, 6.5);
+              } else if (ev.kind === 'jelly_boop') {
+                this.sparkWakeSystem?.emitBurst(ev.x, ev.y, ev.z, 7, 2, 0.72 * ev.intensity);
+                this.spawnMicroBubblesAt(ev.x, ev.y, ev.z);
+                this.boidSim.addFluidVortex(ev.x, ev.y, ev.z, 0, -0.45, 0, 0.9 * ev.intensity, 2.4, 1.9);
+                aquariumAudio.playMedusaPulse();
+              } else if (ev.kind === 'jelly_pulse_chain') {
+                this.sparkWakeSystem?.emitBurst(ev.x, ev.y, ev.z, 6, 1, 0.65 * ev.intensity);
+                this.floraAntics.triggerBioCascade(ev.x, ev.z, 7.5);
+              } else if (ev.kind === 'crab_bluff_scatter') {
+                this.spawnMicroBubblesAt(ev.x, ev.y, ev.z);
+              } else if (ev.kind === 'snail_shell_tap') {
+                this.sparkWakeSystem?.emitBurst(ev.x, ev.y, ev.z, 3, 2, 0.40);
+              } else if (ev.kind === 'macro_wake_scatter') {
+                this.spawnMicroBubblesAt(ev.x, ev.y, ev.z);
+              }
+            }
+          }
           floraTextureChanged = this.floraSim.update(fixedDt) || floraTextureChanged;
 
           // Botanical growth, senescence, spore dispersal and detritus now share
@@ -2020,10 +2102,14 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
       }
 
       if (this.coralObjects) {
-        if (this.coralObjects.sandMesh) {
-          // 60 FPS zero-allocation keyframe interpolation (tank edges clamped inside keyframes)
+        if (
+          this.coralObjects.sandMesh &&
+          (landscapeWChanged || this.landscapeSyncFrameCounter - this.lastSandRefitFrame >= 4)
+        ) {
+          // Project sand vertices & refit BVH when W meaningfully advances or at ~15 Hz cadence
           this.landscapeProjection.projectOntoMesh(this.coralObjects.sandMesh);
           this.microFaunaRenderer.refitWalkableSurface(this.coralObjects.sandMesh);
+          this.lastSandRefitFrame = this.landscapeSyncFrameCounter;
         }
         const anchorDamp = 1.0 - Math.exp(-18.0 * Math.max(0.001, dt));
         if (this.coralObjects.rockMap) {
@@ -2167,8 +2253,15 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
     const projModeUniform = this.projectionModeToUniform(this.boidSim.projectionConfig.mode);
     this.fishMaterial.uniforms.uProjectionMode.value = projModeUniform;
 
-    this.fishMesh.instanceMatrix.needsUpdate = true;
-    this.attrBoidState.needsUpdate = true;
+    if (boidCount > 0) {
+      this.fishMesh.instanceMatrix.clearUpdateRanges();
+      this.fishMesh.instanceMatrix.addUpdateRange(0, boidCount * 16);
+      this.fishMesh.instanceMatrix.needsUpdate = true;
+
+      this.attrBoidState.clearUpdateRanges();
+      this.attrBoidState.addUpdateRange(0, boidCount * 4);
+      this.attrBoidState.needsUpdate = true;
+    }
 
     // Consume the exact interpolated position and banked quaternion used by the fish instance.
     // Mouse-look remains strictly in the presentation layer and never mutates Boid4D state.
@@ -2202,14 +2295,43 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
       this.setFirstPersonCamera(false);
     }
 
-    // Morphological & Option 3 attributes update
-    this.attrMorphology.needsUpdate = true;
-    this.attrSignature.needsUpdate = true;
-    this.attrPosture.needsUpdate = true;
-    this.attrWavePhase.needsUpdate = true;
-    this.attrBauplan.needsUpdate = true;
-    this.attrGielis.needsUpdate = true;
-    this.attrEidonomy.needsUpdate = true;
+    // Morphological & Option 3 attributes update (upload active slice only; static genome buffers only when dirty)
+    const activeMorphCount = Math.min(boidCount, this.morphologyManager.maxCount);
+    if (activeMorphCount > 0) {
+      if (this.morphologyManager.consumeStaticAttributesDirty()) {
+        this.attrMorphology.clearUpdateRanges();
+        this.attrMorphology.addUpdateRange(0, activeMorphCount * 4);
+        this.attrMorphology.needsUpdate = true;
+
+        this.attrSignature.clearUpdateRanges();
+        this.attrSignature.addUpdateRange(0, activeMorphCount * 4);
+        this.attrSignature.needsUpdate = true;
+
+        this.attrGielis.clearUpdateRanges();
+        this.attrGielis.addUpdateRange(0, activeMorphCount * 4);
+        this.attrGielis.needsUpdate = true;
+      }
+
+      this.attrPosture.clearUpdateRanges();
+      this.attrPosture.addUpdateRange(0, activeMorphCount * 4);
+      this.attrPosture.needsUpdate = true;
+
+      this.attrWavePhase.clearUpdateRanges();
+      this.attrWavePhase.addUpdateRange(0, activeMorphCount);
+      this.attrWavePhase.needsUpdate = true;
+
+      this.attrBauplan.clearUpdateRanges();
+      this.attrBauplan.addUpdateRange(0, activeMorphCount * 4);
+      this.attrBauplan.needsUpdate = true;
+
+      this.attrEidonomy.clearUpdateRanges();
+      this.attrEidonomy.addUpdateRange(0, activeMorphCount * 4);
+      this.attrEidonomy.needsUpdate = true;
+
+      this.attrPigment.clearUpdateRanges();
+      this.attrPigment.addUpdateRange(0, activeMorphCount * 3);
+      this.attrPigment.needsUpdate = true;
+    }
     benchmarkEngine.markStage('instancedFish');
 
     // 3b. Update Micro-Firefly Swarm (Bioluminescent plankton instances)
@@ -2452,6 +2574,143 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
     const circadianNight = 0.5 + 0.5 * Math.cos((this.dayNightCycle.currentPhase - 0.88) * Math.PI * 2.0);
     if (this.coralObjects && this.coralObjects.plantMaterials) {
       const effectiveNightGlow = Math.max(circadianNight, biome.abyssalGlow);
+      // Scan visible fish and benthic fauna once per frame, shared across all plant materials.
+      this.floraColliderSelector.prepareFrame(this.boidSim.boids, this.microFaunaSim?.entities ?? []);
+      this.floraRodPool.beginFrame();
+
+      const stepInput = this.tmpRodStepInput;
+      stepInput.dt = simDt;
+      stepInput.elapsedTime = elapsedTime;
+      stepInput.flowX = effectiveFlow.x;
+      stepInput.flowY = effectiveFlow.y;
+      stepInput.flowZ = effectiveFlow.z;
+      stepInput.turbulence = effectiveTurb;
+      stepInput.internalWaveField = this.boidSim.internalWaveField;
+      stepInput.internalWaveTime = this.boidSim.waveElapsedTime;
+      stepInput.vortices = this.boidSim.fluidVortices;
+      stepInput.impulseX = 0;
+      stepInput.impulseY = 0;
+      stepInput.impulseZ = 0;
+
+      // Step headless flora antics (circadian blooms, startle-curl, bio-cascades, pollen, pearling, whip-flicks, night coral spawning)
+      const lifecyclePlants = this.coralObjects.plantLifecycleSim?.plants;
+      this.tmpAnticInputs.length = 0;
+      this.tmpBloomInfos.length = 0;
+      let anticEvents: ReturnType<FloraAnticsController['step']> | undefined;
+      if (lifecyclePlants && lifecyclePlants.length > 0) {
+        for (let pi = 0; pi < lifecyclePlants.length; pi++) {
+          const p = lifecyclePlants[pi];
+          const root = p.stemMaterial.uniforms.uRootOrigin?.value as THREE.Vector3 | undefined;
+          this.tmpAnticInputs.push({
+            id: p.id,
+            x: root ? root.x : p.origin.x,
+            y: root ? root.y : p.origin.y,
+            z: root ? root.z : p.origin.z,
+            growthScale: p.growthScale,
+            wiltAmount: p.wiltAmount,
+            bioluminescence: p.genome?.bioluminescence ?? 0.15,
+            stage: p.stage,
+            isBladderTower: p.genome?.lineage === 'bladder_tower',
+          });
+        }
+        anticEvents = this.floraAntics.step(this.tmpAnticInputs, {
+          dt: simDt,
+          elapsedTime,
+          daylight: envDaylight,
+          circadianNight,
+          thunderFlash: weather.thunderFlash,
+          vortices: this.boidSim.fluidVortices,
+          fish: this.boidSim.boids,
+          shockOriginX: this.lastVolcanoShock.x,
+          shockOriginY: this.lastVolcanoShock.y,
+          shockOriginZ: this.lastVolcanoShock.z,
+          shockStrength: this.lastVolcanoShock.strength,
+        });
+        if (simDt > 0) {
+          this.lastVolcanoShock.strength = 0;
+        }
+
+        const rodSpecP = this.tmpRodSpec;
+        for (let pi = 0; pi < lifecyclePlants.length; pi++) {
+          const p = lifecyclePlants[pi];
+          const antic = this.floraAntics.getState(p.id);
+          this.tmpBloomInfos.push({ plant: p, antic });
+          if (!antic) continue;
+
+          if (p.stemMaterial.uniforms.uStartleCurl) p.stemMaterial.uniforms.uStartleCurl.value = antic.startleCurl;
+          if (p.stemMaterial.uniforms.uBioWavePos) p.stemMaterial.uniforms.uBioWavePos.value = antic.bioWavePos;
+          if (p.stemMaterial.uniforms.uBioWaveStrength) p.stemMaterial.uniforms.uBioWaveStrength.value = antic.bioWaveStrength;
+          if (p.splatMaterial) {
+            if (p.splatMaterial.uniforms.uStartleCurl) p.splatMaterial.uniforms.uStartleCurl.value = antic.startleCurl;
+            if (p.splatMaterial.uniforms.uBioWavePos) p.splatMaterial.uniforms.uBioWavePos.value = antic.bioWavePos;
+            if (p.splatMaterial.uniforms.uBioWaveStrength) p.splatMaterial.uniforms.uBioWaveStrength.value = antic.bioWaveStrength;
+          }
+
+          // Step each lifecycle plant's Verlet rod once with its antic whip/draft impulse so stem & splats stay locked together.
+          const root = p.stemMaterial.uniforms.uRootOrigin?.value as THREE.Vector3 | undefined;
+          const heightRange = p.stemMaterial.uniforms.uHeightRange?.value as THREE.Vector2 | undefined;
+          if (
+            root &&
+            heightRange &&
+            p.stemMaterial.uniforms.uRodOffsets &&
+            p.stemMaterial.uniforms.uRodEnabled
+          ) {
+            const colliderTarget = p.stemMaterial.uniforms.uColliderSpheres
+              ? (p.stemMaterial.uniforms.uColliderSpheres.value as THREE.Vector4[])
+              : this.tmpRodColliders;
+            const colliderCount = this.floraColliderSelector.selectNearestFromPrepared(
+              root.x,
+              root.y,
+              root.z,
+              6.0,
+              colliderTarget
+            );
+            if (p.stemMaterial.uniforms.uColliderCount) {
+              p.stemMaterial.uniforms.uColliderCount.value = colliderCount;
+            }
+            rodSpecP.rootX = root.x;
+            rodSpecP.rootY = root.y;
+            rodSpecP.rootZ = root.z;
+            rodSpecP.minY = heightRange.x;
+            rodSpecP.maxY = heightRange.y;
+            rodSpecP.swayStrength = p.stemMaterial.uniforms.uSwayStrength?.value ?? 0.35;
+            rodSpecP.growthScale = p.stemMaterial.uniforms.uGrowthScale?.value ?? p.growthScale;
+            stepInput.colliders = colliderTarget;
+            stepInput.colliderCount = colliderCount;
+            stepInput.impulseX = antic.impulseX;
+            stepInput.impulseY = antic.impulseY;
+            stepInput.impulseZ = antic.impulseZ;
+            this.floraRodPool.stepOnceAndWrite(
+              rodSpecP,
+              stepInput,
+              p.stemMaterial.uniforms.uRodOffsets.value as THREE.Vector3[]
+            );
+            p.stemMaterial.uniforms.uRodEnabled.value = 1.0;
+          }
+
+          if (simDt > 0 && antic.vortexImpulse > 0.05) {
+            const rX = root ? root.x : p.origin.x;
+            const rZ = root ? root.z : p.origin.z;
+            const topY = heightRange ? heightRange.x + (heightRange.y - heightRange.x) * 0.78 * p.growthScale : p.origin.y + 1.5;
+            this.boidSim.addFluidVortex(
+              rX,
+              topY,
+              rZ,
+              0,
+              0.38,
+              0,
+              antic.vortexImpulse,
+              1.65,
+              1.3
+            );
+          }
+        }
+        stepInput.impulseX = 0;
+        stepInput.impulseY = 0;
+        stepInput.impulseZ = 0;
+      }
+
+      const rodSpec = this.tmpRodSpec;
       for (let i = 0; i < this.coralObjects.plantMaterials.length; i++) {
         const mat = this.coralObjects.plantMaterials[i];
         mat.uniforms.uTime.value = elapsedTime;
@@ -2473,6 +2732,71 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
         if (mat.uniforms.uColumnFieldTex && mat.uniforms.uColumnFieldTex.value !== this.columnTexture2D) {
           mat.uniforms.uColumnFieldTex.value = this.columnTexture2D;
         }
+        const root = mat.uniforms.uRootOrigin?.value as THREE.Vector3 | undefined;
+        let colliderTarget: THREE.Vector4[] | undefined;
+        let colliderCount = 0;
+        if (root) {
+          if (mat.uniforms.uColliderSpheres && mat.uniforms.uColliderCount) {
+            colliderTarget = mat.uniforms.uColliderSpheres.value as THREE.Vector4[];
+            colliderCount = this.floraColliderSelector.selectNearestFromPrepared(
+              root.x,
+              root.y,
+              root.z,
+              6.0,
+              colliderTarget
+            );
+            mat.uniforms.uColliderCount.value = colliderCount;
+          } else if (mat.uniforms.uRodOffsets && mat.uniforms.uRodEnabled) {
+            colliderTarget = this.tmpRodColliders;
+            colliderCount = this.floraColliderSelector.selectNearestFromPrepared(
+              root.x,
+              root.y,
+              root.z,
+              6.0,
+              colliderTarget
+            );
+          }
+        }
+        if (
+          root &&
+          mat.uniforms.uRodOffsets &&
+          mat.uniforms.uRodEnabled &&
+          mat.uniforms.uHeightRange
+        ) {
+          const heightRange = mat.uniforms.uHeightRange.value as THREE.Vector2;
+          rodSpec.rootX = root.x;
+          rodSpec.rootY = root.y;
+          rodSpec.rootZ = root.z;
+          rodSpec.minY = heightRange.x;
+          rodSpec.maxY = heightRange.y;
+          rodSpec.swayStrength = mat.uniforms.uSwayStrength?.value ?? 0.35;
+          rodSpec.growthScale = mat.uniforms.uGrowthScale?.value ?? 1.0;
+          stepInput.colliders = colliderTarget;
+          stepInput.colliderCount = colliderCount;
+          this.floraRodPool.stepOnceAndWrite(
+            rodSpec,
+            stepInput,
+            mat.uniforms.uRodOffsets.value as THREE.Vector3[]
+          );
+          mat.uniforms.uRodEnabled.value = 1.0;
+        }
+      }
+
+      if (this.floraBloomEffects) {
+        if (simDt > 0 && anticEvents?.coralSpawnTriggered && this.coralObjects.coralEcosystem) {
+          this.floraBloomEffects.spawnCoralMassWave(
+            this.coralObjects.coralEcosystem.colonies,
+            anticEvents.coralSpawnIntensity
+          );
+        }
+        this.floraBloomEffects.update(
+          simDt,
+          elapsedTime,
+          circadianNight,
+          effectiveFlow.x,
+          effectiveFlow.z,
+          this.tmpBloomInfos
+        );
       }
     }
 
@@ -2499,6 +2823,63 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
         this.resolveLocalChronoW
       );
       activeVentCount = this.geologicalFormations.getActiveVents(this.ventTelemetryPool);
+
+      // React to intermittent volcanic antics (smoke bursts, convective vortex shocks, ripples, audio)
+      const vAct = this.geologicalFormations.getVolcanoActivity();
+      if (simDt > 0 && (vAct.eventKind !== 'none' || vAct.audioCue !== 'none')) {
+        const vo = this.geologicalFormations.getVolcanoOriginWorld(
+          vAct.eventOrigin,
+          this.tmpVolcanoOrigin
+        );
+        const pan = vo.x / 14.0;
+        if (vAct.smokeBurstCount > 0 && this.sedimentSystem) {
+          for (let s = 0; s < vAct.smokeBurstCount; s++) {
+            this.sedimentSystem.emitVentSmokeWisp(
+              vo.x + (Math.random() - 0.5) * 0.35,
+              vo.y,
+              vo.z + (Math.random() - 0.5) * 0.35,
+              1.6 * vAct.updraftMultiplier + Math.random() * 0.85,
+              Math.min(1.25, 0.72 + vAct.activityLevel * 0.55),
+              true
+            );
+          }
+        }
+        if (vAct.vortexImpulse > 0.1) {
+          this.boidSim.addFluidVortex(
+            vo.x,
+            vo.y + 0.55,
+            vo.z,
+            (Math.random() - 0.5) * 0.65,
+            1.45 + vAct.vortexImpulse * 0.45,
+            (Math.random() - 0.5) * 0.65,
+            vAct.vortexImpulse,
+            vAct.eventKind === 'eruption_start' ? 5.2 : 3.8,
+            vAct.eventKind === 'eruption_start' ? 3.4 : 2.3
+          );
+          this.lastVolcanoShock.x = vo.x;
+          this.lastVolcanoShock.y = vo.y;
+          this.lastVolcanoShock.z = vo.z;
+          this.lastVolcanoShock.strength = Math.max(
+            this.lastVolcanoShock.strength,
+            vAct.eventKind === 'eruption_start'
+              ? 1.0
+              : vAct.eventKind === 'vent_burp' || vAct.eventKind === 'lava_bomb_volley'
+                ? 0.68
+                : 0.48
+          );
+        }
+        if (vAct.rippleStrength > 0.05) {
+          this.addWaterRipple(vo.x, vo.z, vAct.rippleStrength);
+        }
+        if (vAct.audioCue === 'rumble') {
+          aquariumAudio.playVolcanoRumble(0.55 + vAct.activityLevel * 0.45, pan);
+        } else if (vAct.audioCue === 'burp') {
+          aquariumAudio.playVolcanoPop(0.75, pan);
+        } else if (vAct.audioCue === 'eruption') {
+          aquariumAudio.playVolcanoPop(1.0, pan);
+          aquariumAudio.playVolcanoRumble(1.0, pan);
+        }
+      }
     }
 
     // 5d. Step Coupled 3D Bio-Geomorphological Volumetric Field at ~30 Hz (Blooms, Sand Erosion, Vents, Bioluminescence)
@@ -2565,7 +2946,10 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
       }
 
       // Emit hydrothermal black-smoker / white-smoker smoke wisps & subtle thermal audio pulses
-      this.ventEmitAccumulator += simDt;
+      const vSmokeMult = this.geologicalFormations
+        ? this.geologicalFormations.getVolcanoActivity().smokeRateMultiplier
+        : 1.0;
+      this.ventEmitAccumulator += simDt * vSmokeMult;
       if (simDt > 0 && this.sedimentSystem && activeVentCount > 0 && this.ventEmitAccumulator >= 0.10) {
         this.ventEmitAccumulator = 0;
         for (let v = 0; v < activeVentCount; v++) {
@@ -2927,6 +3311,13 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
     }
 
     // 10. Render Scene & Screen Space Displacement (SSD) Post-Processing Pipeline
+    // Skip redundant 2048x2048 shadow map passes while paused (after initial frame) and update at ~30 Hz when running.
+    if (this.renderer.shadowMap.enabled) {
+      this.renderer.shadowMap.autoUpdate = false;
+      if (this.totalRenderFrames < 2 || (!isSimPaused && (this.totalRenderFrames % 2 === 0))) {
+        this.renderer.shadowMap.needsUpdate = true;
+      }
+    }
     if (this.ssdPass && this.ssdPass.config.enabled) {
       this.renderer.setRenderTarget(this.ssdPass.renderTarget);
       this.renderer.clear();
@@ -3007,11 +3398,18 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
 
     benchmarkEngine.endFrame(this.renderer.info.render.calls, this.renderer.info.render.triangles);
 
-    // 11. Compute accurate FPS
+    // 11. Compute accurate FPS & gently adapt offscreen SSD resolution scale
     this.frameCount++;
+    this.totalRenderFrames++;
     const now = performance.now();
-    if (now - this.lastFpsTime >= 500) {
-      this.currentFps = Math.max(1, Math.round((this.frameCount * 1000) / (now - this.lastFpsTime)));
+    const elapsedMs = now - this.lastFpsTime;
+    if (elapsedMs >= 500) {
+      this.currentFps = Math.max(1, Math.round((this.frameCount * 1000) / elapsedMs));
+      if (this.ssdPass && !this.isSoftwareGl && !isSimPaused && this.frameCount >= 8) {
+        const avgFrameMs = elapsedMs / this.frameCount;
+        const nextScale = stepAdaptiveRenderScale(this.ssdPass.getRenderScale(), avgFrameMs);
+        this.ssdPass.setRenderScale(nextScale);
+      }
       this.frameCount = 0;
       this.lastFpsTime = now;
     }
@@ -4221,10 +4619,11 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
       this.ssdPass.setSize(width, height, pixelRatio);
     }
     if (this.magmaBloomPass) {
-      this.magmaBloomPass.setSize(
+      const bloomSize = computeHalfResSize(
         Math.max(1, Math.round(width * pixelRatio)),
         Math.max(1, Math.round(height * pixelRatio))
       );
+      this.magmaBloomPass.setSize(bloomSize.width, bloomSize.height);
     }
   };
 
@@ -4274,6 +4673,10 @@ gl_FragColor.a = clamp(max(gl_FragColor.a, glassGlintAlpha), 0.0, 0.96);
     this.perceptionLinksLine?.geometry?.dispose();
     (this.perceptionLinksLine?.material as THREE.Material | undefined)?.dispose();
     this.fieldOverlay?.dispose();
+    this.floraRodPool.reset();
+    this.floraAntics.reset();
+    this.interSpeciesAntics.reset();
+    this.floraBloomEffects?.dispose();
     this.coralObjects?.anemoneEcosystem?.dispose();
     this.coralObjects?.coralEcosystem?.dispose();
     this.coralObjects?.seaweedEcosystem?.dispose();

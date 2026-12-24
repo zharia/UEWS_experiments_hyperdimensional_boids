@@ -703,3 +703,20 @@ Deferred cases:
 - `tests/crab_target_pipeline_diagnostic.test.ts`: flat-ground target-projection / constrained-solve diagnostic replay (1).
 
 **Total deferred: 10 cases.** These skips are a temporary CI accommodation, not a pass, a validation result, or evidence that crab locomotion is correct. Re-enable the cases when the constrained workspace, target reachability, temporal continuity and diagnostic replay discrepancies are resolved. The original assertions and thresholds remain the acceptance contract.
+
+## Seven-frame runtime reconciliation — 13 December 2026
+
+The runtime solver in `src/articulation/CrabLegArticulation.ts` is now `CrabDlsIKSolver` (`createIKSolver(this.skeleton, 'dls', ...)`), solving all seven frames (`footTipGroup`, `dactylus`/PD, `propodus`/CP, `carpus`/MC, `merus`/BM, `basiischium`/CB, `coxa`/TC) under `CRAB_IK_OPERATIONAL_LIMITS`:
+- Side-aware horizontal hinge `neutralAngle` (`_side > 0 ? 0.5π : 1.5π`) fixes contralateral mirror inversion.
+- `solveBoxConstrainedQuadraticIterative` (PGS) solves the 7-DOF box-QP step (`tests/crab_jacobian_qp.test.ts`: 10/10 passing).
+- `readCrabSocketTangentCoordinates` / `writeCrabSocketTangentCoordinates` represent `TC` in nonsingular `(u, v)` tangent coordinates (`||J_omega||_2 <= 1` verified across `polar <= 0.34`, `tests/crab_hinge_coordinates.test.ts`: 14/14 passing). `projectSocketCandidateToDisk` clamps the `(u, v)` update to the Euclidean temporal disk `min(0.30, 18 * dt)` on frames `>= 1` before projecting onto `hypot(u, v) <= 0.34`, and initial solves (`_lastConstrainedAngle === null`) exempt frame 0 from the `temporalLimit`.
+- `JointLimitedWorkspace` supports `'full-seven-frame-chain'` scope and circular disk projection/pruning (`tests/joint_limited_workspace.test.ts`: 10/10 passing), and `tests/crab_qp_temporal_sweep.test.ts` (10/10 passing) verifies multi-regime/multi-`dt` temporal continuity and the 7-DOF workspace audit.
+
+**Observed local verification (not yet CI-verified):** `npx vitest run` reports **79/80 files passing (613/615 tests)**; `npm run lint` and `npm run check:site` pass with 0 errors. All heading, descending-leg, stance-anchor, multi-`dt` temporal-continuity, and contralateral mirror assertions now pass; only two Stop-Rule-blocked specification failures remain in `tests/crab_locomotion_spec.test.ts`:
+- Line 397 (`rise = 0.3832 > 0.1906`): post-`renderer.update(1 / 60)` proximal slope rises to `0.505..1.242` when solving elevated frame-0 ground targets with active `TC`/`CB` (pure bind pose remains `0.2359 < 0.25`).
+- Line 957 (`frame 30, side -1, pair 2`, `residual = 0.3769 > 0.08`): inward stride targets (`X = -0.90..-0.92`) violate the strict joint-limited inward boundary (`max X = -1.2057` under `TC polar <= 0.34`), leaving a `0.1820..0.2758` irreducible workspace deficit without altering ROM or target generation.
+
+## CRAB-0.3 reproducible baseline fixture suite — 16 December 2026
+
+A deterministic 11-scenario shore-crab telemetry suite (`src/articulation/CrabBaselineFixtures.ts`), CLI regenerator (`scripts/generate-crab-baseline.ts`, `--check`), committed artifact (`reference/baselines/crab-locomotion-baseline.json`), and Vitest verification (`tests/crab_baseline_fixtures.test.ts`, 4/4 passing) now capture full 8-leg joint/dactyl/contact/residual baselines across speeds (`0, 0.18, 0.36, 0.56`), travel directions (`+1, -1`), headings (`0, 0.2, π/4, π/2, π, -3π/4`), and flat/undulating/stepped `TerrainContactIndex` surfaces. Without relaxing any Stop-Rule threshold (`0.08` residual/stance, `0.30` bone delta, `0.34` TC polar, `0.25` frame-0 knee slope, `1e-6` walking anchor drift), the committed report verifies bit-for-bit determinism across repeated runs and documents held invariants alongside the 31 scenario/metric Stop-Rule deficit categories (`overallMaxTipToTargetResidual = 0.372754892`, `overallMaxFrame0ProximalRiseRatio = 1.097520882`).
+

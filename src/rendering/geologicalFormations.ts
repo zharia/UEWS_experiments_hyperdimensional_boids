@@ -18,6 +18,18 @@ import {
   LavaSimulationDiagnostics,
   sampleVolcanoSpillwayCutDepth,
 } from './gpuLavaSimulation';
+import {
+  VolcanoActivityController,
+  type VolcanoActivityFrame,
+  type VolcanoOriginKind,
+} from '../core/geology/VolcanoActivityController';
+import {
+  CALDERA_LOCAL_ORIGIN,
+  CHIMNEY_LOCAL_ORIGIN,
+  VolcanoEjectaSystem,
+  createChimneyFlareMaterial,
+  createVolcanoShockRing,
+} from './volcanoEffects';
 
 export interface ThermalVentTelemetry {
   id: string;
@@ -224,9 +236,15 @@ export class GeologicalFormationManager {
 
   // Core formation groups & animated materials
   private volcanoGroup!: THREE.Group;
+  private volcanoDomeMesh!: THREE.Mesh;
   private volcanoThroatMat!: THREE.ShaderMaterial;
   private volcanoFissureMat!: THREE.ShaderMaterial;
+  private chimneyFlareMat!: THREE.ShaderMaterial;
   private volcanoLight!: THREE.PointLight;
+  private volcanoEjecta!: VolcanoEjectaSystem;
+  private volcanoShockRing!: ReturnType<typeof createVolcanoShockRing>;
+  private readonly volcanoActivity = new VolcanoActivityController(4079);
+  private shockOrigin: VolcanoOriginKind = 'caldera';
   private lavaSim?: GpuLavaSimulation;
   private lastLavaElapsedTime: number = -1;
   private whiteSmokerGroup!: THREE.Group;
@@ -792,7 +810,22 @@ export class GeologicalFormationManager {
     );
     const domeMesh = new THREE.Mesh(domeGeo, this.volcanoThroatMat);
     domeMesh.position.set(0, 2.74, 0);
+    this.volcanoDomeMesh = domeMesh;
     this.volcanoGroup.add(domeMesh);
+
+    const chimneyCapGeo = this.trackGeo(new THREE.CircleGeometry(0.24, 18));
+    chimneyCapGeo.rotateX(-Math.PI * 0.5);
+    this.chimneyFlareMat = this.trackMat(createChimneyFlareMaterial());
+    const chimneyCapMesh = new THREE.Mesh(chimneyCapGeo, this.chimneyFlareMat);
+    chimneyCapMesh.position.set(CHIMNEY_LOCAL_ORIGIN.x, CHIMNEY_LOCAL_ORIGIN.y, CHIMNEY_LOCAL_ORIGIN.z);
+    chimneyCapMesh.rotation.z = -0.11;
+    this.volcanoGroup.add(chimneyCapMesh);
+
+    this.volcanoEjecta = new VolcanoEjectaSystem();
+    this.volcanoGroup.add(this.volcanoEjecta.mesh);
+
+    this.volcanoShockRing = createVolcanoShockRing();
+    this.volcanoGroup.add(this.volcanoShockRing.mesh);
 
     const fissureProfile: THREE.Vector2[] = [
       new THREE.Vector2(1.56, 1.25),
@@ -2694,20 +2727,83 @@ export class GeologicalFormationManager {
       2.55
     );
 
-    // 3. Update geological shaders & hydrothermal surge pulses
+    // 3. Update geological shaders, intermittent volcanic antics & hydrothermal surge pulses
+    const activityDt =
+      this.lastLavaElapsedTime >= 0
+        ? Math.max(0, Math.min(0.05, elapsedTime - this.lastLavaElapsedTime))
+        : 1 / 60;
+    const act = this.volcanoActivity.step(activityDt, this.volcanoPresence);
+
+    // Subtle seismic micro-tremor applied directly on top of seabed anchor
+    this.volcanoGroup.position.set(
+      this.volcanoWorldPos.x + act.tremorOffsetX,
+      this.volcanoWorldPos.y + act.tremorOffsetY,
+      this.volcanoWorldPos.z + act.tremorOffsetZ
+    );
+
     const surgeBlack = 0.76 + 0.24 * Math.sin(elapsedTime * 0.55 + 0.5);
     const surgeWhite = 0.75 + 0.25 * Math.cos(elapsedTime * 0.42 + 1.4);
-    this.blackVentHeat = Math.min(1.0, this.volcanoPresence * surgeBlack * (0.82 + 0.28 * biome.abyssalGlow));
+    const baseBlackHeat = Math.min(1.0, this.volcanoPresence * surgeBlack * (0.82 + 0.28 * biome.abyssalGlow));
+    this.blackVentHeat = Math.min(1.25, baseBlackHeat + act.heatSurge * 0.55);
     this.whiteVentHeat = Math.min(
       1.0,
       this.whiteSmokerPresence * whiteEased * surgeWhite * (0.72 + 0.48 * biome.abyssalGlow)
     );
 
-    const throatHeat = 0.38 + 0.62 * this.blackVentHeat;
+    const throatHeat = Math.min(1.35, 0.38 + 0.62 * this.blackVentHeat + act.heatSurge * 0.45);
     this.volcanoThroatMat.uniforms.uTime.value = elapsedTime;
     this.volcanoThroatMat.uniforms.uHeat.value = throatHeat;
     this.volcanoFissureMat.uniforms.uTime.value = elapsedTime;
     this.volcanoFissureMat.uniforms.uHeat.value = throatHeat;
+    this.chimneyFlareMat.uniforms.uTime.value = elapsedTime;
+    this.chimneyFlareMat.uniforms.uFlare.value = Math.min(1.0, 0.08 + act.chimneyFlare * 0.92);
+
+    // Breathe/inflate the molten throat plug before and during eruptions
+    const swellScale = Math.max(0.88, 1.0 + act.throatSwell);
+    this.volcanoDomeMesh.scale.set(1.0 + act.throatSwell * 0.25, swellScale, 1.0 + act.throatSwell * 0.25);
+    this.volcanoDomeMesh.position.y = 2.74 + act.throatSwell * 0.22;
+
+    if (act.ejectaBurstCount > 0 || act.steamBurstCount > 0 || act.emberBurstCount > 0) {
+      const power =
+        act.eventKind === 'eruption_start'
+          ? 1.25
+          : act.eventKind === 'lava_bomb_volley'
+            ? 1.1
+            : act.eventKind === 'chimney_flare'
+              ? 0.95
+              : act.eventKind === 'vent_burp'
+                ? 0.9
+                : 0.55;
+      this.volcanoEjecta.spawnBurst(
+        act.eventOrigin,
+        act.ejectaBurstCount,
+        act.steamBurstCount,
+        act.emberBurstCount,
+        power
+      );
+      if (act.eventKind === 'vent_burp' || act.eventKind === 'chimney_flare' || act.eventKind === 'eruption_start') {
+        this.shockOrigin = act.eventOrigin;
+      }
+    }
+    this.volcanoEjecta.step(activityDt, elapsedTime, act.activityLevel, this.volcanoPresence);
+
+    // Expanding underwater thermal shock ring on bursts/eruptions
+    if (act.shockwavePulse > 0.001 && this.volcanoPresence > 0.15) {
+      const src = this.shockOrigin === 'chimney' ? CHIMNEY_LOCAL_ORIGIN : CALDERA_LOCAL_ORIGIN;
+      const ringScale = 0.85 + act.shockwavePulse * (this.shockOrigin === 'chimney' ? 3.2 : 5.4);
+      this.volcanoShockRing.mesh.visible = true;
+      this.volcanoShockRing.mesh.position.set(
+        src.x,
+        src.y + 0.08 + act.shockwavePulse * 1.45,
+        src.z
+      );
+      this.volcanoShockRing.mesh.scale.set(ringScale, 1.0, ringScale);
+      this.volcanoShockRing.material.uniforms.uProgress.value = act.shockwavePulse;
+      this.volcanoShockRing.material.uniforms.uIntensity.value =
+        (this.shockOrigin === 'chimney' ? 0.65 : 0.9) * this.volcanoPresence;
+    } else {
+      this.volcanoShockRing.mesh.visible = false;
+    }
 
     const lavaDt =
       this.lastLavaElapsedTime >= 0
@@ -2717,12 +2813,29 @@ export class GeologicalFormationManager {
     let lavaGlowBoost = 0;
     if (this.lavaSim) {
       const causticDrive = Math.max(0.18, (1.0 - circadianNight * 0.6) * (0.6 + 0.4 * biome.abyssalGlow));
-      this.lavaSim.step(lavaDt, this.blackVentHeat, this.volcanoPresence, elapsedTime, biome, causticDrive);
+      const lavaDrive = Math.min(1.25, this.blackVentHeat + act.heatSurge * 0.45);
+      this.lavaSim.step(lavaDt, lavaDrive, this.volcanoPresence, elapsedTime, biome, causticDrive);
       const lavaDiag = this.lavaSim.getDiagnostics();
-      this.ventPool[0].plumeRadius = 1.85 + 0.35 * Math.min(1, lavaDiag.activeMoltenFraction * 6.5);
+      this.ventPool[0].plumeRadius =
+        1.85 + 0.35 * Math.min(1, lavaDiag.activeMoltenFraction * 6.5) + act.activityLevel * 0.65;
       lavaGlowBoost = 0.48 * Math.min(1, lavaDiag.activeMoltenFraction * 5.0);
     }
-    this.volcanoLight.intensity = 1.05 + 1.85 * this.blackVentHeat + lavaGlowBoost;
+
+    // Shift & flicker the volcano light smoothly between caldera throat and flaring flank chimney
+    const chimneyWeight = Math.min(0.8, Math.max(0, act.chimneyFlare - 0.25) * 0.85);
+    this.volcanoLight.position.set(
+      chimneyWeight * CHIMNEY_LOCAL_ORIGIN.x,
+      3.35 - chimneyWeight * 0.35 + act.throatSwell * 0.35,
+      0.25 + chimneyWeight * 0.3
+    );
+    const flicker = 1.0 + Math.sin(elapsedTime * 19.0) * 0.14 * act.activityLevel;
+    this.volcanoLight.intensity =
+      (1.05 + 1.85 * this.blackVentHeat + lavaGlowBoost + act.heatSurge * 2.4) * flicker;
+    this.volcanoLight.color.setRGB(
+      1.0,
+      Math.min(0.72, 0.34 + act.activityLevel * 0.24),
+      Math.min(0.32, 0.08 + act.activityLevel * 0.14)
+    );
 
     this.whiteSmokerRimMat.uniforms.uTime.value = elapsedTime;
     this.whiteSmokerRimMat.uniforms.uHeat.value = 0.3 + 0.7 * this.whiteVentHeat;
@@ -2762,8 +2875,9 @@ export class GeologicalFormationManager {
     this.ventPool[0].x = this.volcanoWorldPos.x;
     this.ventPool[0].y = this.volcanoWorldPos.y + 3.05 * vScaleY;
     this.ventPool[0].z = this.volcanoWorldPos.z;
-    this.ventPool[0].intensity = this.blackVentHeat;
-    this.ventPool[0].heat = this.blackVentHeat;
+    this.ventPool[0].intensity = Math.min(1.25, this.blackVentHeat);
+    this.ventPool[0].heat = Math.min(1.25, this.blackVentHeat);
+    this.ventPool[0].updraftVy = 1.55 * act.updraftMultiplier;
 
     this.ventPool[1].x = this.whiteSmokerWorldPos.x;
     this.ventPool[1].y = this.whiteSmokerWorldPos.y + 2.3;
@@ -3032,12 +3146,39 @@ export class GeologicalFormationManager {
     return maxTop;
   }
 
+  public getVolcanoActivity(): Readonly<VolcanoActivityFrame> {
+    return this.volcanoActivity.state;
+  }
+
+  public getVolcanoOriginWorld(
+    origin: VolcanoOriginKind,
+    out: { x: number; y: number; z: number }
+  ): { x: number; y: number; z: number } {
+    const vScaleY = 0.72 + 0.28 * this.volcanoPresence;
+    const local = origin === 'chimney' ? CHIMNEY_LOCAL_ORIGIN : CALDERA_LOCAL_ORIGIN;
+    out.x = this.volcanoWorldPos.x + local.x;
+    out.y = this.volcanoWorldPos.y + local.y * vScaleY;
+    out.z = this.volcanoWorldPos.z + local.z;
+    return out;
+  }
+
+  public triggerVolcanoBurp(origin: VolcanoOriginKind = 'caldera'): void {
+    this.volcanoActivity.triggerBurp(origin);
+  }
+
+  public triggerVolcanoEruption(): void {
+    this.volcanoActivity.triggerEruption();
+  }
+
   public getLavaDiagnostics(): LavaSimulationDiagnostics | null {
     return this.lavaSim ? this.lavaSim.getDiagnostics() : null;
   }
 
   public dispose(): void {
     this.lavaSim?.dispose();
+    this.volcanoEjecta?.dispose();
+    this.volcanoShockRing?.geometry.dispose();
+    this.volcanoShockRing?.material.dispose();
     for (let i = 0; i < this.geometries.length; i++) {
       this.geometries[i].dispose();
     }

@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { buildDampedJacobianQP, solveBoxConstrainedQuadratic } from '../src/articulation/BoundedJacobianQP';
+import {
+  buildDampedJacobianQP,
+  solveBoxConstrainedQuadratic,
+  solveBoxConstrainedQuadraticIterative,
+} from '../src/articulation/BoundedJacobianQP';
 
 describe('bounded Jacobian QP core', () => {
   it('recovers the unconstrained analytic minimiser', () => {
@@ -112,4 +116,53 @@ describe('bounded Jacobian QP core', () => {
       hessian: [[1]], linear: [0], lower: [2], upper: [1],
     })).toThrow(/lower bound/);
   });
+
+  it('matches exact active-set solutions with the iterative solver across small and 7-DOF problems', () => {
+    const coupled = {
+      hessian: [[2, -1], [-1, 2]],
+      linear: [0, 3],
+      lower: [0, 0],
+      upper: [1, 1],
+    };
+    const exactCoupled = solveBoxConstrainedQuadratic(coupled);
+    const iterCoupled = solveBoxConstrainedQuadraticIterative(coupled);
+    expect(iterCoupled.solution[0]).toBeCloseTo(exactCoupled.solution[0], 6);
+    expect(iterCoupled.solution[1]).toBeCloseTo(exactCoupled.solution[1], 6);
+    expect(iterCoupled.kktResidual).toBeLessThan(1e-6);
+
+    const problem7D = buildDampedJacobianQP({
+      jacobian: [
+        [0.42, -0.18, 0.31, 0.55, -0.12, 0.28, -0.09],
+        [-0.15, 0.64, 0.22, -0.37, 0.41, 0.14, 0.33],
+        [0.27, 0.19, -0.48, 0.16, 0.25, -0.39, 0.21],
+      ],
+      error: [0.18, -0.14, 0.09],
+      damping: 0.04,
+      continuityWeight: 0.01,
+      previousStep: [0.02, -0.01, 0.03, 0, -0.02, 0.01, 0],
+      lower: [-0.08, -0.10, -0.10, -0.04, -0.10, -0.05, 0.02],
+      upper: [0.08, 0.04, 0.10, 0.10, 0.06, 0.10, 0.02],
+    });
+    const exact7D = solveBoxConstrainedQuadratic(problem7D);
+    const iter7D = solveBoxConstrainedQuadraticIterative(problem7D, 256);
+    expect(iter7D.activeSet[6]).toBe('fixed');
+    expect(iter7D.kktResidual).toBeLessThan(1e-6);
+    for (let i = 0; i < 7; i++) {
+      expect(iter7D.solution[i]).toBeCloseTo(exact7D.solution[i]!, 5);
+    }
+    expect(Math.abs(iter7D.objective - exact7D.objective)).toBeLessThan(1e-8);
+  });
+
+  it('rejects invalid bounds and non-positive diagonals in the iterative solver', () => {
+    expect(() => solveBoxConstrainedQuadraticIterative({
+      hessian: [[1]], linear: [Number.NaN], lower: [-1], upper: [1],
+    })).toThrow(/finite/);
+    expect(() => solveBoxConstrainedQuadraticIterative({
+      hessian: [[0]], linear: [0], lower: [-1], upper: [1],
+    })).toThrow(/diagonal/);
+    expect(() => solveBoxConstrainedQuadraticIterative({
+      hessian: [[1]], linear: [0], lower: [2], upper: [1],
+    })).toThrow(/lower bound/);
+  });
 });
+

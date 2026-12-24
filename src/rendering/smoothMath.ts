@@ -126,3 +126,48 @@ float sdBranchJunction(vec3 p, vec3 stemA, vec3 stemB, float rStem, vec3 branchB
   return smin(dStem, dBranch, k);
 }
 `;
+
+/**
+ * Shared painterly cel-shading & silhouette contour helpers.
+ * Uses soft-stepped tonal bands and subtle deep-oceanic grazing ink edges
+ * to separate overlapping subjects without flattening 3D form.
+ */
+export const GLSL_CEL_SHADING = `
+// Soft 3-stop cel lighting ramp (shadow 0.28, mid 0.66, lit 1.00)
+float celDiffuse3(float ndotl) {
+  float s1 = smoothstep(0.14, 0.28, ndotl);
+  float s2 = smoothstep(0.56, 0.72, ndotl);
+  return mix(mix(0.28, 0.66, s1), 1.0, s2);
+}
+
+// Soft quantized luminance ramp for already-lit PBR colors
+float celBand(float x, float levels, float softness) {
+  float scaled = clamp(x, 0.0, 1.0) * levels;
+  float idx = floor(scaled);
+  float frac = scaled - idx;
+  float w = max(0.02, softness);
+  float stepFrac = smoothstep(0.5 - w, 0.5 + w, frac);
+  return clamp((idx + stepFrac) / levels, 0.0, 1.0);
+}
+
+// Smooth grazing silhouette mask: 1.0 near edges (low NdotV), 0.0 facing camera
+float celContour(float ndotv, float threshold, float softness) {
+  return 1.0 - smoothstep(threshold - softness, threshold + softness, clamp(ndotv, 0.0, 1.0));
+}
+
+// Gently quantize RGB luminance toward soft tonal bands while preserving hue
+vec3 applyCelLuminance(vec3 color, float levels, float blendAmt, float softness) {
+  float luma = dot(color, vec3(0.299, 0.587, 0.114));
+  if (luma < 0.002 || luma > 0.96) return color;
+  float banded = celBand(luma, levels, softness);
+  float target = mix(luma, banded, blendAmt);
+  return color * (target / luma);
+}
+
+// Subtle cool-ink silhouette outline darkening for visual segmentation
+vec3 applyCelContour(vec3 color, float ndotv, float threshold, float softness, float strength, vec3 inkColor) {
+  float edge = celContour(ndotv, threshold, softness);
+  return mix(color, color * 0.22 + inkColor, edge * strength);
+}
+`;
+

@@ -20,6 +20,7 @@ import {
   TurfSplatCloud,
   TurfSplatDescriptor,
 } from './turfSplats';
+import { GLSL_CEL_SHADING } from './smoothMath';
 
 export type SeaweedGrowthForm =
   | 'bull_kelp'
@@ -100,7 +101,7 @@ function bindSharedSeaweedShader(
   const isStipe = variant === 'stipe';
   const isGrass = variant === 'grass';
   mat.customProgramCacheKey = () =>
-    isStipe ? 'seaweed-stipe-micro-v4' : isGrass ? 'seaweed-grass-micro-v5' : 'seaweed-blade-micro-v4';
+    isStipe ? 'seaweed-stipe-micro-v5' : isGrass ? 'seaweed-grass-micro-v6' : 'seaweed-blade-micro-v5';
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = benthicUniforms.uTime;
     shader.uniforms.uCausticStrength = benthicUniforms.uCausticStrength;
@@ -122,6 +123,7 @@ function bindSharedSeaweedShader(
       uniform vec3 uFlowVec;
       uniform float uNightGlow;
       varying vec3 vWorldPosSeaweed;
+      varying vec3 vSwWorldNorm;
       varying vec2 vUvSeaweed;
       varying float vHeightNormSeaweed;
       varying float vBioGlowSeaweed;
@@ -169,14 +171,17 @@ function bindSharedSeaweedShader(
       #include <worldpos_vertex>
       #ifdef USE_INSTANCING
         vWorldPosSeaweed = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
+        vSwWorldNorm = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * objectNormal);
       #else
         vWorldPosSeaweed = (modelMatrix * vec4(transformed, 1.0)).xyz;
+        vSwWorldNorm = normalize(mat3(modelMatrix) * objectNormal);
       #endif
       `
     );
 
     shader.fragmentShader = `
       varying vec3 vWorldPosSeaweed;
+      varying vec3 vSwWorldNorm;
       varying vec2 vUvSeaweed;
       varying float vHeightNormSeaweed;
       varying float vBioGlowSeaweed;
@@ -214,6 +219,7 @@ function bindSharedSeaweedShader(
         return pow(abs(sin(n1 * 6.28 + n2 * 6.28)), 3.0);
       }
 
+      ${GLSL_CEL_SHADING}
       ${shader.fragmentShader}
     `
       .replace(
@@ -227,16 +233,16 @@ function bindSharedSeaweedShader(
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.24, 0.20, 0.15), sedMask * 0.40);
         } else if (uIsGrass > 0.5) {
           float grassMidrib = exp(-pow((vUvSeaweed.x - 0.5) * 5.2, 2.0));
-          float grassEdgeShade = smoothstep(0.72, 1.0, abs(vUvSeaweed.x - 0.5) * 2.0);
-          diffuseColor.rgb *= (1.0 - grassEdgeShade * 0.12);
+          float grassEdgeShade = smoothstep(0.68, 1.0, abs(vUvSeaweed.x - 0.5) * 2.0);
+          diffuseColor.rgb *= (1.0 - grassEdgeShade * 0.26);
           diffuseColor.rgb += diffuseColor.rgb * (grassMidrib * 0.10);
         } else {
           float swMidrib = exp(-pow((vUvSeaweed.x - 0.5) * 6.8, 2.0));
           float veinPhase = (abs(vUvSeaweed.x - 0.5) * 10.0 - vUvSeaweed.y * 8.0) * 3.14159;
           float veinFade = 1.0 - smoothstep(1.2, 2.8, fwidth(veinPhase));
           float swLateralVein = pow(max(0.0, cos(veinPhase)), 8.0) * veinFade;
-          float swEdgeShade = smoothstep(0.70, 1.0, abs(vUvSeaweed.x - 0.5) * 2.0);
-          diffuseColor.rgb *= (1.0 - swEdgeShade * 0.14);
+          float swEdgeShade = smoothstep(0.66, 1.0, abs(vUvSeaweed.x - 0.5) * 2.0);
+          diffuseColor.rgb *= (1.0 - swEdgeShade * 0.28);
           diffuseColor.rgb += diffuseColor.rgb * (swMidrib * 0.14 + swLateralVein * 0.09);
         }
         `
@@ -249,18 +255,25 @@ function bindSharedSeaweedShader(
       float swBloomShade = swColSample.r;
       float swSiltShade = swColSample.g;
 
-      vec3 swTint = mix(vec3(1.0), uBiomeRockTint, 0.30);
+      vec3 swTint = mix(vec3(1.0), uBiomeRockTint, 0.28);
       gl_FragColor.rgb *= swTint;
       gl_FragColor.rgb *= mix(vec3(1.0), vec3(0.84, 0.94, 0.86), clamp(swBloomShade * 0.45, 0.0, 0.42));
 
       float cPat = causticRibbonsSw(vWorldPosSeaweed.xz + vWorldPosSeaweed.yy * 0.25, uTime * 0.8);
       float cAtt = (1.0 - uTurbidity * 0.62) * uCausticStrength * uClarity;
       cAtt *= clamp(1.0 - swBloomShade * 0.65 - swSiltShade * 0.40, 0.20, 1.0);
-      gl_FragColor.rgb += uBiomeCausticTint * (cPat * cAtt * 0.24 * (0.35 + 0.65 * vHeightNormSeaweed));
+      gl_FragColor.rgb += uBiomeCausticTint * (cPat * cAtt * 0.16 * (0.35 + 0.65 * vHeightNormSeaweed));
 
       // Subtle translucent rim scatter & nocturnal sheen near upper fronds
       float tipGlow = smoothstep(0.25, 1.0, vHeightNormSeaweed);
-      gl_FragColor.rgb += gl_FragColor.rgb * (vBioGlowSeaweed * tipGlow * 0.55);
+      gl_FragColor.rgb += gl_FragColor.rgb * (vBioGlowSeaweed * tipGlow * 0.45);
+
+      vec3 swV = normalize(cameraPosition - vWorldPosSeaweed);
+      vec3 swN = normalize(vSwWorldNorm);
+      if (!gl_FrontFacing) swN = -swN;
+      float swNdotV = max(0.0, dot(swN, swV));
+      gl_FragColor.rgb = applyCelLuminance(gl_FragColor.rgb, 3.0, 0.44, 0.14);
+      gl_FragColor.rgb = applyCelContour(gl_FragColor.rgb, swNdotV, 0.26, 0.08, 0.34, vec3(0.008, 0.025, 0.032));
 
       #include <dithering_fragment>
       `

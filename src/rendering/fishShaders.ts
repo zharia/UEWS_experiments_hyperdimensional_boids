@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { SPECIES_CONFIGS } from '../simulation/species';
 import { MorphologicalGrammar } from '../morphology/MorphologicalGrammar';
 import { GLSL_PERTURB_NORMAL } from './surfaceMaps';
+import { GLSL_CEL_SHADING } from './smoothMath';
 
 /**
  * Organismic Base Spindle Geometry (Task 005 + Option 3).
@@ -142,7 +143,8 @@ export function createFishShaderMaterial(): THREE.ShaderMaterial {
       attribute vec4 aBoidState;  // x: projectionCue, y: temporalAlpha, z: speciesIndex, w: bioluminescence
       attribute vec4 aBauplan;    // x: lateralWingFlare, y: dorsalVentralKeel, z: locomotionRegime, w: allometryFilament
       attribute vec4 aGielis;     // x: m, y: n1, z: n2, w: n3
-      attribute vec4 aEidonomy;   // x: pattern + turingFreq*0.01, y: iridescenceBase, z: chromatophoreFlush, w: photophoreBase
+      attribute vec4 aEidonomy;   // x: pattern + turingFreq*0.01, y: legacy packed, z: chromatophoreFlush, w: photophoreBase
+      attribute vec3 aPigment;    // x: continuous expressedColorVariant, y: continuous expressedIridescence, z: immutable baseColorVariant
 
       varying vec3 vNormal;
       varying vec3 vWorldPosition;
@@ -157,6 +159,7 @@ export function createFishShaderMaterial(): THREE.ShaderMaterial {
       varying float vTension;
       varying vec4 vBauplan;
       varying vec4 vEidonomy;
+      varying vec3 vPigment;
 
       uniform float uTime;
 
@@ -170,6 +173,7 @@ export function createFishShaderMaterial(): THREE.ShaderMaterial {
         vTension = aPosture.w;
         vBauplan = aBauplan;
         vEidonomy = aEidonomy;
+        vPigment = aPigment;
         vRawPos = position;
 
         float baseLength = 1.6;
@@ -226,6 +230,7 @@ export function createFishShaderMaterial(): THREE.ShaderMaterial {
       varying float vTension;
       varying vec4 vBauplan;
       varying vec4 vEidonomy;
+      varying vec3 vPigment;
 
       uniform float uTime;
       uniform vec3 uDeskLampPos;
@@ -242,6 +247,7 @@ export function createFishShaderMaterial(): THREE.ShaderMaterial {
       uniform vec3 uSpeciesBiolumColors[6];
 
       ${GLSL_PERTURB_NORMAL}
+      ${GLSL_CEL_SHADING}
 
       // Smooth hue rotation for natural intra-species genetic pigment diversity
       vec3 shiftMorphHue(vec3 col, float angleRad) {
@@ -265,18 +271,19 @@ export function createFishShaderMaterial(): THREE.ShaderMaterial {
         vec3 normal = dot(vNormal, vNormal) > 1e-8 ? normalize(vNormal) : vec3(0.0, 1.0, 0.0);
         vec3 viewDir = dot(vViewPosition, vViewPosition) > 1e-8 ? normalize(vViewPosition) : vec3(0.0, 0.0, 1.0);
 
-        // Decode packed Eidonomy state (pattern + turingFreq, colorVariant + iridescenceBase)
+        // Decode continuous Eidonomy & pigment state (no floor/fract quantization steps)
         float turingFreq = max(4.0, fract(vEidonomy.x) * 100.0);
-        float colorVariant = clamp(floor(vEidonomy.y + 0.0005) / 100.0, 0.0, 1.0);
-        float iridStrength = clamp(fract(vEidonomy.y) / 0.98, 0.15, 1.0);
+        float colorVariant = clamp(vPigment.x, 0.0, 1.0);
+        float iridStrength = clamp(vPigment.y, 0.15, 1.0);
+        float baseVariant = clamp(vPigment.z, 0.0, 1.0);
         float chromaFlush = vEidonomy.z;
         float photophoreDensity = vEidonomy.w;
         float centeredVar = colorVariant - 0.5;
-        // Individual pigment clocks drift independently; the pattern remains spatially
-        // coherent but chromatophores and Turing markings visibly migrate over time.
-        float patternDrift = uTime * (0.10 + colorVariant * 0.08);
-        float pigmentWave = sin(uTime * (0.14 + colorVariant * 0.06) +
-          colorVariant * 6.2831853 + vWorldPosition.y * 0.72 + vWorldPosition.x * 0.19);
+        // Drive time-dependent drift and hue cycling from the immutable per-individual
+        // baseVariant so growing uTime never magnifies pigment fluctuations into phase jumps.
+        float patternDrift = uTime * (0.10 + baseVariant * 0.08);
+        float pigmentWave = sin(uTime * (0.14 + baseVariant * 0.06) +
+          baseVariant * 6.2831853 + vWorldPosition.y * 0.72 + vWorldPosition.x * 0.19);
 
         // Smooth anatomical fin-membrane masks derived from manifold coordinates
         float rCrossRaw = length(vRawPos.yz);
@@ -346,7 +353,7 @@ export function createFishShaderMaterial(): THREE.ShaderMaterial {
           // 3. Golden Guppy (Fancy Cobra/Flame): sunlit gold anterior, emerald/opal cobra speckles, fiery orange-crimson tail fan
           vec3 goldBody = shiftMorphHue(baseColor, centeredVar * 0.72);
           vec3 flameTail = shiftMorphHue(stripeColor, centeredVar * 0.78);
-          vec3 cobraSpotCol = mix(vec3(0.16, 0.78, 0.58), vec3(0.12, 0.14, 0.18), step(0.55, colorVariant));
+          vec3 cobraSpotCol = mix(vec3(0.16, 0.78, 0.58), vec3(0.12, 0.14, 0.18), smoothstep(0.45, 0.65, colorVariant));
 
           float tailTransition = 1.0 - smoothstep(0.20, 0.56, vSpineT);
           organismColor = mix(goldBody * 1.05, goldBody * 0.76, dorsal * 0.35);
@@ -436,20 +443,21 @@ export function createFishShaderMaterial(): THREE.ShaderMaterial {
         // Balanced aquatic lighting preserving true species pigment saturation
         vec3 ambient = uWaterColor * 0.44 + vec3(0.18, 0.20, 0.23);
 
-        // Directional overhead sun rays (warm-neutral shallow spectrum so reds/golds pop naturally)
+        // Directional overhead sun rays with soft 3-stop cel banding for crisp form separation
         vec3 sunDir = normalize(vec3(0.25, 1.0, 0.25));
         float NdotL = max(dot(normal, sunDir), 0.0);
-        vec3 diffuse = NdotL * vec3(0.56, 0.61, 0.65);
+        float fishBand = mix(NdotL, celDiffuse3(NdotL), 0.65);
+        vec3 diffuse = fishBand * vec3(0.58, 0.63, 0.66);
 
         // Subsurface translucent backlighting through thin caudal, dorsal & pectoral membranes
         float sunForwardScatter = pow(max(dot(-sunDir, viewDir) * 0.5 + 0.5, 1e-4), 2.0);
-        vec3 finSSS = finMembrane * (0.14 + 0.24 * sunForwardScatter) * mix(finColor, stripeColor, 0.32);
+        vec3 finSSS = finMembrane * (0.12 + 0.22 * sunForwardScatter) * mix(finColor, stripeColor, 0.32);
 
         // Dynamic surface caustic ripples (gentle underwater dapples without overexposure)
         float caustic = sin(vWorldPosition.x * 2.1 + uTime * 2.4) *
                         sin(vWorldPosition.z * 2.3 + uTime * 2.0) *
                         sin((vWorldPosition.x + vWorldPosition.z) * 1.6 - uTime * 1.7);
-        caustic = pow(max(caustic, 1e-4), 3.0) * uCausticStrength * 0.22;
+        caustic = pow(max(caustic, 1e-4), 3.0) * uCausticStrength * 0.16;
         diffuse += vec3(0.28, 0.64, 0.85) * caustic;
 
         // Desk lamp soft diffuse lighting
@@ -458,24 +466,27 @@ export function createFishShaderMaterial(): THREE.ShaderMaterial {
         vec3 lampDir = lampDist > 1e-4 ? lampVec / lampDist : vec3(0.0, 1.0, 0.0);
         float lampAtten = 1.0 / (1.0 + lampDist * 0.05);
         float lampWrap = max((dot(normal, lampDir) + 0.4) / 1.4, 1e-4);
-        vec3 lampDiffuse = pow(lampWrap, 1.3) * uDeskLampColor * uDeskLampIntensity * lampAtten * 0.36;
+        vec3 lampDiffuse = pow(lampWrap, 1.3) * uDeskLampColor * uDeskLampIntensity * lampAtten * 0.32;
 
-        // Crisp wet-mucus Blinn-Phong specular sheen on trunk musculature
+        // Crisp stylized wet-mucus specular pill on trunk musculature
         vec3 halfSun = dot(sunDir + viewDir, sunDir + viewDir) > 1e-6 ? normalize(sunDir + viewDir) : normal;
-        float sunSpec = pow(max(dot(normal, halfSun), 1e-4), 56.0) * (0.20 + iridStrength * 0.12);
+        float sunSpecRaw = pow(max(dot(normal, halfSun), 1e-4), 56.0);
+        float sunSpec = smoothstep(0.18, 0.34, sunSpecRaw) * (0.20 + iridStrength * 0.10);
         vec3 halfLamp = dot(lampDir + viewDir, lampDir + viewDir) > 1e-6 ? normalize(lampDir + viewDir) : normal;
-        float lampSpec = pow(max(dot(normal, halfLamp), 1e-4), 36.0) * uDeskLampIntensity * lampAtten * 0.22;
-        vec3 wetSpecular = (sunSpec * vec3(0.82, 0.95, 1.0) + lampSpec * uDeskLampColor) * (1.0 - finMembrane * 0.55);
+        float lampSpec = pow(max(dot(normal, halfLamp), 1e-4), 36.0) * uDeskLampIntensity * lampAtten * 0.20;
+        vec3 wetSpecular = (sunSpec * vec3(0.86, 0.96, 1.0) + lampSpec * uDeskLampColor) * (1.0 - finMembrane * 0.55);
 
-        // Subtle organic translucent edge / Fresnel rim keyed to species palette
-        vec3 rim = fresnel * (organismColor * 0.24 + finColor * 0.12);
+        // Restrained translucent edge Fresnel rim so fish keep crisp silhouette instead of glowing mush
+        vec3 rim = fresnel * (organismColor * 0.14 + finColor * 0.08);
 
         // Photophore & lateral bioluminescence (modulated by tension, time & density)
         float biolumPulse = vBioluminescence * photophoreDensity * (0.50 + 0.50 * sin(uTime * 3.2 + vWorldPosition.x * 0.9));
-        vec3 emission = biolumColor * biolumPulse * (photophoreGlow * 0.42 + fresnel * 0.16);
+        vec3 emission = biolumColor * biolumPulse * (photophoreGlow * 0.38 + fresnel * 0.10);
 
-        // Final lit color
+        // Final lit color + subtle cool-indigo ink contour along grazing silhouette
         vec3 finalColor = organismColor * (ambient + diffuse + lampDiffuse) + finSSS + wetSpecular + rim + emission;
+        float contourWeight = smoothstep(0.35, 0.95, vTemporalAlpha);
+        finalColor = applyCelContour(finalColor, NdotV, 0.27, 0.075, 0.58 * contourWeight, vec3(0.015, 0.032, 0.058));
 
         // 4D Temporal phase dispersion shimmer
         if (vTemporalAlpha < 0.95) {

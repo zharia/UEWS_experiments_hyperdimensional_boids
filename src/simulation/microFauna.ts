@@ -1186,9 +1186,11 @@ export class MicroFaunaSimulation {
     // 5. State Machine
     let targetPosePitch = 0;
     const isDaytime = dayNightPhase >= 0.14 && dayNightPhase <= 0.56;
+    const lampDx = crab.x - this.deskLampState.x;
+    const lampDz = crab.z - this.deskLampState.z;
     const nearDeskLamp =
       this.deskLampState.active &&
-      Math.hypot(crab.x - this.deskLampState.x, crab.z - this.deskLampState.z) < 5.5;
+      lampDx * lampDx + lampDz * lampDz < 30.25;
 
     if (crab.state === 'seeking_food') {
       const dx = crab.targetX - crab.x;
@@ -1521,18 +1523,20 @@ export class MicroFaunaSimulation {
     // Periodic net-progress / concave-pocket anti-oscillation recovery
     const isActivelyWalking =
       crab.state === 'foraging' || crab.state === 'retreating' || crab.state === 'seeking_food';
-    const remTargetDist = Math.hypot(crab.targetX - crab.x, crab.targetZ - crab.z);
-    if (isActivelyWalking && remTargetDist > 0.48) {
+    const remDx = crab.targetX - crab.x;
+    const remDz = crab.targetZ - crab.z;
+    if (isActivelyWalking && remDx * remDx + remDz * remDz > 0.2304) {
       const progTimer = (crab.crabProgressTimer ?? 0) + dt;
       if (progTimer >= 0.42) {
         const anchorX = crab.crabProgressX ?? crab.x;
         const anchorZ = crab.crabProgressZ ?? crab.z;
-        const netMoved = Math.hypot(crab.x - anchorX, crab.z - anchorZ);
+        const moveDx = crab.x - anchorX;
+        const moveDz = crab.z - anchorZ;
         crab.crabProgressX = crab.x;
         crab.crabProgressZ = crab.z;
         crab.crabProgressTimer = 0;
 
-        if (netMoved < 0.14) {
+        if (moveDx * moveDx + moveDz * moveDz < 0.0196) {
           const nextStuck = (crab.crabStuckTimer ?? 0) + progTimer;
           crab.crabStuckTimer = nextStuck;
           if (nextStuck >= 0.8) {

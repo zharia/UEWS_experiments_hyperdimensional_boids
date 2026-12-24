@@ -13,6 +13,7 @@ import type { SkeletalAnatomyDefinition } from './Anatomy';
 export const CRAB_CHELIPED_ANATOMY: SkeletalAnatomyDefinition = {
   id: 'decapod-cheliped-pincer-v2',
   species: 'shore_crab|hermit_crab',
+  appendageClass: 'cheliped',
   rootJointId: 'merus',
   joints: [
     { id: 'merus', parentId: null, segmentLength: 0, kind: 'fixed' },

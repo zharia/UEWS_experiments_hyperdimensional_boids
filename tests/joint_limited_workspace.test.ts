@@ -158,4 +158,63 @@ describe('conservative joint-limited workspace classification', () => {
       evaluate: () => [Number.NaN, 0, 0],
     })).toThrow(/forward-kinematic result/);
   });
+
+  it('supports full-seven-frame-chain scope and circular disk pruning without falsely pruning straddling boxes', () => {
+    const radius = 0.34;
+    const diskEval = (coordinates: number[]) => [
+      coordinates[0]!,
+      coordinates[1]!,
+      0,
+    ] as [number, number, number];
+    const projectDisk = (coordinates: number[]) => {
+      const r = Math.hypot(coordinates[0]!, coordinates[1]!);
+      if (r <= radius || r <= 1e-12) return coordinates.slice();
+      return [coordinates[0]! * (radius / r), coordinates[1]! * (radius / r)];
+    };
+    const diskBoxEmpty = (lower: number[], upper: number[]) => {
+      const x = lower[0]! > 0 ? lower[0]! : upper[0]! < 0 ? upper[0]! : 0;
+      const y = lower[1]! > 0 ? lower[1]! : upper[1]! < 0 ? upper[1]! : 0;
+      return Math.hypot(x, y) > radius + 1e-9;
+    };
+
+    // Corner box [0.25, 0.34]^2 lies completely outside the disk, whereas [0.2, 0.3]^2
+    // has center (0.25, 0.25) outside the disk (norm 0.3535 > 0.34) but contains (0.21, 0.21).
+    // projectionGap must keep [0.2, 0.3]^2 alive so (0.21, 0.21) is still found.
+    const feasible = classifyJointLimitedWorkspaceTarget({
+      target: [0.21, 0.21, 0],
+      lower: [-radius, -radius],
+      upper: [radius, radius],
+      leverArms: [1, 1],
+      coordinateSpeedBounds: [1, 1],
+      certificationBoundsVerified: true,
+      scope: 'full-seven-frame-chain',
+      projectCoordinates: projectDisk,
+      isBoxEmpty: diskBoxEmpty,
+      tolerance: 0.015,
+      maxBoxes: 256,
+      evaluate: diskEval,
+    });
+    expect(feasible.scope).toBe('full-seven-frame-chain');
+    expect(feasible.status).toBe('sample-feasible');
+    expect(feasible.bestSampleResidual).toBeLessThanOrEqual(0.015);
+
+    const infeasible = classifyJointLimitedWorkspaceTarget({
+      target: [0.33, 0.33, 0],
+      lower: [-radius, -radius],
+      upper: [radius, radius],
+      leverArms: [1, 1],
+      coordinateSpeedBounds: [1, 1],
+      certificationBoundsVerified: true,
+      scope: 'full-seven-frame-chain',
+      projectCoordinates: projectDisk,
+      isBoxEmpty: diskBoxEmpty,
+      tolerance: 0.01,
+      maxBoxes: 256,
+      evaluate: diskEval,
+    });
+    expect(infeasible.scope).toBe('full-seven-frame-chain');
+    expect(infeasible.status).toBe('certified-infeasible');
+    expect(infeasible.certifiedDistanceLowerBound).toBeGreaterThan(0.01);
+  });
 });
+

@@ -1,0 +1,738 @@
+{
+  "schemaVersion": "1.0.0",
+  "reportId": "crab-w-validation-and-benchmark-v1",
+  "validation": {
+    "fidelityLabel": "literature-informed, contact-proxy-capable kinematic crab locomotion approximation",
+    "isForceResolvedNeuromechanics": false,
+    "empiricalComparisons": [
+      {
+        "datasetId": "vidal-gadea-2008-fig1b-carcinus-l4-leading",
+        "sourceLocator": "https://doi.org/10.1016/j.asd.2007.06.002 (Fig. 1B, p. 96)",
+        "status": "excluded_pending_digitisation",
+        "coordinateFrameAlignmentNote": "When digitised, map plotted thorax-relative TC/CB/MC/CP/PD angles onto canonical right-handed joint axes after normalizing stance [0, 1 - duty] and swing [1 - duty, 1].",
+        "reason": "Source dataset JSON retains status=\"pending\" with samples=[] until scale-bar pixel calibration and two-pass digitisation are completed; no curves fabricated."
+      },
+      {
+        "datasetId": "schreiner-2004-load-and-role-metrics",
+        "sourceLocator": "https://doi.org/10.31390/gradschool_theses.1349",
+        "status": "excluded_pending_digitisation",
+        "coordinateFrameAlignmentNote": "Requires full-text thesis tables before numerical comparison.",
+        "reason": "Only abstract-level qualitative directionality is currently available in the corpus."
+      }
+    ],
+    "sensitivitySweeps": [
+      {
+        "parameter": "CRAB_LEG_LENGTH_SCALE",
+        "values": [
+          0.85,
+          0.9,
+          0.92,
+          0.96,
+          1
+        ],
+        "outputMetric": "scaledTotalLegLength",
+        "outputs": [
+          0.9774999999999999,
+          1.035,
+          1.058,
+          1.1039999999999999,
+          1.15
+        ],
+        "sensitivityRange": 0.1725,
+        "classification": "heuristic_sensitive"
+      },
+      {
+        "parameter": "BM_lower_endpoint_split_rad",
+        "values": [
+          -0.25,
+          -0.2,
+          -0.15,
+          -0.1,
+          -0.05
+        ],
+        "outputMetric": "interval_midpoint_rad",
+        "outputs": [
+          -0.02310719724073715,
+          0.02689280275926284,
+          0.07689280275926286,
+          0.12689280275926285,
+          0.17689280275926283
+        ],
+        "sensitivityRange": 0.19999999999999998,
+        "classification": "heuristic_sensitive"
+      },
+      {
+        "parameter": "strideScale",
+        "values": [
+          0.9,
+          0.94,
+          1,
+          1.06,
+          1.12
+        ],
+        "outputMetric": "clamped_swing_fraction",
+        "outputs": [
+          0.44,
+          0.44,
+          0.41999999999999993,
+          0.4,
+          0.4
+        ],
+        "sensitivityRange": 0.03999999999999998,
+        "classification": "heuristic_sensitive"
+      },
+      {
+        "parameter": "strideLength",
+        "values": [
+          0.28,
+          0.32,
+          0.35,
+          0.38,
+          0.42
+        ],
+        "outputMetric": "phase_distance_coefficient",
+        "outputs": [
+          13.015169564872,
+          11.388273369263,
+          10.412135651897602,
+          9.590124942537264,
+          8.676779709914667
+        ],
+        "sensitivityRange": 4.338389854957333,
+        "classification": "heuristic_sensitive"
+      },
+      {
+        "parameter": "lossOrSlipDelayGain",
+        "values": [
+          0.005,
+          0.015,
+          0.025,
+          0.04,
+          0.06
+        ],
+        "outputMetric": "peak_phase_offset_cycles",
+        "outputs": [
+          0.08,
+          0.08,
+          0.08,
+          0.08,
+          0.08
+        ],
+        "sensitivityRange": 0,
+        "classification": "robust"
+      },
+      {
+        "parameter": "obstaclePenetrationThreshold",
+        "values": [
+          0.02,
+          0.035,
+          0.05,
+          0.07,
+          0.09
+        ],
+        "outputMetric": "obstacle_contact_detected_flag",
+        "outputs": [
+          1,
+          1,
+          0,
+          0,
+          0
+        ],
+        "sensitivityRange": 1,
+        "classification": "heuristic_sensitive"
+      }
+    ],
+    "speciesBoundary": {
+      "validatedTargetTaxon": "Carcinus maenas",
+      "excludedFromBrachyuranClaims": [
+        "hermit_crab (Anomura)"
+      ]
+    }
+  },
+  "calibrationAudit": {
+    "allHingeWidthsMatchTable3": true,
+    "allOperationalWithinAnatomical": true,
+    "preferredPosturesKeptNull": true,
+    "bmActuationUnresolved": true,
+    "solverWrappedIntervalChecks": 0,
+    "solverWrappedIntervalFailures": 0
+  },
+  "solverBenchmark": {
+    "upstreamProvenance": {
+      "repository": "https://github.com/upf-gti/IK-threejs",
+      "pinnedCommit": "7898f4a82c86adf5968d62b807b55e8884c6a29d",
+      "localPatchDocument": "vendor/ikthree/NOTICE.md"
+    },
+    "rows": [
+      {
+        "candidate": "dls_7dof_full",
+        "side": -1,
+        "targetOffset": [
+          0.05,
+          -0.04,
+          0
+        ],
+        "residual": 0.019860144057413886,
+        "maxSegmentLengthError": 8.326672684688674e-17,
+        "maxJointDeltaRad": 0.09999999999999855,
+        "allFinite": true,
+        "bmDeltaRad": 0,
+        "constraintViolations": 0,
+        "biologicalActuationClaim": false
+      },
+      {
+        "candidate": "dls_7dof_full",
+        "side": -1,
+        "targetOffset": [
+          -0.08,
+          -0.02,
+          0.06
+        ],
+        "residual": 0.01686412176749049,
+        "maxSegmentLengthError": 2.7755575615628914e-17,
+        "maxJointDeltaRad": 0.09999999999999855,
+        "allFinite": true,
+        "bmDeltaRad": 0.029395672467733478,
+        "constraintViolations": 0,
+        "biologicalActuationClaim": false
+      },
+      {
+        "candidate": "dls_7dof_full",
+        "side": -1,
+        "targetOffset": [
+          0.04,
+          -0.1,
+          -0.06
+        ],
+        "residual": 0.005627330642334811,
+        "maxSegmentLengthError": 5.551115123125783e-17,
+        "maxJointDeltaRad": 0.1999999999999989,
+        "allFinite": true,
+        "bmDeltaRad": 0.02348933634937786,
+        "constraintViolations": 0,
+        "biologicalActuationClaim": false
+      },
+      {
+        "candidate": "dls_7dof_full",
+        "side": -1,
+        "targetOffset": [
+          -0.06,
+          0.05,
+          0.04
+        ],
+        "residual": 0.0263247717575023,
+        "maxSegmentLengthError": 5.551115123125783e-17,
+        "maxJointDeltaRad": 0.10409701375583183,
+        "allFinite": true,
+        "bmDeltaRad": 0.0196750591862455,
+        "constraintViolations": 0,
+        "biologicalActuationClaim": false
+      },
+      {
+        "candidate": "dls_7dof_full",
+        "side": 1,
+        "targetOffset": [
+          0.05,
+          -0.04,
+          0
+        ],
+        "residual": 0.019860144057413886,
+        "maxSegmentLengthError": 8.326672684688674e-17,
+        "maxJointDeltaRad": 0.09999999999999855,
+        "allFinite": true,
+        "bmDeltaRad": 0,
+        "constraintViolations": 0,
+        "biologicalActuationClaim": false
+      },
+      {
+        "candidate": "dls_7dof_full",
+        "side": 1,
+        "targetOffset": [
+          -0.08,
+          -0.02,
+          0.06
+        ],
+        "residual": 0.01686412176749767,
+        "maxSegmentLengthError": 5.551115123125783e-17,
+        "maxJointDeltaRad": 0.09999999999999855,
+        "allFinite": true,
+        "bmDeltaRad": 0.029395672467839234,
+        "constraintViolations": 0,
+        "biologicalActuationClaim": false
+      },
+      {
+        "candidate": "dls_7dof_full",
+        "side": 1,
+        "targetOffset": [
+          0.04,
+          -0.1,
+          -0.06
+        ],
+        "residual": 0.005627330642369991,
+        "maxSegmentLengthError": 1.3877787807814457e-16,
+        "maxJointDeltaRad": 0.1999999999999989,
+        "allFinite": true,
+        "bmDeltaRad": 0.023489336348980826,
+        "constraintViolations": 0,
+        "biologicalActuationClaim": false
+      },
+      {
+        "candidate": "dls_7dof_full",
+        "side": 1,
+        "targetOffset": [
+          -0.06,
+          0.05,
+          0.04
+        ],
+        "residual": 0.02632477175751294,
+        "maxSegmentLengthError": 5.551115123125783e-17,
+        "maxJointDeltaRad": 0.10409701375586597,
+        "allFinite": true,
+        "bmDeltaRad": 0.019675059186358358,
+        "constraintViolations": 0,
+        "biologicalActuationClaim": false
+      },
+      {
+        "candidate": "dls_6dof_bm_held",
+        "side": -1,
+        "targetOffset": [
+          0.05,
+          -0.04,
+          0
+        ],
+        "residual": 0.019860144057413886,
+        "maxSegmentLengthError": 8.326672684688674e-17,
+        "maxJointDeltaRad": 0.09999999999999855,
+        "allFinite": true,
+        "bmDeltaRad": 0,
+        "constraintViolations": 0,
+        "biologicalActuationClaim": false
+      },
+      {
+        "candidate": "dls_6dof_bm_held",
+        "side": -1,
+        "targetOffset": [
+          -0.08,
+          -0.02,
+          0.06
+        ],
+        "residual": 0.01668600707910333,
+        "maxSegmentLengthError": 1.1102230246251565e-16,
+        "maxJointDeltaRad": 0.09999999999999855,
+        "allFinite": true,
+        "bmDeltaRad": 0,
+        "constraintViolations": 0,
+        "biologicalActuationClaim": false
+      },
+      {
+        "candidate": "dls_6dof_bm_held",
+        "side": -1,
+        "targetOffset": [
+          0.04,
+          -0.1,
+          -0.06
+        ],
+        "residual": 0.005638546426581372,
+        "maxSegmentLengthError": 1.1102230246251565e-16,
+        "maxJointDeltaRad": 0.1999999999999989,
+        "allFinite": true,
+        "bmDeltaRad": 0,
+        "constraintViolations": 0,
+        "biologicalActuationClaim": false
+      },
+      {
+        "candidate": "dls_6dof_bm_held",
+        "side": -1,
+        "targetOffset": [
+          -0.06,
+          0.05,
+          0.04
+        ],
+        "residual": 0.026229592691955676,
+        "maxSegmentLengthError": 5.551115123125783e-17,
+        "maxJointDeltaRad": 0.10716907930877849,
+        "allFinite": true,
+        "bmDeltaRad": 0,
+        "constraintViolations": 0,
+        "biologicalActuationClaim": false
+      },
+      {
+        "candidate": "dls_6dof_bm_held",
+        "side": 1,
+        "targetOffset": [
+          0.05,
+          -0.04,
+          0
+        ],
+        "residual": 0.019860144057413886,
+        "maxSegmentLengthError": 8.326672684688674e-17,
+        "maxJointDeltaRad": 0.09999999999999855,
+        "allFinite": true,
+        "bmDeltaRad": 0,
+        "constraintViolations": 0,
+        "biologicalActuationClaim": false
+      },
+      {
+        "candidate": "dls_6dof_bm_held",
+        "side": 1,
+        "targetOffset": [
+          -0.08,
+          -0.02,
+          0.06
+        ],
+        "residual": 0.016686007079106807,
+        "maxSegmentLengthError": 5.551115123125783e-17,
+        "maxJointDeltaRad": 0.09999999999999855,
+        "allFinite": true,
+        "bmDeltaRad": 0,
+        "constraintViolations": 0,
+        "biologicalActuationClaim": false
+      },
+      {
+        "candidate": "dls_6dof_bm_held",
+        "side": 1,
+        "targetOffset": [
+          0.04,
+          -0.1,
+          -0.06
+        ],
+        "residual": 0.005638546426578151,
+        "maxSegmentLengthError": 8.326672684688674e-17,
+        "maxJointDeltaRad": 0.1999999999999989,
+        "allFinite": true,
+        "bmDeltaRad": 0,
+        "constraintViolations": 0,
+        "biologicalActuationClaim": false
+      },
+      {
+        "candidate": "dls_6dof_bm_held",
+        "side": 1,
+        "targetOffset": [
+          -0.06,
+          0.05,
+          0.04
+        ],
+        "residual": 0.026229592691958258,
+        "maxSegmentLengthError": 1.1102230246251565e-16,
+        "maxJointDeltaRad": 0.10716907930884896,
+        "allFinite": true,
+        "bmDeltaRad": 0,
+        "constraintViolations": 0,
+        "biologicalActuationClaim": false
+      },
+      {
+        "candidate": "ccd_4dof_distal",
+        "side": -1,
+        "targetOffset": [
+          0.05,
+          -0.04,
+          0
+        ],
+        "residual": 0.060469442623377535,
+        "maxSegmentLengthError": 8.326672684688674e-17,
+        "maxJointDeltaRad": 0.09002344492371793,
+        "allFinite": true,
+        "bmDeltaRad": 0,
+        "constraintViolations": 0,
+        "biologicalActuationClaim": false
+      },
+      {
+        "candidate": "ccd_4dof_distal",
+        "side": -1,
+        "targetOffset": [
+          -0.08,
+          -0.02,
+          0.06
+        ],
+        "residual": 0.017206160197595997,
+        "maxSegmentLengthError": 5.551115123125783e-17,
+        "maxJointDeltaRad": 0.17999999999999955,
+        "allFinite": true,
+        "bmDeltaRad": 0,
+        "constraintViolations": 0,
+        "biologicalActuationClaim": false
+      },
+      {
+        "candidate": "ccd_4dof_distal",
+        "side": -1,
+        "targetOffset": [
+          0.04,
+          -0.1,
+          -0.06
+        ],
+        "residual": 0.10443590262799761,
+        "maxSegmentLengthError": 5.551115123125783e-17,
+        "maxJointDeltaRad": 0.08973094236861381,
+        "allFinite": true,
+        "bmDeltaRad": 0.02552328626958683,
+        "constraintViolations": 0,
+        "biologicalActuationClaim": false
+      },
+      {
+        "candidate": "ccd_4dof_distal",
+        "side": -1,
+        "targetOffset": [
+          -0.06,
+          0.05,
+          0.04
+        ],
+        "residual": 0.0660996414485659,
+        "maxSegmentLengthError": 5.551115123125783e-17,
+        "maxJointDeltaRad": 0.17999999999999955,
+        "allFinite": true,
+        "bmDeltaRad": 0.014266359836108862,
+        "constraintViolations": 0,
+        "biologicalActuationClaim": false
+      },
+      {
+        "candidate": "ccd_4dof_distal",
+        "side": 1,
+        "targetOffset": [
+          0.05,
+          -0.04,
+          0
+        ],
+        "residual": 0.060469442623377535,
+        "maxSegmentLengthError": 8.326672684688674e-17,
+        "maxJointDeltaRad": 0.09002344492371793,
+        "allFinite": true,
+        "bmDeltaRad": 0,
+        "constraintViolations": 0,
+        "biologicalActuationClaim": false
+      },
+      {
+        "candidate": "ccd_4dof_distal",
+        "side": 1,
+        "targetOffset": [
+          -0.08,
+          -0.02,
+          0.06
+        ],
+        "residual": 0.017206160197595997,
+        "maxSegmentLengthError": 5.551115123125783e-17,
+        "maxJointDeltaRad": 0.17999999999999955,
+        "allFinite": true,
+        "bmDeltaRad": 0,
+        "constraintViolations": 0,
+        "biologicalActuationClaim": false
+      },
+      {
+        "candidate": "ccd_4dof_distal",
+        "side": 1,
+        "targetOffset": [
+          0.04,
+          -0.1,
+          -0.06
+        ],
+        "residual": 0.10443590265736774,
+        "maxSegmentLengthError": 5.551115123125783e-17,
+        "maxJointDeltaRad": 0.08973094236860887,
+        "allFinite": true,
+        "bmDeltaRad": 0.02552328525747254,
+        "constraintViolations": 0,
+        "biologicalActuationClaim": false
+      },
+      {
+        "candidate": "ccd_4dof_distal",
+        "side": 1,
+        "targetOffset": [
+          -0.06,
+          0.05,
+          0.04
+        ],
+        "residual": 0.06609964158369566,
+        "maxSegmentLengthError": 5.551115123125783e-17,
+        "maxJointDeltaRad": 0.17999999999999955,
+        "allFinite": true,
+        "bmDeltaRad": 0.014266353693360243,
+        "constraintViolations": 0,
+        "biologicalActuationClaim": false
+      },
+      {
+        "candidate": "fabrik_4dof_distal",
+        "side": -1,
+        "targetOffset": [
+          0.05,
+          -0.04,
+          0
+        ],
+        "residual": 0.05979363877955638,
+        "maxSegmentLengthError": 4.163336342344337e-17,
+        "maxJointDeltaRad": 0.32120048239776666,
+        "allFinite": true,
+        "bmDeltaRad": 0,
+        "constraintViolations": 0,
+        "biologicalActuationClaim": false
+      },
+      {
+        "candidate": "fabrik_4dof_distal",
+        "side": -1,
+        "targetOffset": [
+          -0.08,
+          -0.02,
+          0.06
+        ],
+        "residual": 0.02717751877415436,
+        "maxSegmentLengthError": 4.163336342344337e-17,
+        "maxJointDeltaRad": 0.4532515797523291,
+        "allFinite": true,
+        "bmDeltaRad": 0.06429153197913114,
+        "constraintViolations": 0,
+        "biologicalActuationClaim": false
+      },
+      {
+        "candidate": "fabrik_4dof_distal",
+        "side": -1,
+        "targetOffset": [
+          0.04,
+          -0.1,
+          -0.06
+        ],
+        "residual": 0.1035535804079886,
+        "maxSegmentLengthError": 5.551115123125783e-17,
+        "maxJointDeltaRad": 0.388934495944534,
+        "allFinite": true,
+        "bmDeltaRad": 0.11668917899727879,
+        "constraintViolations": 0,
+        "biologicalActuationClaim": false
+      },
+      {
+        "candidate": "fabrik_4dof_distal",
+        "side": -1,
+        "targetOffset": [
+          -0.06,
+          0.05,
+          0.04
+        ],
+        "residual": 0.10303294431782728,
+        "maxSegmentLengthError": 5.551115123125783e-17,
+        "maxJointDeltaRad": 0.35359799081986254,
+        "allFinite": true,
+        "bmDeltaRad": 0.10965417897138609,
+        "constraintViolations": 0,
+        "biologicalActuationClaim": false
+      },
+      {
+        "candidate": "fabrik_4dof_distal",
+        "side": 1,
+        "targetOffset": [
+          0.05,
+          -0.04,
+          0
+        ],
+        "residual": 0.05979363877955638,
+        "maxSegmentLengthError": 4.163336342344337e-17,
+        "maxJointDeltaRad": 0.32120048239776666,
+        "allFinite": true,
+        "bmDeltaRad": 0,
+        "constraintViolations": 0,
+        "biologicalActuationClaim": false
+      },
+      {
+        "candidate": "fabrik_4dof_distal",
+        "side": 1,
+        "targetOffset": [
+          -0.08,
+          -0.02,
+          0.06
+        ],
+        "residual": 0.027177518166456797,
+        "maxSegmentLengthError": 5.551115123125783e-17,
+        "maxJointDeltaRad": 0.45325160183967217,
+        "allFinite": true,
+        "bmDeltaRad": 0.06429157372565028,
+        "constraintViolations": 0,
+        "biologicalActuationClaim": false
+      },
+      {
+        "candidate": "fabrik_4dof_distal",
+        "side": 1,
+        "targetOffset": [
+          0.04,
+          -0.1,
+          -0.06
+        ],
+        "residual": 0.10355358053026321,
+        "maxSegmentLengthError": 4.163336342344337e-17,
+        "maxJointDeltaRad": 0.38893449597501795,
+        "allFinite": true,
+        "bmDeltaRad": 0.11668917886948552,
+        "constraintViolations": 0,
+        "biologicalActuationClaim": false
+      },
+      {
+        "candidate": "fabrik_4dof_distal",
+        "side": 1,
+        "targetOffset": [
+          -0.06,
+          0.05,
+          0.04
+        ],
+        "residual": 0.06059845187059613,
+        "maxSegmentLengthError": 5.551115123125783e-17,
+        "maxJointDeltaRad": 0.706251033303791,
+        "allFinite": true,
+        "bmDeltaRad": 0.164408118460967,
+        "constraintViolations": 0,
+        "biologicalActuationClaim": false
+      }
+    ],
+    "summary": {
+      "dls_7dof_full": {
+        "meanResidual": 0.017169092056192,
+        "worstResidual": 0.02632477175751294,
+        "maxSegmentLengthError": 1.3877787807814457e-16,
+        "maxConstraintViolations": 0
+      },
+      "dls_6dof_bm_held": {
+        "meanResidual": 0.017103572563763922,
+        "worstResidual": 0.026229592691958258,
+        "maxSegmentLengthError": 1.1102230246251565e-16,
+        "maxConstraintViolations": 0
+      },
+      "ccd_4dof_distal": {
+        "meanResidual": 0.062052786744946756,
+        "worstResidual": 0.10443590265736774,
+        "maxSegmentLengthError": 8.326672684688674e-17,
+        "maxConstraintViolations": 0
+      },
+      "fabrik_4dof_distal": {
+        "meanResidual": 0.06808510895329989,
+        "worstResidual": 0.10355358053026321,
+        "maxSegmentLengthError": 5.551115123125783e-17,
+        "maxConstraintViolations": 0
+      }
+    }
+  },
+  "speciesProportionProfiles": {
+    "shore_crab": {
+      "taxonLabel": "Carcinus maenas (reference model)",
+      "infraorder": "Brachyura",
+      "presentationScale": 0.92,
+      "unscaledTotalLength": 1.15,
+      "scaledTotalLength": 1.058
+    },
+    "hermit_crab": {
+      "taxonLabel": "Pagurus-like Anomura (placeholder only)",
+      "infraorder": "Anomura",
+      "brachyuranValidationApplicable": false
+    }
+  },
+  "standingStopRuleBlockers": [
+    {
+      "test": "tests/crab_locomotion_spec.test.ts:397",
+      "metric": "frame0_proximal_knee_slope",
+      "observed": 0.3832133160339666,
+      "threshold": "< 0.25 * horizontal (0.19062000646013258)",
+      "status": "blocked_stop_rule_preserved"
+    },
+    {
+      "test": "tests/crab_locomotion_spec.test.ts:957",
+      "metric": "full_cycle_tip_to_target_residual",
+      "observed": 0.3769155170197872,
+      "threshold": "< 0.08",
+      "context": "frame 30, side -1, pairIndex 2 (inward workspace boundary under TC polar <= 0.34)",
+      "status": "blocked_stop_rule_preserved"
+    }
+  ]
+}
