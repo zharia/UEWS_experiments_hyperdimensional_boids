@@ -41,7 +41,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: pages-${{ github.event.workflow_run.head_branch || github.ref }}
+  group: pages-${{ github.event.workflow_run.head_sha || github.sha }}
   cancel-in-progress: true
 
 jobs:
@@ -181,11 +181,28 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - name: Confirm source revision is still the current main head
+        id: freshness
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+        run: |
+          latest_sha=$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/main" --jq '.object.sha')
+          if [[ "$SOURCE_SHA" == "$latest_sha" ]]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+            echo "Deploying current main revision $SOURCE_SHA"
+          else
+            echo "current=false" >> "$GITHUB_OUTPUT"
+            echo "Skipping obsolete simulation revision $SOURCE_SHA; main is now $latest_sha"
+          fi
+
       - name: Deploy to GitHub Pages
+        if: steps.freshness.outputs.current == 'true'
         id: deployment
         uses: actions/deploy-pages@v5
 
       - name: Check out production smoke-test script
+        if: steps.freshness.outputs.current == 'true'
         uses: actions/checkout@v5
         with:
           # Keep the post-deployment checks paired with the exact source revision
@@ -193,11 +210,13 @@ jobs:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
       - name: Set up Node.js for production smoke test
+        if: steps.freshness.outputs.current == 'true'
         uses: actions/setup-node@v5
         with:
           node-version: '22'
 
       - name: Verify deployed route health
+        if: steps.freshness.outputs.current == 'true'
         run: node scripts/test-production-health.mjs
         env:
           PRODUCTION_BASE_URL: ${{ steps.deployment.outputs.page_url }}
