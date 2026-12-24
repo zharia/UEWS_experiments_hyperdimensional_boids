@@ -110,7 +110,8 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           EXPECTED_SOURCE_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
-          CHECKOUT_SOURCE_SHA: ${{ github.sha }}
+          CHECKOUT_SOURCE_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_branch != 'main' && github.event.workflow_run.head_sha || github.sha }}
+          TRIGGER_BRANCH: ${{ github.event.workflow_run.head_branch || github.ref_name }}
         run: |
           node --input-type=module <<'NODE'
           import { readFileSync } from 'node:fs';
@@ -127,7 +128,7 @@ jobs:
           console.log(`Verified simulation artifact from ${manifest.sourceSha} (run ${manifest.runId})`);
           NODE
           artifact_sha=$(node -p "JSON.parse(require('fs').readFileSync('dist/simulation/build-provenance.json','utf8')).sourceSha")
-          if [[ "$EVENT_NAME" == "workflow_run" || "$GITHUB_REF" == "refs/heads/main" ]]; then
+          if [[ "$TRIGGER_BRANCH" == "main" ]]; then
             git merge-base --is-ancestor "$artifact_sha" "$CHECKOUT_SOURCE_SHA"
             if [[ "$artifact_sha" != "$CHECKOUT_SOURCE_SHA" ]]; then
               # A main-branch site-only commit may reuse the last simulation
@@ -208,7 +209,7 @@ jobs:
         with:
           # Keep the post-deployment checks paired with the exact source revision
           # that produced the uploaded Pages artifact, including workflow_run events.
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_branch != 'main' && github.event.workflow_run.head_sha || github.sha }}
 
       - name: Set up Node.js for production smoke test
         if: steps.freshness.outputs.current == 'true'
