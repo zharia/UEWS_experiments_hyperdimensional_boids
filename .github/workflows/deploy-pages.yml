@@ -41,7 +41,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: pages-${{ github.sha }}
+  group: pages-${{ github.event_name == 'workflow_run' && github.event.workflow_run.id || github.sha }}
   cancel-in-progress: true
 
 jobs:
