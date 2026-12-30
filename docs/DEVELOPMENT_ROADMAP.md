@@ -521,3 +521,16 @@ The programme covers: evidence/runtime reconciliation; source and algorithm prov
 
 
 **Current CRAB-0.1 execution record:** [runtime baseline and CI evidence](research/crab-runtime-baseline.md). Source audit is recorded; the sprint remains open because constrained dactyl-target convergence, temporal continuity, planted stance and body-relative stride acceptance currently fail CI. Do not advance to dependent implementation sprints until these are reconciled and the exact-commit suite passes.
+
+
+---
+
+# PI-CA-001 — Deterministic Cross-Simulation Organism Migration
+
+This is a dedicated, scope-bounded programme alongside the general aquarium evolution roadmap. Its purpose is to evolve the simulation through persistent organism migration while exercising HyrxWASM as a real browser messaging substrate. It does not expand the scientific-validation scope of the aquarium.
+
+Canonical plan: **[PI-CA-001 programme, milestones, sprints and acceptance gates](PROGRAM_INCREMENT_CA001.md)**. The companion Hyrx implementation contract is maintained in [HyrxMQ](https://github.com/zharia/HyrxMQ/blob/main/docs/engineering/HYRXWASM_CHRONOS_AQUARIUM_COMPATIBILITY_PLAN.md).
+
+**Golden path:** source audit → complete deterministic organism snapshot → HyrxWASM AMQP 0-9-1 capability qualification → ownership-safe handoff → local federation → remote broker federation → visible boundary migration → deterministic replay and failure qualification.
+
+Do not begin remote networking or visual transition work before complete identity restoration and deterministic continuation are proven. Hyrx Core remains simulation-agnostic; simulation-specific identity and ownership semantics belong in this repository.
