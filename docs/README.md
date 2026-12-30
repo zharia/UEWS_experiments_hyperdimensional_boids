@@ -20,7 +20,7 @@ This directory provides deep technical documentation of the mathematical models,
 
 ## Development Programme & Architecture Audits
 
-The staged evolution plan is maintained in **[Development Roadmap](DEVELOPMENT_ROADMAP.md)**. It defines eight milestones (M0–M7), each divided into bounded sprints with explicit deliverables and acceptance criteria. **[Gemini Development Instructions](../GEMINI.md)** defines the one-sprint-at-a-time execution protocol for Google AI Studio.
+The staged evolution plan is maintained in **[Development Roadmap](DEVELOPMENT_ROADMAP.md)**. The separate **[PI-CA-001 Deterministic Cross-Simulation Organism Migration](PROGRAM_INCREMENT_CA001.md)** defines the bounded simulation-federation golden path and its HyrxWASM AMQP 0-9-1 companion work. It defines eight milestones (M0–M7), each divided into bounded sprints with explicit deliverables and acceptance criteria. **[Gemini Development Instructions](../GEMINI.md)** defines the one-sprint-at-a-time execution protocol for Google AI Studio.
 
 - **[M0.1 System Inventory & Capability Matrix](architecture/system-inventory.md)** — Verified runtime lifecycle, state ownership, test coverage inventory, and documentation-vs-code audit.
 - **[M0.2 Baseline Performance Profile & Workload Fixtures](architecture/baseline-profile.md)** — Reproducible small/nominal/stress fixtures, non-contaminating harness, per-subsystem CPU timings, neighbor-query breakdown, and memory telemetry.
