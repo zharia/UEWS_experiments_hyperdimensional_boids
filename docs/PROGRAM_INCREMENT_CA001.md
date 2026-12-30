@@ -8,7 +8,7 @@
 
 ## 1. Purpose and outcome
 
-Enable an organism in one Chronos Aquarium simulation to cross a world boundary and continue as the same organism in another simulation. Support both simulations hosted in one browser application and independently running browser instances connected through a HyrxMQ broker. Worlds may be independent or form a hybrid federation: they can have distinct environmental conditions and clocks while retaining explicit organism continuity.
+Enable an organism in one Chronos Aquarium simulation to cross a world boundary and continue as the same organism in another simulation. Support both simulations hosted in one browser application and independently running browser instances connected through a HyrxMQ broker. For remote browser-to-broker interconnection, **WSS (WebSocket Secure) carrying AMQP 0-9-1 is the preferred path**. Worlds may be independent or form a hybrid federation: they can have distinct environmental conditions and clocks while retaining explicit organism continuity.
 
 This is a simulation evolution programme and an applied HyrxWASM test case. It is not a general-purpose distributed simulation platform, a scientifically validated ecological model, or a new messaging protocol.
 
@@ -49,7 +49,7 @@ This is a simulation evolution programme and an applied HyrxWASM test case. It i
 - General-purpose AMQP client completeness beyond the AMQP 0-9-1 features required and tested here.
 - New AMQP extensions, proprietary frame formats or simulation-specific changes to Hyrx Core.
 - Guaranteed identical trajectories when an organism enters a world with different environmental inputs or model versions. The requirement is deterministic continuation under a declared destination configuration, not identical outcomes across different worlds.
-- GitHub Pages hosting a broker. Pages remains static hosting; remote federation requires a separately operated HyrxMQ endpoint reachable over a supported transport.
+- GitHub Pages hosting a broker. Pages remains static hosting; remote federation requires a separately operated HyrxMQ WSS endpoint reachable over TLS.
 
 ## 4. Determinism contract
 
@@ -180,6 +180,10 @@ Milestones are dependency ordered. Complete and verify a sprint before advancing
 
 ### M4 — Local federation and remote connectivity
 
+**Remote transport decision:** use WSS with AMQP 0-9-1 over the WebSocket byte stream (RFC 7395 binding where applicable). The browser's native WebSocket API is the carrier; AMQP 0-9-1 framing, channels, methods and content remain the messaging protocol. Do not invent a JSON-over-WebSocket migration protocol or send raw simulation messages directly over WebSocket. HyrxMQ's existing WSS transport source documents the `/ws` endpoint and `Sec-WebSocket-Protocol: amqp` handshake; M0/M2 must verify this against an actual browser AMQP 0-9-1 client and broker build before treating it as operationally qualified. A browser AMQP 0-9-1 client such as [@cloudamqp/amqp-client](https://github.com/cloudamqp/amqp-client.js) may be used as an interoperability test client; adoption as a production dependency is a separate decision.
+
+WSS origin policy must be explicitly configured for the deployed simulation origins. The current Hyrx WSS source documents allow-all as its default; production deployment must set an origin allowlist, TLS, authentication and least-privilege broker credentials. No credentials may be embedded in the static GitHub Pages bundle. If direct browser-to-broker credentials are not acceptable, a narrowly scoped credential-issuing/authentication gateway may be considered only if required, not assumed as part of the first golden path.
+
 **Outcome:** two simulations can exchange organisms in one browser app and across independent browser instances.
 
 - **M4.1 — Federation transport interface**
@@ -190,10 +194,11 @@ Milestones are dependency ordered. Complete and verify a sprint before advancing
   - Coordinate world IDs, migration destinations, subscriptions, message routing and shutdown.
   - Ensure one WASM broker instance or explicitly bridged workers are used; do not assume separate instances share queues.
   - Acceptance: two seeded worlds in one app exchange a complete organism.
-- **M4.3 — Remote broker adapter**
-  - Connect independently running browser instances through HyrxMQ using AMQP 0-9-1 over the supported browser transport.
+- **M4.3 — Remote broker adapter (WSS + AMQP 0-9-1)**
+  - Connect independently running browser instances to HyrxMQ through WSS carrying AMQP 0-9-1.
+  - Verify WebSocket handshake/subprotocol, binary frame handling, AMQP connection/channel negotiation, heartbeat, close/error propagation and broker-side routing with a real browser client.
   - Add explicit endpoint configuration and connection diagnostics; no automatic public broker discovery.
-  - Acceptance: two browser instances on separate clients transfer an organism through a separately operated broker.
+  - Acceptance: two browser instances on separate clients transfer an organism through a separately operated HyrxMQ broker using AMQP 0-9-1 over WSS. Raw WebSocket-only messaging does not satisfy this criterion.
 - **M4.4 — Reconnect and bounded flow**
   - Handle offline/online transitions, bounded pending transfers, retry with stable migration IDs and backpressure.
   - Acceptance: reconnect does not duplicate organisms; overload is observable and does not grow memory without bound.
